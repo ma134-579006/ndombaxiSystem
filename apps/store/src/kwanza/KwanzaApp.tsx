@@ -307,7 +307,7 @@ function KCard({ p, onOpen, hot, aff }: { p: MP; onOpen(): void; hot?: boolean; 
         </> : <>
           {d > 0 && l.listPrice ? <s className="kk-card-old">{kz(l.listPrice)}</s> : null}
           <b className="kk-card-price">{kz(l.grossPrice)}</b>
-          <span className="kk-card-ship">{p.inStock ? <><em>Disponível ⚡</em> Pronto para <b>envio</b></> : <em className="out">Esgotado</em>}</span>
+          <span className="kk-card-ship">{p.inStock ? <><em>Disponível</em> Pronto para <b>envio</b></> : <em className="out">Esgotado</em>}</span>
         </>}
       </button>
     </article>
@@ -361,11 +361,25 @@ function AdCarousel({ ads, className = '', interval = 4500 }: { ads: Ad[]; class
 
 /* ───────────── início ───────────── */
 /** Categorias do marketplace sempre visíveis (como no Kikolo); com produtos, usam a foto de um deles. */
-const BASE_CATS: Array<[string, string, string]> = [
-  ['Alimentos e Bebidas', '#ffe9d6', '🍎'], ['Casa e Cozinha', '#e6f0ff', '🏠'], ['Electrónicos', '#ede7ff', '📱'], ['Beleza e Cuidado Pessoal', '#ffe4ef', '💄'],
-  ['Moda e Calçado', '#fff3d6', '👟'], ['Bebés', '#e3f7ff', '🍼'], ['Saúde', '#e4f8ec', '💊'], ['Desporto', '#e8f5e9', '⚽'],
-  ['Papelaria', '#fff8e1', '✏️'], ['Ferramentas', '#eceff1', '🔧'], ['Animais', '#fbe9e7', '🐾'], ['Acessórios para Veículos', '#e8eaf6', '🚗'],
+// Ícones de linha próprios (o mesmo traço dos ícones da app), em vez de emojis.
+const BASE_CATS: Array<[string, string, string, string]> = [
+  ['Alimentos e Bebidas', '#ffe9d6', '#c2410c', 'M3 10h18l-1.6 9.2A2 2 0 0 1 17.4 21H6.6a2 2 0 0 1-2-1.8zM8 10l3-6M16 10l-3-6M9 14v3M12 14v3M15 14v3'],
+  ['Casa e Cozinha', '#e6f0ff', '#1d4ed8', 'M3 10.5L12 3l9 7.5M5 9.5V20h5v-6h4v6h5V9.5'],
+  ['Electrónicos', '#ede7ff', '#6d28d9', 'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2'],
+  ['Beleza e Cuidado Pessoal', '#ffe4ef', '#be185d', 'M12 3s6 6.4 6 11a6 6 0 0 1-12 0c0-4.6 6-11 6-11zM9.5 14.5a2.5 2.5 0 0 0 2.5 2.5'],
+  ['Moda e Calçado', '#fff3d6', '#b45309', 'M8.5 3L3 6l2 4.5 2.5-1.2V21h9V9.3l2.5 1.2L21 6l-5.5-3a3.5 3.5 0 0 1-7 0z'],
+  ['Bebés', '#e3f7ff', '#0369a1', 'M10 2h4v3h-4zM9 5h6l1 3v11a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V8zM8 12h3M8 16h3'],
+  ['Saúde', '#e4f8ec', '#15803d', 'M3 12h4l2.5-5 4 10 2.5-5H21'],
+  ['Desporto', '#e8f5e9', '#166534', 'M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 21h8M9.5 17h5'],
+  ['Papelaria', '#fff8e1', '#a16207', 'M16 3l5 5L9 20l-6 1 1-6zM14 5l5 5'],
+  ['Ferramentas', '#eceff1', '#334155', 'M15 3.5a5 5 0 0 0-5 6.4L3.6 16.3a1.9 1.9 0 0 0 2.7 2.7l6.4-6.4a5 5 0 0 0 6.4-5l-2.9 2.9-2.8-.9-.9-2.8z'],
+  ['Animais', '#fbe9e7', '#c2410c', 'M4 11.5a1.5 1.8 0 1 0 3 0 1.5 1.8 0 1 0-3 0zM7.5 7a1.5 1.8 0 1 0 3 0 1.5 1.8 0 1 0-3 0zM13.5 7a1.5 1.8 0 1 0 3 0 1.5 1.8 0 1 0-3 0zM17 11.5a1.5 1.8 0 1 0 3 0 1.5 1.8 0 1 0-3 0zM12 13c-2.8 0-4.8 3-4.8 5a2 2 0 0 0 2.2 2c1 0 1.6-.4 2.6-.4s1.6.4 2.6.4a2 2 0 0 0 2.2-2c0-2-2-5-4.8-5z'],
+  ['Acessórios para Veículos', '#e8eaf6', '#3730a3', 'M5 17H3v-5l2.2-5h13.6L21 12v5h-2M3 12h18M5 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0zM15 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0zM9 17h6'],
 ];
+/** Ícone de categoria (traço, 24×24). */
+const CatIcon = ({ d, size = 30 }: { d: string; size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
+);
 /** Ofertas do dia: a seleção muda à meia-noite (a contagem é verdadeira). */
 function useDayLeft(): [string, string, string] {
   const [now, setNow] = useState(() => Date.now());
@@ -410,7 +424,7 @@ function Home({ products, cats, ads, adGo, go, card, buyer }: {
   const dayItems = useMemo(() => dayShuffle(list).slice(0, 18), [list]);
   const [hh, mm, ss] = useDayLeft();
   const circles: Array<[string, React.ReactNode]> = (cats.length >= 6 ? cats.slice(0, 12).map(([name, c]) => [name, <Pic p={c.img} />] as [string, React.ReactNode])
-    : [...cats.map(([name, c]) => [name, <Pic p={c.img} />] as [string, React.ReactNode]), ...BASE_CATS.filter(([n]) => !cats.some(([c]) => c === n)).map(([n, bg, e]) => [n, <i className="kk-emoji" style={{ background: bg }}>{e}</i>] as [string, React.ReactNode])].slice(0, 12));
+    : [...cats.map(([name, c]) => [name, <Pic p={c.img} />] as [string, React.ReactNode]), ...BASE_CATS.filter(([n]) => !cats.some(([c]) => c === n)).map(([n, bg, fg, d]) => [n, <i className="kk-emoji" style={{ background: bg, color: fg }}><CatIcon d={d} /></i>] as [string, React.ReactNode])].slice(0, 12));
   if (products === null) return <KLoader overlay={false} />;
   if (!list.length) return <div className="kk-page"><div className="kk-wrap kk-empty">Ainda sem produtos no marketplace</div></div>;
   const shelf = promos.length >= 4 ? promos : dayItems;
@@ -713,7 +727,7 @@ function AreaMenu({ route, go, onPick }: { route: AreaTab; go(r: Route): void; o
   );
   return (
     <nav className="kk-nav" aria-label="Área do associado">
-      {group('v', 'VENDAS 🔥', <>{item('panel', 'Painel do associado', P.grid)}{item('sales', 'Minhas Vendas', P.card)}{item('market', 'Para Associados', P.share, 'Venda +')}{item('withdraw', 'Transações (Saques)', P.box)}</>)}
+      {group('v', 'VENDAS', <>{item('panel', 'Painel do associado', P.grid)}{item('sales', 'Minhas Vendas', P.card)}{item('market', 'Para Associados', P.share, 'Venda +')}{item('withdraw', 'Transações (Saques)', P.box)}</>)}
       {group('p', 'PRODUTOS', <>{item('affs', 'Minhas afiliações', P.bag)}</>)}
       {group('m', 'MENSAGENS', <>{item('msgs', 'Mensagens', P.chat)}</>)}
       {group('c', 'DEFINIÇÕES DA CONTA', <>{item('profile', 'Perfil', P.user)}{item('accounts', 'Contas bancárias', P.shield)}</>)}
@@ -923,7 +937,7 @@ function Market({ products, go, banner, token, me, flash, mine }: { products: MP
     <div className="kk-dash">
       {banner ? <img className="kk-dash-ad" src={bannerSrc(banner)!} alt="" /> : null}
       <div className="kk-mk-btns">
-        <button className="kk-ob" onClick={() => go({ n: 'sales' })}>Minhas Vendas 🔥</button>
+        <button className="kk-ob" onClick={() => go({ n: 'sales' })}>Minhas Vendas</button>
         <button className={mine ? 'kk-ob blue' : 'kk-sb'} onClick={() => go({ n: 'market' })}>Associar-me</button>
         <button className={mine ? 'kk-sb' : 'kk-ob blue'} onClick={() => go({ n: 'market', t: 'mine' })}>Sou associado(a)</button>
         <button className="kk-ob blue" onClick={() => go({ n: 'withdraw' })}>Transações (Saques)</button>
