@@ -40,7 +40,7 @@ jobs:
         run: |
           want="${GITHUB_SHA::7}"
           for i in $(seq 1 75); do
-            got=$(curl -s -m 10 https://lpsvendas-api.onrender.com/health | sed -n 's/.*"commit":"\([^"]*\)".*/\1/p')
+            got=$(curl -s -m 10 https://ndombaxi-api-bwwr.onrender.com/health | sed -n 's/.*"commit":"\([^"]*\)".*/\1/p')
             if [ "$got" = "$want" ]; then echo "Produção no commit $got"; exit 0; fi
             echo "Ainda em $got (à espera de $want)…"; sleep 20
           done

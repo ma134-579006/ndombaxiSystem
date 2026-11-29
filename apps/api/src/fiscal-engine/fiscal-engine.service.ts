@@ -29,6 +29,7 @@ import {
 } from './fiscal-engine.policy';
 import { buildCreditNote, buildSaleDocument, totalsDivergence, type CompanyMaps, type CreditNoteSnapshot, type SaleSnapshot } from './vendus-payload';
 import { VENDUS_VERSIONS, VendusClient, type VendusResult } from './vendus.client';
+import { withSchedulerLease } from '../common/scheduler-lease';
 
 export interface Actor {
   id?: string | null;
@@ -103,7 +104,8 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
     if (process.env.FISCAL_ENGINE_SCHEDULER === 'off') return;
     const loop = () => {
       this.timer = setTimeout(async () => {
-        await this.tick().catch((e) => this.log.warn(`tick: ${msg(e)}`));
+        // Com dois servidores na mesma base de dados (Render + Railway), só um corre a tarefa.
+        await withSchedulerLease(this.prisma, 'fiscal-engine', 10 * 60_000, () => this.tick()).catch((e) => this.log.warn(`tick: ${msg(e)}`));
         loop();
       }, TICK_MS);
       this.timer.unref?.();

@@ -7,5 +7,11 @@ jobs:
   ping:
     runs-on: ubuntu-latest
     steps:
-      - name: Ping API
-        run: curl -fsS --retry 3 --retry-delay 20 --max-time 90 https://lpsvendas-api.onrender.com/health
+      # Os dois servidores (Render e Railway) ficam sempre acordados; basta um responder.
+      - name: Ping API (Render e Railway)
+        run: |
+          ok=0
+          for u in https://ndombaxi-api-bwwr.onrender.com https://api-production-eb240263.up.railway.app; do
+            if curl -fsS --retry 2 --retry-delay 20 --max-time 90 "$u/health" >/dev/null; then echo "OK  $u"; ok=1; else echo "KO  $u"; fi
+          done
+          [ $ok = 1 ]

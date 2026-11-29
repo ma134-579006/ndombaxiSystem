@@ -79,13 +79,20 @@
   function mobileCheck() {
     var installed = window.__NDOMBAXI_APP_VERSION__, api = window.__NDOMBAXI_API_URL__;
     var platform = window.__NDOMBAXI_APP_PLATFORM__ || 'android';
-    if (typeof installed !== 'string' || !VER.test(installed) || typeof api !== 'string' || !/^https:\/\//.test(api)) return;
+    if (typeof installed !== 'string' || !VER.test(installed)) return;
+    // O servidor do build e, se não responder, os da nuvem por ordem (Render, depois Railway).
+    var bases = [api, 'https://ndombaxi-api-bwwr.onrender.com', 'https://api-production-eb240263.up.railway.app']
+      .filter(function (b, i, all) { return typeof b === 'string' && /^https:\/\//.test(b) && all.indexOf(b) === i; });
+    tryBase(0);
+    function tryBase(i) {
+    if (i >= bases.length) return;
     var xhr = new XMLHttpRequest();
-    xhr.open('GET', api.replace(/\/$/, '') + '/downloads/latest?platform=' + encodeURIComponent(platform) + '&_=' + Date.now());
+    xhr.open('GET', bases[i].replace(/\/$/, '') + '/downloads/latest?platform=' + encodeURIComponent(platform) + '&_=' + Date.now());
     xhr.timeout = 10000;
     xhr.setRequestHeader('Accept', 'application/json');
+    xhr.onerror = xhr.ontimeout = function () { tryBase(i + 1); };
     xhr.onload = function () {
-      if (xhr.status !== 200) return;
+      if (xhr.status !== 200) { tryBase(i + 1); return; }
       var r; try { r = JSON.parse(xhr.responseText); } catch (e) { return; }
       if (!r || r.platform !== platform || typeof r.version !== 'string' || !VER.test(r.version)) return;
       if (r.channel && r.channel !== 'production') return;
@@ -98,6 +105,7 @@
       });
     };
     xhr.send();
+    }
   }
 
   function run() {

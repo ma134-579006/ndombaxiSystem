@@ -55,7 +55,9 @@ export interface Settings {
 }
 
 /** API de produção. O instalador não pergunta nada ao lojista. */
-const DEFAULT_API = 'https://lpsvendas-api.onrender.com';
+const DEFAULT_API = 'https://ndombaxi-api-bwwr.onrender.com';
+/** Servidores da nuvem por ordem de preferência (igual a apps/web/src/cloudApi.ts): Render, depois Railway. */
+export const CLOUD_APIS = [DEFAULT_API, 'https://api-production-eb240263.up.railway.app'];
 
 const DEFAULTS: Settings = {
   module: null,
@@ -74,7 +76,7 @@ export function readSettings(): Settings {
   try {
     const raw = JSON.parse(fs.readFileSync(file(), 'utf8')) as Partial<Settings>;
     // APIs retiradas (serviços do Render apagados/suspensos): as instalações que as guardaram passam para a atual.
-    if (raw.apiUrl && ['ndombaxi-api-img.onrender.com', 'ndombaxi-api-3nmz.onrender.com', 'ndombaxi-api-bwwr.onrender.com'].some((h) => raw.apiUrl!.includes(h))) raw.apiUrl = DEFAULT_API;
+    if (raw.apiUrl && ['ndombaxi-api-img.onrender.com', 'ndombaxi-api-3nmz.onrender.com', 'lpsvendas-api.onrender.com'].some((h) => raw.apiUrl!.includes(h))) raw.apiUrl = DEFAULT_API;
     return { ...DEFAULTS, ...raw };
   } catch {
     return { ...DEFAULTS };

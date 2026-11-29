@@ -1,0 +1,14 @@
+{
+  "$schema": "https://railway.com/railway.schema.json",
+  "build": {
+    "builder": "RAILPACK",
+    "buildCommand": "npx -y pnpm@9.15.9 install --frozen-lockfile --prod=false && npx -y pnpm@9.15.9 --filter @nexus/types build && npx -y pnpm@9.15.9 --filter @nexus/agt-xml build && npx -y pnpm@9.15.9 --filter @nexus/replication build && npx -y pnpm@9.15.9 --filter @nexus/api exec prisma generate && npx -y pnpm@9.15.9 --filter @nexus/api build"
+  },
+  "deploy": {
+    "startCommand": "npx -y pnpm@9.15.9 --filter @nexus/api exec prisma db push && node apps/api/dist/main.js",
+    "healthcheckPath": "/health",
+    "healthcheckTimeout": 300,
+    "restartPolicyType": "ALWAYS",
+    "sleepApplication": false
+  }
+}

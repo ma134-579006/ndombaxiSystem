@@ -1,6 +1,8 @@
 // URL base da API NEXUS. Configurável por VITE_API_URL (substituído no build).
 /** API de produção — último recurso quando o build não injeta a URL. */
-const PROD_API_URL = 'https://lpsvendas-api.onrender.com';
+import { CLOUD_HOSTS, rememberedCloudApi, watchCloudApi } from './cloudApi';
+/** API na NUVEM: escolhida automaticamente entre o Render e o Railway (ver cloudApi.ts). */
+let PROD_API_URL = rememberedCloudApi();
 /**
  * Endereços de API ANTIGOS (serviços do Render já apagados). O Cloudflare Pages
  * ainda pode injetar um destes em VITE_API_URL — por exemplo nos builds de
@@ -8,7 +10,8 @@ const PROD_API_URL = 'https://lpsvendas-api.onrender.com';
  * serviço no Render. Sem acesso ao painel do Cloudflare, é o código que se
  * adapta: um endereço retirado é trocado pela API atual.
  */
-const RETIRED_API_HOSTS = ['ndombaxi-api-3nmz.onrender.com', 'ndombaxi-api-bwwr.onrender.com'];
+// Qualquer endereço da nuvem (atual ou antigo) segue a escolha automática.
+const RETIRED_API_HOSTS = CLOUD_HOSTS;
 function envApiUrl(): string | undefined {
   const v = import.meta.env.VITE_API_URL as string | undefined;
   if (!v) return undefined;
@@ -48,10 +51,10 @@ function hostApiUrl(): string | null {
 // `import.meta.env.DEV` é CONSTANTE no build: o minificador elimina o ramo de
 // desenvolvimento e o literal `localhost:3000` não chega ao bundle (a barreira
 // dos builds das apps — prepare-web — procura-o e recusava o build).
-export const CLOUD_API_URL = (envApiUrl()
+export let CLOUD_API_URL = (envApiUrl()
   || (isNativeApp() ? PROD_API_URL : (import.meta.env.DEV ? 'http://localhost:3000' : PROD_API_URL))).replace(/\/$/, '');
 
-export const API_URL = (hostApiUrl()
+export let API_URL = (hostApiUrl()
   || envApiUrl()
   || (isNativeApp() ? PROD_API_URL : (import.meta.env.DEV ? 'http://localhost:3000' : PROD_API_URL))).replace(/\/$/, '');
 
@@ -59,3 +62,13 @@ export const API_URL = (hostApiUrl()
  *  Configurável no build via VITE_GOOGLE_CLIENT_ID. */
 export const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined)
   ?? '522636462932-m67fvuutei11ug355aion1sh00h1k2br.apps.googleusercontent.com';
+
+/* Troca automática Render ⇄ Railway: quem usa a nuvem passa para o servidor que responde. */
+if (!import.meta.env.DEV) {
+  watchCloudApi(() => PROD_API_URL, (next) => {
+    const prev = PROD_API_URL;
+    PROD_API_URL = next;
+    if (CLOUD_API_URL === prev) CLOUD_API_URL = next;
+    if (API_URL === prev) API_URL = next;
+  });
+}

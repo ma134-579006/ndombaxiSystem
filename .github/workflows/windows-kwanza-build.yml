@@ -13,7 +13,7 @@ jobs:
   build-windows-kwanza:
     runs-on: windows-latest
     env:
-      NDOMBAXI_API_URL: https://lpsvendas-api.onrender.com
+      NDOMBAXI_API_URL: https://ndombaxi-api-bwwr.onrender.com
     steps:
       - uses: actions/checkout@v4
         with:
@@ -63,4 +63,4 @@ jobs:
         if: github.ref == 'refs/heads/main'
         shell: bash
         run: |
-          curl -fsS -X POST --max-time 90 "${NDOMBAXI_API_URL:-https://lpsvendas-api.onrender.com}/downloads/sync" || echo "Servidor indisponível agora — sincroniza sozinho em até 10 min."
+          curl -fsS -X POST --max-time 90 "${NDOMBAXI_API_URL:-https://ndombaxi-api-bwwr.onrender.com}/downloads/sync" || echo "Servidor indisponível agora — sincroniza sozinho em até 10 min."

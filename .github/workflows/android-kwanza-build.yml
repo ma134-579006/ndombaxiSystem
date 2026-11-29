@@ -14,7 +14,7 @@ jobs:
   build-android-store:
     runs-on: ubuntu-latest
     env:
-      NDOMBAXI_API_URL: https://lpsvendas-api.onrender.com
+      NDOMBAXI_API_URL: https://ndombaxi-api-bwwr.onrender.com
       # O mesmo shell da LPS Loja, com a identidade e o arranque do LPS Kwanza.
       LPS_APP: kwanza
     steps:
@@ -84,4 +84,4 @@ jobs:
         if: github.ref == 'refs/heads/main'
         shell: bash
         run: |
-          curl -fsS -X POST --max-time 90 "${NDOMBAXI_API_URL:-https://lpsvendas-api.onrender.com}/downloads/sync" || echo "Servidor indisponível agora — sincroniza sozinho em até 10 min."
+          curl -fsS -X POST --max-time 90 "${NDOMBAXI_API_URL:-https://ndombaxi-api-bwwr.onrender.com}/downloads/sync" || echo "Servidor indisponível agora — sincroniza sozinho em até 10 min."

@@ -19,7 +19,7 @@
 import { mainFetch, PLATFORM } from './compat';
 import { app, BrowserWindow, shell } from 'electron';
 import { decideUpdate, isSafeDownloadPage, type UpdateDecision } from '@nexus/update-core';
-import { readSettings } from './settings';
+import { CLOUD_APIS, readSettings } from './settings';
 
 /**
  * Página oficial de downloads, usada só como ÚLTIMO recurso.
@@ -44,14 +44,16 @@ export async function checkForUpdates(): Promise<UpdateDecision> {
   const { apiUrl } = readSettings();
 
   let raw: unknown = null;
-  if (apiUrl) {
+  // O servidor guardado e, se não responder, os da nuvem por ordem (Render ⇄ Railway).
+  for (const base of [...new Set([apiUrl, ...CLOUD_APIS].filter(Boolean))]) {
+    if (raw) break;
     try {
       const ctrl = new AbortController();
       // Curto de propósito: isto corre em segundo plano e não interessa a
       // ninguém esperar 30 s por uma verificação.
       const timer = setTimeout(() => ctrl.abort(), 10_000);
       try {
-        const res = await mainFetch(`${apiUrl}/downloads/latest?platform=${PLATFORM}`, {
+        const res = await mainFetch(`${base}/downloads/latest?platform=${PLATFORM}`, {
           signal: ctrl.signal,
           headers: { Accept: 'application/json' },
         });
