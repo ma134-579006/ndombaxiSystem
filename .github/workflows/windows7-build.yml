@@ -48,16 +48,25 @@ jobs:
           pnpm prepare:resources
       # Uma arquitetura de cada vez: o better-sqlite3 tem de vir para o ABI do
       # Electron 22 e para a arquitetura certa antes de cada empacotamento.
+      # O better-sqlite3 11 não tem binários para o Electron 22 (ABI 110); a edição
+      # legado usa o 9.6.0 (mesma API usada em src/main/database.ts), que os tem
+      # publicados para x64 e ia32 — sem compilar nada.
       - name: Gerar instaladores (x64 e ia32)
         shell: bash
         working-directory: apps/desktop
+        env:
+          SQLITE_LEGACY: 9.6.0
         run: |
           set -e
           SQL="$(node -p "require('path').dirname(require.resolve('better-sqlite3/package.json'))")"
+          (cd "$SQL" && find . -mindepth 1 -maxdepth 1 -exec rm -rf {} + \
+            && npm pack better-sqlite3@$SQLITE_LEGACY --silent >/dev/null \
+            && tar xzf better-sqlite3-$SQLITE_LEGACY.tgz --strip-components=1 && rm better-sqlite3-$SQLITE_LEGACY.tgz)
           for arch in x64 ia32; do
             echo "== $arch =="
-            (cd "$SQL" && rm -rf build && (npx --yes prebuild-install@7 --runtime=electron --target=$ELECTRON_LEGACY --arch=$arch --force \
-              || npx --yes node-gyp@10 rebuild --release --runtime=electron --target=$ELECTRON_LEGACY --arch=$arch --dist-url=https://electronjs.org/headers))
+            (cd "$SQL" && rm -rf build \
+              && curl -fsSL "https://github.com/WiseLibs/better-sqlite3/releases/download/v$SQLITE_LEGACY/better-sqlite3-v$SQLITE_LEGACY-electron-v110-win32-$arch.tar.gz" | tar xz \
+              && ls -la build/Release/better_sqlite3.node)
             pnpm exec electron-builder --config electron-builder-legacy.yml --win --$arch --publish never
           done
           ls -la release-legacy
