@@ -100,46 +100,25 @@ const noLogin = await a.page.locator('#ndx_field_acct').count();
 rep.check('S3', 'A Caixa continua no ecrã de login (nada aberto em nome do operador)', noLogin === 1);
 await c.end();
 
-// S4 — "Lembrar-me" + app aberta SEM REDE com o token de acesso já expirado:
-// a sessão tem de ficar de pé (antes terminava e pedia o login) e renovar-se
-// sozinha quando a rede voltar.
+// S4 — "Lembrar-me" lembra SÓ o e-mail (pedido do utilizador, 2026-11-29: «abri a app e
+// entrou direto no painel sem login»). Ao fechar e reabrir a app, volta SEMPRE ao login,
+// com o e-mail já preenchido, e nenhuma sessão fica guardada no aparelho.
 await a.page.click('#ndx_field_acct');
 await a.page.fill('#ndx_field_acct', op.email);
 await a.page.click('input[placeholder="PIN"]');
 await a.page.fill('input[placeholder="PIN"]', op.pin);
 await a.page.check('.va-remember input[type=checkbox]');
 await a.page.click('button.va-btn');
-await a.page.waitForFunction(() => !!localStorage.getItem('ndx.pos.rm.nexus.pos.access'), null, { timeout: 30_000 });
-await a.page.evaluate(() => {
-  // Mesmo token, com `exp` no passado (o cliente não verifica a assinatura).
-  const t = localStorage.getItem('ndx.pos.rm.nexus.pos.access');
-  const [h, p, s] = t.split('.');
-  const pl = JSON.parse(atob(p.replace(/-/g, '+').replace(/_/g, '/')));
-  pl.exp = Math.floor(Date.now() / 1000) - 60;
-  const np = btoa(JSON.stringify(pl)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  localStorage.setItem('ndx.pos.rm.nexus.pos.access', `${h}.${np}.${s}`);
-});
+await a.page.waitForFunction(() => !!sessionStorage.getItem('nexus.pos.access'), null, { timeout: 30_000 });
+const guardada = await a.page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith('ndx.pos.rm.') || /access|refresh/.test(k)));
+rep.check('S4a', '"Lembrar-me" não guarda a sessão no aparelho', !guardada, guardada ? 'há sessão em localStorage' : 'só o e-mail');
 await a.ctx.close();
-apiDown = true;
 a = await abrirApp();
 await a.page.goto(BASE, { waitUntil: 'domcontentloaded' });
-await sleep(6000);
-const loginOffline = await a.page.locator('#ndx_field_acct').count();
-rep.check('S4a', '"Lembrar-me": app aberta sem rede com token expirado mantém a sessão', loginOffline === 0, loginOffline ? 'voltou ao login' : 'sessão de pé');
-apiDown = false;
-let renovado = false;
-const t1 = Date.now();
-while (Date.now() - t1 < 45_000) {
-  renovado = await a.page.evaluate(() => {
-    const t = sessionStorage.getItem('nexus.pos.access');
-    if (!t) return false;
-    const pl = JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
-    return pl.exp * 1000 > Date.now();
-  }).catch(() => false);
-  if (renovado) break;
-  await sleep(1000);
-}
-rep.check('S4b', 'Quando a rede volta, a sessão renova-se sozinha', renovado, `${((Date.now() - t1) / 1000).toFixed(1)}s`);
+await a.page.waitForSelector('#ndx_field_acct', { timeout: 30_000 }).catch(() => null);
+const voltouLogin = await a.page.locator('#ndx_field_acct').count();
+const emailLembrado = voltouLogin ? await a.page.inputValue('#ndx_field_acct') : '';
+rep.check('S4b', 'Ao reabrir a app, pede o login (com o e-mail lembrado)', voltouLogin === 1 && emailLembrado === op.email, voltouLogin ? `e-mail="${emailLembrado}"` : 'entrou sem login');
 await a.ctx.close();
 fs.rmSync(profile, { recursive: true, force: true });
 

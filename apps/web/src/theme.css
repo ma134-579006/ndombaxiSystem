@@ -4317,26 +4317,19 @@ img, video, canvas { max-width: 100%; }
 .fe-doc-a { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 @media (max-width: 640px) { .fe-doc { grid-template-columns: minmax(0, 1fr); } .fe-doc-a { justify-content: flex-start; } }
 
-/* PREENCHIMENTO AUTOMÁTICO (sugestões do navegador: e-mail, senha, nome…):
-   o campo mantém as SUAS cores em vez do fundo azul/amarelo do navegador, em
-   todos os logins, registos e formulários. O navegador força o fundo com
-   !important; uma sombra interior opaca pinta por cima e -webkit-text-fill-color
-   mantém o texto. Cada tipo de campo diz as suas cores em --af-bg/--af-fg (e o
-   anel de foco em --af-ring, porque esta sombra substitui a do foco). */
+/* PREENCHIMENTO AUTOMÁTICO (sugestões do navegador/Google: e-mail, senha, nome…):
+   o campo NUNCA muda de cor ao escolher uma sugestão. O navegador muda o fundo e
+   o texto por transição; um atraso enorme nessa transição faz com que a cor dele
+   nunca chegue a aparecer. O campo fica com o SEU fundo, texto, borda e anel de
+   foco, em qualquer tema — sem pintar uma cor fixa por cima (era isso que ainda
+   mudava a cor onde o fundo do campo não era igual à cor pintada).
+   filter: none anula o tom amarelado do Firefox. */
 :is(input, textarea, select):is(:autofill, :-webkit-autofill),
-:is(input, textarea, select):is(:autofill, :-webkit-autofill):hover {
-  box-shadow: inset 0 0 0 100vmax var(--af-bg, var(--surface-2)) !important;
-  -webkit-text-fill-color: var(--af-fg, var(--text)) !important;
-  caret-color: var(--af-fg, var(--text));
-  transition: background-color 600000s 0s, color 600000s 0s;
+:is(input, textarea, select):is(:autofill, :-webkit-autofill):is(:hover, :focus, :active) {
+  -webkit-transition: background-color 0s 600000s, color 0s 600000s !important;
+  transition: background-color 0s 600000s, color 0s 600000s !important;
+  filter: none;
 }
-:is(input, textarea, select):is(:autofill, :-webkit-autofill):focus {
-  box-shadow: inset 0 0 0 100vmax var(--af-bg, var(--surface-2)), var(--af-ring, 0 0 0 0 transparent) !important;
-}
-.auth-input, .auth-form input { --af-bg: #121a2e; --af-fg: #fff; --af-ring: 0 0 0 3px rgba(123, 92, 255, .22); }
-.va-input { --af-bg: #fff; --af-fg: #212529; }
-.vw-fl input { --af-bg: #fff; --af-fg: #212529; --af-ring: 0 0 0 .25rem rgba(13, 110, 253, .25); }
-.field input:focus { --af-bg: var(--surface); }
 
 /* ── Animação de ABERTURA do ecrã de bloqueio: fundo escurece, relógio desce,
    cartão sobe. @starting-style (sem JS); só com movimento permitido. */

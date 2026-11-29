@@ -486,7 +486,7 @@ export function PosPage() {
   // Atualização em TEMPO REAL do stock/catálogo: refaz a lista do servidor
   // (após cada venda/cancelamento e periodicamente), sem o utilizador recarregar.
   // Assinaturas do último catálogo/disponibilidade recebidos. Este polling corre
-  // de 12 em 12 s (e a cada foco/visibilidade): sem esta guarda, cada volta fazia
+  // de 30 em 30 s (e a cada foco/visibilidade): sem esta guarda, cada volta fazia
   // `setProducts` com um array NOVO e re-renderizava a grelha inteira mesmo quando
   // nada mudou — o "engasgo" durante o uso. Só atualizamos o estado quando os
   // dados mudaram de facto (UI idêntica, zero render desperdiçado).
@@ -538,7 +538,7 @@ export function PosPage() {
     // Não sondar em segundo plano: com o separador/janela oculto o operador não
     // está a ver o badge, e o timer continuava a bater na API à toa (pior em
     // rede lenta). Ao voltar à frente, sondamos já.
-    const t = window.setInterval(() => { if (!document.hidden) void pollKitchenReady(); }, 12000);
+    const t = window.setInterval(() => { if (!document.hidden) void pollKitchenReady(); }, 20000);
     const onVisible = () => { if (document.visibilityState === 'visible') void pollKitchenReady(); };
     document.addEventListener('visibilitychange', onVisible);
     return () => {
@@ -551,7 +551,10 @@ export function PosPage() {
     if (!sync.online) return;
     // Idem: o intervalo periódico não corre em segundo plano; o refresh ao voltar
     // ao separador/ganhar foco (abaixo) mantém o catálogo fresco quando é visível.
-    const t = window.setInterval(() => { if (!document.hidden) void refreshProducts(); }, 12000);
+    // 30 s (era 12 s): cada volta descarrega o catálogo e, com o servidor longe da base de
+    // dados, deixava a Caixa «presa» em aparelhos fracos. Depois de cada venda/cancelamento
+    // e ao voltar à janela a lista atualiza-se na hora, por isso o stock continua em dia.
+    const t = window.setInterval(() => { if (!document.hidden) void refreshProducts(); }, 30000);
     const onVisible = () => { if (document.visibilityState === 'visible') void refreshProducts(); };
     const onFocus = () => { void refreshProducts(); };
     document.addEventListener('visibilitychange', onVisible);

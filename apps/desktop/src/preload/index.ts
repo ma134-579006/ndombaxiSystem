@@ -171,7 +171,10 @@ function injectBackButton(): void {
   // criada e reaparece no logout.
   // Com a atualização obrigatória no ecrã, a seta também some (nada por cima do bloqueio).
   const blocked = () => !!document.querySelector('[role="alertdialog"][aria-label="Atualização obrigatória"]');
-  const sync = () => { btn.style.display = isLoggedIn() || blocked() ? 'none' : 'flex'; };
+  // SÓ nos ecrãs de login (pedido do utilizador, 2026-11-29): os logins da Gestão e da
+  // Caixa vivem dentro de .va-login; em qualquer outro ecrã a seta nunca aparece.
+  const onLoginScreen = () => !!document.querySelector('.va-login');
+  const sync = () => { btn.style.display = onLoginScreen() && !isLoggedIn() && !blocked() ? 'flex' : 'none'; };
   sync();
   setInterval(sync, 300);
   window.addEventListener('focus', sync);

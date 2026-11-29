@@ -175,6 +175,24 @@ export class PosRepository {
     });
   }
 
+  /** Tabelas/colunas opcionais do catálogo por empresa (tenants antigos podem não as ter). */
+  private readonly catalogFeat = new Map<string, { at: number; recipes: boolean; waste: boolean; web: boolean }>();
+  private async catalogFeatures(tx: Prisma.TransactionClient, schema: string): Promise<{ recipes: boolean; waste: boolean; web: boolean }> {
+    const hit = this.catalogFeat.get(schema);
+    // Tudo presente: guarda 10 min. Falta alguma: só 1 min, para apanhar a migração seguinte.
+    if (hit && Date.now() - hit.at < (hit.recipes && hit.waste && hit.web ? 600_000 : 60_000)) return hit;
+    const rows = await tx.$queryRaw<{ recipes: boolean; waste: boolean; web: boolean }[]>(
+      Prisma.sql`SELECT to_regclass('product_recipes') IS NOT NULL AS recipes,
+                        to_regclass('web_order_items') IS NOT NULL AS web,
+                        EXISTS (SELECT 1 FROM pg_attribute
+                                 WHERE attrelid = to_regclass(quote_ident(current_schema()) || '.product_recipes')
+                                   AND attname = 'waste_pct' AND NOT attisdropped) AS waste`,
+    );
+    const v = { at: Date.now(), recipes: !!rows[0]?.recipes, waste: !!rows[0]?.waste, web: !!rows[0]?.web };
+    this.catalogFeat.set(schema, v);
+    return v;
+  }
+
   /**
    * Lista produtos activos com o stock EFECTIVO da loja indicada (caixa):
    *  - shared_stock = TRUE  → stock central partilhado (products.stock_qty global);
@@ -198,9 +216,11 @@ export class PosRepository {
       // não tem stock próprio (a emissão valida/baixa os INGREDIENTES). O POS
       // precisa de saber isto para não o rotular "Esgotado" nem bloquear a venda.
       // Guarda to_regclass: tenants antigos podem não ter product_recipes.
-      const reg = await tx.$queryRaw<{ r: string | null }[]>(
-        Prisma.sql`SELECT to_regclass('product_recipes')::text AS r`,
-      );
+      // Verificação das tabelas/colunas opcionais numa SÓ ida à base de dados e guardada
+      // em memória por empresa (antes eram 3 idas por pedido — com o servidor longe da
+      // base de dados cada uma custava centenas de ms, e a Caixa pede isto a toda a hora).
+      const feat = await this.catalogFeatures(tx, schema);
+      const reg = [{ r: feat.recipes ? 'product_recipes' : null }];
       const hasRecipeExpr = reg[0]?.r
         ? Prisma.sql`EXISTS (SELECT 1 FROM product_recipes r WHERE r.product_id = p.id)`
         : Prisma.sql`FALSE`;
@@ -211,10 +231,7 @@ export class PosRepository {
       // operador ("Sob encomenda · N disp."); a emissão continua a validar.
       // Quebra/desperdício: cada dose gasta qtd×(1+quebra/100) — a coluna pode
       // ainda não existir em tenants antigos (guarda de coluna).
-      const wc = reg[0]?.r
-        ? await tx.$queryRaw<{ n: number }[]>(
-            Prisma.sql`SELECT COUNT(*)::int AS n FROM pg_attribute WHERE attrelid = to_regclass(quote_ident(current_schema()) || '.product_recipes') AND attname = 'waste_pct' AND NOT attisdropped`)
-        : [{ n: 0 }];
+      const wc = [{ n: feat.waste ? 1 : 0 }];
       const w1 = (wc[0]?.n ?? 0) > 0 ? Prisma.sql`(1 + COALESCE(r.waste_pct, 0) / 100)` : Prisma.sql`1`;
       const w2 = (wc[0]?.n ?? 0) > 0 ? Prisma.sql`(1 + COALESCE(r2.waste_pct, 0) / 100)` : Prisma.sql`1`;
       const portionsExpr = reg[0]?.r
@@ -229,9 +246,7 @@ export class PosRepository {
       // RESERVA de encomendas online por confirmar (PENDING). O caixa é AVISADO
       // — não bloqueia a venda física — de que aquele stock está prometido a uma
       // encomenda da loja. Guarda to_regclass: tenants sem loja online → 0.
-      const regWeb = await tx.$queryRaw<{ r: string | null }[]>(
-        Prisma.sql`SELECT to_regclass('web_order_items')::text AS r`,
-      );
+      const regWeb = [{ r: feat.web ? 'web_order_items' : null }];
       const reservedExpr = regWeb[0]?.r
         ? Prisma.sql`COALESCE((SELECT SUM(wi.quantity)::float8 FROM web_order_items wi
                        JOIN web_orders wo ON wo.id = wi.order_id
