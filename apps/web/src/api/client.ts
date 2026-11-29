@@ -180,6 +180,7 @@ import type {
   SecurityView,
   PayoutsView,
   KwanzaRules,
+  PlatformBackupOverview,
   FiscalEngineOverview, FiscalEngineCompanyDetail, FiscalEngineCatalog, FiscalEngineDocSummary, FiscalEngineDocRow, FiscalEngineDocDetail, FiscalEngineTenantStatus, FiscalEngineBadge, FiscalEngineSyncResult, FiscalEngineSaft,
   ChatContact,
   ChatMessage,
@@ -865,6 +866,13 @@ export const api = {
     get: () => request<MailConfigView>('GET', '/super-admin/mail'),
     save: (dto: MailConfigInput) => request<MailConfigView>('PUT', '/super-admin/mail', dto),
     test: (to: string) => request<{ ok: boolean; message: string }>('POST', '/super-admin/mail/test', { to }),
+  },
+
+  // ── Backup COMPLETO da base de dados — Super Admin ───────────
+  platformBackup: {
+    overview: () => request<PlatformBackupOverview>('GET', '/super-admin/db-backup'),
+    settings: (dto: { autoEnabled?: boolean; passphrase?: string }) => request<PlatformBackupOverview>('PATCH', '/super-admin/db-backup/settings', dto),
+    download: () => requestBlob('/super-admin/db-backup/download'),
   },
 
   // ── Gestão de Downloads das apps — Super Admin ─────────────

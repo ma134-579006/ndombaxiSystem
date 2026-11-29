@@ -1111,3 +1111,36 @@ model SchedulerLease {
   @@map("scheduler_leases")
   @@schema("nexus_public")
 }
+
+// Backup COMPLETO da base de dados (Super Admin → Backup da base de dados).
+// A palavra-passe dos backups automáticos fica cifrada (CONFIG_ENCRYPTION_KEY).
+model PlatformBackupSettings {
+  id            String   @id @default("default")
+  autoEnabled   Boolean  @default(false)
+  passphraseEnc String   @default("")
+  updatedBy     String   @default("")
+  updatedAt     DateTime @updatedAt
+
+  @@map("platform_backup_settings")
+  @@schema("nexus_public")
+}
+
+// Histórico dos backups completos: descargas do Super Admin e automáticos (GitHub).
+model PlatformBackupRun {
+  id         String    @id @default(uuid()) @db.Uuid
+  kind       String // MANUAL | AUTO
+  status     String // RUNNING | OK | FAILED
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+  sizeBytes  BigInt    @default(0)
+  sha256     String    @default("")
+  tables     Int       @default(0)
+  rows       BigInt    @default(0)
+  location   String    @default("") // AUTO: ligação para a execução no GitHub (artefacto cifrado)
+  error      String    @default("")
+  by         String    @default("")
+
+  @@index([kind, startedAt])
+  @@map("platform_backup_runs")
+  @@schema("nexus_public")
+}
