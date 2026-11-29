@@ -92,6 +92,9 @@ importers:
       pdfkit:
         specifier: 0.15.2
         version: 0.15.2
+      pg:
+        specifier: ^8.13.1
+        version: 8.13.1
       pino-http:
         specifier: ^10.3.0
         version: 10.5.0
@@ -159,9 +162,6 @@ importers:
       jest:
         specifier: ^29.7.0
         version: 29.7.0(@types/node@20.19.41)(ts-node@10.9.2(@types/node@20.19.41)(typescript@5.9.3))
-      pg:
-        specifier: ^8.13.1
-        version: 8.13.1
       pino-pretty:
         specifier: ^11.2.2
         version: 11.3.0
