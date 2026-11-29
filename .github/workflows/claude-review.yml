@@ -1,0 +1,60 @@
+# REVISÃO AUTOMÁTICA DE CÓDIGO pelo Claude em cada pull request.
+# Usa a subscrição Claude (segredo CLAUDE_CODE_OAUTH_TOKEN, criado com `claude setup-token`).
+# Sem o segredo (ou em PRs de forks) o passo é saltado — nunca falha o CI por isso.
+name: Claude Code Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+  id-token: write
+
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      HAS_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+    steps:
+      - name: Sem segredo CLAUDE_CODE_OAUTH_TOKEN
+        if: env.HAS_TOKEN != 'true'
+        run: echo "::notice::Revisão do Claude desligada — falta o segredo CLAUDE_CODE_OAUTH_TOKEN neste repositório."
+
+      - uses: actions/checkout@v4
+        if: env.HAS_TOKEN == 'true'
+        with:
+          fetch-depth: 1
+
+      - name: Revisão do Claude
+        if: env.HAS_TOKEN == 'true'
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          prompt: |
+            REPOSITÓRIO: ${{ github.repository }}
+            PULL REQUEST: ${{ github.event.pull_request.number }}
+
+            Revê as alterações deste pull request e escreve TUDO em português de Portugal.
+            Foca-te, por ordem:
+            1. Erros de lógica e bugs (o que parte, em que situação concreta).
+            2. Segurança: injeção (SQL/XSS/comandos), autenticação e permissões, segredos no código, dados pessoais.
+            3. Dados e dinheiro: perda de dados, cálculos de valores/impostos, concorrência.
+            4. Desempenho evidente (consultas em ciclo, pedidos repetidos, ficheiros enormes).
+            5. Interface: sobreposições, scroll horizontal, falta de responsividade e acessibilidade.
+            Não comentes gosto pessoal nem formatação. Se o CLAUDE.md do repositório tiver regras, verifica-as.
+
+            Usa `gh pr diff` e `gh pr view` para ler o PR. Deixa comentários na linha exata
+            (mcp__github_inline_comment__create_inline_comment) só para problemas reais, com a correção sugerida.
+            No fim, publica UM comentário de resumo com `gh pr comment`: veredicto (✅ pronto / ⚠️ rever / ❌ não juntar),
+            lista dos problemas por gravidade e o que está bem. Se não houver problemas, diz isso em 2 linhas.
+          claude_args: '--allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"'
