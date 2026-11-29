@@ -31,6 +31,8 @@ export function DownloadsPage() {
         </a>
       </nav>
 
+      {/* H1 da página (para o Google e leitores de ecrã); o título visível é o da secção. */}
+      <h1 className="sr-only">Baixar aplicativos LPS Vendas</h1>
       <DownloadApps />
 
       <footer className="dlp-foot">© {year} {SYSTEM_NAME} · Descarregue sempre a partir desta página oficial.</footer>

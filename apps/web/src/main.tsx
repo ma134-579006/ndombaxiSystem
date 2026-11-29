@@ -26,7 +26,22 @@ import { initSeo } from './seo';
 // maximizada — no site mantém-se a largura de leitura confortável (ver
 // `.app-instalada` em theme.css). Feito antes de desenhar, para não haver um
 // instante com o layout do site dentro da app.
-if (isNativeApp()) document.documentElement.classList.add('app-instalada');
+if (isNativeApp()) {
+  document.documentElement.classList.add('app-instalada');
+  // Na APP o ecrã é uma interface fixa (sem zoom com dois dedos). No SITE o zoom
+  // fica permitido: é exigência de acessibilidade (e conta no Lighthouse/Google).
+  const vp = document.querySelector('meta[name="viewport"]');
+  if (vp) vp.setAttribute('content', `${vp.getAttribute('content') || ''}, maximum-scale=1.0, user-scalable=no`);
+}
+
+// Noto Emoji (só reserva de emojis) pedida DEPOIS do arranque: não bloqueia a
+// primeira pintura. Sem rede falha em silêncio e fica o emoji do sistema.
+window.addEventListener('load', () => {
+  const l = document.createElement('link');
+  l.rel = 'stylesheet';
+  l.href = 'https://fonts.googleapis.com/css2?family=Noto+Emoji:wght@400;500&display=swap';
+  document.head.appendChild(l);
+}, { once: true });
 
 initSeo(); // canonical e noindex: só o domínio novo aparece no Google
 initTheme();

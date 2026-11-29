@@ -8,6 +8,12 @@ const PUBLIC_PATHS = /^\/(baixar\/?)?$/i;
 export function initSeo(): void {
   if (typeof document === 'undefined' || typeof location === 'undefined') return;
   if (!/^https?:$/.test(location.protocol)) return; // app instalada (file:// / app://)
+  // www → domínio oficial (o Cloudflare Pages não faz redirecionamentos de
+  // domínio no _redirects; isto cobre o caso enquanto não há regra na zona).
+  if (location.hostname === 'www.lpsvendas.com.de') {
+    location.replace(`${SITE_ORIGIN}${location.pathname}${location.search}${location.hash}`);
+    return;
+  }
   const path = location.pathname.replace(/\/+$/, '') || '/';
   const canonical = `${SITE_ORIGIN}${path === '/' ? '/' : path}`;
   let link = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
