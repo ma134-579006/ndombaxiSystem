@@ -1,8 +1,8 @@
 # Publica a API no Render a cada merge na main que mexa na API.
-# O auto-deploy do próprio Render deixou de disparar (o webhook do GitHub não
-# chega ao Render), por isso usamos o "Deploy Hook" do serviço, guardado no
-# segredo RENDER_DEPLOY_HOOK (nunca no Git). No fim confirma no /health que a
-# produção já corre o commit novo.
+# 1) O próprio Render faz o deploy sozinho (serviço ligado ao GitHub, Auto-Deploy: On Commit).
+# 2) Reserva: se existir o segredo RENDER_DEPLOY_HOOK (nunca no Git), pede também o deploy por
+#    ele — o webhook do GitHub já falhou no passado. Sem o segredo, este passo só avisa.
+# No fim confirma no /health que a produção já corre o commit novo.
 name: Publicar API (Render)
 
 on:
@@ -32,10 +32,9 @@ jobs:
         env:
           HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
         run: |
-          if [ -z "$HOOK" ]; then echo "::error::Falta o segredo RENDER_DEPLOY_HOOK"; exit 1; fi
-          code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$HOOK")
-          echo "Render respondeu HTTP $code"
-          [ "$code" -ge 200 ] && [ "$code" -lt 300 ]
+          if [ -z "$HOOK" ]; then echo "::notice::Sem RENDER_DEPLOY_HOOK — conta com o Auto-Deploy do Render."; exit 0; fi
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$HOOK" || echo 000)
+          echo "Render respondeu HTTP $code (reserva; o Auto-Deploy também publica)"
 
       - name: Esperar que a produção corra este commit
         run: |
