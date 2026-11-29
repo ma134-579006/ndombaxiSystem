@@ -71,3 +71,5 @@ pnpm api:test
 2. `POST /api/v1/onboarding/register` → cria empresa (PENDING) + devolve senha temporária.
 3. `POST /api/v1/super-admin/tenants/:id/approve` (Bearer do super admin) → ACTIVE.
 4. `POST /api/v1/auth/login` com `companyCode` + email/senha temporária → tokens do tenant.
+
+<!-- teste da revisão automática do Claude -->
