@@ -1,0 +1,12 @@
+# Envio para o Railway (railway up): só o que o build da API precisa.
+# Os vídeos/imagens do ecrã de login e os builds locais não vão (ligação lenta).
+apps/web/public/media/
+apps/pos/public/media/
+**/dist/
+**/.test-build/
+**/release/
+qa/
+brand/
+*.mp4
+*.apk
+*.exe
