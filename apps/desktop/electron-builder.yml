@@ -84,6 +84,14 @@ win:
 
 nsis:
   oneClick: false
+  # Design profissional do instalador (imagens geradas por scripts/gen-installer-art.mjs)
+  # e assistente em português, com página de boas-vindas.
+  installerSidebar: installer/art/vendas-sidebar.bmp
+  uninstallerSidebar: installer/art/vendas-sidebar.bmp
+  installerHeader: installer/art/vendas-header.bmp
+  installerLanguages:
+    - pt_PT
+  language: "2070"
   # Fecha à força a app e o servidor local antes de instalar (ver o ficheiro).
   include: installer/installer.nsh
   perMachine: false          # instala no perfil do utilizador → não pede admin

@@ -19,3 +19,10 @@
   ; Dá tempo ao Windows para libertar os ficheiros antes de os substituir.
   Sleep 1500
 !macroend
+
+; Página de BOAS-VINDAS (com o painel lateral do design do instalador).
+!macro customWelcomePage
+  !define MUI_WELCOMEPAGE_TITLE "Bem-vindo ao LPS Vendas"
+  !define MUI_WELCOMEPAGE_TEXT "Gestão, caixa e faturação certificada pela AGT, num só programa — mesmo sem internet.$\r$\n$\r$\nEste assistente instala o LPS Vendas neste computador. Os dados que já existem são mantidos.$\r$\n$\r$\nClique em Seguinte para continuar."
+  !insertmacro MUI_PAGE_WELCOME
+!macroend
