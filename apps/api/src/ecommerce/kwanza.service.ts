@@ -234,10 +234,21 @@ export class KwanzaService implements OnModuleInit {
     })().catch(() => undefined).finally(() => { this.refreshing = null; });
     return this.refreshing;
   }
+  /**
+   * Responde JÁ com o retrato guardado e atualiza-o em segundo plano. Antes, cada pedido
+   * esperava que o retrato de TODAS as empresas fosse recopiado produto a produto; com o
+   * servidor longe da base de dados isso passava dos 30 s e a loja mostrava «Ainda sem
+   * produtos» (2026-11-29). Só espera quando ainda não há retrato nenhum.
+   */
+  private async refreshSoon(): Promise<void> {
+    const any = await this.prisma.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT COUNT(*)::int AS n FROM (SELECT 1 FROM ${T('kwanza_listings')} WHERE active = TRUE LIMIT 1) x`).catch(() => [{ n: 0 }]);
+    const p = this.refresh();
+    if (!any[0]?.n) await p;
+  }
 
   /** Um produto aberto pela ligação de um associado (ou sem associado): para o cliente sem conta. */
   async listing(companyCode: string, productCode: string, associateCode?: string) {
-    await this.refresh();
+    await this.refreshSoon();
     if (associateCode && /^[A-Za-z0-9]{6}$/.test(associateCode)) {
       const p = await this.posts({ companyCode, productCode, associateCode });
       if (p[0]) return p[0];
@@ -249,7 +260,7 @@ export class KwanzaService implements OnModuleInit {
   }
 
   async market(forAssociate = false) {
-    await this.refresh();
+    await this.refreshSoon();
     if (!forAssociate) return this.posts();
     const rows = await this.prisma.$queryRaw<Record<string, unknown>[]>(Prisma.sql`
       SELECT "companyCode", "companyName", "productCode", name, description, "imageUrl", gallery, category, "grossPrice", "listPrice", "inStock", "stockQty",
@@ -392,7 +403,7 @@ export class KwanzaService implements OnModuleInit {
   }
 
   async myAffiliations(a: AssociateRow) {
-    await this.refresh();
+    await this.refreshSoon();
     const rows = await this.prisma.$queryRaw<Record<string, unknown>[]>(Prisma.sql`
       SELECT f.id, f.status, f."productCode", f."commissionPct" AS "ownPct", f."markupPct", f.note, f.published, f."postImages", f."postVideo", f."postCaption",
              l."companyCode", l."companyName", l.name, l."imageUrl",

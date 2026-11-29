@@ -86,13 +86,17 @@ export function KwanzaApp() {
   // Associados veem todos os produtos; clientes sem sessão só os que já têm associado.
   useEffect(() => {
     setList(null);
-    kw.market(sess?.token).then(setList).catch(() => setList([]));
+    // Falha de rede/servidor: continua a carregar e tenta outra vez (antes mostrava
+    // «Ainda sem produtos», como se o marketplace estivesse vazio).
+    let retry = 0;
+    const first = () => kw.market(sess?.token).then(setList).catch(() => { retry = window.setTimeout(first, 5_000); });
+    void first();
     // Tempo real: preços, stock e publicações voltam a ser lidos sozinhos (sem recarregar a página).
     const again = () => { if (document.visibilityState === 'visible') kw.market(sess?.token).then(setList).catch(() => undefined); };
-    const t = window.setInterval(again, 10_000);
+    const t = window.setInterval(again, 20_000);
     document.addEventListener('visibilitychange', again);
     window.addEventListener('focus', again);
-    return () => { window.clearInterval(t); document.removeEventListener('visibilitychange', again); window.removeEventListener('focus', again); };
+    return () => { window.clearInterval(t); window.clearTimeout(retry); document.removeEventListener('visibilitychange', again); window.removeEventListener('focus', again); };
   }, [sess?.token]);
   // Mensagens por ler (associado), em tempo real.
   const [unread, setUnread] = useState(0);
