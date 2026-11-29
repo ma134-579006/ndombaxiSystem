@@ -69,9 +69,19 @@
     return btn;
   }
 
+  // SÓ nos ecrãs de login (pedido do utilizador, 2026-11-29): os dois logins (Gestão e
+  // Caixa) vivem dentro de .va-login. Noutros ecrãs (painel, caixa aberta, bloqueio,
+  // assistente…) a seta nunca aparece, mesmo que não se encontre o token.
+  function onLoginScreen() {
+    return !!document.querySelector('.va-login');
+  }
+  function blocked() {
+    return !!document.querySelector('[role="alertdialog"][aria-label="Atualização obrigatória"]');
+  }
+
   function update() {
     var b = ensure();
-    b.style.display = loggedIn() ? 'none' : 'flex';
+    b.style.display = onLoginScreen() && !loggedIn() && !blocked() ? 'flex' : 'none';
   }
 
   function start() {

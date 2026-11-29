@@ -1276,9 +1276,8 @@ a.fc-line:hover { color: #fff; }
 .fb-votes button { height: 34px; padding: 0 14px; gap: 7px; display: inline-flex; align-items: center; font-weight: 700; }
 
 /* Formulários do landing: o preenchimento automático do navegador não muda a cor dos campos. */
-.lp-field input:-webkit-autofill, .lp-field input:-webkit-autofill:hover, .lp-field input:-webkit-autofill:focus, .lp-field input:-webkit-autofill:active {
-  -webkit-box-shadow: 0 0 0 1000px #fff inset !important; box-shadow: 0 0 0 1000px #fff inset !important;
-  -webkit-text-fill-color: #0f172a !important; caret-color: #0f172a;
-  -webkit-transition: background-color 600000s 0s, color 600000s 0s; transition: background-color 600000s 0s, color 600000s 0s;
+.lp-field input:is(:autofill, :-webkit-autofill), .lp-field input:is(:autofill, :-webkit-autofill):is(:hover, :focus, :active) {
+  -webkit-transition: background-color 0s 600000s, color 0s 600000s !important;
+  transition: background-color 0s 600000s, color 0s 600000s !important;
+  filter: none;
 }
-.lp-field input:autofill { filter: none; background-color: #fff !important; }

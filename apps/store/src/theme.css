@@ -1175,23 +1175,19 @@ html.touch-ui .btn.sm { min-height: 40px; }
 .modal-x-auto { position: absolute; top: 10px; right: 10px; z-index: 5; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; border: 0; background: rgba(120,130,150,.18); color: var(--text, #141c4d); cursor: pointer; padding: 0; }
 .modal-x-auto:hover { background: rgba(120,130,150,.32); }
 
-/* PREENCHIMENTO AUTOMÁTICO (sugestões do navegador: e-mail, senha, nome…):
-   o campo mantém as SUAS cores em vez do fundo azul/amarelo do navegador, em
-   todos os logins, registos e formulários. O navegador força o fundo com
-   !important; uma sombra interior opaca pinta por cima e -webkit-text-fill-color
-   mantém o texto. Cada tipo de campo diz as suas cores em --af-bg/--af-fg (e o
-   anel de foco em --af-ring, porque esta sombra substitui a do foco). */
+/* PREENCHIMENTO AUTOMÁTICO (sugestões do navegador/Google: e-mail, senha, nome…):
+   o campo NUNCA muda de cor ao escolher uma sugestão. O navegador muda o fundo e
+   o texto por transição; um atraso enorme nessa transição faz com que a cor dele
+   nunca chegue a aparecer. O campo fica com o SEU fundo, texto, borda e anel de
+   foco, em qualquer tema — sem pintar uma cor fixa por cima (era isso que ainda
+   mudava a cor onde o fundo do campo não era igual à cor pintada).
+   filter: none anula o tom amarelado do Firefox. */
 :is(input, textarea, select):is(:autofill, :-webkit-autofill),
-:is(input, textarea, select):is(:autofill, :-webkit-autofill):hover {
-  box-shadow: inset 0 0 0 100vmax var(--af-bg, var(--surface)) !important;
-  -webkit-text-fill-color: var(--af-fg, var(--text)) !important;
-  caret-color: var(--af-fg, var(--text));
-  transition: background-color 600000s 0s, color 600000s 0s;
+:is(input, textarea, select):is(:autofill, :-webkit-autofill):is(:hover, :focus, :active) {
+  -webkit-transition: background-color 0s 600000s, color 0s 600000s !important;
+  transition: background-color 0s 600000s, color 0s 600000s !important;
+  filter: none;
 }
-:is(input, textarea, select):is(:autofill, :-webkit-autofill):focus {
-  box-shadow: inset 0 0 0 100vmax var(--af-bg, var(--surface)), var(--af-ring, 0 0 0 0 transparent) !important;
-}
-.field input { --af-ring: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, white); }
 /* "Lembrar-me" no login do cliente. */
 .remember-me { display: flex; align-items: center; gap: 8px; margin: 4px 0 12px; font-size: 14px; color: var(--text, #333); cursor: pointer; user-select: none; }
 .remember-me input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent, #1577eb); }
