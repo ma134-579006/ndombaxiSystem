@@ -9,7 +9,9 @@ export const envSchema = z.object({
     .enum(['development', 'test', 'production'])
     .default('development'),
   PORT: z.coerce.number().int().positive().default(3001),
-  API_PREFIX: z.string().default('api/v1'),
+  // Sem prefixo por omissão: as apps chamam /auth/login, /pos/... diretamente. Antes era 'api/v1'
+  // e bastava o alojamento descartar um API_PREFIX vazio para nenhuma rota responder.
+  API_PREFIX: z.string().default(''),
   CORS_ORIGINS: z
     .string()
     .default('http://localhost:3000')
