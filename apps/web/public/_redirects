@@ -1,1 +1,4 @@
-/*    /index.html   200
+# Sem regra «/* /index.html 200»: o sistema só usa «/» (com ?parâmetros) e
+# «/baixar» (baixar.html, gerado no build). Qualquer outro caminho cai no
+# 404.html e responde 404 a sério (antes era 200 com a landing = soft 404).
+/baixar/   /baixar   301

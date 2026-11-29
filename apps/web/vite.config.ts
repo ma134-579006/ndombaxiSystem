@@ -2,11 +2,12 @@ import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { dvhFallback } from '../../scripts/vite-dvh-fallback';
+import { seoPages } from './scripts/vite-seo-pages';
 
 // Painel de administração LPS Vendas. VITE_API_URL define a API.
 // `design.html` = style guide vivo do Design System (estático, sem dados).
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), seoPages()],
   // Fallback em vh para motores sem dvh (QA-023).
   css: { postcss: { plugins: [dvhFallback()] } },
   resolve: {
