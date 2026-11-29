@@ -1,0 +1,95 @@
+# Compila o instalador Windows LEGADO do LPS Vendas (Windows 7, 8 e 8.1; 64 e 32 bits).
+# Electron 22.3.27 (o último que corre no Windows 7/8) com o mesmo código
+# (src/main/compat.ts) e electron-builder-legacy.yml — sem servidor local.
+# Publica a release `windows7-latest` com:
+#   LPSVendas-Setup-win7-x64.exe   → plataforma `windows7`
+#   LPSVendas-Setup-win7-ia32.exe  → plataforma `windows7-32`
+# O servidor (ReleaseSyncService) lê esta release e torna-a OBRIGATÓRIA.
+name: Windows 7/8 build
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows7:
+    runs-on: windows-latest
+    env:
+      NDOMBAXI_API_URL: https://ndombaxi-api-bwwr.onrender.com
+      ELECTRON_LEGACY: 22.3.27
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # REGRA PERMANENTE: cada build publicada tem versão maior → bloqueia as anteriores.
+      - name: Versão automática desta build
+        shell: bash
+        run: node scripts/ci-version.mjs
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - name: Instalar dependências
+        run: pnpm install --frozen-lockfile
+      - name: Compilar pacotes partilhados
+        run: |
+          pnpm --filter @nexus/types build
+          pnpm --filter @nexus/update-core build
+          pnpm --filter @nexus/shop-link build
+          pnpm --filter @nexus/replication build
+          pnpm --filter @nexus/local-server build
+      - name: Compilar app (processo principal e frontends — sem servidor local)
+        working-directory: apps/desktop
+        run: |
+          pnpm build:main
+          pnpm prepare:resources
+      # Uma arquitetura de cada vez: o better-sqlite3 tem de vir para o ABI do
+      # Electron 22 e para a arquitetura certa antes de cada empacotamento.
+      - name: Gerar instaladores (x64 e ia32)
+        shell: bash
+        working-directory: apps/desktop
+        run: |
+          set -e
+          SQL="$(node -p "require('path').dirname(require.resolve('better-sqlite3/package.json'))")"
+          for arch in x64 ia32; do
+            echo "== $arch =="
+            (cd "$SQL" && rm -rf build && (npx --yes prebuild-install@7 --runtime=electron --target=$ELECTRON_LEGACY --arch=$arch --force \
+              || npx --yes node-gyp@10 rebuild --release --runtime=electron --target=$ELECTRON_LEGACY --arch=$arch --dist-url=https://electronjs.org/headers))
+            pnpm exec electron-builder --config electron-builder-legacy.yml --win --$arch --publish never
+          done
+          ls -la release-legacy
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lps-vendas-windows7
+          path: apps/desktop/release-legacy/*.exe
+          if-no-files-found: error
+      - name: Publicar instaladores (Releases → windows7-latest)
+        shell: bash
+        working-directory: apps/desktop/release-legacy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then echo "::error::Só se publica a partir de main (ref: $GITHUB_REF)."; exit 1; fi
+          cur=$(gh release view windows7-latest -R "$GITHUB_REPOSITORY" --json body -q .body 2>/dev/null | grep -oE 'Vers[^:]*: [0-9]+\.[0-9]+\.[0-9]+' | head -1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' || true)
+          if [ -n "$cur" ] && [ "$(printf '%s\n%s\n' "$cur" "$APP_VERSION" | sort -V | tail -1)" != "$APP_VERSION" ]; then
+            echo "::error::Versão $APP_VERSION é mais baixa do que a publicada ($cur) — não se substitui."; exit 1
+          fi
+          x64=$(ls LPSVendas-Setup-*-win7-x64.exe | head -1)
+          x86=$(ls LPSVendas-Setup-*-win7-ia32.exe | head -1)
+          cp "$x64" LPSVendas-Setup-win7-x64.exe
+          cp "$x86" LPSVendas-Setup-win7-ia32.exe
+          gh release delete windows7-latest --yes --cleanup-tag -R "$GITHUB_REPOSITORY" || true
+          gh release create windows7-latest "$x64" "$x86" LPSVendas-Setup-win7-x64.exe LPSVendas-Setup-win7-ia32.exe \
+            -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false \
+            --title "LPS Vendas para Windows 7/8 (mais recente)" \
+            --notes "Instalador do LPS Vendas para Windows 7, 8 e 8.1 (64 e 32 bits). Versão: ${APP_VERSION}. Commit ${GITHUB_SHA::7}, build #${GITHUB_RUN_NUMBER}. Trabalha ligado à nuvem (sem servidor local). Sem assinatura digital: na primeira instalação o Windows avisa — Mais informações → Executar mesmo assim."
+      - name: Bloquear versões anteriores (avisar o servidor)
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          for api in "$NDOMBAXI_API_URL" https://api-production-eb240263.up.railway.app; do
+            curl -fsS -X POST --max-time 90 "$api/downloads/sync" && break
+          done || echo "Servidor indisponível agora — sincroniza sozinho em até 10 min."
