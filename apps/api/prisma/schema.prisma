@@ -1100,3 +1100,14 @@ model KwanzaRules {
   @@map("kwanza_rules")
   @@schema("nexus_public")
 }
+
+/// «Vez» das tarefas automáticas quando há mais do que um servidor (Render + Railway na
+/// mesma base de dados): só quem tem a vez corre a tarefa; se cair, outro assume no fim.
+model SchedulerLease {
+  name   String   @id
+  holder String
+  until  DateTime
+
+  @@map("scheduler_leases")
+  @@schema("nexus_public")
+}

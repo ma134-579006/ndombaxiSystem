@@ -47,7 +47,7 @@ jobs:
       - name: Ping /health de 5 em 5 min (~5 h 45)
         if: steps.guard.outputs.skip != 'true'
         env:
-          BASE_URL: ${{ vars.KEEP_WARM_URL || 'https://lpsvendas-api.onrender.com' }}
+          BASE_URL: ${{ vars.KEEP_WARM_URL || 'https://ndombaxi-api-bwwr.onrender.com' }}
         run: |
           set -u
           URL="${BASE_URL%/}/health"
@@ -55,6 +55,8 @@ jobs:
           while [ "$(date +%s)" -lt "$fim" ]; do
             code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 90 -H 'origin: https://lpsvendas.com.de' "$URL" || echo 000)
             echo "$(date -u +%H:%M:%S) HTTP $code"
+            # Mantém também o Railway acordado (troca automática Render ⇄ Railway nas apps).
+            curl -s -o /dev/null --max-time 60 https://api-production-eb240263.up.railway.app/health || true
             if [ "$code" != "200" ]; then sleep 20; continue; fi
             sleep 300
           done

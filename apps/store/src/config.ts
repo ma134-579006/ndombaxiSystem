@@ -5,7 +5,9 @@
 // Se faltar, a app pede o código ao utilizador.
 const params = new URLSearchParams(typeof location !== 'undefined' ? location.search : '');
 
-const PROD_API_URL = 'https://lpsvendas-api.onrender.com';
+import { CLOUD_HOSTS, rememberedCloudApi, watchCloudApi } from './cloudApi';
+/** API na NUVEM: escolhida automaticamente entre o Render e o Railway (ver cloudApi.ts). */
+let PROD_API_URL = rememberedCloudApi();
 /**
  * Endereços de API ANTIGOS (serviços do Render já apagados). O Cloudflare Pages
  * ainda pode injetar um destes em VITE_API_URL — por exemplo nos builds de
@@ -13,7 +15,8 @@ const PROD_API_URL = 'https://lpsvendas-api.onrender.com';
  * serviço no Render. Sem acesso ao painel do Cloudflare, é o código que se
  * adapta: um endereço retirado é trocado pela API atual.
  */
-const RETIRED_API_HOSTS = ['ndombaxi-api-3nmz.onrender.com', 'ndombaxi-api-bwwr.onrender.com'];
+// Qualquer endereço da nuvem (atual ou antigo) segue a escolha automática.
+const RETIRED_API_HOSTS = CLOUD_HOSTS;
 function envApiUrl(): string | undefined {
   const v = import.meta.env.VITE_API_URL as string | undefined;
   if (!v) return undefined;
@@ -22,7 +25,7 @@ function envApiUrl(): string | undefined {
 // `import.meta.env.DEV` é CONSTANTE no build: o minificador elimina o ramo de
 // desenvolvimento e o literal `localhost:3000` não chega ao bundle (a barreira
 // dos builds das apps — prepare-web — procura-o e recusava o build).
-export const API_URL = (envApiUrl() ?? (import.meta.env.DEV ? 'http://localhost:3000' : PROD_API_URL)).replace(
+export let API_URL = (envApiUrl() ?? (import.meta.env.DEV ? 'http://localhost:3000' : PROD_API_URL)).replace(
   /\/$/,
   '',
 );
@@ -63,3 +66,12 @@ export const KWANZA_APP: { os: 'android' | 'windows'; version: string } | null =
     : Q.get('app') === 'kwanza' && /^(windows|android)$/.test(Q.get('appOs') ?? '') && /^\d+\.\d+\.\d+$/.test(Q.get('appVersion') ?? '')
       ? { os: Q.get('appOs') as 'android' | 'windows', version: Q.get('appVersion') as string }
       : null;
+
+/* Troca automática Render ⇄ Railway: quem usa a nuvem passa para o servidor que responde. */
+if (!import.meta.env.DEV) {
+  watchCloudApi(() => PROD_API_URL, (next) => {
+    const prev = PROD_API_URL;
+    PROD_API_URL = next;
+    if (API_URL === prev) API_URL = next;
+  });
+}

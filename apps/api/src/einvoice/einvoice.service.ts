@@ -25,6 +25,7 @@ import { decryptSecret, encryptSecret } from '../common/crypto/secret-box';
 import { luandaYear, signedEntryDate } from '../common/luanda-date';
 import type { Env } from '../config/env.validation';
 import { PrismaService } from '../prisma/prisma.service';
+import { withSchedulerLease } from '../common/scheduler-lease';
 
 const CFG_KEY = 'AGT_FE';
 const MAX_ATTEMPTS = 6;
@@ -116,7 +117,8 @@ export class EinvoiceService implements OnModuleInit, OnModuleDestroy {
     if (process.env.EINVOICE_SCHEDULER === 'off') return;
     const loop = () => {
       this.timer = setTimeout(async () => {
-        await this.tick().catch((e) => this.logger.warn(`tick: ${e instanceof Error ? e.message : e}`));
+        // Com dois servidores na mesma base de dados (Render + Railway), só um corre a tarefa.
+        await withSchedulerLease(this.prisma, 'einvoice', 10 * 60_000, () => this.tick()).catch((e) => this.logger.warn(`tick: ${e instanceof Error ? e.message : e}`));
         loop();
       }, TICK_MS);
       this.timer.unref?.();
