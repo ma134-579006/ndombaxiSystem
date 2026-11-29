@@ -4,6 +4,8 @@
  * páginas, o que BLOQUEIA scripts inline. Um script inline aqui não corria e os
  * cartões ficavam sem ação — foi exatamente o bug em que os cliques em
  * "Painel de Gestão" e "Caixa" não abriam nada. Servido de 'self', é permitido.
+ *
+ * Também: atalhos 1 (Gestão) e 2 (Caixa), estado da ligação e versão instalada.
  */
 (function () {
   function pick(moduleId) {
@@ -17,12 +19,33 @@
     }
   }
 
+  function net() {
+    var pill = document.getElementById('net'), t = document.getElementById('net-t');
+    if (!pill || !t) return;
+    var on = navigator.onLine !== false;
+    pill.className = on ? 'pill' : 'pill off';
+    t.textContent = on ? 'Ligado à internet' : 'Sem internet — pode vender na mesma';
+  }
+
   function wire() {
     var cards = document.querySelectorAll('.card');
     for (var i = 0; i < cards.length; i++) {
       (function (card) {
         card.addEventListener('click', function () { pick(card.getAttribute('data-module')); });
       })(cards[i]);
+    }
+    document.addEventListener('keydown', function (e) {
+      if (e.ctrlKey || e.altKey || e.metaKey) return;
+      if (document.getElementById('ndx-update')) return; // atualização obrigatória no ecrã
+      if (e.key === '1') pick('gestao');
+      else if (e.key === '2') pick('caixa');
+    });
+    net();
+    window.addEventListener('online', net);
+    window.addEventListener('offline', net);
+    var v = document.getElementById('ver');
+    if (v && window.ndombaxi && typeof window.ndombaxi.version === 'function') {
+      window.ndombaxi.version().then(function (x) { if (x) v.textContent = 'Versão ' + x; }, function () {});
     }
     // Marcador: prova que ESTE script correu sob a CSP do protocolo. Se a CSP
     // o bloqueasse (o bug dos módulos que não abriam), o atributo não existiria.
