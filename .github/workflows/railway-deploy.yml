@@ -1,0 +1,47 @@
+# Publica a API no Railway a cada merge na main que mexa na API — igual ao Render.
+# Os dois servidores usam a mesma base de dados; as apps trocam sozinhas entre eles
+# (apps/*/src/cloudApi.ts). Precisa do segredo RAILWAY_TOKEN (token do PROJETO no
+# Railway: Project Settings → Tokens), nunca no Git. No fim confirma no /health.
+name: Publicar API (Railway)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/api/**'
+      - 'packages/**'
+      - 'pnpm-lock.yaml'
+      - 'package.json'
+      - 'railway.json'
+  workflow_dispatch:
+
+concurrency:
+  group: railway-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Enviar para o Railway
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+        run: |
+          if [ -z "$RAILWAY_TOKEN" ]; then echo "::warning::Falta o segredo RAILWAY_TOKEN — deploy do Railway não feito."; exit 0; fi
+          npx -y @railway/cli@latest up --service api --detach --ci
+
+      - name: Esperar que o Railway responda
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS -m 10 https://api-production-eb240263.up.railway.app/health >/dev/null; then echo "Railway OK"; exit 0; fi
+            sleep 20
+          done
+          echo "::error::O Railway não respondeu em 20 minutos"; exit 1
