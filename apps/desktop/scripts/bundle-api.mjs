@@ -37,6 +37,8 @@ const OPCIONAIS_AUSENTES = [
   '@nestjs/microservices',
   '@nestjs/microservices/microservices-module',
   'class-transformer/storage',
+  // O `pg` (backup completo da base) só carrega o cliente nativo se lhe pedirem `pg.native`.
+  'pg-native',
 ];
 
 function contarFicheiros(dir) {
