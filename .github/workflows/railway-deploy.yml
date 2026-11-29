@@ -1,7 +1,8 @@
 # Publica a API no Railway a cada merge na main que mexa na API — igual ao Render.
 # Os dois servidores usam a mesma base de dados; as apps trocam sozinhas entre eles
-# (apps/*/src/cloudApi.ts). Precisa do segredo RAILWAY_TOKEN (token do PROJETO no
-# Railway: Project Settings → Tokens), nunca no Git. No fim confirma no /health.
+# (cloudApi.ts em web, pos e store). Precisa de um token do
+# Railway de CONTA (Account → Tokens), guardado no segredo RAILWAY_API_TOKEN,
+# nunca no Git. No fim confirma no /health.
 name: Publicar API (Railway)
 
 on:
@@ -33,9 +34,10 @@ jobs:
           node-version: 20
       - name: Enviar para o Railway
         env:
-          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_API_TOKEN: ${{ secrets.RAILWAY_API_TOKEN }}
         run: |
-          if [ -z "$RAILWAY_TOKEN" ]; then echo "::warning::Falta o segredo RAILWAY_TOKEN — deploy do Railway não feito."; exit 0; fi
+          if [ -z "$RAILWAY_API_TOKEN" ]; then echo "::warning::Falta o segredo RAILWAY_API_TOKEN — deploy do Railway não feito."; exit 0; fi
+          npx -y @railway/cli@latest link --project dd393613-fb91-4784-9454-2aaf92b545d9 --environment 5a9ed6f4-7cf0-44f9-999a-e58c16afe627 --service api
           npx -y @railway/cli@latest up --service api --detach --ci
 
       - name: Esperar que o Railway responda
