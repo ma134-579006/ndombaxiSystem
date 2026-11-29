@@ -34,6 +34,15 @@ win:
 
 nsis:
   oneClick: false
+  # Design profissional do instalador (imagens geradas por scripts/gen-installer-art.mjs)
+  # e assistente em português, com página de boas-vindas.
+  installerSidebar: installer/art/kwanza-sidebar.bmp
+  uninstallerSidebar: installer/art/kwanza-sidebar.bmp
+  installerHeader: installer/art/kwanza-header.bmp
+  installerLanguages:
+    - pt_PT
+  language: "2070"
+  include: installer/kwanza.nsh
   perMachine: false
   allowToChangeInstallationDirectory: true
   allowElevation: true
