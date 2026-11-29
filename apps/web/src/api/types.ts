@@ -1433,6 +1433,16 @@ export interface ServicesDashboard {
   mechanic?: { scheduledToday: number; awaitingApproval: number; avgWorkMinutes: number };
 }
 
+// ── Backup completo da base de dados (Super Admin) ───────────
+export interface PlatformBackupRunRow {
+  id: string; kind: 'MANUAL' | 'AUTO'; status: 'RUNNING' | 'OK' | 'FAILED'; startedAt: string; finishedAt: string | null;
+  sizeBytes: number; sha256: string; tables: number; rows: number; location: string; error: string; by: string;
+}
+export interface PlatformBackupOverview {
+  autoEnabled: boolean; hasPassphrase: boolean; updatedAt: string; updatedBy: string;
+  lastAutoOkAt: string | null; overdue: boolean; runs: PlatformBackupRunRow[];
+}
+
 // ── Gestão de Downloads das aplicações (Super Admin) ─────────
 export type AppPlatform = 'windows' | 'windows7' | 'windows7-32' | 'android' | 'android-loja' | 'android-kwanza' | 'windows-kwanza' | 'ios';
 export interface AppReleaseRow {

@@ -101,6 +101,7 @@ const MailSettings = lazyRetry(() => import('./sections/MailSettings').then((m) 
 const Downloads = lazyRetry(() => import('./sections/Downloads').then((m) => ({ default: m.Downloads })));
 const DownloadWizard = lazyRetry(() => import('./sections/DownloadWizard').then((m) => ({ default: m.DownloadWizard })));
 const Backup = lazyRetry(() => import('./sections/Backup').then((m) => ({ default: m.Backup })));
+const PlatformBackup = lazyRetry(() => import('./sections/PlatformBackup').then((m) => ({ default: m.PlatformBackup })));
 const BackupRestore = lazyRetry(() => import('./sections/BackupRestore').then((m) => ({ default: m.BackupRestore })));
 const Migration = lazyRetry(() => import('./sections/Migration').then((m) => ({ default: m.Migration })));
 
@@ -123,6 +124,7 @@ const PLATFORM_NAV: NavItem[] = [
   { key: 'integrations', label: 'Integrações', icon: IconPlug },
   { key: 'mail', label: 'E-mail (SMTP)', icon: IconMail },
   { key: 'downloads', label: 'Gestão de Downloads', icon: IconDownload },
+  { key: 'db-backup', label: 'Backup da base de dados', icon: IconDatabase },
 ];
 
 // min: nível mínimo de papel (0=mais poder). 1=COMPANY_ADMIN, 2=REGIONAL_MANAGER,
@@ -278,6 +280,7 @@ function PlatformPanel() {
       {section === 'integrations' ? <Integrations /> : null}
       {section === 'mail' ? <MailSettings /> : null}
       {section === 'downloads' ? <Downloads onOpenWizard={() => setSection('downloads-wizard')} /> : null}
+      {section === 'db-backup' ? <PlatformBackup /> : null}
       {section === 'downloads-wizard' ? <DownloadWizard onDone={() => setSection('downloads')} onCancel={() => setSection('downloads')} /> : null}
       {section === 'profile' ? <Profile /> : null}
       {/* Super Admin: o mesmo botão de mensagens abre as conversas de suporte. */}

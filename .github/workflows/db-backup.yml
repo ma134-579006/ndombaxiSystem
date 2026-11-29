@@ -1,0 +1,92 @@
+# BACKUP AUTOMÁTICO DIÁRIO da base de dados COMPLETA (Super Admin → Backup da base de dados).
+#
+# De hora a hora pergunta à API se o backup automático está ligado e se o do dia já foi
+# feito. Se faltar, pede o backup completo CIFRADO (AES-256-GCM com a palavra-passe
+# definida no Super Admin) e guarda-o como artefacto desta execução durante 90 dias.
+# Não usa segredos: a API confirma pelo token OIDC do GitHub que o pedido vem MESMO deste
+# workflow, deste repositório, no ramo main (um fork ou PR é recusado).
+# O ficheiro .lpsbk abre-se no Super Admin («Abrir backup automático») com a palavra-passe.
+name: Backup automático da base de dados
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  id-token: write
+  actions: read
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Escolher o servidor e ver se o backup do dia falta
+        id: st
+        shell: bash
+        run: |
+          set -u
+          # Railway primeiro: o tráfego do Render gratuito (5 GB/mês) é o que se esgota.
+          for api in https://api-production-eb240263.up.railway.app https://ndombaxi-api-bwwr.onrender.com; do
+            if curl -fsS -m 20 "$api/health" | grep -q '"status":"ok"'; then
+              s=$(curl -fsS -m 60 "$api/platform-backup/auto/status" || echo '{}')
+              echo "Servidor: $api → $s"
+              echo "api=$api" >> "$GITHUB_OUTPUT"
+              if echo "$s" | grep -q '"due":true'; then echo "due=1" >> "$GITHUB_OUTPUT"; else echo "due=0" >> "$GITHUB_OUTPUT"; fi
+              exit 0
+            fi
+          done
+          echo "::warning::Nenhum servidor da API respondeu — tenta-se outra vez na próxima hora."
+          echo "due=0" >> "$GITHUB_OUTPUT"
+
+      - name: Gerar o backup completo cifrado
+        if: steps.st.outputs.due == '1'
+        id: dump
+        shell: bash
+        env:
+          API: ${{ steps.st.outputs.api }}
+        run: |
+          set -euo pipefail
+          TOKEN=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=lps-backup" | jq -r .value)
+          echo "::add-mask::$TOKEN"
+          name="lps-backup-$(date -u +%Y-%m-%d_%H%M).sql.gz.lpsbk"
+          mkdir -p out
+          code=$(curl -sS -m 3000 -o "out/$name" -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "$API/platform-backup/auto/dump")
+          size=$(stat -c %s "out/$name")
+          echo "HTTP $code · $size bytes"
+          if [ "$code" != "200" ]; then head -c 400 "out/$name"; echo; exit 1; fi
+          # Um backup cifrado começa sempre por "LPSBK1" e acaba na etiqueta GCM (16 bytes).
+          [ "$(head -c 6 "out/$name")" = "LPSBK1" ] || { echo "::error::Ficheiro sem o cabeçalho LPSBK1"; exit 1; }
+          [ "$size" -gt 1000 ] || { echo "::error::Backup demasiado pequeno"; exit 1; }
+          sha256sum "out/$name"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - name: Guardar o backup (artefacto, 90 dias)
+        if: steps.st.outputs.due == '1'
+        id: up
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.dump.outputs.name }}
+          path: out/${{ steps.dump.outputs.name }}
+          retention-days: 90
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Avisar a API (feito ou falhou)
+        if: always() && steps.st.outputs.due == '1'
+        shell: bash
+        env:
+          API: ${{ steps.st.outputs.api }}
+          OK: ${{ steps.dump.outcome == 'success' && steps.up.outcome == 'success' }}
+        run: |
+          # Token novo: o do início pode já ter expirado durante um backup demorado.
+          TOKEN=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=lps-backup" | jq -r .value)
+          echo "::add-mask::$TOKEN"
+          body=$(jq -nc --argjson ok "$OK" '{ok: $ok, error: (if $ok then null else "O passo de gerar ou guardar falhou — ver a execução no GitHub." end)}')
+          curl -fsS -m 60 -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d "$body" "$API/platform-backup/auto/done" || true
