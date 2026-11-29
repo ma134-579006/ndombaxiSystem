@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 
 const shell = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repo = path.resolve(shell, '..', '..');
-const API_URL = process.env.NDOMBAXI_API_URL || 'https://ndombaxi-api-bwwr.onrender.com';
+const API_URL = process.env.NDOMBAXI_API_URL || 'https://lpsvendas-api.onrender.com';
 const VERSION = JSON.parse(fs.readFileSync(path.join(repo, 'apps', 'desktop', 'package.json'), 'utf-8')).version;
 const www = path.join(shell, 'www');
 // LPS_APP=kwanza → a app abre diretamente o marketplace LPS Kwanza.

@@ -155,6 +155,33 @@ export function readFileProgress(file: File, mode: 'dataURL' | 'text' = 'dataURL
   });
 }
 
+/**
+ * Reduz uma foto (data URL) para no máximo `max` px no lado maior, em WebP (mantém a
+ * transparência). As fotos dos produtos viajam dentro das listas (Caixa, lojas, painel):
+ * de ~2 MB passam a ~50–150 KB — o tráfego da API caía no limite do alojamento.
+ * Se o navegador não conseguir (formato estranho, SVG, GIF animado), devolve a original.
+ */
+export function shrinkImage(dataUrl: string, max = 1000, quality = 0.82): Promise<string> {
+  if (!/^data:image\/(png|jpe?g|webp|bmp)/i.test(dataUrl)) return Promise.resolve(dataUrl);
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const k = Math.min(1, max / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+        const ctx = c.getContext('2d'); if (!ctx) { resolve(dataUrl); return; }
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        let out = c.toDataURL('image/webp', quality);
+        if (!out.startsWith('data:image/webp')) out = c.toDataURL('image/jpeg', quality);
+        resolve(out.length < dataUrl.length ? out : dataUrl);
+      } catch { resolve(dataUrl); }
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+
 /** Grava um Blob no disco (descarregamento). */
 function saveBlobToDisk(blob: Blob, fileName: string): void {
   const url = URL.createObjectURL(blob);

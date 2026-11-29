@@ -4,6 +4,9 @@ import { ConfigService } from '@nestjs/config';
 import { Logger, ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
+type CompressionFilter = (req: unknown, res: { getHeader(n: string): unknown }) => boolean;
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const compression = require('compression') as ((o?: { threshold?: number; filter?: CompressionFilter }) => (req: unknown, res: unknown, next: () => void) => void) & { filter: CompressionFilter };
 import { json, urlencoded } from 'express';
 import { AppModule } from './app.module';
 import type { Env } from './config/env.validation';
@@ -26,6 +29,10 @@ async function bootstrap(): Promise<void> {
     (app.getHttpAdapter().getInstance() as { set(k: string, v: unknown): void }).set('trust proxy', hops);
   }
   app.use(helmet());
+  // gzip: as listas (produtos, catálogos, relatórios) saem 70–90 % mais pequenas — o plano
+  // gratuito do Render tem 5 GB/mês de tráfego e foi suspenso por os ultrapassar.
+  // Os fluxos em tempo real (SSE) não se comprimem: a compressão reteria os eventos.
+  app.use(compression({ threshold: 1024, filter: (req, res) => !String(res.getHeader('Content-Type') ?? '').includes('text/event-stream') && compression.filter(req, res) }));
   // 50 MB: os ficheiros de migração (Excel/CSV/SAF-T XML/.sql) chegam como
   // base64 (infla ~33%), logo um ficheiro binário de ~30 MB precisa de ~40 MB
   // de corpo. Sem esta folga, ficheiros grandes davam 413 ("erro de servidor").

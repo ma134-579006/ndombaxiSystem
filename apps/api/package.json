@@ -35,11 +35,13 @@
     "@nestjs/throttler": "^6.2.1",
     "@nestjs/websockets": "^10.4.4",
     "@nexus/agt-xml": "workspace:*",
+    "@nexus/replication": "workspace:*",
     "@nexus/types": "workspace:*",
     "@prisma/client": "^5.20.0",
     "argon2": "^0.41.1",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.1",
+    "compression": "^1.8.1",
     "express": "^4.21.2",
     "helmet": "^8.0.0",
     "nestjs-pino": "^4.1.0",
@@ -55,8 +57,7 @@
     "socket.io": "^4.8.0",
     "uuid": "^10.0.0",
     "xlsx": "0.18.5",
-    "zod": "^3.23.8",
-    "@nexus/replication": "workspace:*"
+    "zod": "^3.23.8"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.4",
