@@ -1,6 +1,6 @@
 import { PermissionsTable, type PermArea } from '../components/PermissionsTable';
 import { UserAvatar } from '../components/UserAvatar';
-import { confirmDialog, runBulk, readFileProgress } from '../components/feedback';
+import { confirmDialog, runBulk, readFileProgress, shrinkImage } from '../components/feedback';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import {
@@ -153,7 +153,7 @@ export function Employees() {
   const onPickPhoto = (file: File | undefined) => {
     if (!file) return;
     if (file.size > 1_800_000) { setFormError('Foto demasiado grande (máx. ~1,8 MB).'); return; }
-    void readFileProgress(file).then((data) => setForm((f) => ({ ...f, photoUrl: data })));
+    void readFileProgress(file).then((data) => shrinkImage(data, 400)).then((data) => setForm((f) => ({ ...f, photoUrl: data })));
   };
 
   const save = async () => {

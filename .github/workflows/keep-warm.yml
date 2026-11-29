@@ -47,7 +47,7 @@ jobs:
       - name: Ping /health de 5 em 5 min (~5 h 45)
         if: steps.guard.outputs.skip != 'true'
         env:
-          BASE_URL: ${{ vars.KEEP_WARM_URL || 'https://ndombaxi-api-bwwr.onrender.com' }}
+          BASE_URL: ${{ vars.KEEP_WARM_URL || 'https://lpsvendas-api.onrender.com' }}
         run: |
           set -u
           URL="${BASE_URL%/}/health"

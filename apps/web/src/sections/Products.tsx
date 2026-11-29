@@ -1,4 +1,4 @@
-import { confirmDialog, runBulk, toast, readFileProgress } from '../components/feedback';
+import { confirmDialog, runBulk, toast, readFileProgress, shrinkImage } from '../components/feedback';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import type { CreateProductInput, IvaCode, ManagerProduct, WarehouseRow } from '../api/types';
@@ -345,11 +345,12 @@ export function Products() {
 
   const onPickImage = (file: File | undefined) => {
     if (!file) return;
-    if (file.size > 1_500_000) {
-      setFormError('Imagem demasiado grande (máx. ~1,5 MB).');
+    // A foto é reduzida antes de gravar (shrinkImage): aceita fotos de telemóvel.
+    if (file.size > 15_000_000) {
+      setFormError('Imagem demasiado grande (máx. 15 MB).');
       return;
     }
-    void readFileProgress(file).then((data) => setForm((f) => ({ ...f, imageUrl: data })));
+    void readFileProgress(file).then((data) => shrinkImage(data)).then((data) => setForm((f) => ({ ...f, imageUrl: data })));
   };
 
   const save = async () => {

@@ -1,6 +1,6 @@
 // URL base da API NEXUS. Configurável por VITE_API_URL (substituído no build).
 /** API de produção — último recurso quando o build não injeta a URL. */
-const PROD_API_URL = 'https://ndombaxi-api-bwwr.onrender.com';
+const PROD_API_URL = 'https://lpsvendas-api.onrender.com';
 /**
  * Endereços de API ANTIGOS (serviços do Render já apagados). O Cloudflare Pages
  * ainda pode injetar um destes em VITE_API_URL — por exemplo nos builds de
@@ -8,7 +8,7 @@ const PROD_API_URL = 'https://ndombaxi-api-bwwr.onrender.com';
  * serviço no Render. Sem acesso ao painel do Cloudflare, é o código que se
  * adapta: um endereço retirado é trocado pela API atual.
  */
-const RETIRED_API_HOSTS = ['ndombaxi-api-3nmz.onrender.com'];
+const RETIRED_API_HOSTS = ['ndombaxi-api-3nmz.onrender.com', 'ndombaxi-api-bwwr.onrender.com'];
 function envApiUrl(): string | undefined {
   const v = import.meta.env.VITE_API_URL as string | undefined;
   if (!v) return undefined;
