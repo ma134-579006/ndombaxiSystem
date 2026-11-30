@@ -286,16 +286,23 @@ export function PosPage() {
   // Igual, mas como ESTADO: só muda no render em que o carrinho do novo operador já
   // está no ecrã — a persistência e o envio ao servidor esperam por ele (nunca gravam
   // o carrinho/cliente do operador anterior na chave do novo).
-  const [loadedKey, setLoadedKey] = useState<string | null>(cartKey);
+  // No arranque: só conta como carregado se o localStorage TINHA o carrinho; senão o
+  // efeito de troca de chave lê primeiro a cópia de segurança (IndexedDB) e só depois
+  // se grava/sincroniza — um `[]` nunca apaga o rascunho do servidor por engano.
+  const initialStored = useMemo(
+    () => (cartKey ? parseStoredCart<Product>(readLocal(cartKey)) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+  const [loadedKey, setLoadedKey] = useState<string | null>(initialStored ? cartKey : null);
   // Cópia guardada mais recente (com updatedAt/syncedAt) — base da hidratação (B-01).
   const storedRef = useRef<StoredCart<Product> | null>(null);
   // O próximo conteúdo gravado veio do SERVIDOR → já está sincronizado.
   const fromServerRef = useRef(false);
   const [cart, setCart] = useState<CartLine[]>(() => {
-    const s = cartKey ? parseStoredCart<Product>(readLocal(cartKey)) : null;
-    storedRef.current = s;
-    loadedKeyRef.current = cartKey;
-    return s?.lines ?? [];
+    storedRef.current = initialStored;
+    loadedKeyRef.current = initialStored ? cartKey : null;
+    return initialStored?.lines ?? [];
   });
   const cartRef = useRef(cart);
   cartRef.current = cart;
