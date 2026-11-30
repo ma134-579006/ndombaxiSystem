@@ -88,6 +88,10 @@ public class LpsUpdater extends Plugin {
         busy = true;
         final long expected = call.getData().optLong("size", 0L);
         final String sha = call.getString("sha256", "");
+        if (sha == null || !sha.matches("[0-9a-fA-F]{64}")) {
+            call.reject("A versão publicada ainda não tem verificação (SHA-256)");
+            return;
+        }
         new Thread(() -> {
             HttpURLConnection c = null;
             try {
@@ -140,7 +144,7 @@ public class LpsUpdater extends Plugin {
                 }
                 if (total > 0 && received != total) throw new Exception("Download incompleto");
                 // Integridade: o SHA-256 publicado pelo GitHub tem de bater certo.
-                if (sha != null && sha.matches("[0-9a-fA-F]{64}")) {
+                {
                     StringBuilder hex = new StringBuilder();
                     for (byte b : md.digest()) hex.append(String.format("%02x", b));
                     if (!hex.toString().equalsIgnoreCase(sha)) {

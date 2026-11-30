@@ -125,7 +125,8 @@ const mb = (b: number) => { const v = Math.max(0, b) / 1048576; return `${v.toFi
 function AutoInstall({ block }: { block: Official }) {
   const desk = deskHost();
   const plugin = block.downloadUrl && /\.apk$/i.test(block.downloadUrl) ? androidUpdater() : null;
-  const suportado = !!desk || !!plugin;
+  // Falha FECHADA: sem instalador oficial com SHA-256 publicado → botão manual.
+  const suportado = (!!desk || !!plugin) && !!block.sha256 && !!block.downloadUrl;
   const [fase, setFase] = useState<'espera' | 'descarregar' | 'instalar' | 'erro'>('espera');
   const [p, setP] = useState<Prog>({ received: 0, total: block.fileSize });
   const [erro, setErro] = useState('');
@@ -170,12 +171,9 @@ function AutoInstall({ block }: { block: Official }) {
     void iniciar();
     const tenta = () => {
       if (aCorrer.current || document.visibilityState !== 'visible') return;
-      if (concluido.current) {
-        // Android: voltou à app sem instalar (instalador cancelado) → oferece repetir.
-        if (!desk) { concluido.current = false; setErro('A instalação não foi concluída. Toque em «Tentar de novo» e depois em «Instalar».'); setFase('erro'); }
-        return;
-      }
-      void iniciar();
+      // Android: voltou à app sem instalar (instalador cancelado) → oferece repetir.
+      // Depois de um erro não se repete sozinho.
+      if (concluido.current && !desk) { concluido.current = false; setErro('A instalação não foi concluída. Toque em «Tentar de novo» e depois em «Instalar».'); setFase('erro'); }
     };
     const online = () => { if (!aCorrer.current && !concluido.current && esperaRede.current) void iniciar(); };
     window.addEventListener('online', online);

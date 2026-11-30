@@ -22,7 +22,7 @@ export function AutoUpdatePanel({ release, onManual }: { release: OfficialReleas
   // ao ecrã NÃO podem disparar outra descarga (nem um segundo instalador).
   const concluido = useRef(false);
   const esperaRede = useRef(false);
-  const suportado = autoInstallSupported();
+  const suportado = autoInstallSupported(release);
   const android = autoInstallIsAndroid();
 
   const iniciar = useCallback(async () => {
@@ -46,17 +46,14 @@ export function AutoUpdatePanel({ release, onManual }: { release: OfficialReleas
     void iniciar();
     const tenta = () => {
       if (aCorrer.current || document.visibilityState !== 'visible') return;
-      if (concluido.current) {
-        // Android: a app voltou ao ecrã mas continua na versão antiga → o
-        // instalador do sistema foi cancelado. Oferece repetir (sem forçar).
-        if (android) {
-          concluido.current = false;
-          setErro('A instalação não foi concluída. Toque em «Tentar de novo» e depois em «Instalar».');
-          setFase('erro');
-        }
-        return;
+      // Android: a app voltou ao ecrã mas continua na versão antiga → o
+      // instalador do sistema foi cancelado. Oferece repetir (sem forçar).
+      // Depois de um ERRO não se repete sozinho (seriam dezenas de MB de cada vez).
+      if (concluido.current && android) {
+        concluido.current = false;
+        setErro('A instalação não foi concluída. Toque em «Tentar de novo» e depois em «Instalar».');
+        setFase('erro');
       }
-      void iniciar();
     };
     // A rede a voltar só retoma quando se estava à espera dela (não repete por cima de um erro).
     const online = () => { if (!aCorrer.current && !concluido.current && esperaRede.current) void iniciar(); };

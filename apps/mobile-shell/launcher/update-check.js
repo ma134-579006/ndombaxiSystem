@@ -151,7 +151,6 @@
           errEl.style.display = 'block'; retry.style.display = 'block'; manualBtn.style.display = 'block';
           return;
         }
-        if (!finished && retry.style.display === 'block') start();
       });
       setTimeout(start, 300);
     }
@@ -164,7 +163,9 @@
   function desktopCheck(u) {
     u.check().then(function (d) {
       if (!d || d.state !== 'mandatory' || !d.release) return;
-      var canInstall = typeof u.install === 'function' && typeof d.release.downloadUrl === 'string';
+      // Falha FECHADA: só instala sozinho com instalador oficial E SHA-256 publicado.
+      var canInstall = typeof u.install === 'function' && typeof d.release.downloadUrl === 'string'
+        && typeof d.release.sha256 === 'string' && /^[0-9a-f]{64}$/i.test(d.release.sha256);
       show({
         installed: d.current || '',
         version: d.release.version,
@@ -185,6 +186,7 @@
   function androidInstaller(url, size, sha256) {
     var cap = window.Capacitor, plugin = cap && cap.Plugins && cap.Plugins.LpsUpdater;
     if (!plugin || typeof url !== 'string' || url.indexOf(OFFICIAL_RELEASES) !== 0 || !/\.apk$/i.test(url)) return null;
+    if (!/^[0-9a-f]{64}$/i.test(sha256 || '')) return null; // sem SHA-256 publicado → botão manual
     return function (onProgress, done) {
       plugin.canInstall().then(function (r) {
         if (r && r.allowed === false) {

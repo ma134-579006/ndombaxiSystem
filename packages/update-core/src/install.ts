@@ -52,8 +52,10 @@ function androidPlugin(): LpsUpdaterPlugin | null {
 }
 
 /** Esta app sabe atualizar-se sozinha? (apps antigas: não → página de downloads). */
-export function autoInstallSupported(): boolean {
-  return !!desktopHost() || !!androidPlugin();
+export function autoInstallSupported(release?: { sha256?: string | null; downloadUrl?: string | null }): boolean {
+  if (!desktopHost() && !androidPlugin()) return false;
+  // Falha FECHADA: sem instalador oficial com SHA-256 publicado → botão manual.
+  return !release || (!!release.sha256 && isOfficialInstallerUrl(release.downloadUrl));
 }
 
 /** No Android o sistema pede «Instalar» e, no fim, «Abrir» (o Android 10+ não deixa reabrir sozinho). */
@@ -89,6 +91,7 @@ export async function autoInstall(
     const plugin = androidPlugin();
     if (plugin) {
       if (!isOfficialInstallerUrl(release.downloadUrl)) return { ok: false, error: 'Sem instalador oficial publicado' };
+      if (!release.sha256) return { ok: false, error: 'A versão publicada ainda não tem verificação (SHA-256)' };
       const perm = await plugin.canInstall().catch(() => ({ allowed: true }));
       if (!perm.allowed) {
         await plugin.openInstallPermission().catch(() => undefined);

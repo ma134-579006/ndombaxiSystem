@@ -213,20 +213,24 @@ export async function installUpdate(onProgress: (p: InstallProgress) => void): P
   if (aInstalar) return { ok: false, error: 'A atualização já está em curso' };
   aInstalar = true;
   try {
-    let d = ultimaDecisao;
-    if (!d?.release?.downloadUrl) d = await checkForUpdates();
+    // Dados FRESCOS: o instalador «*-latest» muda a cada publicação; o hash e o
+    // tamanho têm de ser os da versão que está lá agora.
+    let d = await checkForUpdates();
+    if (!d.release) d = ultimaDecisao ?? d;
     const rel = d?.state === 'none' ? null : d?.release;
     const url = rel?.downloadUrl;
     if (!rel || !isOfficialInstallerUrl(url) || !/\.exe$/i.test(url)) {
       return { ok: false, error: 'Sem instalador oficial publicado para este computador' };
     }
+    // Sem hash publicado não se instala sozinho (falha FECHADA): fica o botão manual.
+    if (!rel.sha256) return { ok: false, error: 'A versão publicada ainda não tem verificação (SHA-256)' };
     const dir = path.join(app.getPath('temp'), 'LPS-Atualizacao');
     fs.mkdirSync(dir, { recursive: true });
     for (const f of fs.readdirSync(dir)) { try { fs.unlinkSync(path.join(dir, f)); } catch { /* em uso */ } }
     const dest = path.join(dir, `Atualizacao-${rel.version.replace(/[^\d.]/g, '')}.exe`);
     const sha = await download(url, dest, rel.fileSize ?? 0, onProgress);
     // Integridade: o SHA-256 publicado pelo GitHub tem de bater certo.
-    if (rel.sha256 && sha !== rel.sha256) {
+    if (sha !== rel.sha256) {
       try { fs.unlinkSync(dest); } catch { /* ignora */ }
       return { ok: false, error: 'O ficheiro descarregado não é o oficial (verificação falhou)' };
     }

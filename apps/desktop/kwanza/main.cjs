@@ -148,12 +148,14 @@ ipcMain.handle('kwanza:update-install', async (e) => {
     const url = rel && rel.downloadUrl;
     if (!rel || rel.platform !== 'windows-kwanza' || cmpVer(app.getVersion(), rel.version) >= 0) return { ok: false, error: 'Já está na versão mais recente' };
     if (typeof url !== 'string' || !url.startsWith(OFFICIAL) || !/\.exe$/i.test(url) || url.includes('..')) return { ok: false, error: 'Sem instalador oficial publicado' };
+    // Sem hash publicado não se instala sozinho (falha FECHADA).
+    if (typeof rel.sha256 !== 'string' || !/^[0-9a-f]{64}$/i.test(rel.sha256)) return { ok: false, error: 'A versão publicada ainda não tem verificação (SHA-256)' };
     const dir = path.join(app.getPath('temp'), 'LPS-Kwanza-Atualizacao');
     fs.mkdirSync(dir, { recursive: true });
     for (const f of fs.readdirSync(dir)) { try { fs.unlinkSync(path.join(dir, f)); } catch { /* em uso */ } }
     const dest = path.join(dir, 'Atualizacao.exe');
     const sha = await download(url, dest, Number(rel.fileSize) || 0, (p) => { if (!e.sender.isDestroyed()) e.sender.send('kwanza:update-progress', p); });
-    if (typeof rel.sha256 === 'string' && /^[0-9a-f]{64}$/i.test(rel.sha256) && sha !== rel.sha256.toLowerCase()) {
+    if (sha !== rel.sha256.toLowerCase()) {
       try { fs.unlinkSync(dest); } catch { /* ignora */ }
       return { ok: false, error: 'O ficheiro descarregado não é o oficial (verificação falhou)' };
     }
