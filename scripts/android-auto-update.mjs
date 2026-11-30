@@ -270,6 +270,7 @@ public class LpsUpdater extends Plugin {
                 s.fsync(out);
             }
             Intent st = new Intent(getContext(), LpsInstallStatus.class);
+            st.putExtra("apk", apk.getAbsolutePath());
             int flags = android.app.PendingIntent.FLAG_UPDATE_CURRENT
                 | (android.os.Build.VERSION.SDK_INT >= 31 ? android.app.PendingIntent.FLAG_MUTABLE : 0);
             android.app.PendingIntent pend = android.app.PendingIntent.getBroadcast(getContext(), id, st, flags);
@@ -290,17 +291,39 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInstaller;
+import android.net.Uri;
+import androidx.core.content.FileProvider;
+import java.io.File;
 
-/** Resultado da instalação: se o sistema pedir confirmação (1.ª vez), mostra-a já. */
+/**
+ * Resultado da instalação silenciosa:
+ *  • o sistema pede confirmação (1.ª vez) → mostra-a já;
+ *  • falhou (assinatura, espaço, política do aparelho…) → abre o instalador
+ *    clássico com o mesmo ficheiro já verificado — nunca fica parado.
+ */
 public class LpsInstallStatus extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
         int st = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -999);
-        if (st != PackageInstaller.STATUS_PENDING_USER_ACTION) return;
-        Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
-        if (confirm == null) return;
-        confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        try { context.startActivity(confirm); } catch (Exception ignored) { }
+        if (st == PackageInstaller.STATUS_SUCCESS) return;
+        if (st == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
+            if (confirm == null) return;
+            confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try { context.startActivity(confirm); } catch (Exception ignored) { }
+            return;
+        }
+        String path = intent.getStringExtra("apk");
+        if (path == null) return;
+        File apk = new File(path);
+        if (!apk.exists()) return;
+        try {
+            Uri uri = FileProvider.getUriForFile(context, context.getPackageName() + ".fileprovider", apk);
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(uri, "application/vnd.android.package-archive");
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(i);
+        } catch (Exception ignored) { }
     }
 }
 `;

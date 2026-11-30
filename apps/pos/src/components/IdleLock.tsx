@@ -24,8 +24,7 @@ export function IdleLock({ photo, name, role }: { photo: string | null; name: st
     try {
       const t = Number(localStorage.getItem('lps.lockAfterUpdate') || 0);
       if (!t) return false;
-      localStorage.removeItem('lps.lockAfterUpdate');
-      return Date.now() - t < 24 * 60 * 60 * 1000;
+      return Date.now() - t < 24 * 60 * 60 * 1000; // apagado só ao desbloquear
     } catch { return false; }
   });
   const [now, setNow] = useState(() => new Date());
@@ -114,6 +113,7 @@ export function IdleLock({ photo, name, role }: { photo: string | null; name: st
         const r = await api.verifyPin(pin); // sem dados p/ re-login → verifica na sessão atual
         if (!r.ok) throw new ApiError(401, 'PIN incorreto. Tenta novamente.');
       }
+      try { localStorage.removeItem('lps.lockAfterUpdate'); } catch { /* ignora */ }
       setLocked(false); setPin('');
     } catch (e) {
       const m = e instanceof ApiError

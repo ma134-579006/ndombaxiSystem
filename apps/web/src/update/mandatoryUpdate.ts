@@ -146,8 +146,6 @@ class MandatoryUpdate {
     // atualização desaparecia a meio — o caixa abria na versão antiga.
     if (raw === null) return;
     const decision = decideUpdate(current, raw, { platform });
-    // Uma vez bloqueado, só a versão nova instalada desbloqueia.
-    if (this.state.blocking && decision.state !== 'mandatory') return;
     this.emit({ decision });
     if (decision.state === 'mandatory') this.beginDrain();
   }

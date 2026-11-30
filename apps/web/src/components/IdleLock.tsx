@@ -57,8 +57,7 @@ function lockedAfterUpdate(): boolean {
   try {
     const t = Number(localStorage.getItem('lps.lockAfterUpdate') || 0);
     if (!t) return false;
-    localStorage.removeItem('lps.lockAfterUpdate');
-    return Date.now() - t < 24 * 60 * 60 * 1000;
+    return Date.now() - t < 24 * 60 * 60 * 1000; // apagado só ao desbloquear
   } catch { return false; }
 }
 
@@ -175,7 +174,7 @@ export function IdleLock({ photo, name, role }: { photo: string | null; name: st
         }
         ok = off.ok;
       }
-      if (ok) { setLocked(false); setPw(''); }
+      if (ok) { try { localStorage.removeItem('lps.lockAfterUpdate'); } catch { /* ignora */ } setLocked(false); setPw(''); }
       else { setErr('Senha incorreta. Tenta novamente.'); setPw(''); inputRef.current?.focus(); }
     } catch (e) {
       setErr(e instanceof ApiError ? e.message : 'Não foi possível validar. Tenta de novo.');
