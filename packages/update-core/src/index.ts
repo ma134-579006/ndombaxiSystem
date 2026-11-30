@@ -9,6 +9,8 @@ export {
   compareVersions,
   decideUpdate,
   isSafeDownloadPage,
+  isOfficialInstallerUrl,
+  OFFICIAL_RELEASES_PREFIX,
   isUsableVersion,
   parseRelease,
   type DecideOptions,
@@ -16,6 +18,14 @@ export {
   type UpdateDecision,
   type UpdateState,
 } from './decide';
+
+export {
+  autoInstall,
+  autoInstallSupported,
+  formatMb,
+  type InstallProgress,
+  type InstallResult,
+} from './install';
 
 export {
   readyToBlock,

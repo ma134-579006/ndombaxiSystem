@@ -16,6 +16,7 @@
  */
 import React, { useEffect, useState } from 'react';
 import { mandatoryUpdate, type UpdateGateState } from './mandatoryUpdate';
+import { AutoUpdatePanel } from './AutoUpdatePanel';
 
 interface DesktopUpdateApi { update?: { openDownloadPage?(): Promise<void> } }
 
@@ -168,22 +169,15 @@ export function UpdateGate() {
 
         <Melhorias notes={d.release.notes} fixes={d.release.fixes} />
 
-        <button
-          type="button"
-          autoFocus
-          disabled={aAbrir}
-          onClick={() => {
+        {/* ATUALIZAÇÃO AUTOMÁTICA: barra 0–100 % (MB reais); no fim fecha e reabre. */}
+        <AutoUpdatePanel
+          release={d.release}
+          onManual={() => {
+            if (aAbrir) return;
             setAAbrir(true);
             void openOfficialPage(d.release!.downloadPageUrl!);
           }}
-          style={{
-            width: '100%', marginTop: 26, height: 52, borderRadius: 999, border: 0,
-            background: '#2430E8', color: '#fff', fontSize: 16, fontWeight: 700,
-            cursor: aAbrir ? 'default' : 'pointer', opacity: aAbrir ? 0.75 : 1,
-          }}
-        >
-          {aAbrir ? 'A abrir a página de downloads…' : 'Atualizar Agora'}
-        </button>
+        />
 
         <div style={{ marginTop: 14, fontSize: 12, textAlign: 'center', opacity: 0.55 }}>
           Todo o seu trabalho já foi enviado e guardado em segurança.

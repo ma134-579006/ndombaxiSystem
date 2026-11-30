@@ -1,23 +1,27 @@
 /**
  * Atualização obrigatória NO LANÇADOR (o primeiro ecrã: escolher Gestão ou Caixa).
  *
- * Bug corrigido (2026-11-27, «o do Android não está a pedir»): a verificação só
- * corria DENTRO da Gestão e da Caixa. A app abre sempre no lançador, que não
- * perguntava nada ao servidor — e no Android a CSP do lançador (`default-src
- * 'self'`) nem deixava falar com a API. Quem ficava no lançador, ou abria um
- * módulo com operações por enviar, nunca via o pedido de atualização.
+ * ATUALIZAÇÃO AUTOMÁTICA (regra permanente do produto): quando há versão nova,
+ * o ecrã mostra uma barra 0–100 % com os MB reais e descarrega-a SOZINHO; no
+ * fim a app fecha e reabre já na versão nova.
+ *   • Windows (Electron): o processo principal descarrega o instalador oficial
+ *     (`ndombaxi.update.install`), corre-o em silêncio e reabre a app;
+ *   • Android (Capacitor): o plugin nativo `LpsUpdater` descarrega o APK oficial
+ *     e abre o instalador do sistema (o Android exige um toque em «Instalar»);
+ *     depois a app reabre sozinha.
+ * Apps sem esta capacidade mantêm o botão para a página oficial de downloads.
  *
- * O mesmo ficheiro serve as duas apps:
- *   • Windows (Electron): pergunta ao processo principal (`ndombaxi.update.check`);
- *   • Android (Capacitor): pergunta à API oficial, com a versão gravada no
- *     empacotamento (`native-flag.js`: __NDOMBAXI_APP_VERSION__ e __NDOMBAXI_API_URL__).
+ * Histórico (2026-11-27): a verificação só corria dentro da Gestão e da Caixa —
+ * quem ficava no lançador nunca via a atualização. O mesmo ficheiro serve o
+ * Windows e o Android (copiado para o desktop por prepare-resources.mjs).
  *
  * Regras (iguais a @nexus/update-core): sem resposta do servidor não se tranca;
- * só uma versão MAIOR do canal de produção tranca; o botão só abre páginas https.
- * ES5 de propósito: corre em WebViews antigas.
+ * só uma versão MAIOR do canal de produção tranca; só se instala de releases
+ * oficiais do GitHub do projeto. ES5 de propósito: corre em WebViews antigas.
  */
 (function () {
   var OFFICIAL_PAGE = 'https://lpsvendas.com.de/baixar';
+  var OFFICIAL_RELEASES = 'https://github.com/ma134-579006/ndombaxiSystem/releases/download/';
   var EVERY_MS = 15 * 60 * 1000;
   var shown = false;
 
@@ -31,23 +35,31 @@
   }
   var VER = /^\d+(\.\d+)*$/;
 
-  function show(installed, version, page, open) {
+  function mb(bytes) {
+    var v = Math.max(0, bytes) / (1024 * 1024);
+    return v.toFixed(v >= 100 ? 0 : 1).replace('.', ',') + ' MB';
+  }
+
+  /**
+   * opts: { installed, version, total, install(onProgress, done), manual() }
+   * `install` ausente → app antiga: só o botão para a página de downloads.
+   */
+  function show(opts) {
     if (shown) return;
     shown = true;
-    var wrap = document.createElement('div');
+    function el(tag, css, text) { var e = document.createElement(tag); e.style.cssText = css; if (text) e.textContent = text; return e; }
+    var wrap = el('div', 'position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;'
+      + 'padding:20px;background:rgba(6,10,21,.94);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;');
     wrap.setAttribute('role', 'alertdialog');
     wrap.setAttribute('aria-modal', 'true');
     wrap.setAttribute('aria-label', 'Atualização obrigatória');
     wrap.id = 'ndx-update';
-    wrap.style.cssText = 'position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;'
-      + 'padding:20px;background:rgba(6,10,21,.94);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;';
-    var card = document.createElement('div');
-    card.style.cssText = 'width:100%;max-width:420px;max-height:100%;overflow:auto;background:#0f1630;border:1px solid rgba(255,255,255,.12);'
-      + 'border-radius:18px;padding:24px;color:#e2e8f0;box-shadow:0 20px 60px rgba(0,0,0,.5);text-align:center;';
-    function el(tag, css, text) { var e = document.createElement(tag); e.style.cssText = css; if (text) e.textContent = text; return e; }
+    var card = el('div', 'width:100%;max-width:420px;max-height:100%;overflow:auto;background:#0f1630;border:1px solid rgba(255,255,255,.12);'
+      + 'border-radius:18px;padding:24px;color:#e2e8f0;box-shadow:0 20px 60px rgba(0,0,0,.5);text-align:center;');
     card.appendChild(el('div', 'font-size:13px;font-weight:700;letter-spacing:.04em;color:#94a3b8;text-transform:uppercase;', 'LPS Vendas'));
     card.appendChild(el('h1', 'font-size:22px;font-weight:700;color:#fff;margin:8px 0 10px;', 'Nova versão disponível'));
-    card.appendChild(el('p', 'font-size:15px;line-height:1.5;color:#cbd5e1;margin:0 0 18px;', 'Para continuar é obrigatório atualizar.'));
+    card.appendChild(el('p', 'font-size:15px;line-height:1.5;color:#cbd5e1;margin:0 0 18px;',
+      opts.install ? 'A atualizar automaticamente. A app vai fechar e reabrir sozinha.' : 'Para continuar é obrigatório atualizar.'));
     var vers = el('div', 'display:flex;gap:10px;margin-bottom:20px;');
     function box(label, value, hi) {
       var b = el('div', 'flex:1;min-width:0;padding:10px;border-radius:12px;background:' + (hi ? 'rgba(67,83,255,.22)' : 'rgba(255,255,255,.06)') + ';');
@@ -55,56 +67,162 @@
       b.appendChild(el('div', 'font-size:17px;font-weight:700;color:#fff;overflow-wrap:anywhere;', value));
       return b;
     }
-    vers.appendChild(box('Versão instalada', installed, false));
-    vers.appendChild(box('Nova versão', version, true));
+    vers.appendChild(box('Versão instalada', opts.installed, false));
+    vers.appendChild(box('Nova versão', opts.version, true));
     card.appendChild(vers);
-    var btn = el('button', 'width:100%;padding:14px;border:0;border-radius:12px;background:#2430e8;color:#fff;font-size:16px;font-weight:700;cursor:pointer;', 'Atualizar Agora');
-    btn.type = 'button';
-    btn.addEventListener('click', function () { btn.disabled = true; open(page); });
-    card.appendChild(btn);
+    var btnCss = 'width:100%;padding:14px;border:0;border-radius:12px;background:#2430e8;color:#fff;font-size:16px;font-weight:700;cursor:pointer;';
+
+    if (!opts.install) {
+      var btn = el('button', btnCss, 'Atualizar Agora');
+      btn.type = 'button';
+      btn.addEventListener('click', function () { btn.disabled = true; opts.manual(); });
+      card.appendChild(btn);
+    } else {
+      // ── Barra 0–100 % ────────────────────────────────────────────────
+      var head = el('div', 'display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:14px;font-weight:600;text-align:left;');
+      var label = el('span', 'min-width:0;', 'A descarregar…');
+      var pctEl = el('span', 'font-size:22px;font-weight:800;color:#fff;', '0%');
+      head.appendChild(label); head.appendChild(pctEl);
+      var track = el('div', 'margin-top:10px;height:12px;border-radius:999px;background:rgba(255,255,255,.10);overflow:hidden;');
+      track.setAttribute('role', 'progressbar');
+      track.setAttribute('aria-valuemin', '0');
+      track.setAttribute('aria-valuemax', '100');
+      track.setAttribute('aria-label', 'Progresso da atualização');
+      var bar = el('div', 'width:0;height:100%;border-radius:999px;background:linear-gradient(90deg,#2430E8,#22d3ee);transition:width .25s ease;');
+      track.appendChild(bar);
+      var sizeEl = el('div', 'margin-top:8px;font-size:13px;color:#94a3b8;text-align:left;', opts.total ? '0 MB de ' + mb(opts.total) : '');
+      var errEl = el('div', 'margin-top:12px;font-size:14px;color:#fca5a5;display:none;');
+      var retry = el('button', btnCss + 'margin-top:16px;display:none;', 'Tentar de novo');
+      retry.type = 'button';
+      var manualBtn = el('button', 'display:none;margin:12px auto 0;background:transparent;border:0;color:#c7d2fe;font-size:14px;text-decoration:underline;cursor:pointer;', 'Descarregar manualmente');
+      manualBtn.type = 'button';
+      manualBtn.addEventListener('click', function () { opts.manual(); });
+      card.appendChild(head); card.appendChild(track); card.appendChild(sizeEl);
+      card.appendChild(errEl); card.appendChild(retry); card.appendChild(manualBtn);
+
+      var running = false;
+      var lastTotal = opts.total || 0;
+      var setPct = function (received, total) {
+        var t = total || lastTotal;
+        if (t) lastTotal = t;
+        var pct = t > 0 ? Math.min(100, Math.floor(received / t * 100)) : 0;
+        bar.style.width = pct + '%';
+        pctEl.textContent = pct + '%';
+        track.setAttribute('aria-valuenow', String(pct));
+        sizeEl.textContent = t > 0 ? mb(received) + ' de ' + mb(t) : mb(received);
+      };
+      var start = function () {
+        if (running) return;
+        if (navigator.onLine === false) { label.textContent = 'À espera de ligação à internet…'; return; }
+        running = true;
+        errEl.style.display = 'none'; retry.style.display = 'none'; manualBtn.style.display = 'none';
+        bar.style.background = 'linear-gradient(90deg,#2430E8,#22d3ee)';
+        label.textContent = 'A descarregar a versão ' + opts.version;
+        opts.install(setPct, function (err) {
+          running = false;
+          if (!err) {
+            setPct(lastTotal || 1, lastTotal || 1);
+            label.textContent = 'A instalar… a app vai fechar e reabrir sozinha';
+            return;
+          }
+          label.textContent = 'Não foi possível concluir a atualização';
+          bar.style.background = '#ef4444';
+          errEl.textContent = err;
+          errEl.style.display = 'block'; retry.style.display = 'block'; manualBtn.style.display = 'block';
+        });
+      };
+      retry.addEventListener('click', start);
+      window.addEventListener('online', start);
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible' && retry.style.display === 'block') start();
+      });
+      setTimeout(start, 300);
+    }
     wrap.appendChild(card);
     document.body.appendChild(wrap);
     document.documentElement.setAttribute('data-update', 'mandatory');
   }
 
-  // ── Windows (Electron): o processo principal já sabe perguntar e abrir a página.
+  // ── Windows (Electron): o processo principal pergunta, descarrega e instala.
   function desktopCheck(u) {
     u.check().then(function (d) {
       if (!d || d.state !== 'mandatory' || !d.release) return;
-      show(d.current || '', d.release.version, d.release.downloadPageUrl, function () { u.openDownloadPage(); });
+      var canInstall = typeof u.install === 'function' && typeof d.release.downloadUrl === 'string';
+      show({
+        installed: d.current || '',
+        version: d.release.version,
+        total: d.release.fileSize || 0,
+        manual: function () { u.openDownloadPage(); },
+        install: canInstall ? function (onProgress, done) {
+          var off = typeof u.onProgress === 'function' ? u.onProgress(function (p) { onProgress(p.received, p.total); }) : null;
+          u.install().then(function (r) {
+            if (off) off();
+            done(r && r.ok ? null : ((r && r.error) || 'Falha ao atualizar'));
+          }, function () { if (off) off(); done('Falha ao atualizar'); });
+        } : null,
+      });
     }, function () { /* sem resposta: não se tranca */ });
   }
 
   // ── Android (Capacitor).
+  function androidInstaller(url, size) {
+    var cap = window.Capacitor, plugin = cap && cap.Plugins && cap.Plugins.LpsUpdater;
+    if (!plugin || typeof url !== 'string' || url.indexOf(OFFICIAL_RELEASES) !== 0 || !/\.apk$/i.test(url)) return null;
+    return function (onProgress, done) {
+      plugin.canInstall().then(function (r) {
+        if (r && r.allowed === false) {
+          plugin.openInstallPermission();
+          done('Permita «Instalar apps desconhecidas» para o LPS e volte à app.');
+          return;
+        }
+        var sub = plugin.addListener('progress', function (p) { onProgress(p.received, p.total || size); });
+        plugin.install({ url: url, size: size || 0 }).then(function () {
+          Promise.resolve(sub).then(function (s) { if (s && s.remove) s.remove(); });
+          done(null);
+        }, function (e) {
+          Promise.resolve(sub).then(function (s) { if (s && s.remove) s.remove(); });
+          done((e && e.message) || 'Falha ao descarregar');
+        });
+      }, function () { done('Falha ao preparar a atualização'); });
+    };
+  }
+
   function mobileCheck() {
     var installed = window.__NDOMBAXI_APP_VERSION__, api = window.__NDOMBAXI_API_URL__;
     var platform = window.__NDOMBAXI_APP_PLATFORM__ || 'android';
     if (typeof installed !== 'string' || !VER.test(installed)) return;
-    // O servidor do build e, se não responder, os da nuvem por ordem (Render, depois Railway).
-    var bases = [api, 'https://ndombaxi-api-bwwr.onrender.com', 'https://api-production-eb240263.up.railway.app']
+    // O servidor do build e, se não responder, os da nuvem por ordem (Railway primeiro — o Render está suspenso).
+    var bases = [api, 'https://api-production-eb240263.up.railway.app', 'https://ndombaxi-api-bwwr.onrender.com']
       .filter(function (b, i, all) { return typeof b === 'string' && /^https:\/\//.test(b) && all.indexOf(b) === i; });
     tryBase(0);
     function tryBase(i) {
-    if (i >= bases.length) return;
-    var xhr = new XMLHttpRequest();
-    xhr.open('GET', bases[i].replace(/\/$/, '') + '/downloads/latest?platform=' + encodeURIComponent(platform) + '&_=' + Date.now());
-    xhr.timeout = 10000;
-    xhr.setRequestHeader('Accept', 'application/json');
-    xhr.onerror = xhr.ontimeout = function () { tryBase(i + 1); };
-    xhr.onload = function () {
-      if (xhr.status !== 200) { tryBase(i + 1); return; }
-      var r; try { r = JSON.parse(xhr.responseText); } catch (e) { return; }
-      if (!r || r.platform !== platform || typeof r.version !== 'string' || !VER.test(r.version)) return;
-      if (r.channel && r.channel !== 'production') return;
-      if (cmp(installed, r.version) >= 0) return;
-      var page = typeof r.downloadPageUrl === 'string' && /^https:\/\/\S+$/i.test(r.downloadPageUrl) ? r.downloadPageUrl : OFFICIAL_PAGE;
-      show(installed, r.version, page, function (url) {
-        window.open(url, '_blank');
-        var cap = window.Capacitor, exit = cap && cap.Plugins && cap.Plugins.App && cap.Plugins.App.exitApp;
-        if (exit) setTimeout(function () { exit(); }, 1200);
-      });
-    };
-    xhr.send();
+      if (i >= bases.length) return;
+      var xhr = new XMLHttpRequest();
+      xhr.open('GET', bases[i].replace(/\/$/, '') + '/downloads/latest?platform=' + encodeURIComponent(platform) + '&_=' + Date.now());
+      xhr.timeout = 10000;
+      xhr.setRequestHeader('Accept', 'application/json');
+      xhr.onerror = xhr.ontimeout = function () { tryBase(i + 1); };
+      xhr.onload = function () {
+        if (xhr.status !== 200) { tryBase(i + 1); return; }
+        var r; try { r = JSON.parse(xhr.responseText); } catch (e) { return; }
+        if (!r || r.platform !== platform || typeof r.version !== 'string' || !VER.test(r.version)) return;
+        if (r.channel && r.channel !== 'production') return;
+        if (cmp(installed, r.version) >= 0) return;
+        var page = typeof r.downloadPageUrl === 'string' && /^https:\/\/\S+$/i.test(r.downloadPageUrl) ? r.downloadPageUrl : OFFICIAL_PAGE;
+        var size = typeof r.fileSize === 'number' && r.fileSize > 0 ? r.fileSize : 0;
+        show({
+          installed: installed,
+          version: r.version,
+          total: size,
+          install: androidInstaller(r.downloadUrl, size),
+          manual: function () {
+            window.open(page, '_blank');
+            var cap = window.Capacitor, exit = cap && cap.Plugins && cap.Plugins.App && cap.Plugins.App.exitApp;
+            if (exit) setTimeout(function () { exit(); }, 1200);
+          },
+        });
+      };
+      xhr.send();
     }
   }
 

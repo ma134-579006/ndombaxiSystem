@@ -7,8 +7,10 @@
  * (a mesma regra do LPS Vendas). Sem rede mostra um ecrã para tentar de novo.
  * Ligações de fora (WhatsApp, lojas, comprovativos) abrem no navegador do sistema.
  */
-const { app, BrowserWindow, Menu, shell, nativeTheme } = require('electron');
+const { app, BrowserWindow, Menu, shell, nativeTheme, ipcMain, net } = require('electron');
 const path = require('node:path');
+const fs = require('node:fs');
+const { spawn } = require('node:child_process');
 
 const ORIGIN = 'https://loja.lpsvendas.com.de';
 const START = `${ORIGIN}/kwanza?app=kwanza&appOs=windows&appVersion=${app.getVersion()}`;
@@ -32,7 +34,10 @@ function createWindow() {
     width: 1280, height: 820, minWidth: 380, minHeight: 560,
     title: 'LPS Kwanza', backgroundColor: '#ffffff', show: false, autoHideMenuBar: true,
     icon: path.join(__dirname, 'icon.ico'),
-    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
+    webPreferences: {
+      contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false,
+      preload: path.join(__dirname, 'preload.cjs'),
+    },
   });
   Menu.setApplicationMenu(null);
   win.once('ready-to-show', () => win.show());
@@ -51,6 +56,83 @@ function createWindow() {
   });
   void win.loadURL(START);
 }
+
+// ── ATUALIZAÇÃO AUTOMÁTICA (regra permanente) ────────────────────────────────
+// A página pede; AQUI é que se confirma a versão publicada e o instalador
+// oficial (releases do GitHub do projeto), se descarrega com progresso, se corre
+// o instalador em silêncio e a app reabre na versão nova.
+const APIS = ['https://api-production-eb240263.up.railway.app', 'https://ndombaxi-api-bwwr.onrender.com'];
+const OFFICIAL = 'https://github.com/ma134-579006/ndombaxiSystem/releases/download/';
+let installing = false;
+
+function cmpVer(a, b) {
+  const pa = String(a).split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = String(b).split('.').map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0);
+    if (d) return d < 0 ? -1 : 1;
+  }
+  return 0;
+}
+
+async function latestRelease() {
+  for (const base of APIS) {
+    try {
+      const r = await net.fetch(`${base}/downloads/latest?platform=windows-kwanza`, { cache: 'no-store' });
+      if (r.ok) return await r.json();
+    } catch { /* tenta o seguinte */ }
+  }
+  return null;
+}
+
+function download(url, dest, expected, onProgress) {
+  return new Promise((resolve, reject) => {
+    const req = net.request({ url, method: 'GET', redirect: 'follow' });
+    req.on('response', (res) => {
+      if (res.statusCode !== 200) { reject(new Error(`HTTP ${res.statusCode}`)); return; }
+      const h = Number([].concat(res.headers['content-length'] || [])[0]);
+      const total = h > 0 ? h : expected;
+      const out = fs.createWriteStream(dest);
+      let received = 0; let last = 0;
+      res.on('data', (c) => {
+        received += c.length; out.write(c);
+        const now = Date.now();
+        if (now - last > 120) { last = now; onProgress({ received, total }); }
+      });
+      res.on('end', () => out.end(() => {
+        onProgress({ received, total: total || received });
+        if (total > 0 && received !== total) reject(new Error('Download incompleto')); else resolve();
+      }));
+      res.on('error', (e) => { out.destroy(); reject(e); });
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+ipcMain.handle('kwanza:update-install', async (e) => {
+  if (!String(e.senderFrame?.url || '').startsWith(`${ORIGIN}/kwanza`)) return { ok: false, error: 'Origem não autorizada' };
+  if (installing) return { ok: false, error: 'A atualização já está em curso' };
+  installing = true;
+  try {
+    const rel = await latestRelease();
+    const url = rel && rel.downloadUrl;
+    if (!rel || rel.platform !== 'windows-kwanza' || cmpVer(app.getVersion(), rel.version) >= 0) return { ok: false, error: 'Já está na versão mais recente' };
+    if (typeof url !== 'string' || !url.startsWith(OFFICIAL) || !/\.exe$/i.test(url) || url.includes('..')) return { ok: false, error: 'Sem instalador oficial publicado' };
+    const dir = path.join(app.getPath('temp'), 'LPS-Kwanza-Atualizacao');
+    fs.mkdirSync(dir, { recursive: true });
+    for (const f of fs.readdirSync(dir)) { try { fs.unlinkSync(path.join(dir, f)); } catch { /* em uso */ } }
+    const dest = path.join(dir, 'Atualizacao.exe');
+    await download(url, dest, Number(rel.fileSize) || 0, (p) => { if (!e.sender.isDestroyed()) e.sender.send('kwanza:update-progress', p); });
+    spawn(dest, ['/S', '--force-run'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    setTimeout(() => app.quit(), 700);
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: (err && err.message) || 'Falha ao atualizar' };
+  } finally {
+    installing = false;
+  }
+});
 
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 app.whenReady().then(createWindow);

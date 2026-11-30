@@ -30,6 +30,10 @@ export interface OfficialRelease {
   version: string;
   minSupported: string | null;
   downloadPageUrl: string | null;
+  /** Instalador oficial (só releases do GitHub do projeto) — atualização automática. */
+  downloadUrl: string | null;
+  /** Tamanho do instalador em bytes (a barra 0–100 % mostra «X MB de Y MB»). */
+  fileSize: number | null;
   notes: string[];
   fixes: string[];
   mandatory: boolean;
@@ -77,6 +81,20 @@ export function isSafeDownloadPage(url: unknown): url is string {
   return typeof url === 'string' && /^https:\/\/[^\s]+$/i.test(url.trim());
 }
 
+/**
+ * Releases oficiais: o ÚNICO sítio de onde as apps aceitam descarregar e
+ * instalar sozinhas. Um servidor comprometido não consegue pôr a app a instalar
+ * um executável de outro lado.
+ */
+export const OFFICIAL_RELEASES_PREFIX = 'https://github.com/ma134-579006/ndombaxiSystem/releases/download/';
+
+export function isOfficialInstallerUrl(url: unknown): url is string {
+  return typeof url === 'string'
+    && url.startsWith(OFFICIAL_RELEASES_PREFIX)
+    && /^[^\s?#]+\.(exe|apk)$/i.test(url)
+    && !url.includes('..');
+}
+
 function asStringArray(v: unknown): string[] {
   return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
 }
@@ -98,6 +116,8 @@ export function parseRelease(raw: unknown, expectedPlatform: string): OfficialRe
     version: (r.version as string).trim(),
     minSupported: isUsableVersion(r.minSupported) ? r.minSupported.trim() : null,
     downloadPageUrl: isSafeDownloadPage(r.downloadPageUrl) ? r.downloadPageUrl.trim() : null,
+    downloadUrl: isOfficialInstallerUrl(r.downloadUrl) ? r.downloadUrl : null,
+    fileSize: typeof r.fileSize === 'number' && Number.isFinite(r.fileSize) && r.fileSize > 0 ? Math.round(r.fileSize) : null,
     notes: asStringArray(r.notes),
     fixes: asStringArray(r.fixes),
     mandatory: r.mandatory === true,

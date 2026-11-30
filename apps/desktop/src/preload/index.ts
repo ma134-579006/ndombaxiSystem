@@ -94,6 +94,13 @@ const api = {
   update: {
     check: (): Promise<unknown> => ipcRenderer.invoke('ndombaxi:update-check'),
     openDownloadPage: (): Promise<void> => ipcRenderer.invoke('ndombaxi:update-open'),
+    /** Atualização automática: descarrega (com progresso), instala e reabre a app. */
+    install: (): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('ndombaxi:update-install'),
+    onProgress: (fn: (p: { received: number; total: number }) => void): (() => void) => {
+      const handler = (_e: unknown, p: { received: number; total: number }) => fn(p);
+      ipcRenderer.on('ndombaxi:update-progress', handler);
+      return () => { ipcRenderer.off('ndombaxi:update-progress', handler); };
+    },
     /** Avisa quando o processo principal encontra uma versão nova. */
     onAvailable: (fn: (verdict: unknown) => void): (() => void) => {
       const handler = (_e: unknown, verdict: unknown) => fn(verdict);

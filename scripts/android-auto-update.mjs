@@ -1,0 +1,238 @@
+/**
+ * ATUALIZAÇÃO AUTOMÁTICA NO ANDROID (regra permanente do produto).
+ *
+ * Usado pelos `patch-android.mjs` das apps Android (LPS Vendas, LPS Loja e LPS
+ * Kwanza), DEPOIS do `cap add/sync android` — a pasta `android/` é gerada no CI.
+ *
+ * Acrescenta ao projeto nativo:
+ *   • plugin `LpsUpdater` (Capacitor): descarrega o APK oficial com PROGRESSO
+ *     (bytes recebidos / total → a barra 0–100 % da app) e abre o instalador do
+ *     sistema. Só aceita APKs das releases oficiais do GitHub (https);
+ *   • `LpsUpdateReceiver`: quando o Android acaba de instalar a versão nova
+ *     (MY_PACKAGE_REPLACED), volta a ABRIR a app sozinho;
+ *   • manifesto: REQUEST_INSTALL_PACKAGES, o recetor e o FileProvider com a
+ *     pasta de cache (onde fica o APK descarregado).
+ *
+ * O Android exige SEMPRE um toque do utilizador em «Instalar» (regra do sistema
+ * para apps fora da Play Store) — não há forma legítima de o evitar.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+
+/** Releases oficiais: o único sítio de onde a app aceita instalar. */
+export const OFFICIAL_RELEASES = 'https://github.com/ma134-579006/ndombaxiSystem/releases/download/';
+
+function findMainActivity(dir) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) { const r = findMainActivity(p); if (r) return r; }
+    else if (e.name === 'MainActivity.java') return p;
+  }
+  return null;
+}
+
+const plugin = (pkg) => `package ${pkg};
+
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.Settings;
+import androidx.core.content.FileProvider;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+
+/** Atualização automática: descarrega o APK oficial com progresso e abre o instalador. */
+@CapacitorPlugin(name = "LpsUpdater")
+public class LpsUpdater extends Plugin {
+    private static final String OFFICIAL = "${OFFICIAL_RELEASES}";
+    private volatile boolean busy = false;
+
+    @PluginMethod
+    public void canInstall(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("allowed", Build.VERSION.SDK_INT < Build.VERSION_CODES.O
+            || getContext().getPackageManager().canRequestPackageInstalls());
+        call.resolve(r);
+    }
+
+    /** Abre a definição «Instalar apps desconhecidas» desta app (Android 8+). */
+    @PluginMethod
+    public void openInstallPermission(PluginCall call) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent i = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:" + getContext().getPackageName()));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+        }
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void install(PluginCall call) {
+        final String url = call.getString("url", "");
+        if (url == null || !url.startsWith(OFFICIAL) || !url.endsWith(".apk")) {
+            call.reject("Endereço de atualização não oficial");
+            return;
+        }
+        if (busy) { call.reject("Já está a descarregar"); return; }
+        busy = true;
+        final long expected = call.getData().optLong("size", 0L);
+        new Thread(() -> {
+            HttpURLConnection c = null;
+            try {
+                File dir = new File(getContext().getCacheDir(), "updates");
+                if (!dir.exists()) dir.mkdirs();
+                File[] old = dir.listFiles();
+                if (old != null) for (File f : old) f.delete();
+                File apk = new File(dir, "lps-update.apk");
+                String current = url;
+                // Seguir os redirecionamentos do GitHub (releases → servidor de ficheiros), só https.
+                for (int hop = 0; hop < 6; hop++) {
+                    c = (HttpURLConnection) new URL(current).openConnection();
+                    c.setInstanceFollowRedirects(false);
+                    c.setConnectTimeout(20000);
+                    c.setReadTimeout(30000);
+                    int code = c.getResponseCode();
+                    if (code >= 300 && code < 400) {
+                        String loc = c.getHeaderField("Location");
+                        c.disconnect();
+                        if (loc == null || !loc.startsWith("https://")) throw new Exception("Redirecionamento inválido");
+                        current = loc;
+                        continue;
+                    }
+                    if (code != 200) throw new Exception("HTTP " + code);
+                    break;
+                }
+                // (getContentLengthLong só existe no Android 7+; a app suporta o 6.)
+                long total = -1;
+                try { total = Long.parseLong(c.getHeaderField("Content-Length")); } catch (Exception ignored) { /* sem tamanho */ }
+                if (total <= 0) total = expected;
+                long received = 0;
+                long lastEmit = 0;
+                try (InputStream in = c.getInputStream(); FileOutputStream out = new FileOutputStream(apk)) {
+                    byte[] buf = new byte[64 * 1024];
+                    int n;
+                    while ((n = in.read(buf)) != -1) {
+                        out.write(buf, 0, n);
+                        received += n;
+                        long now = System.currentTimeMillis();
+                        if (now - lastEmit > 150) {
+                            lastEmit = now;
+                            JSObject p = new JSObject();
+                            p.put("received", received);
+                            p.put("total", total);
+                            notifyListeners("progress", p);
+                        }
+                    }
+                }
+                if (total > 0 && received != total) throw new Exception("Download incompleto");
+                JSObject done = new JSObject();
+                done.put("received", received);
+                done.put("total", total > 0 ? total : received);
+                notifyListeners("progress", done);
+
+                Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", apk);
+                Intent i = new Intent(Intent.ACTION_VIEW);
+                i.setDataAndType(uri, "application/vnd.android.package-archive");
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(i);
+                JSObject r = new JSObject();
+                r.put("ok", true);
+                call.resolve(r);
+            } catch (Exception e) {
+                call.reject(e.getMessage() == null ? "Falha ao descarregar" : e.getMessage());
+            } finally {
+                if (c != null) c.disconnect();
+                busy = false;
+            }
+        }).start();
+    }
+}
+`;
+
+const receiver = (pkg) => `package ${pkg};
+
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+
+/** Depois de o Android instalar a versão nova, volta a abrir a app sozinho. */
+public class LpsUpdateReceiver extends BroadcastReceiver {
+    @Override
+    public void onReceive(Context context, Intent intent) {
+        if (!Intent.ACTION_MY_PACKAGE_REPLACED.equals(intent.getAction())) return;
+        Intent launch = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
+        if (launch == null) return;
+        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        try { context.startActivity(launch); } catch (Exception ignored) { /* o sistema mostra «Abrir» */ }
+    }
+}
+`;
+
+/** Aplica tudo ao projeto `android/` de uma shell Capacitor. */
+export function applyAndroidAutoUpdate(androidDir, log = (m) => process.stdout.write(`  ${m}\n`)) {
+  const main = path.join(androidDir, 'app', 'src', 'main');
+  const activityPath = findMainActivity(path.join(main, 'java'));
+  if (!activityPath) throw new Error('MainActivity.java não encontrada');
+  let activity = fs.readFileSync(activityPath, 'utf-8');
+  const pkg = /package\s+([\w.]+);/.exec(activity)?.[1];
+  if (!pkg) throw new Error('pacote da MainActivity não encontrado');
+  const javaDir = path.dirname(activityPath);
+  fs.writeFileSync(path.join(javaDir, 'LpsUpdater.java'), plugin(pkg));
+  fs.writeFileSync(path.join(javaDir, 'LpsUpdateReceiver.java'), receiver(pkg));
+
+  // O plugin local tem de ser registado ANTES do super.onCreate (Capacitor 6).
+  if (!activity.includes('registerPlugin(LpsUpdater.class)')) {
+    if (/super\.onCreate\(savedInstanceState\);/.test(activity)) {
+      activity = activity.replace('super.onCreate(savedInstanceState);', 'registerPlugin(LpsUpdater.class);\n        super.onCreate(savedInstanceState);');
+    } else {
+      activity = activity.replace(/public class MainActivity extends BridgeActivity\s*\{\s*\}/, `public class MainActivity extends BridgeActivity {
+    @Override
+    public void onCreate(android.os.Bundle savedInstanceState) {
+        registerPlugin(LpsUpdater.class);
+        super.onCreate(savedInstanceState);
+    }
+}`);
+    }
+    if (!activity.includes('registerPlugin(LpsUpdater.class)')) throw new Error('não foi possível registar o LpsUpdater na MainActivity');
+    fs.writeFileSync(activityPath, activity);
+  }
+
+  const manifestPath = path.join(main, 'AndroidManifest.xml');
+  let manifest = fs.readFileSync(manifestPath, 'utf-8');
+  const perm = '<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />';
+  if (!manifest.includes(perm)) manifest = manifest.replace('</manifest>', `    ${perm}\n</manifest>`);
+  if (!manifest.includes('LpsUpdateReceiver')) {
+    manifest = manifest.replace(/<\/application>/, `    <receiver android:name=".LpsUpdateReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+    </application>`);
+  }
+  // FileProvider (o template do Capacitor já o traz; garante-se se faltar).
+  if (!manifest.includes('androidx.core.content.FileProvider')) {
+    manifest = manifest.replace(/<\/application>/, `    <provider android:name="androidx.core.content.FileProvider"
+            android:authorities="\${applicationId}.fileprovider" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
+        </provider>
+    </application>`);
+  }
+  fs.writeFileSync(manifestPath, manifest);
+
+  const xmlDir = path.join(main, 'res', 'xml');
+  fs.mkdirSync(xmlDir, { recursive: true });
+  const fp = path.join(xmlDir, 'file_paths.xml');
+  let paths = fs.existsSync(fp) ? fs.readFileSync(fp, 'utf-8') : '<?xml version="1.0" encoding="utf-8"?>\n<paths xmlns:android="http://schemas.android.com/apk/res/android">\n</paths>\n';
+  if (!paths.includes('name="lps_updates"')) paths = paths.replace('</paths>', '    <cache-path name="lps_updates" path="updates/" />\n</paths>');
+  fs.writeFileSync(fp, paths);
+  log(`atualização automática: plugin LpsUpdater + reabrir após instalar (${pkg})`);
+}

@@ -17,8 +17,11 @@
  *     assinatura para ele confirmar que o ficheiro não foi trocado no caminho.
  */
 import { mainFetch, PLATFORM } from './compat';
-import { app, BrowserWindow, shell } from 'electron';
-import { decideUpdate, isSafeDownloadPage, type UpdateDecision } from '@nexus/update-core';
+import { app, BrowserWindow, net, shell } from 'electron';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { decideUpdate, isOfficialInstallerUrl, isSafeDownloadPage, type UpdateDecision } from '@nexus/update-core';
 import { CLOUD_APIS, readSettings } from './settings';
 
 /**
@@ -113,4 +116,82 @@ export function scheduleUpdateCheck(win: BrowserWindow): void {
   setTimeout(() => { void run(); }, 5_000);
   // E de 15 em 15 min: uma versão publicada bloqueia as antigas no próprio dia.
   setInterval(() => { void run(); }, 15 * 60 * 1000);
+}
+
+// ── ATUALIZAÇÃO AUTOMÁTICA (regra permanente) ────────────────────────────────
+//
+// A app descarrega SOZINHA o instalador oficial, com a barra 0–100 % (os MB
+// reais), corre-o em silêncio e reabre já na versão nova. Ninguém tem de ir a
+// cada posto descarregar nada.
+//
+// Segurança: o endereço vem SEMPRE da verificação feita aqui no processo
+// principal (nunca da página) e só pode ser uma release oficial do GitHub do
+// projeto (`isOfficialInstallerUrl`). O tamanho recebido tem de bater certo.
+
+export interface InstallProgress { received: number; total: number }
+
+let aInstalar = false;
+
+/** Descarrega para um ficheiro com progresso. Funciona no Electron 22 (Windows 7) e atuais. */
+function download(url: string, dest: string, expected: number, onProgress: (p: InstallProgress) => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const req = net.request({ url, method: 'GET', redirect: 'follow' });
+    req.on('response', (res) => {
+      if (res.statusCode !== 200) { reject(new Error(`HTTP ${res.statusCode}`)); return; }
+      const header = Number(([] as string[]).concat(res.headers['content-length'] ?? [])[0]);
+      const total = Number.isFinite(header) && header > 0 ? header : expected;
+      const out = fs.createWriteStream(dest);
+      let received = 0;
+      let last = 0;
+      res.on('data', (chunk: Buffer) => {
+        received += chunk.length;
+        out.write(chunk);
+        const now = Date.now();
+        if (now - last > 120) { last = now; onProgress({ received, total }); }
+      });
+      res.on('end', () => {
+        out.end(() => {
+          onProgress({ received, total: total || received });
+          if (total > 0 && received !== total) reject(new Error('Download incompleto'));
+          else resolve();
+        });
+      });
+      res.on('error', (e: Error) => { out.destroy(); reject(e); });
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+/**
+ * Descarrega e instala a versão nova; no fim a app fecha e o instalador
+ * (silencioso, `/S --force-run`) volta a abri-la. Devolve só em caso de erro.
+ */
+export async function installUpdate(onProgress: (p: InstallProgress) => void): Promise<{ ok: boolean; error?: string }> {
+  if (aInstalar) return { ok: false, error: 'A atualização já está em curso' };
+  aInstalar = true;
+  try {
+    let d = ultimaDecisao;
+    if (!d?.release?.downloadUrl) d = await checkForUpdates();
+    const rel = d?.state === 'none' ? null : d?.release;
+    const url = rel?.downloadUrl;
+    if (!rel || !isOfficialInstallerUrl(url) || !/\.exe$/i.test(url)) {
+      return { ok: false, error: 'Sem instalador oficial publicado para este computador' };
+    }
+    const dir = path.join(app.getPath('temp'), 'LPS-Atualizacao');
+    fs.mkdirSync(dir, { recursive: true });
+    for (const f of fs.readdirSync(dir)) { try { fs.unlinkSync(path.join(dir, f)); } catch { /* em uso */ } }
+    const dest = path.join(dir, `Atualizacao-${rel.version.replace(/[^\d.]/g, '')}.exe`);
+    await download(url, dest, rel.fileSize ?? 0, onProgress);
+    // Silencioso + reabrir no fim (electron-builder NSIS). Destacado: continua
+    // depois de esta app fechar.
+    const child = spawn(dest, ['/S', '--force-run'], { detached: true, stdio: 'ignore', windowsHide: true });
+    child.unref();
+    setTimeout(() => { app.quit(); }, 700);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : 'Falha ao atualizar' };
+  } finally {
+    aInstalar = false;
+  }
 }
