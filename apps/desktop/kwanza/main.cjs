@@ -11,6 +11,7 @@ const { app, BrowserWindow, Menu, shell, nativeTheme, ipcMain, net } = require('
 const path = require('node:path');
 const fs = require('node:fs');
 const { spawn } = require('node:child_process');
+const crypto = require('node:crypto');
 
 const ORIGIN = 'https://loja.lpsvendas.com.de';
 const START = `${ORIGIN}/kwanza?app=kwanza&appOs=windows&appVersion=${app.getVersion()}`;
@@ -87,26 +88,54 @@ async function latestRelease() {
 
 function download(url, dest, expected, onProgress) {
   return new Promise((resolve, reject) => {
+    let settled = false; let idle = null;
+    const hash = crypto.createHash('sha256');
+    const out = fs.createWriteStream(dest);
     const req = net.request({ url, method: 'GET', redirect: 'follow' });
+    const fail = (e) => {
+      if (settled) return; settled = true;
+      if (idle) clearTimeout(idle);
+      try { req.abort(); } catch { /* já terminou */ }
+      out.destroy(); reject(e);
+    };
+    const bump = () => { if (idle) clearTimeout(idle); idle = setTimeout(() => fail(new Error('Ligação parada (60 s sem dados)')), 60000); };
+    out.on('error', fail);
+    bump();
     req.on('response', (res) => {
-      if (res.statusCode !== 200) { reject(new Error(`HTTP ${res.statusCode}`)); return; }
+      if (res.statusCode !== 200) { fail(new Error(`HTTP ${res.statusCode}`)); return; }
       const h = Number([].concat(res.headers['content-length'] || [])[0]);
       const total = h > 0 ? h : expected;
-      const out = fs.createWriteStream(dest);
       let received = 0; let last = 0;
       res.on('data', (c) => {
-        received += c.length; out.write(c);
+        bump(); received += c.length; hash.update(c);
+        if (!out.write(c)) { res.pause(); out.once('drain', () => res.resume()); }
         const now = Date.now();
         if (now - last > 120) { last = now; onProgress({ received, total }); }
       });
-      res.on('end', () => out.end(() => {
-        onProgress({ received, total: total || received });
-        if (total > 0 && received !== total) reject(new Error('Download incompleto')); else resolve();
-      }));
-      res.on('error', (e) => { out.destroy(); reject(e); });
+      res.on('aborted', () => fail(new Error('Ligação interrompida')));
+      res.on('error', fail);
+      res.on('end', () => {
+        if (settled) return;
+        if (idle) clearTimeout(idle);
+        out.end(() => {
+          if (settled) return; settled = true;
+          onProgress({ received, total: total || received });
+          if (total > 0 && received !== total) reject(new Error('Download incompleto')); else resolve(hash.digest('hex'));
+        });
+      });
     });
-    req.on('error', reject);
+    req.on('error', fail);
     req.end();
+  });
+}
+
+function launchInstaller(file) {
+  return new Promise((resolve, reject) => {
+    try {
+      const child = spawn(file, ['/S', '--force-run'], { detached: true, stdio: 'ignore', windowsHide: true });
+      child.once('error', reject);
+      child.once('spawn', () => { child.unref(); resolve(); });
+    } catch (e) { reject(e); }
   });
 }
 
@@ -123,8 +152,12 @@ ipcMain.handle('kwanza:update-install', async (e) => {
     fs.mkdirSync(dir, { recursive: true });
     for (const f of fs.readdirSync(dir)) { try { fs.unlinkSync(path.join(dir, f)); } catch { /* em uso */ } }
     const dest = path.join(dir, 'Atualizacao.exe');
-    await download(url, dest, Number(rel.fileSize) || 0, (p) => { if (!e.sender.isDestroyed()) e.sender.send('kwanza:update-progress', p); });
-    spawn(dest, ['/S', '--force-run'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    const sha = await download(url, dest, Number(rel.fileSize) || 0, (p) => { if (!e.sender.isDestroyed()) e.sender.send('kwanza:update-progress', p); });
+    if (typeof rel.sha256 === 'string' && /^[0-9a-f]{64}$/i.test(rel.sha256) && sha !== rel.sha256.toLowerCase()) {
+      try { fs.unlinkSync(dest); } catch { /* ignora */ }
+      return { ok: false, error: 'O ficheiro descarregado não é o oficial (verificação falhou)' };
+    }
+    await launchInstaller(dest);
     setTimeout(() => app.quit(), 700);
     return { ok: true };
   } catch (err) {

@@ -22,6 +22,7 @@ export {
 export {
   autoInstall,
   autoInstallSupported,
+  autoInstallIsAndroid,
   formatMb,
   type InstallProgress,
   type InstallResult,

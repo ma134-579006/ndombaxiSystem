@@ -34,6 +34,8 @@ export interface OfficialRelease {
   downloadUrl: string | null;
   /** Tamanho do instalador em bytes (a barra 0–100 % mostra «X MB de Y MB»). */
   fileSize: number | null;
+  /** SHA-256 (hex) do instalador, calculado pelo GitHub — verificado antes de instalar. */
+  sha256: string | null;
   notes: string[];
   fixes: string[];
   mandatory: boolean;
@@ -117,6 +119,7 @@ export function parseRelease(raw: unknown, expectedPlatform: string): OfficialRe
     minSupported: isUsableVersion(r.minSupported) ? r.minSupported.trim() : null,
     downloadPageUrl: isSafeDownloadPage(r.downloadPageUrl) ? r.downloadPageUrl.trim() : null,
     downloadUrl: isOfficialInstallerUrl(r.downloadUrl) ? r.downloadUrl : null,
+    sha256: typeof r.sha256 === 'string' && /^[0-9a-f]{64}$/i.test(r.sha256) ? r.sha256.toLowerCase() : null,
     fileSize: typeof r.fileSize === 'number' && Number.isFinite(r.fileSize) && r.fileSize > 0 ? Math.round(r.fileSize) : null,
     notes: asStringArray(r.notes),
     fixes: asStringArray(r.fixes),

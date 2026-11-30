@@ -9,7 +9,7 @@
  * downloads (`onManual`). MESMO FICHEIRO em apps/web e apps/pos.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { autoInstall, autoInstallSupported, formatMb, type InstallProgress, type OfficialRelease } from '@nexus/update-core';
+import { autoInstall, autoInstallIsAndroid, autoInstallSupported, formatMb, type InstallProgress, type OfficialRelease } from '@nexus/update-core';
 
 type Fase = 'espera' | 'descarregar' | 'instalar' | 'erro';
 
@@ -18,17 +18,23 @@ export function AutoUpdatePanel({ release, onManual }: { release: OfficialReleas
   const [p, setP] = useState<InstallProgress>({ received: 0, total: release.fileSize ?? 0 });
   const [erro, setErro] = useState<string | null>(null);
   const aCorrer = useRef(false);
+  // Concluído = o instalador já foi lançado. A rede a oscilar ou a app a voltar
+  // ao ecrã NÃO podem disparar outra descarga (nem um segundo instalador).
+  const concluido = useRef(false);
+  const esperaRede = useRef(false);
   const suportado = autoInstallSupported();
+  const android = autoInstallIsAndroid();
 
   const iniciar = useCallback(async () => {
-    if (aCorrer.current || !suportado) return;
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) { setFase('espera'); return; }
+    if (aCorrer.current || concluido.current || !suportado) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) { esperaRede.current = true; setFase('espera'); return; }
+    esperaRede.current = false;
     aCorrer.current = true;
     setErro(null);
     setFase('descarregar');
     const r = await autoInstall(release, (x) => setP({ received: x.received, total: x.total || release.fileSize || 0 }));
     aCorrer.current = false;
-    if (r.ok) { setFase('instalar'); return; }
+    if (r.ok) { concluido.current = true; setFase('instalar'); return; }
     setErro(r.error);
     setFase('erro');
   }, [release, suportado]);
@@ -38,10 +44,25 @@ export function AutoUpdatePanel({ release, onManual }: { release: OfficialReleas
   useEffect(() => {
     if (!suportado) return;
     void iniciar();
-    const tenta = () => { if (!aCorrer.current && document.visibilityState === 'visible') void iniciar(); };
-    window.addEventListener('online', tenta);
+    const tenta = () => {
+      if (aCorrer.current || document.visibilityState !== 'visible') return;
+      if (concluido.current) {
+        // Android: a app voltou ao ecrã mas continua na versão antiga → o
+        // instalador do sistema foi cancelado. Oferece repetir (sem forçar).
+        if (android) {
+          concluido.current = false;
+          setErro('A instalação não foi concluída. Toque em «Tentar de novo» e depois em «Instalar».');
+          setFase('erro');
+        }
+        return;
+      }
+      void iniciar();
+    };
+    // A rede a voltar só retoma quando se estava à espera dela (não repete por cima de um erro).
+    const online = () => { if (!aCorrer.current && !concluido.current && esperaRede.current) void iniciar(); };
+    window.addEventListener('online', online);
     document.addEventListener('visibilitychange', tenta);
-    return () => { window.removeEventListener('online', tenta); document.removeEventListener('visibilitychange', tenta); };
+    return () => { window.removeEventListener('online', online); document.removeEventListener('visibilitychange', tenta); };
   }, [iniciar, suportado]);
 
   if (!suportado) {
@@ -55,7 +76,7 @@ export function AutoUpdatePanel({ release, onManual }: { release: OfficialReleas
   const total = p.total || release.fileSize || 0;
   const pct = fase === 'instalar' ? 100 : total > 0 ? Math.min(100, Math.floor((p.received / total) * 100)) : 0;
   const titulo = fase === 'instalar'
-    ? 'A instalar… a app vai fechar e reabrir sozinha'
+    ? (android ? 'Toque em «Instalar» e, no fim, em «Abrir»' : 'A instalar… a app vai fechar e reabrir sozinha')
     : fase === 'erro'
       ? 'Não foi possível concluir a atualização'
       : fase === 'espera'

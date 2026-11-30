@@ -41,7 +41,7 @@
   }
 
   /**
-   * opts: { installed, version, total, install(onProgress, done), manual() }
+   * opts: { installed, version, total, android, install(onProgress, done), manual() }
    * `install` ausente → app antiga: só o botão para a página de downloads.
    */
   function show(opts) {
@@ -59,7 +59,9 @@
     card.appendChild(el('div', 'font-size:13px;font-weight:700;letter-spacing:.04em;color:#94a3b8;text-transform:uppercase;', 'LPS Vendas'));
     card.appendChild(el('h1', 'font-size:22px;font-weight:700;color:#fff;margin:8px 0 10px;', 'Nova versão disponível'));
     card.appendChild(el('p', 'font-size:15px;line-height:1.5;color:#cbd5e1;margin:0 0 18px;',
-      opts.install ? 'A atualizar automaticamente. A app vai fechar e reabrir sozinha.' : 'Para continuar é obrigatório atualizar.'));
+      !opts.install ? 'Para continuar é obrigatório atualizar.'
+        : opts.android ? 'A atualizar automaticamente. No fim, toque em «Instalar».'
+          : 'A atualizar automaticamente. A app vai fechar e reabrir sozinha.'));
     var vers = el('div', 'display:flex;gap:10px;margin-bottom:20px;');
     function box(label, value, hi) {
       var b = el('div', 'flex:1;min-width:0;padding:10px;border-radius:12px;background:' + (hi ? 'rgba(67,83,255,.22)' : 'rgba(255,255,255,.06)') + ';');
@@ -101,6 +103,8 @@
       card.appendChild(errEl); card.appendChild(retry); card.appendChild(manualBtn);
 
       var running = false;
+      var finished = false; // instalador lançado: não volta a descarregar
+      var waitingNet = false; // só a falta de rede faz retomar sozinho quando ela volta
       var lastTotal = opts.total || 0;
       var setPct = function (received, total) {
         var t = total || lastTotal;
@@ -112,8 +116,9 @@
         sizeEl.textContent = t > 0 ? mb(received) + ' de ' + mb(t) : mb(received);
       };
       var start = function () {
-        if (running) return;
-        if (navigator.onLine === false) { label.textContent = 'À espera de ligação à internet…'; return; }
+        if (running || finished) return;
+        if (navigator.onLine === false) { waitingNet = true; label.textContent = 'À espera de ligação à internet…'; return; }
+        waitingNet = false;
         running = true;
         errEl.style.display = 'none'; retry.style.display = 'none'; manualBtn.style.display = 'none';
         bar.style.background = 'linear-gradient(90deg,#2430E8,#22d3ee)';
@@ -121,8 +126,11 @@
         opts.install(setPct, function (err) {
           running = false;
           if (!err) {
+            finished = true;
             setPct(lastTotal || 1, lastTotal || 1);
-            label.textContent = 'A instalar… a app vai fechar e reabrir sozinha';
+            label.textContent = opts.android
+              ? 'Toque em «Instalar» e, no fim, em «Abrir»'
+              : 'A instalar… a app vai fechar e reabrir sozinha';
             return;
           }
           label.textContent = 'Não foi possível concluir a atualização';
@@ -132,9 +140,18 @@
         });
       };
       retry.addEventListener('click', start);
-      window.addEventListener('online', start);
+      window.addEventListener('online', function () { if (waitingNet) start(); });
       document.addEventListener('visibilitychange', function () {
-        if (document.visibilityState === 'visible' && retry.style.display === 'block') start();
+        if (document.visibilityState !== 'visible' || running) return;
+        if (finished && opts.android) {
+          // Voltou à app ainda na versão antiga → o instalador do sistema foi cancelado.
+          finished = false;
+          label.textContent = 'A instalação não foi concluída';
+          errEl.textContent = 'Toque em «Tentar de novo» e depois em «Instalar».';
+          errEl.style.display = 'block'; retry.style.display = 'block'; manualBtn.style.display = 'block';
+          return;
+        }
+        if (!finished && retry.style.display === 'block') start();
       });
       setTimeout(start, 300);
     }
@@ -165,7 +182,7 @@
   }
 
   // ── Android (Capacitor).
-  function androidInstaller(url, size) {
+  function androidInstaller(url, size, sha256) {
     var cap = window.Capacitor, plugin = cap && cap.Plugins && cap.Plugins.LpsUpdater;
     if (!plugin || typeof url !== 'string' || url.indexOf(OFFICIAL_RELEASES) !== 0 || !/\.apk$/i.test(url)) return null;
     return function (onProgress, done) {
@@ -176,7 +193,7 @@
           return;
         }
         var sub = plugin.addListener('progress', function (p) { onProgress(p.received, p.total || size); });
-        plugin.install({ url: url, size: size || 0 }).then(function () {
+        plugin.install({ url: url, size: size || 0, sha256: sha256 || '' }).then(function () {
           Promise.resolve(sub).then(function (s) { if (s && s.remove) s.remove(); });
           done(null);
         }, function (e) {
@@ -210,11 +227,13 @@
         if (cmp(installed, r.version) >= 0) return;
         var page = typeof r.downloadPageUrl === 'string' && /^https:\/\/\S+$/i.test(r.downloadPageUrl) ? r.downloadPageUrl : OFFICIAL_PAGE;
         var size = typeof r.fileSize === 'number' && r.fileSize > 0 ? r.fileSize : 0;
+        var sha = typeof r.sha256 === 'string' && /^[0-9a-f]{64}$/i.test(r.sha256) ? r.sha256.toLowerCase() : '';
         show({
           installed: installed,
           version: r.version,
           total: size,
-          install: androidInstaller(r.downloadUrl, size),
+          android: true,
+          install: androidInstaller(r.downloadUrl, size, sha),
           manual: function () {
             window.open(page, '_blank');
             var cap = window.Capacitor, exit = cap && cap.Plugins && cap.Plugins.App && cap.Plugins.App.exitApp;

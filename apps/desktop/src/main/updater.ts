@@ -19,6 +19,7 @@
 import { mainFetch, PLATFORM } from './compat';
 import { app, BrowserWindow, net, shell } from 'electron';
 import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { decideUpdate, isOfficialInstallerUrl, isSafeDownloadPage, type UpdateDecision } from '@nexus/update-core';
@@ -132,34 +133,75 @@ export interface InstallProgress { received: number; total: number }
 
 let aInstalar = false;
 
-/** Descarrega para um ficheiro com progresso. Funciona no Electron 22 (Windows 7) e atuais. */
-function download(url: string, dest: string, expected: number, onProgress: (p: InstallProgress) => void): Promise<void> {
+/**
+ * Descarrega para um ficheiro com progresso. Funciona no Electron 22 (Windows 7)
+ * e atuais. Nunca fica pendurado: ligação interrompida, erro de disco ou 60 s
+ * sem dados → rejeita (e a barra mostra «Tentar de novo»). Calcula o SHA-256.
+ */
+function download(url: string, dest: string, expected: number, onProgress: (p: InstallProgress) => void): Promise<string> {
   return new Promise((resolve, reject) => {
+    let settled = false;
+    let idle: NodeJS.Timeout | null = null;
+    const hash = crypto.createHash('sha256');
+    const out = fs.createWriteStream(dest);
     const req = net.request({ url, method: 'GET', redirect: 'follow' });
+    const fail = (e: Error) => {
+      if (settled) return;
+      settled = true;
+      if (idle) clearTimeout(idle);
+      try { req.abort(); } catch { /* já terminou */ }
+      out.destroy();
+      reject(e);
+    };
+    const bump = () => { if (idle) clearTimeout(idle); idle = setTimeout(() => fail(new Error('Ligação parada (60 s sem dados)')), 60_000); };
+    out.on('error', (e) => fail(e));
+    bump();
     req.on('response', (res) => {
-      if (res.statusCode !== 200) { reject(new Error(`HTTP ${res.statusCode}`)); return; }
+      if (res.statusCode !== 200) { fail(new Error(`HTTP ${res.statusCode}`)); return; }
       const header = Number(([] as string[]).concat(res.headers['content-length'] ?? [])[0]);
       const total = Number.isFinite(header) && header > 0 ? header : expected;
-      const out = fs.createWriteStream(dest);
       let received = 0;
       let last = 0;
       res.on('data', (chunk: Buffer) => {
+        bump();
         received += chunk.length;
-        out.write(chunk);
+        hash.update(chunk);
+        // Respeita o disco: pausa a rede enquanto o ficheiro não escoa.
+        // (o IncomingMessage do Electron é um Readable em execução; os tipos não o dizem)
+        const flow = res as unknown as { pause?: () => void; resume?: () => void };
+        if (!out.write(chunk) && flow.pause && flow.resume) { flow.pause(); out.once('drain', () => flow.resume?.()); }
         const now = Date.now();
         if (now - last > 120) { last = now; onProgress({ received, total }); }
       });
+      res.on('aborted', () => fail(new Error('Ligação interrompida')));
+      res.on('error', (e: Error) => fail(e));
       res.on('end', () => {
+        if (settled) return;
+        if (idle) clearTimeout(idle);
         out.end(() => {
+          if (settled) return;
+          settled = true;
           onProgress({ received, total: total || received });
           if (total > 0 && received !== total) reject(new Error('Download incompleto'));
-          else resolve();
+          else resolve(hash.digest('hex'));
         });
       });
-      res.on('error', (e: Error) => { out.destroy(); reject(e); });
     });
-    req.on('error', reject);
+    req.on('error', (e) => fail(e));
     req.end();
+  });
+}
+
+/** Corre o instalador e só devolve quando o Windows o arrancou de facto. */
+function launchInstaller(file: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    try {
+      const child = spawn(file, ['/S', '--force-run'], { detached: true, stdio: 'ignore', windowsHide: true });
+      child.once('error', reject); // antivírus, EACCES, ENOENT… → a app NÃO fecha
+      child.once('spawn', () => { child.unref(); resolve(); });
+    } catch (e) {
+      reject(e);
+    }
   });
 }
 
@@ -182,11 +224,15 @@ export async function installUpdate(onProgress: (p: InstallProgress) => void): P
     fs.mkdirSync(dir, { recursive: true });
     for (const f of fs.readdirSync(dir)) { try { fs.unlinkSync(path.join(dir, f)); } catch { /* em uso */ } }
     const dest = path.join(dir, `Atualizacao-${rel.version.replace(/[^\d.]/g, '')}.exe`);
-    await download(url, dest, rel.fileSize ?? 0, onProgress);
+    const sha = await download(url, dest, rel.fileSize ?? 0, onProgress);
+    // Integridade: o SHA-256 publicado pelo GitHub tem de bater certo.
+    if (rel.sha256 && sha !== rel.sha256) {
+      try { fs.unlinkSync(dest); } catch { /* ignora */ }
+      return { ok: false, error: 'O ficheiro descarregado não é o oficial (verificação falhou)' };
+    }
     // Silencioso + reabrir no fim (electron-builder NSIS). Destacado: continua
-    // depois de esta app fechar.
-    const child = spawn(dest, ['/S', '--force-run'], { detached: true, stdio: 'ignore', windowsHide: true });
-    child.unref();
+    // depois de esta app fechar. Só fecha se o instalador arrancou mesmo.
+    await launchInstaller(dest);
     setTimeout(() => { app.quit(); }, 700);
     return { ok: true };
   } catch (e) {

@@ -33,7 +33,7 @@ interface CapListener { remove(): Promise<void> | void }
 interface LpsUpdaterPlugin {
   canInstall(): Promise<{ allowed: boolean }>;
   openInstallPermission(): Promise<void>;
-  install(o: { url: string; size: number }): Promise<{ ok: boolean }>;
+  install(o: { url: string; size: number; sha256: string }): Promise<{ ok: boolean }>;
   addListener(ev: 'progress', fn: (p: InstallProgress) => void): Promise<CapListener> | CapListener;
 }
 
@@ -56,6 +56,11 @@ export function autoInstallSupported(): boolean {
   return !!desktopHost() || !!androidPlugin();
 }
 
+/** No Android o sistema pede «Instalar» e, no fim, «Abrir» (o Android 10+ não deixa reabrir sozinho). */
+export function autoInstallIsAndroid(): boolean {
+  return !desktopHost() && !!androidPlugin();
+}
+
 /** «48,3 MB» — com vírgula, como se escreve em Portugal e Angola. */
 export function formatMb(bytes: number): string {
   const mb = Math.max(0, bytes) / (1024 * 1024);
@@ -67,7 +72,7 @@ export function formatMb(bytes: number): string {
  * principal usa a sua própria verificação). Nunca lança.
  */
 export async function autoInstall(
-  release: { downloadUrl: string | null; fileSize: number | null },
+  release: { downloadUrl: string | null; fileSize: number | null; sha256?: string | null },
   onProgress: (p: InstallProgress) => void,
 ): Promise<InstallResult> {
   try {
@@ -91,7 +96,7 @@ export async function autoInstall(
       }
       const sub = await plugin.addListener('progress', onProgress);
       try {
-        await plugin.install({ url: release.downloadUrl, size: release.fileSize ?? 0 });
+        await plugin.install({ url: release.downloadUrl, size: release.fileSize ?? 0, sha256: release.sha256 ?? '' });
         return { ok: true };
       } finally {
         void sub.remove();

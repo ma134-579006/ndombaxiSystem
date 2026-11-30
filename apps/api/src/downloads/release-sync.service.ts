@@ -116,7 +116,7 @@ export class ReleaseSyncService implements OnApplicationBootstrap {
     if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
     const res = await fetch(url, { headers, signal: AbortSignal.timeout(10_000) });
     if (res.status === 304) return { platform: src.platform, version: null, action: 'unchanged', reason: 'sem alterações' };
-    let rel: { body?: string; published_at?: string; assets?: { name: string; browser_download_url: string; size?: number }[] };
+    let rel: { body?: string; published_at?: string; assets?: { name: string; browser_download_url: string; size?: number; digest?: string | null }[] };
     if (res.ok) {
       rel = (await res.json()) as typeof rel;
     } else if (res.status === 403 || res.status === 429) {
@@ -149,7 +149,11 @@ export class ReleaseSyncService implements OnApplicationBootstrap {
         data: {
           platform: src.platform, version, fileUrl: asset.browser_download_url,
           downloadPageUrl: null, // o ecrã de bloqueio leva à página oficial do site
-          fileSize: asset.size ?? null, notes: [`Publicada automaticamente pelo CI (release ${src.tag}).`],
+          fileSize: asset.size ?? null,
+          // SHA-256 calculado pelo próprio GitHub ao publicar: as apps verificam-no
+          // antes de instalar sozinhas (ficheiro corrompido ou trocado → não instala).
+          sha256: /^sha256:[0-9a-f]{64}$/i.test(asset.digest ?? '') ? (asset.digest as string).slice(7).toLowerCase() : null,
+          notes: [`Publicada automaticamente pelo CI (release ${src.tag}).`],
           fixes: [], mandatory: true, published: true,
           releasedAt: rel.published_at ? new Date(rel.published_at) : new Date(),
         },

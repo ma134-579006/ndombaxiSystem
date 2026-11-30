@@ -9,7 +9,8 @@
  *     (bytes recebidos / total → a barra 0–100 % da app) e abre o instalador do
  *     sistema. Só aceita APKs das releases oficiais do GitHub (https);
  *   • `LpsUpdateReceiver`: quando o Android acaba de instalar a versão nova
- *     (MY_PACKAGE_REPLACED), volta a ABRIR a app sozinho;
+ *     (MY_PACKAGE_REPLACED), tenta voltar a ABRIR a app (até ao Android 9; do
+ *     10 em diante o sistema não deixa — a app mostra «toque em Abrir»);
  *   • manifesto: REQUEST_INSTALL_PACKAGES, o recetor e o FileProvider com a
  *     pasta de cache (onde fica o APK descarregado).
  *
@@ -48,6 +49,7 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.security.MessageDigest;
 
 /** Atualização automática: descarrega o APK oficial com progresso e abre o instalador. */
 @CapacitorPlugin(name = "LpsUpdater")
@@ -85,6 +87,7 @@ public class LpsUpdater extends Plugin {
         if (busy) { call.reject("Já está a descarregar"); return; }
         busy = true;
         final long expected = call.getData().optLong("size", 0L);
+        final String sha = call.getString("sha256", "");
         new Thread(() -> {
             HttpURLConnection c = null;
             try {
@@ -117,11 +120,13 @@ public class LpsUpdater extends Plugin {
                 if (total <= 0) total = expected;
                 long received = 0;
                 long lastEmit = 0;
+                MessageDigest md = MessageDigest.getInstance("SHA-256");
                 try (InputStream in = c.getInputStream(); FileOutputStream out = new FileOutputStream(apk)) {
                     byte[] buf = new byte[64 * 1024];
                     int n;
                     while ((n = in.read(buf)) != -1) {
                         out.write(buf, 0, n);
+                        md.update(buf, 0, n);
                         received += n;
                         long now = System.currentTimeMillis();
                         if (now - lastEmit > 150) {
@@ -134,6 +139,15 @@ public class LpsUpdater extends Plugin {
                     }
                 }
                 if (total > 0 && received != total) throw new Exception("Download incompleto");
+                // Integridade: o SHA-256 publicado pelo GitHub tem de bater certo.
+                if (sha != null && sha.matches("[0-9a-fA-F]{64}")) {
+                    StringBuilder hex = new StringBuilder();
+                    for (byte b : md.digest()) hex.append(String.format("%02x", b));
+                    if (!hex.toString().equalsIgnoreCase(sha)) {
+                        apk.delete();
+                        throw new Exception("O ficheiro descarregado não é o oficial (verificação falhou)");
+                    }
+                }
                 JSObject done = new JSObject();
                 done.put("received", received);
                 done.put("total", total > 0 ? total : received);

@@ -31,7 +31,7 @@ export function compareVersions(a: string, b: string): number {
   return 0;
 }
 
-interface Official { version: string; downloadPageUrl: string; downloadUrl: string | null; fileSize: number }
+interface Official { version: string; downloadPageUrl: string; downloadUrl: string | null; fileSize: number; sha256: string }
 
 /** Releases oficiais: o ÚNICO sítio de onde a app aceita instalar sozinha. */
 const OFFICIAL_RELEASES = 'https://github.com/ma134-579006/ndombaxiSystem/releases/download/';
@@ -48,9 +48,10 @@ export function mustBlock(installed: string, raw: unknown): Official | null {
   if (compareVersions(r.version, installed) <= 0) return null;
   if (r.mandatory === false) return null;
   const page = typeof r.downloadPageUrl === 'string' && /^https:\/\/\S+$/i.test(r.downloadPageUrl) ? r.downloadPageUrl : OFFICIAL_PAGE;
-  const rr = raw as { downloadUrl?: unknown; fileSize?: unknown };
+  const rr = raw as { downloadUrl?: unknown; fileSize?: unknown; sha256?: unknown };
   const size = typeof rr.fileSize === 'number' && rr.fileSize > 0 ? rr.fileSize : 0;
-  return { version: r.version, downloadPageUrl: page, downloadUrl: officialInstaller(rr.downloadUrl), fileSize: size };
+  const sha = typeof rr.sha256 === 'string' && /^[0-9a-f]{64}$/i.test(rr.sha256) ? rr.sha256.toLowerCase() : '';
+  return { version: r.version, downloadPageUrl: page, downloadUrl: officialInstaller(rr.downloadUrl), fileSize: size, sha256: sha };
 }
 
 export function MandatoryUpdate() {
@@ -110,7 +111,7 @@ interface CapSub { remove(): Promise<void> | void }
 interface Updater {
   canInstall(): Promise<{ allowed: boolean }>;
   openInstallPermission(): Promise<void>;
-  install(o: { url: string; size: number }): Promise<unknown>;
+  install(o: { url: string; size: number; sha256: string }): Promise<unknown>;
   addListener(ev: 'progress', fn: (p: Prog) => void): Promise<CapSub> | CapSub;
 }
 function deskHost(): DeskHost | null {
@@ -129,10 +130,13 @@ function AutoInstall({ block }: { block: Official }) {
   const [p, setP] = useState<Prog>({ received: 0, total: block.fileSize });
   const [erro, setErro] = useState('');
   const aCorrer = useRef(false);
+  const concluido = useRef(false); // instalador lançado: não volta a descarregar
+  const esperaRede = useRef(false);
 
   const iniciar = useCallback(async () => {
-    if (aCorrer.current || !suportado) return;
-    if (navigator.onLine === false) { setFase('espera'); return; }
+    if (aCorrer.current || concluido.current || !suportado) return;
+    if (navigator.onLine === false) { esperaRede.current = true; setFase('espera'); return; }
+    esperaRede.current = false;
     aCorrer.current = true;
     setErro('');
     setFase('descarregar');
@@ -149,8 +153,9 @@ function AutoInstall({ block }: { block: Official }) {
           throw new Error('Permita «Instalar apps desconhecidas» para a app e volte aqui.');
         }
         const sub = await plugin.addListener('progress', onP);
-        await plugin.install({ url: block.downloadUrl, size: block.fileSize }).finally(() => { void sub.remove(); });
+        await plugin.install({ url: block.downloadUrl, size: block.fileSize, sha256: block.sha256 }).finally(() => { void sub.remove(); });
       }
+      concluido.current = true;
       setFase('instalar');
     } catch (e) {
       setErro(e instanceof Error && e.message ? e.message : 'Falha ao atualizar');
@@ -163,18 +168,27 @@ function AutoInstall({ block }: { block: Official }) {
   useEffect(() => {
     if (!suportado) return;
     void iniciar();
-    const tenta = () => { if (document.visibilityState === 'visible') void iniciar(); };
-    window.addEventListener('online', tenta);
+    const tenta = () => {
+      if (aCorrer.current || document.visibilityState !== 'visible') return;
+      if (concluido.current) {
+        // Android: voltou à app sem instalar (instalador cancelado) → oferece repetir.
+        if (!desk) { concluido.current = false; setErro('A instalação não foi concluída. Toque em «Tentar de novo» e depois em «Instalar».'); setFase('erro'); }
+        return;
+      }
+      void iniciar();
+    };
+    const online = () => { if (!aCorrer.current && !concluido.current && esperaRede.current) void iniciar(); };
+    window.addEventListener('online', online);
     document.addEventListener('visibilitychange', tenta);
-    return () => { window.removeEventListener('online', tenta); document.removeEventListener('visibilitychange', tenta); };
-  }, [iniciar, suportado]);
+    return () => { window.removeEventListener('online', online); document.removeEventListener('visibilitychange', tenta); };
+  }, [iniciar, suportado, desk]);
 
   if (!suportado) {
     return <a className="mu-btn" href={block.downloadPageUrl} target="_blank" rel="noreferrer">Atualizar Agora</a>;
   }
   const total = p.total || block.fileSize;
   const pct = fase === 'instalar' ? 100 : total > 0 ? Math.min(100, Math.floor((p.received / total) * 100)) : 0;
-  const titulo = fase === 'instalar' ? 'A instalar… a app vai fechar e reabrir sozinha'
+  const titulo = fase === 'instalar' ? (desk ? 'A instalar… a app vai fechar e reabrir sozinha' : 'Toque em «Instalar» e, no fim, em «Abrir»')
     : fase === 'erro' ? 'Não foi possível concluir a atualização'
       : fase === 'espera' ? 'À espera de ligação à internet…' : `A descarregar a versão ${block.version}`;
   return (
