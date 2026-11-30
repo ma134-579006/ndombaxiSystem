@@ -215,7 +215,7 @@ function AutoInstall({ block }: { block: Official }) {
   }
   const total = p.total || block.fileSize;
   const pct = fase === 'instalar' ? 100 : total > 0 ? Math.min(100, Math.floor((p.received / total) * 100)) : 0;
-  const titulo = fase === 'instalar' ? (desk ? 'A instalar… a app vai fechar e reabrir sozinha' : 'Toque em «Instalar» e, no fim, em «Abrir»')
+  const titulo = fase === 'instalar' ? (desk ? 'A instalar… a app vai fechar e reabrir sozinha' : 'A instalar… a app vai reabrir sozinha (se o Android pedir, confirme)')
     : fase === 'erro' ? 'Não foi possível concluir a atualização'
       : fase === 'espera' ? 'À espera de ligação à internet…' : `A descarregar a versão ${block.version}`;
   return (

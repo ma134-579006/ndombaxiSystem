@@ -411,6 +411,41 @@ export function PosPage() {
   const [showConsumption, setShowConsumption] = useState(false);
   const [showAdvance, setShowAdvance] = useState(false);
   const [showLeave, setShowLeave] = useState(false);
+
+  // ── ONDE O OPERADOR ESTAVA (regra: atualização/bloqueio não perde nada) ──
+  // Além do carrinho (guardado à parte), guarda-se o ECRÃ de cada operador:
+  // categoria, pesquisa e o painel que estava aberto. Depois de uma atualização
+  // (a app fecha e reabre) ou de um bloqueio, volta exatamente ali.
+  // Por operador: outro utilizador nunca vê nem apaga o ecrã de outro.
+  const viewKey = user?.sub ? `pos:view:${user.sub}` : null;
+  const viewLoadedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!viewKey || viewLoadedRef.current === viewKey) return;
+    viewLoadedRef.current = viewKey;
+    let v: Partial<Record<string, unknown>> = {};
+    try {
+      const raw = localStorage.getItem(viewKey);
+      const d = raw ? (JSON.parse(raw) as { at?: number }) : null;
+      // 10 dias, como o carrinho.
+      if (d && typeof d.at === 'number' && Date.now() - d.at < 10 * 24 * 60 * 60 * 1000) v = d as Record<string, unknown>;
+    } catch { /* ignora */ }
+    setCatFilter(typeof v.cat === 'string' ? v.cat : '');
+    setSearch(typeof v.q === 'string' ? v.q : '');
+    setShowSearch(v.search === true);
+    setShowSales(v.panel === 'sales');
+    setShowQueue(v.panel === 'queue');
+    setShowKitchen(v.panel === 'kitchen');
+    setShowParked(v.panel === 'parked');
+    setShowCustomer(v.panel === 'customer');
+  }, [viewKey]);
+  useEffect(() => {
+    if (!viewKey || viewLoadedRef.current !== viewKey) return;
+    const panel = showSales ? 'sales' : showQueue ? 'queue' : showKitchen ? 'kitchen' : showParked ? 'parked' : showCustomer ? 'customer' : '';
+    try {
+      localStorage.setItem(viewKey, JSON.stringify({ at: Date.now(), cat: catFilter, q: search, search: showSearch, panel }));
+    } catch { /* armazenamento cheio: o carrinho continua guardado à parte */ }
+  }, [viewKey, catFilter, search, showSearch, showSales, showQueue, showKitchen, showParked, showCustomer]);
+
   // O operador de caixa não tem chat com clientes — só supervisor e acima.
   const custChatAllowed = canChatCustomers(user?.role);
   useEffect(() => {

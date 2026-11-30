@@ -145,7 +145,7 @@ function sha256File(file) {
 function launchInstaller(file) {
   return new Promise((resolve, reject) => {
     try {
-      const child = spawn(file, ['/S', '--force-run'], { detached: true, stdio: 'ignore', windowsHide: true });
+      const child = spawn(file, ['/S', '/currentuser', '--force-run'], { detached: true, stdio: 'ignore', windowsHide: true });
       child.once('error', reject);
       child.once('spawn', () => { child.unref(); resolve(); });
     } catch (e) { reject(e); }
@@ -182,8 +182,9 @@ ipcMain.handle('kwanza:update-install', async (e) => {
       try { fs.unlinkSync(dest); } catch { /* ignora */ }
       return { ok: false, error: 'O ficheiro foi alterado depois de descarregado' };
     }
+    onProgress({ received: rel.fileSize || 1, total: rel.fileSize || 1 });
     await launchInstaller(dest);
-    setTimeout(() => app.quit(), 700);
+    setTimeout(() => app.quit(), 1500);
     return { ok: true };
   } catch (err) {
     return { ok: false, error: (err && err.message) || 'Falha ao atualizar' };

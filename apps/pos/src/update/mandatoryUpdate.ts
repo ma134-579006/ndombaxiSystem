@@ -164,6 +164,10 @@ class MandatoryUpdate {
   private async check(platform: string): Promise<void> {
     const current = await installedVersion();
     const raw = await fetchOfficialRelease(platform);
+    // Sem resposta (rede caiu, servidor a acordar): NÃO muda nada. Antes, uma
+    // verificação falhada era lida como «não há atualização» e o ecrã de
+    // atualização desaparecia a meio — o caixa abria na versão antiga.
+    if (raw === null) return;
     const decision = decideUpdate(current, raw, { platform });
     this.emit({ decision });
     if (decision.state === 'mandatory') this.beginDrain();

@@ -153,7 +153,7 @@
             finished = true;
             setPct(lastTotal || 1, lastTotal || 1);
             label.textContent = opts.android
-              ? 'Toque em «Instalar» e, no fim, em «Abrir»'
+              ? 'A instalar… a app vai reabrir sozinha (se o Android pedir, confirme)'
               : 'A instalar… a app vai fechar e reabrir sozinha';
             return;
           }

@@ -219,13 +219,21 @@ public class LpsUpdater extends Plugin {
                 done.put("total", total > 0 ? total : received);
                 notifyListeners("progress", done);
 
-                Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", apk);
-                Intent i = new Intent(Intent.ACTION_VIEW);
-                i.setDataAndType(uri, "application/vnd.android.package-archive");
-                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-                getContext().startActivity(i);
+                // 1.º: instalação SILENCIOSA (Android 12+, a app atualiza-se a si
+                // própria sem pedir nada). Se o sistema não deixar, o próprio
+                // Android pede a confirmação; em último caso, o instalador clássico.
+                boolean silenciosa = false;
+                try { installViaSession(apk); silenciosa = true; } catch (Exception ignored) { /* reserva abaixo */ }
+                if (!silenciosa) {
+                    Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", apk);
+                    Intent i = new Intent(Intent.ACTION_VIEW);
+                    i.setDataAndType(uri, "application/vnd.android.package-archive");
+                    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                    getContext().startActivity(i);
+                }
                 JSObject r = new JSObject();
                 r.put("ok", true);
+                r.put("silent", silenciosa);
                 call.resolve(r);
             } catch (Exception e) {
                 call.reject(e.getMessage() == null ? "Falha ao descarregar" : e.getMessage());
@@ -234,6 +242,89 @@ public class LpsUpdater extends Plugin {
                 busy = false;
             }
         }).start();
+    }
+
+    /**
+     * PackageInstaller com USER_ACTION_NOT_REQUIRED: no Android 12+ uma app que
+     * já foi instalada por si própria atualiza-se SEM nenhum toque. Na primeira
+     * vez (app instalada pelo navegador) o sistema pede uma confirmação única —
+     * o recetor LpsInstallStatus mostra-a logo.
+     */
+    private void installViaSession(File apk) throws Exception {
+        android.content.pm.PackageInstaller pi = getContext().getPackageManager().getPackageInstaller();
+        android.content.pm.PackageInstaller.SessionParams sp =
+            new android.content.pm.PackageInstaller.SessionParams(android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+        sp.setAppPackageName(getContext().getPackageName());
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            sp.setRequireUserAction(android.content.pm.PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
+        }
+        sp.setSize(apk.length());
+        int id = pi.createSession(sp);
+        android.content.pm.PackageInstaller.Session s = pi.openSession(id);
+        try {
+            try (InputStream in = new java.io.FileInputStream(apk);
+                 java.io.OutputStream out = s.openWrite("lps-update", 0, apk.length())) {
+                byte[] b = new byte[65536];
+                int n;
+                while ((n = in.read(b)) != -1) out.write(b, 0, n);
+                s.fsync(out);
+            }
+            Intent st = new Intent(getContext(), LpsInstallStatus.class);
+            st.putExtra("apk", apk.getAbsolutePath());
+            int flags = android.app.PendingIntent.FLAG_UPDATE_CURRENT
+                | (android.os.Build.VERSION.SDK_INT >= 31 ? android.app.PendingIntent.FLAG_MUTABLE : 0);
+            android.app.PendingIntent pend = android.app.PendingIntent.getBroadcast(getContext(), id, st, flags);
+            s.commit(pend.getIntentSender());
+        } catch (Exception e) {
+            try { s.abandon(); } catch (Exception ignored) { }
+            throw e;
+        } finally {
+            s.close();
+        }
+    }
+}
+`;
+
+const installStatus = (pkg) => `package ${pkg};
+
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageInstaller;
+import android.net.Uri;
+import androidx.core.content.FileProvider;
+import java.io.File;
+
+/**
+ * Resultado da instalação silenciosa:
+ *  • o sistema pede confirmação (1.ª vez) → mostra-a já;
+ *  • falhou (assinatura, espaço, política do aparelho…) → abre o instalador
+ *    clássico com o mesmo ficheiro já verificado — nunca fica parado.
+ */
+public class LpsInstallStatus extends BroadcastReceiver {
+    @Override
+    public void onReceive(Context context, Intent intent) {
+        int st = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -999);
+        // Sucesso, ou a pessoa cancelou a confirmação: não reabre nada (sem ciclos).
+        if (st == PackageInstaller.STATUS_SUCCESS || st == PackageInstaller.STATUS_FAILURE_ABORTED) return;
+        if (st == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
+            if (confirm == null) return;
+            confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try { context.startActivity(confirm); } catch (Exception ignored) { }
+            return;
+        }
+        String path = intent.getStringExtra("apk");
+        if (path == null) return;
+        File apk = new File(path);
+        if (!apk.exists()) return;
+        try {
+            Uri uri = FileProvider.getUriForFile(context, context.getPackageName() + ".fileprovider", apk);
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(uri, "application/vnd.android.package-archive");
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(i);
+        } catch (Exception ignored) { }
     }
 }
 `;
@@ -268,6 +359,7 @@ export function applyAndroidAutoUpdate(androidDir, log = (m) => process.stdout.w
   const javaDir = path.dirname(activityPath);
   fs.writeFileSync(path.join(javaDir, 'LpsUpdater.java'), plugin(pkg));
   fs.writeFileSync(path.join(javaDir, 'LpsUpdateReceiver.java'), receiver(pkg));
+  fs.writeFileSync(path.join(javaDir, 'LpsInstallStatus.java'), installStatus(pkg));
 
   // O plugin local tem de ser registado ANTES do super.onCreate (Capacitor 6).
   if (!activity.includes('registerPlugin(LpsUpdater.class)')) {
@@ -290,6 +382,13 @@ export function applyAndroidAutoUpdate(androidDir, log = (m) => process.stdout.w
   let manifest = fs.readFileSync(manifestPath, 'utf-8');
   const perm = '<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />';
   if (!manifest.includes(perm)) manifest = manifest.replace('</manifest>', `    ${perm}\n</manifest>`);
+  // Android 12+: atualizar-se a si própria sem pedir nada ao utilizador.
+  const silent = '<uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />';
+  if (!manifest.includes(silent)) manifest = manifest.replace('</manifest>', `    ${silent}\n</manifest>`);
+  if (!manifest.includes('LpsInstallStatus')) {
+    manifest = manifest.replace(/<\/application>/, `    <receiver android:name=".LpsInstallStatus" android:exported="false" />
+    </application>`);
+  }
   if (!manifest.includes('LpsUpdateReceiver')) {
     manifest = manifest.replace(/<\/application>/, `    <receiver android:name=".LpsUpdateReceiver" android:exported="false">
             <intent-filter>
