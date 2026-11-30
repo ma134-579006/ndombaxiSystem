@@ -4343,3 +4343,15 @@ img, video, canvas { max-width: 100%; }
     .lock-screen.v3 .lock-top { opacity: 0; }
   }
 }
+
+/* iPhone/iPad: o Safari AMPLIA a página sozinho quando se toca num campo com
+   letra < 16px. O site permite zoom (acessibilidade/SEO), por isso em ecrãs
+   táteis todos os campos ficam com 16px — assim não há zoom automático ao
+   escrever (login, registo, painel) e o zoom com dois dedos continua possível. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
