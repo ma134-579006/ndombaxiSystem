@@ -25,7 +25,7 @@
 .dl-head { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
 .dl-ht { min-width: 0; flex: 1; }
 .dl-icon { width: 54px; height: 54px; border-radius: 15px; display: grid; place-items: center; flex: none; color: #fff; overflow: hidden; }
-.dl-windows .dl-icon { background: linear-gradient(145deg, #2ab4ff, #0067c0); }
+.dl-windows .dl-icon, .dl-windows7 .dl-icon, .dl-windows7-32 .dl-icon { background: linear-gradient(145deg, #2ab4ff, #0067c0); }
 .dl-android .dl-icon { background: linear-gradient(145deg, #4ee58f, #1fa463); }
 .dl-ios .dl-icon { background: linear-gradient(145deg, #3a3a42, #0b0b0f); }
 .dl-android-loja .dl-icon, .dl-android-kwanza .dl-icon, .dl-windows-kwanza .dl-icon { background: none; }
