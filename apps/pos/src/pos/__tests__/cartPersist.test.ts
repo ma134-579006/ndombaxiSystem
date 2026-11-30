@@ -4,6 +4,8 @@ import {
   decideHydration,
   describeReconcile,
   hasUnsyncedChanges,
+  isCartExpired,
+  CART_TTL_MS,
   parseStoredCart,
   reconcileWithCatalog,
   type CatalogProduct,
@@ -89,4 +91,16 @@ test('sem alterações → devolve a MESMA referência (sem re-render)', () => {
   assert.equal(r.changed, false);
   assert.equal(r.lines, lines);
   assert.equal(describeReconcile(r), null);
+});
+
+test('carrinho guardado: fica até 10 dias e limpa-se sozinho depois', () => {
+  const agora = Date.UTC(2026, 10, 30, 12);
+  const dia = 24 * 60 * 60 * 1000;
+  const raw = (dias: number) => JSON.stringify(cart(3, agora - dias * dia, 0));
+  assert.equal(CART_TTL_MS, 10 * dia);
+  assert.equal(parseStoredCart<CatalogProduct>(raw(1), agora)?.lines.length, 3);
+  assert.equal(parseStoredCart<CatalogProduct>(raw(9.9), agora)?.lines.length, 3);
+  assert.equal(parseStoredCart<CatalogProduct>(raw(10.1), agora), null);
+  assert.equal(isCartExpired({ updatedAt: agora - 11 * dia }, agora), true);
+  assert.equal(isCartExpired({ updatedAt: 1 }, agora), false); // formato antigo sem data
 });

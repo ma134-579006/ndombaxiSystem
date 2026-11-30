@@ -34,8 +34,27 @@ export interface CatalogProduct {
   has_recipe?: boolean | null;
 }
 
-/** Lê o que está guardado. Aceita o formato antigo (array de linhas). */
-export function parseStoredCart<P>(raw: string | null | undefined): StoredCart<P> | null {
+/**
+ * O carrinho de cada operador fica guardado até 10 DIAS sem ser mexido. Passado
+ * esse prazo sem nenhuma alteração (nem finalizar), limpa-se sozinho — aqui, na
+ * cópia do aparelho, e no servidor (rascunho com `savedAt`).
+ */
+export const CART_TTL_MS = 10 * 24 * 60 * 60 * 1000;
+
+/** O carrinho guardado já passou dos 10 dias sem alterações? */
+export function isCartExpired<P>(c: Pick<StoredCart<P>, 'updatedAt'> | null, now = Date.now()): boolean {
+  // Só datas reais (depois de 2017): o formato antigo usa updatedAt 1 e não tem data.
+  return !!c && c.updatedAt > 1_500_000_000_000 && now - c.updatedAt > CART_TTL_MS;
+}
+
+/** Lê o que está guardado. Aceita o formato antigo (array de linhas).
+ *  Um carrinho com mais de 10 dias sem alterações conta como vazio. */
+export function parseStoredCart<P>(raw: string | null | undefined, now = Date.now()): StoredCart<P> | null {
+  const c = parseStoredCartRaw<P>(raw);
+  return c && isCartExpired(c, now) ? null : c;
+}
+
+function parseStoredCartRaw<P>(raw: string | null | undefined): StoredCart<P> | null {
   if (!raw) return null;
   let data: unknown;
   try { data = JSON.parse(raw); } catch { return null; }

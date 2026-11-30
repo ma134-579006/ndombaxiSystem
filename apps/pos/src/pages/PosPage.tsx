@@ -742,6 +742,12 @@ export function PosPage() {
   useEffect(() => {
     if (!cartKey || loadedKeyRef.current === cartKey) return;
     let cancel = false;
+    // O carrinho do operador ANTERIOR nunca passa para este: o ecrã esvazia já, e
+    // o rascunho deste operador no servidor volta a ser lido (hidratação por chave).
+    setCart([]);
+    setCustomer(null);
+    customerRestoredRef.current = false;
+    hydratedRef.current = null;
     const s = parseStoredCart<Product>(readLocal(cartKey));
     if (s) {
       storedRef.current = s;
@@ -754,8 +760,8 @@ export function PosPage() {
       const backup = b ? parseStoredCart<Product>(JSON.stringify(b)) : null;
       storedRef.current = backup;
       loadedKeyRef.current = cartKey;
-      if (backup?.lines.length) setCart(backup.lines);
-    }).catch(() => { if (!cancel) loadedKeyRef.current = cartKey; });
+      setCart(backup?.lines ?? []);
+    }).catch(() => { if (!cancel) { storedRef.current = null; loadedKeyRef.current = cartKey; } });
     return () => { cancel = true; };
   }, [cartKey]);
 
@@ -892,10 +898,11 @@ export function PosPage() {
   // HIDRATAÇÃO CROSS-DEVICE: ao ligar (em QUALQUER dispositivo), recupera do
   // SERVIDOR o carrinho por finalizar deste operador. O catálogo é necessário
   // para reconstruir as linhas; o stock é reconfirmado (clamp ao disponível).
-  const hydratedRef = useRef(false);
+  // Guarda a CHAVE (operador) já hidratada: outro operador volta a hidratar.
+  const hydratedRef = useRef<string | null>(null);
   useEffect(() => {
-    if (hydratedRef.current || products.length === 0) return;
-    hydratedRef.current = true;
+    if (!cartKey || hydratedRef.current === cartKey || loadedKeyRef.current !== cartKey || products.length === 0) return;
+    hydratedRef.current = cartKey;
     (async () => {
       try {
         // Uma venda concluída SEM rede não conseguiu apagar o rascunho no servidor:
@@ -908,6 +915,7 @@ export function PosPage() {
           return;
         }
         const draft = await api.getCartDraft();
+        if (hydratedRef.current !== cartKey) return; // entretanto mudou de operador
         const serverHasLines = !!draft && Array.isArray(draft.lines) && draft.lines.length > 0;
         // B-01: alterações locais ainda não enviadas (ex.: feitas sem rede) ganham
         // SEMPRE ao rascunho do servidor — nunca são substituídas às cegas.
@@ -939,13 +947,16 @@ export function PosPage() {
       } catch { /* offline → mantém o cache local deste dispositivo */ }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [products]);
+    // `cart`: quando a cópia local deste operador acaba de carregar, hidrata.
+  }, [products, cartKey, cart]);
 
   // Sincroniza o carrinho para o SERVIDOR (debounce) → segue o operador para
   // outro dispositivo. Offline mantém só o cache local; volta a sincronizar online.
   const saveTimer = useRef<number | null>(null);
   useEffect(() => {
-    if (!hydratedRef.current || !sync.online) return;
+    // Só envia o carrinho DESTE operador, depois de carregado e hidratado — nunca o
+    // que ficou no ecrã de outro operador.
+    if (!cartKey || hydratedRef.current !== cartKey || loadedKeyRef.current !== cartKey || !sync.online) return;
     if (saveTimer.current) window.clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(() => {
       // Marca como sincronizado SÓ o conteúdo que o servidor confirmou.
@@ -962,7 +973,7 @@ export function PosPage() {
       else void api.saveCartDraft(cart.map((l) => ({ productId: l.product.id, quantity: l.quantity })), customer?.id ?? null).then(markSynced).catch(() => undefined);
     }, 700);
     return () => { if (saveTimer.current) window.clearTimeout(saveTimer.current); };
-  }, [cart, customer, sync.online]);
+  }, [cart, customer, sync.online, cartKey]);
 
   /**
    * Resolve um código lido (leitor físico, câmara ou Enter na pesquisa):
