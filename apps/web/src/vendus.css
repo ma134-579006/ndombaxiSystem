@@ -2139,3 +2139,21 @@ html.touch-ui .admin.nav-rail .topbar::before { display: none !important; }
 .cl-table td.num { width: 1%; }
 .cl-edit .vd-in { width: 100%; min-width: 0; }
 .cl-del { color: var(--danger, #d92d20) !important; }
+
+/* ===== MENU POR CIMA DO RATO: EMPURRA SEM ENCOLHER =====
+   Antes, abrir o menu (passar o rato) mudava a margem da página de 60 → 277 px:
+   a página inteira ENCOLHIA e refazia o layout (filtros a mudar de linha, topo a
+   perder textos, colunas a quebrar) a cada passagem do rato. Agora a página
+   mantém a largura e só DESLIZA para a direita (transform: sem refazer o
+   layout); a parte que sai à direita fica cortada e volta intacta ao fechar.
+   Continua sem sobreposição: o menu nunca tapa a página. */
+@media (min-width: 901px) and (hover: hover) and (pointer: fine) {
+  .admin.nav-rail:not(.menu-fixo) { overflow-x: clip; }
+  .admin.nav-rail:not(.menu-fixo) .main { transition: transform .25s cubic-bezier(.42,0,1,1), margin-left .25s cubic-bezier(.42,0,1,1) !important; }
+  /* Só com o RATO (efémero). Com o foco do teclado mantém-se o empurrar normal,
+     para nada da página ficar escondido enquanto se navega pelo menu. */
+  .admin.nav-rail:not(.menu-fixo):has(.sidebar.vds:hover):not(:has(.sidebar.vds :focus-visible)) .main { margin-left: 60px !important; transform: translateX(217px); }
+}
+@media (min-width: 901px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: reduce) {
+  .admin.nav-rail:not(.menu-fixo) .main { transition: none !important; }
+}

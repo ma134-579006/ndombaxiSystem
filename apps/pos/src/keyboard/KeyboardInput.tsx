@@ -17,9 +17,9 @@ interface Props {
 }
 
 /**
- * Campo de texto que respeita o "Teclado no ecrã". Quando activo, o campo fica
- * read-only (entrada só pelo teclado virtual — ideal para PCs táteis) e encaminha
- * as teclas; caso contrário, é um input normal com o teclado físico.
+ * Campo de texto que respeita o "Teclado no ecrã". Quando activo, o campo não
+ * abre o teclado do sistema (`inputMode="none"`), mostra o cursor a piscar e
+ * recebe as teclas do teclado virtual; o teclado físico continua a funcionar.
  */
 export function KeyboardInput({
   value,
@@ -50,12 +50,32 @@ export function KeyboardInput({
   const kbdRef = useRef(kbd);
   kbdRef.current = kbd;
 
+  // As teclas do teclado virtual escrevem/apagam ONDE ESTÁ O CURSOR (que agora
+  // se vê a piscar) e o cursor avança/recua com elas.
+  const sel = () => {
+    const el = inputRef.current, v = valueRef.current;
+    const a = el?.selectionStart ?? v.length, b = el?.selectionEnd ?? v.length;
+    return [Math.min(a, v.length), Math.min(b, v.length)] as const;
+  };
+  const caret = (pos: number) => {
+    requestAnimationFrame(() => { const el = inputRef.current; if (el && document.activeElement === el) el.setSelectionRange(pos, pos); });
+  };
   const insert = useCallback((ch: string) => {
     const max = maxRef.current;
-    if (max != null && valueRef.current.length >= max) return;
-    changeRef.current(valueRef.current + ch);
+    const v = valueRef.current;
+    const [a, b] = sel();
+    if (max != null && v.length - (b - a) >= max) return;
+    changeRef.current(v.slice(0, a) + ch + v.slice(b));
+    caret(a + ch.length);
   }, []);
-  const backspace = useCallback(() => changeRef.current(valueRef.current.slice(0, -1)), []);
+  const backspace = useCallback(() => {
+    const v = valueRef.current;
+    const [a, b] = sel();
+    if (a !== b) { changeRef.current(v.slice(0, a) + v.slice(b)); caret(a); return; }
+    if (a === 0) return;
+    changeRef.current(v.slice(0, a - 1) + v.slice(a));
+    caret(a - 1);
+  }, []);
   const clear = useCallback(() => changeRef.current(''), []);
   const submit = useCallback(() => {
     submitRef.current?.();
@@ -97,8 +117,9 @@ export function KeyboardInput({
           placeholder={placeholder}
           maxLength={maxLength}
           autoFocus={autoFocus}
-          readOnly={kbd.enabled}
-          inputMode={numeric ? 'decimal' : undefined}
+          // NÃO readOnly: um campo só de leitura esconde o cursor (a linha que pisca).
+          // `inputMode="none"` impede o teclado do sistema e mantém o cursor visível.
+          inputMode={kbd.enabled ? 'none' : numeric ? 'decimal' : undefined}
           onChange={(e) => onChange(e.target.value)}
           onFocus={handleFocus}
           onBlur={handleBlur}

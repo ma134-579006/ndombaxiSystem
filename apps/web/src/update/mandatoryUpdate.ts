@@ -21,7 +21,7 @@ import { getOfflineEngine, getSyncStatus } from '../offline/boot';
 
 const FIRST_CHECK_MS = 1_500;
 // 15 min: uma versão publicada bloqueia as antigas no próprio dia, não 6 h depois.
-const EVERY_MS = 15 * 60 * 1000;
+const EVERY_MS = 30 * 1000; // TEMPO REAL: nova versão publicada → a app atualiza-se em segundos
 const TIMEOUT_MS = 10_000;
 const DRAIN_TICK_MS = 5_000;
 
@@ -129,7 +129,9 @@ class MandatoryUpdate {
     this.started = true;
     const run = () => { void this.check(platform); };
     window.setTimeout(run, FIRST_CHECK_MS);
-    window.setInterval(run, EVERY_MS);
+    // Com a app escondida não pergunta (volta a perguntar ao reaparecer), e cada
+    // aparelho tem um intervalo ligeiramente diferente: não chegam todos ao mesmo tempo.
+    window.setInterval(() => { if (document.visibilityState !== 'hidden') run(); }, EVERY_MS + Math.floor(Math.random() * 10_000));
     window.addEventListener('online', run);
     window.addEventListener('focus', run);
     // Android: voltar à app (sair do segundo plano) também verifica.
