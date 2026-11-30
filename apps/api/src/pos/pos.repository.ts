@@ -666,7 +666,12 @@ export class PosRepository {
   async saveCartDraft(schema: string, userId: string, draft: unknown): Promise<void> {
     await this.prisma.runInTenant(schema, async (tx) => {
       await tx.$executeRaw(
-        Prisma.sql`UPDATE users SET cart_draft = ${JSON.stringify({ ...(draft as object), savedAt: new Date().toISOString() })}::jsonb, updated_at = now() WHERE id = ${userId}::uuid`,
+        // `savedAt` só muda quando o carrinho MUDA (artigos/cliente): reenviar o mesmo
+        // conteúdo (abrir a app, refresh do catálogo) não reinicia o prazo de 10 dias.
+        Prisma.sql`UPDATE users SET cart_draft = CASE
+            WHEN cart_draft IS NOT NULL AND (cart_draft - 'savedAt') = ${JSON.stringify(draft ?? {})}::jsonb THEN cart_draft
+            ELSE ${JSON.stringify({ ...((draft ?? {}) as object), savedAt: new Date().toISOString() })}::jsonb END,
+          updated_at = now() WHERE id = ${userId}::uuid`,
       );
     });
   }
