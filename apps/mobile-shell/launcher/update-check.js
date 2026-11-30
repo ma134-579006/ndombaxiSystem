@@ -105,6 +105,7 @@
       var running = false;
       var finished = false; // instalador lançado: não volta a descarregar
       var waitingNet = false; // só a falta de rede faz retomar sozinho quando ela volta
+      var askedPermission = false; // Android: ao voltar da definição de permissão, retoma
       var lastTotal = opts.total || 0;
       var setPct = function (received, total) {
         var t = total || lastTotal;
@@ -133,6 +134,7 @@
               : 'A instalar… a app vai fechar e reabrir sozinha';
             return;
           }
+          askedPermission = /Instalar apps desconhecidas/.test(err);
           label.textContent = 'Não foi possível concluir a atualização';
           bar.style.background = '#ef4444';
           errEl.textContent = err;
@@ -143,6 +145,7 @@
       window.addEventListener('online', function () { if (waitingNet) start(); });
       document.addEventListener('visibilitychange', function () {
         if (document.visibilityState !== 'visible' || running) return;
+        if (askedPermission) { askedPermission = false; start(); return; }
         if (finished && opts.android) {
           // Voltou à app ainda na versão antiga → o instalador do sistema foi cancelado.
           finished = false;

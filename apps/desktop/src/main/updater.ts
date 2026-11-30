@@ -144,7 +144,13 @@ function download(url: string, dest: string, expected: number, onProgress: (p: I
     let idle: NodeJS.Timeout | null = null;
     const hash = crypto.createHash('sha256');
     const out = fs.createWriteStream(dest);
-    const req = net.request({ url, method: 'GET', redirect: 'follow' });
+    // Redirecionamentos só para https do GitHub (releases → servidor de ficheiros).
+    const req = net.request({ url, method: 'GET', redirect: 'manual' });
+    req.on('redirect', (_status: number, _method: string, to: string) => {
+      let ok = false;
+      try { const u = new URL(to); ok = u.protocol === 'https:' && /(^|\.)(github\.com|githubusercontent\.com)$/i.test(u.hostname); } catch { ok = false; }
+      if (ok) req.followRedirect(); else fail(new Error('Redirecionamento não oficial'));
+    });
     const fail = (e: Error) => {
       if (settled) return;
       settled = true;

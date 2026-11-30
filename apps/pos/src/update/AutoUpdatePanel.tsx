@@ -22,8 +22,17 @@ export function AutoUpdatePanel({ release, onManual }: { release: OfficialReleas
   // ao ecrã NÃO podem disparar outra descarga (nem um segundo instalador).
   const concluido = useRef(false);
   const esperaRede = useRef(false);
+  // Android: foi pedida a permissão «Instalar apps desconhecidas» → ao voltar
+  // à app, retoma sozinho (é o único caso em que voltar ao ecrã recomeça).
+  const pedePermissao = useRef(false);
   const suportado = autoInstallSupported(release);
   const android = autoInstallIsAndroid();
+  // A verificação devolve um objeto NOVO a cada 15 min com os mesmos dados: os
+  // efeitos dependem da CHAVE (versão + ficheiro + hash), não do objeto — senão
+  // repetiam a descarga (dezenas de MB) depois de um erro ou cancelamento.
+  const relRef = useRef(release);
+  relRef.current = release;
+  const chave = `${release.version}|${release.downloadUrl ?? ''}|${release.sha256 ?? ''}`;
 
   const iniciar = useCallback(async () => {
     if (aCorrer.current || concluido.current || !suportado) return;
@@ -32,20 +41,23 @@ export function AutoUpdatePanel({ release, onManual }: { release: OfficialReleas
     aCorrer.current = true;
     setErro(null);
     setFase('descarregar');
-    const r = await autoInstall(release, (x) => setP({ received: x.received, total: x.total || release.fileSize || 0 }));
+    const rel = relRef.current;
+    const r = await autoInstall(rel, (x) => setP({ received: x.received, total: x.total || rel.fileSize || 0 }));
     aCorrer.current = false;
     if (r.ok) { concluido.current = true; setFase('instalar'); return; }
+    pedePermissao.current = r.needsPermission === true;
     setErro(r.error);
     setFase('erro');
-  }, [release, suportado]);
+  }, [suportado]);
 
-  // Começa logo, e volta a tentar quando a rede volta ou a app regressa ao ecrã
-  // (ex.: depois de dar a permissão de instalar no Android).
+  // Começa logo. Retoma sozinho só quando a rede volta (se estava à espera dela)
+  // ou quando a app regressa depois de dar a permissão de instalar (Android).
   useEffect(() => {
     if (!suportado) return;
     void iniciar();
     const tenta = () => {
       if (aCorrer.current || document.visibilityState !== 'visible') return;
+      if (pedePermissao.current) { pedePermissao.current = false; void iniciar(); return; }
       // Android: a app voltou ao ecrã mas continua na versão antiga → o
       // instalador do sistema foi cancelado. Oferece repetir (sem forçar).
       // Depois de um ERRO não se repete sozinho (seriam dezenas de MB de cada vez).
@@ -60,7 +72,8 @@ export function AutoUpdatePanel({ release, onManual }: { release: OfficialReleas
     window.addEventListener('online', online);
     document.addEventListener('visibilitychange', tenta);
     return () => { window.removeEventListener('online', online); document.removeEventListener('visibilitychange', tenta); };
-  }, [iniciar, suportado]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a chave representa a release
+  }, [iniciar, suportado, chave]);
 
   if (!suportado) {
     return (

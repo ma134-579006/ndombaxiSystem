@@ -91,7 +91,13 @@ function download(url, dest, expected, onProgress) {
     let settled = false; let idle = null;
     const hash = crypto.createHash('sha256');
     const out = fs.createWriteStream(dest);
-    const req = net.request({ url, method: 'GET', redirect: 'follow' });
+    // Redirecionamentos só para https do GitHub (releases → servidor de ficheiros).
+    const req = net.request({ url, method: 'GET', redirect: 'manual' });
+    req.on('redirect', (_status, _method, to) => {
+      let ok = false;
+      try { const u = new URL(to); ok = u.protocol === 'https:' && /(^|\.)(github\.com|githubusercontent\.com)$/i.test(u.hostname); } catch { ok = false; }
+      if (ok) req.followRedirect(); else fail(new Error('Redirecionamento não oficial'));
+    });
     const fail = (e) => {
       if (settled) return; settled = true;
       if (idle) clearTimeout(idle);
@@ -152,6 +158,7 @@ ipcMain.handle('kwanza:update-install', async (e) => {
     const rel = await latestRelease();
     const url = rel && rel.downloadUrl;
     if (!rel || rel.platform !== 'windows-kwanza' || cmpVer(app.getVersion(), rel.version) >= 0) return { ok: false, error: 'Já está na versão mais recente' };
+    if (rel.mandatory === false || (rel.channel && rel.channel !== 'production')) return { ok: false, error: 'Versão não destinada a esta instalação' };
     if (typeof url !== 'string' || !url.startsWith(OFFICIAL) || !/\.exe$/i.test(url) || url.includes('..')) return { ok: false, error: 'Sem instalador oficial publicado' };
     // Sem hash publicado não se instala sozinho (falha FECHADA).
     if (typeof rel.sha256 !== 'string' || !/^[0-9a-f]{64}$/i.test(rel.sha256)) return { ok: false, error: 'A versão publicada ainda não tem verificação (SHA-256)' };

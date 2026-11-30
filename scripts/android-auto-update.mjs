@@ -113,6 +113,10 @@ public class LpsUpdater extends Plugin {
                         String loc = c.getHeaderField("Location");
                         c.disconnect();
                         if (loc == null || !loc.startsWith("https://")) throw new Exception("Redirecionamento inválido");
+                        String host = new URL(loc).getHost().toLowerCase();
+                        if (!(host.equals("github.com") || host.endsWith(".github.com") || host.endsWith(".githubusercontent.com"))) {
+                            throw new Exception("Redirecionamento não oficial");
+                        }
                         current = loc;
                         continue;
                     }

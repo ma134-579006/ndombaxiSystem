@@ -133,6 +133,12 @@ function AutoInstall({ block }: { block: Official }) {
   const aCorrer = useRef(false);
   const concluido = useRef(false); // instalador lançado: não volta a descarregar
   const esperaRede = useRef(false);
+  const pedePermissao = useRef(false); // ao voltar da definição do Android, retoma sozinho
+  // A verificação cria um objeto NOVO a cada 15 min com os mesmos dados: os
+  // efeitos dependem da CHAVE, não do objeto (senão repetiam a descarga).
+  const blockRef = useRef(block);
+  blockRef.current = block;
+  const chave = `${block.version}|${block.downloadUrl ?? ''}|${block.sha256}`;
 
   const iniciar = useCallback(async () => {
     if (aCorrer.current || concluido.current || !suportado) return;
@@ -141,6 +147,7 @@ function AutoInstall({ block }: { block: Official }) {
     aCorrer.current = true;
     setErro('');
     setFase('descarregar');
+    const block = blockRef.current;
     const onP = (x: Prog) => setP({ received: x.received, total: x.total || block.fileSize });
     try {
       if (desk) {
@@ -151,6 +158,7 @@ function AutoInstall({ block }: { block: Official }) {
         const perm = await plugin.canInstall().catch(() => ({ allowed: true }));
         if (!perm.allowed) {
           await plugin.openInstallPermission().catch(() => undefined);
+          pedePermissao.current = true;
           throw new Error('Permita «Instalar apps desconhecidas» para a app e volte aqui.');
         }
         const sub = await plugin.addListener('progress', onP);
@@ -164,13 +172,14 @@ function AutoInstall({ block }: { block: Official }) {
     } finally {
       aCorrer.current = false;
     }
-  }, [block, desk, plugin, suportado]);
+  }, [desk, plugin, suportado]);
 
   useEffect(() => {
     if (!suportado) return;
     void iniciar();
     const tenta = () => {
       if (aCorrer.current || document.visibilityState !== 'visible') return;
+      if (pedePermissao.current) { pedePermissao.current = false; void iniciar(); return; }
       // Android: voltou à app sem instalar (instalador cancelado) → oferece repetir.
       // Depois de um erro não se repete sozinho.
       if (concluido.current && !desk) { concluido.current = false; setErro('A instalação não foi concluída. Toque em «Tentar de novo» e depois em «Instalar».'); setFase('erro'); }
@@ -179,7 +188,7 @@ function AutoInstall({ block }: { block: Official }) {
     window.addEventListener('online', online);
     document.addEventListener('visibilitychange', tenta);
     return () => { window.removeEventListener('online', online); document.removeEventListener('visibilitychange', tenta); };
-  }, [iniciar, suportado, desk]);
+  }, [iniciar, suportado, desk, chave]);
 
   if (!suportado) {
     return <a className="mu-btn" href={block.downloadPageUrl} target="_blank" rel="noreferrer">Atualizar Agora</a>;
