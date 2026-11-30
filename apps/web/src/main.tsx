@@ -28,10 +28,6 @@ import { initSeo } from './seo';
 // instante com o layout do site dentro da app.
 if (isNativeApp()) {
   document.documentElement.classList.add('app-instalada');
-  // Na APP o ecrã é uma interface fixa (sem zoom com dois dedos). No SITE o zoom
-  // fica permitido: é exigência de acessibilidade (e conta no Lighthouse/Google).
-  const vp = document.querySelector('meta[name="viewport"]');
-  if (vp) vp.setAttribute('content', `${vp.getAttribute('content') || ''}, maximum-scale=1.0, user-scalable=no`);
 }
 
 // Noto Emoji (só reserva de emojis) pedida DEPOIS do arranque: não bloqueia a
