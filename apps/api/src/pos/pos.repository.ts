@@ -648,12 +648,14 @@ export class PosRepository {
   /** Lê o rascunho do carrinho guardado para um operador (ou null). */
   async getCartDraft(schema: string, userId: string): Promise<unknown | null> {
     return this.prisma.runInTenant(schema, async (tx) => {
-      const rows = await tx.$queryRaw<{ cart_draft: unknown | null }[]>(
-        Prisma.sql`SELECT cart_draft FROM users WHERE id = ${userId}::uuid LIMIT 1`,
+      const rows = await tx.$queryRaw<{ cart_draft: unknown | null; updated_at: Date | null }[]>(
+        Prisma.sql`SELECT cart_draft, updated_at FROM users WHERE id = ${userId}::uuid LIMIT 1`,
       );
       const draft = rows[0]?.cart_draft ?? null;
-      // Carrinho com mais de 10 dias sem alterações: limpa-se sozinho.
-      const savedAt = draft && typeof draft === 'object' ? Date.parse(String((draft as { savedAt?: unknown }).savedAt ?? '')) : NaN;
+      // Carrinho com mais de 10 dias sem alterações: limpa-se sozinho. Rascunhos
+      // antigos (sem `savedAt`) contam a partir da última gravação do utilizador.
+      const declared = draft && typeof draft === 'object' ? Date.parse(String((draft as { savedAt?: unknown }).savedAt ?? '')) : NaN;
+      const savedAt = Number.isFinite(declared) ? declared : rows[0]?.updated_at ? new Date(rows[0].updated_at).getTime() : NaN;
       if (Number.isFinite(savedAt) && Date.now() - savedAt > CART_DRAFT_TTL_MS) {
         await tx.$executeRaw(Prisma.sql`UPDATE users SET cart_draft = NULL WHERE id = ${userId}::uuid`);
         return null;

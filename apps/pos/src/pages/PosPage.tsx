@@ -299,6 +299,9 @@ export function PosPage() {
   const storedRef = useRef<StoredCart<Product> | null>(null);
   // O próximo conteúdo gravado veio do SERVIDOR → já está sincronizado.
   const fromServerRef = useRef(false);
+  // `savedAt` do rascunho do servidor acabado de aplicar: passa a ser o `updatedAt`
+  // local — abrir a app noutro aparelho não reinicia o prazo de 10 dias.
+  const serverSavedAtRef = useRef<number | null>(null);
   const [cart, setCart] = useState<CartLine[]>(() => {
     storedRef.current = initialStored;
     loadedKeyRef.current = initialStored ? cartKey : null;
@@ -786,6 +789,7 @@ export function PosPage() {
     const now = Date.now();
     const synced = fromServerRef.current;
     fromServerRef.current = false;
+    if (!synced) serverSavedAtRef.current = null;
     const prev = storedRef.current;
     // Cliente ainda por restaurar (lista de clientes a carregar): mantém o guardado.
     const customerId = customer?.id ?? (customerRestoredRef.current ? null : prev?.customerId ?? null);
@@ -797,7 +801,7 @@ export function PosPage() {
       v: 2,
       lines: cart,
       customerId,
-      updatedAt: synced ? now : changed ? now : (prev?.updatedAt ?? now),
+      updatedAt: synced ? (serverSavedAtRef.current ?? now) : changed ? now : (prev?.updatedAt ?? now),
       syncedAt: synced ? now : (prev?.syncedAt ?? 0),
     };
     storedRef.current = stored;
@@ -863,7 +867,7 @@ export function PosPage() {
   // Repõe o cliente da venda guardada quando a lista de clientes chega (online
   // ou da cache local) — o cliente associado sobrevive a refresh/reinício.
   useEffect(() => {
-    if (customerRestoredRef.current || customers.length === 0) return;
+    if (customerRestoredRef.current || customers.length === 0 || loadedKey !== cartKey) return;
     customerRestoredRef.current = true;
     const id = storedRef.current?.customerId;
     if (id && !customer && cartRef.current.length) {
@@ -871,7 +875,7 @@ export function PosPage() {
       if (c) setCustomer(c);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [customers]);
+  }, [customers, loadedKey]);
 
   // Diz ao posto que a caixa está OCUPADA — turno aberto, carrinho com artigos
   // ou fatura a ser emitida. É o único sinal que só este ecrã tem, e é o que
@@ -951,7 +955,12 @@ export function PosPage() {
             if (!madeToOrder && !sellWithoutStockNow() && stock <= 0) continue;
             lines.push({ product: p, quantity: madeToOrder || sellWithoutStockNow() ? d.quantity : Math.min(d.quantity, stock) });
           }
-          if (lines.length) { fromServerRef.current = true; setCart(lines); }
+          if (lines.length) {
+            const sa = Date.parse(String((draft as { savedAt?: unknown }).savedAt ?? ''));
+            serverSavedAtRef.current = Number.isFinite(sa) ? sa : null;
+            fromServerRef.current = true;
+            setCart(lines);
+          }
           if (draft.customerId) {
             const c = customers.find((x) => x.id === draft.customerId);
             if (c) setCustomer(c);
