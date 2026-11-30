@@ -657,7 +657,8 @@ export class PosRepository {
       const declared = draft && typeof draft === 'object' ? Date.parse(String((draft as { savedAt?: unknown }).savedAt ?? '')) : NaN;
       const savedAt = Number.isFinite(declared) ? declared : rows[0]?.updated_at ? new Date(rows[0].updated_at).getTime() : NaN;
       if (Number.isFinite(savedAt) && Date.now() - savedAt > CART_DRAFT_TTL_MS) {
-        await tx.$executeRaw(Prisma.sql`UPDATE users SET cart_draft = NULL WHERE id = ${userId}::uuid`);
+        // Só limpa se ninguém gravou entretanto (outro aparelho): condicional ao valor lido.
+        await tx.$executeRaw(Prisma.sql`UPDATE users SET cart_draft = NULL WHERE id = ${userId}::uuid AND cart_draft = ${JSON.stringify(draft)}::jsonb`);
         return null;
       }
       return draft;

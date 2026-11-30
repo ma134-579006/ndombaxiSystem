@@ -969,7 +969,7 @@ export function PosPage() {
       } catch { /* offline → mantém o cache local deste dispositivo */ }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    // `cart`: quando a cópia local deste operador acaba de carregar, hidrata.
+    // `loadedKey`: quando a cópia local deste operador acaba de carregar, hidrata.
   }, [products, cartKey, loadedKey]);
 
   // Sincroniza o carrinho para o SERVIDOR (debounce) → segue o operador para
