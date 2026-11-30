@@ -392,7 +392,7 @@
    carrossel ficam visualmente pequenos e ganham a área de toque com um
    pseudo-elemento (sem mexer no layout nem se sobreporem uns aos outros). */
 @media (pointer: coarse) {
-  .lv-fcols a, .lv-fcols button { min-height: 44px; display: flex; align-items: center; }
+  .lv-fcols a, .lv-fcols button { min-height: 44px; min-width: 44px; display: flex; align-items: center; }
   .lv-social a, .lv-lang-btn { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
   .lv-tabs button, .lv-logo, .lv-fe-card a { min-height: 44px; }
   .lv-logo { display: inline-flex; align-items: center; }
@@ -403,5 +403,5 @@
 }
 /* Telemóvel: texto corrido a 16px (legível sem zoom). */
 @media (max-width: 760px) {
-  .lv-plan li, .lv-about p, .lv-note, .lv-stats-txt p, .lv-testi-h p, .lv-why-txt p, .lv-fe-note { font-size: 16px; }
+  .lv-plan li, .lv-about p, .lv-note, .lv-stats-txt p, .lv-testi-h p, .lv-why-txt > p:not(.lv-eyebrow), .lv-fe-note, .dl-tag { font-size: 16px; }
 }
