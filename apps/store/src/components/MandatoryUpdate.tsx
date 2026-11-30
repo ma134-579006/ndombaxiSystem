@@ -184,7 +184,9 @@ function AutoInstall({ block }: { block: Official }) {
     if (fase !== 'erro' || !suportado) return;
     // Falta a permissão «Instalar apps desconhecidas» (Android): não insiste de
     // segundos a segundos — retoma sozinho quando a pessoa volta à app.
-    if (pedePermissao.current) { setContagem(0); return; }
+    // Até 5 tentativas seguidas; depois para (dados móveis!) e só retoma quando
+    // a pessoa volta à app — nunca um ciclo infinito de descargas.
+    if (pedePermissao.current || falhas > 5) { pedePermissao.current = true; setContagem(0); return; }
     const espera = Math.min(60, 5 * 2 ** Math.max(0, falhas - 1));
     setContagem(espera);
     const fim = Date.now() + espera * 1000;

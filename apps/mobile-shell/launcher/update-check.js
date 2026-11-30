@@ -111,6 +111,7 @@
       var retryTimer = null;
       var scheduleRetry = function () {
         fails++;
+        if (fails > 5) askedPermission = true; // 5 tentativas seguidas: depois só ao voltar à app
         if (askedPermission) {
           // Falta a permissão (Android): retoma sozinho ao voltar à app, sem insistir.
           retry.textContent = 'Volta a tentar sozinha quando regressar à app.';
