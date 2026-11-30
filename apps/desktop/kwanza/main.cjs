@@ -140,7 +140,12 @@ function launchInstaller(file) {
 }
 
 ipcMain.handle('kwanza:update-install', async (e) => {
-  if (!String(e.senderFrame?.url || '').startsWith(`${ORIGIN}/kwanza`)) return { ok: false, error: 'Origem não autorizada' };
+  // Origem EXATA: só o marketplace oficial (/kwanza ou /kwanza/...).
+  let from = null;
+  try { from = new URL(String(e.senderFrame?.url || '')); } catch { from = null; }
+  if (!from || from.origin !== ORIGIN || !(from.pathname === '/kwanza' || from.pathname.startsWith('/kwanza/'))) {
+    return { ok: false, error: 'Origem não autorizada' };
+  }
   if (installing) return { ok: false, error: 'A atualização já está em curso' };
   installing = true;
   try {

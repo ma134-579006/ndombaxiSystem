@@ -139,6 +139,12 @@ export class ReleaseSyncService implements OnApplicationBootstrap {
       where: { platform: src.platform, published: true }, orderBy: { releasedAt: 'desc' },
     });
     if (current && compareVersions(version, current.version) <= 0) {
+      // Versão já publicada sem SHA-256 (de antes desta função): completa-o, para
+      // a atualização automática das apps poder verificar o ficheiro.
+      const digest = /^sha256:[0-9a-f]{64}$/i.test(asset.digest ?? '') ? (asset.digest as string).slice(7).toLowerCase() : null;
+      if (digest && !current.sha256 && current.version === version && current.fileUrl === asset.browser_download_url) {
+        await this.prisma.appRelease.update({ where: { id: current.id }, data: { sha256: digest, fileSize: asset.size ?? current.fileSize } });
+      }
       const e = res.headers.get('etag'); if (e) this.etags.set(url, e);
       return { platform: src.platform, version, action: 'unchanged', reason: `publicada ${current.version}` };
     }

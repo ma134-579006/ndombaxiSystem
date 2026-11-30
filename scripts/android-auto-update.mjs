@@ -84,14 +84,15 @@ public class LpsUpdater extends Plugin {
             call.reject("Endereço de atualização não oficial");
             return;
         }
-        if (busy) { call.reject("Já está a descarregar"); return; }
-        busy = true;
-        final long expected = call.getData().optLong("size", 0L);
+        // Validações ANTES de marcar «ocupado» (senão um pedido recusado deixava-o preso).
         final String sha = call.getString("sha256", "");
         if (sha == null || !sha.matches("[0-9a-fA-F]{64}")) {
             call.reject("A versão publicada ainda não tem verificação (SHA-256)");
             return;
         }
+        if (busy) { call.reject("Já está a descarregar"); return; }
+        busy = true;
+        final long expected = call.getData().optLong("size", 0L);
         new Thread(() -> {
             HttpURLConnection c = null;
             try {
