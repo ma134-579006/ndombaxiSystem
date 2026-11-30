@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api/client';
+import { CLOUD_API_CHANGED } from '../cloudApi';
 import type { AppPlatform, PublicRelease } from '../api/types';
 import './downloadApps.css';
 
@@ -99,10 +100,16 @@ export function DownloadApps() {
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
-    api.publicDownloads()
-      .then(setReleases)
-      .catch(() => setReleases(null))
-      .finally(() => setLoaded(true));
+    const load = () => {
+      api.publicDownloads()
+        .then(setReleases)
+        .catch(() => setReleases((r) => r ?? null))
+        .finally(() => setLoaded(true));
+    };
+    load();
+    // Servidor trocado (Render ⇄ Railway): volta a pedir os downloads.
+    window.addEventListener(CLOUD_API_CHANGED, load);
+    return () => window.removeEventListener(CLOUD_API_CHANGED, load);
   }, []);
 
   return (
