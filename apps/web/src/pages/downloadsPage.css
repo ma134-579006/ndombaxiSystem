@@ -7,3 +7,15 @@
   padding: 22px 16px calc(22px + env(safe-area-inset-bottom, 0px));
   background: #0b1221; color: #8a94a6;
 }
+
+/* Barra de topo da /baixar: a regra nova da landing (`.lp .lp-nav { display:block;
+   padding:0 }`, feita para a barra com `.lp-nav-bar`) também apanhava esta barra
+   simples — o logótipo ficava colado ao canto e por cima do «Voltar ao site». */
+.dlp .lp-nav {
+  display: flex; align-items: center; gap: 14px;
+  padding: calc(8px + env(safe-area-inset-top, 0px)) 28px 8px;
+}
+@media (max-width: 480px) {
+  .dlp .lp-nav { padding-left: 12px; padding-right: 12px; gap: 8px; }
+  .dlp .lp-nav .logo { height: 44px; }
+}
