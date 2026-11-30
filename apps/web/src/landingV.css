@@ -397,9 +397,9 @@
   .lv-tabs button, .lv-logo, .lv-fe-card a { min-height: 44px; }
   .lv-logo { display: inline-flex; align-items: center; }
   .lv-fe-card a { display: inline-flex; align-items: center; }
-  .lv-dots { gap: 18px; }
+  .lv-dots { gap: 34px; }
   .lv-dots button { position: relative; }
-  .lv-dots button::before { content: ''; position: absolute; left: -9px; right: -9px; top: -17px; bottom: -17px; }
+  .lv-dots button::before { content: ''; position: absolute; left: -17px; right: -17px; top: -17px; bottom: -17px; }
 }
 /* Telemóvel: texto corrido a 16px (legível sem zoom). */
 @media (max-width: 760px) {

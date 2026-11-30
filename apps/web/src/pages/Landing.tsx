@@ -208,6 +208,15 @@ export function Landing({ onGoLogin, onGoRegister }: Props) {
         priceCurrency: 'AOA',
         url: 'https://lpsvendas.com.de/#planos',
         availability: 'https://schema.org/InStock',
+        ...(p.tier === 'FREE' ? {} : {
+          priceSpecification: {
+            '@type': 'UnitPriceSpecification',
+            price: p.priceKz,
+            priceCurrency: 'AOA',
+            billingDuration: Math.max(1, p.durationMonths),
+            unitCode: 'MON',
+          },
+        }),
       })),
     }).replace(/</g, '\\u003c');
     document.getElementById('seo-offers')?.remove();
