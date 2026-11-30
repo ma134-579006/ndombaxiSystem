@@ -27,7 +27,7 @@ function apiDirFor(o: LayoutOptions, base: string): string {
   const st = fs.statSync(archive);
   // Nome CURTO (base 36): os ficheiros mais fundos de node_modules ficam perto do
   // limite de 260 caracteres do Windows — cada carácter poupado aqui conta.
-  const dir = path.join(base, 'api', `${st.size.toString(36)}${Math.round(st.mtimeMs).toString(36)}`);
+  const dir = path.join(base, 'api', `${st.size.toString(36)}-${Math.round(st.mtimeMs).toString(36)}`);
   archives.set(dir, archive);
   return dir;
 }
@@ -57,7 +57,10 @@ export function ensureApiExtracted(apiDir: string): void {
   fs.writeFileSync(path.join(apiDir, '.pronto'), new Date().toISOString());
   for (const e of fs.readdirSync(parent)) {
     const p = path.join(parent, e);
-    if (p !== apiDir) fs.rmSync(p, { recursive: true, force: true });
+    if (p === apiDir) continue;
+    // Pasta temporária de OUTRA instância ainda a extrair (recente): não se mexe.
+    if (e.includes('~')) { try { if (Date.now() - fs.statSync(p).mtimeMs < 10 * 60 * 1000) continue; } catch { continue; } }
+    fs.rmSync(p, { recursive: true, force: true });
   }
 }
 
