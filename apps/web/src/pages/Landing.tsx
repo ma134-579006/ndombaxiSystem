@@ -21,6 +21,7 @@ import { LANGS, dict, fill, initialLang, type LandingLang } from './landingI18n'
 import { getLang, setLang as setSystemLang } from '@nexus/i18n';
 import '../landingV.css';
 import { initLandingReveal } from '../landingReveal';
+import { CLOUD_API_CHANGED } from '../cloudApi';
 
 /** Duração do ciclo do plano: 1 → "mês", N → "N meses". */
 function dur(months: number): string {
@@ -142,8 +143,15 @@ export function Landing({ onGoLogin, onGoRegister }: Props) {
   useEffect(() => initLandingReveal(), []);
 
   useEffect(() => {
-    api.publicLanding().then(setData).catch(() => setData(null));
-    api.publicDownloads().then(setReleases).catch(() => setReleases(null));
+    const load = () => {
+      api.publicLanding().then(setData).catch(() => setData((d) => d ?? null));
+      api.publicDownloads().then(setReleases).catch(() => setReleases((r) => r ?? null));
+    };
+    load();
+    // Servidor trocado (Render ⇄ Railway): volta a pedir — sem isto, um primeiro
+    // pedido falhado deixava a página sem planos e os downloads em «Em breve».
+    window.addEventListener(CLOUD_API_CHANGED, load);
+    return () => window.removeEventListener(CLOUD_API_CHANGED, load);
   }, []);
 
   useEffect(() => {

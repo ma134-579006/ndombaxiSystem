@@ -10,8 +10,11 @@
  * Mantenha este ficheiro IGUAL em apps/web, apps/pos e apps/store.
  */
 export const CLOUD_APIS = [
-  'https://ndombaxi-api-bwwr.onrender.com',
+  // Railway primeiro: é o servidor ATIVO (o Render está suspenso). Com o Render
+  // em primeiro, cada visita nova fazia os primeiros pedidos (landing, downloads)
+  // ao Render, que falhavam — e os botões de download ficavam em «Em breve».
   'https://api-production-eb240263.up.railway.app',
+  'https://ndombaxi-api-bwwr.onrender.com',
 ];
 
 /** Endereços que significam «a nuvem» (atuais e antigos): seguem a troca automática. */
@@ -22,6 +25,9 @@ export const CLOUD_HOSTS = [
 ];
 
 const KEY = 'lps.api.cloud';
+
+/** Evento lançado em `window` quando a app passa a usar outro servidor. */
+export const CLOUD_API_CHANGED = 'lps:cloud-api-changed';
 
 /** Servidor a usar no arranque: o último que respondeu neste aparelho, ou o preferido. */
 export function rememberedCloudApi(): string {
@@ -63,6 +69,8 @@ export function watchCloudApi(current: () => string, onChange: (next: string) =>
           if (c !== current()) {
             try { localStorage.setItem(KEY, c); } catch { /* sem armazenamento */ }
             onChange(c);
+            // Avisa quem já pediu dados ao servidor antigo, para voltar a pedir.
+            window.dispatchEvent(new Event(CLOUD_API_CHANGED));
           }
           return;
         }
