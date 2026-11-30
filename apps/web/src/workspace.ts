@@ -59,7 +59,7 @@ function write(userId: string, d: DraftStore): void {
 /** Assinatura estável de um campo (id > name > placeholder+posição). */
 /** Texto do separador SEM contadores («Pendentes (3)» → «Pendentes»). */
 function tabText(t: Element | null | undefined): string {
-  return (t?.textContent ?? '').replace(/\(?\s*\d+\s*\)?/g, ' ').replace(/\s+/g, ' ').trim();
+  return (t?.textContent ?? '').replace(/\s*\(\d+\)/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 type Campo = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
@@ -156,6 +156,9 @@ export function restoreDrafts(userId: string, section: string): void {
     const el = inputs.find((i) => signatureOf(i) === sig);
     if (!el) continue;
     if (el instanceof HTMLSelectElement) {
+      // Só FILTROS da página: um select dentro de um formulário/modal não é reposto
+      // (o valor por defeito de um formulário novo nunca é trocado às escondidas).
+      if (el.closest('.modal, [role="dialog"], form')) continue;
       if (el.value === value || !Array.from(el.options).some((o) => o.value === value)) continue;
     } else if (el.value) continue; // não pisa o que o utilizador já escreveu
     const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype
