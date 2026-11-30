@@ -42,7 +42,9 @@ export function ensureApiExtracted(apiDir: string): void {
   if (!archive || fs.existsSync(path.join(apiDir, '.pronto'))) return;
   const parent = path.dirname(apiDir);
   fs.mkdirSync(parent, { recursive: true });
-  const tmp = `${apiDir}~`; // curto (ver apiDirFor)
+  // curto (ver apiDirFor), mas com o PID: duas instâncias a extrair ao mesmo tempo
+  // nunca apagam a pasta uma da outra.
+  const tmp = `${apiDir}~${process.pid.toString(36)}`;
   fs.rmSync(tmp, { recursive: true, force: true });
   fs.mkdirSync(tmp, { recursive: true });
   // tar.exe vem com o Windows 10 (1803+) e 11 e extrai .zip.
