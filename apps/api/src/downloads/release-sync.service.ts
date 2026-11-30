@@ -5,11 +5,15 @@ import type { Platform } from './downloads.service';
 /** Repositório público onde o CI publica as apps (Releases). */
 const REPO = process.env.RELEASES_REPO || 'ma134-579006/ndombaxiSystem';
 const API = process.env.RELEASES_API_URL || 'https://api.github.com';
-const EVERY_MS = 2 * 60 * 1000; // tempo real: o CI avisa logo; isto é a rede de segurança (ETag → 304 não gasta limite)
+// UM pedido ao GitHub por sincronização (a lista de releases traz todas as apps):
+// sem token, o limite é 60 pedidos/hora — antes eram 7 por sincronização e, com as
+// apps a perguntar de 30 em 30 s, esgotava-se e as versões novas ficavam SEM SHA-256
+// (lidas do feed), o que impede a instalação automática.
+const EVERY_MS = 2 * 60 * 1000;
 /** Um pedido manual (CI) não pode martelar o GitHub. */
 const MIN_GAP_MS = 20 * 1000;
 /** Uma app a perguntar pela versão dispara uma sincronização se a última for mais antiga. */
-const STALE_MS = 60 * 1000;
+const STALE_MS = 90 * 1000;
 
 /** Cada app: a release `*-latest` que o CI substitui e o ficheiro de nome fixo. */
 export const RELEASE_SOURCES: { platform: Platform; tag: string; asset: string }[] = [
@@ -60,6 +64,8 @@ export function releaseFromAtom(atom: string, tag: string): { body: string; publ
   return null;
 }
 
+interface ReleaseJson { body?: string; published_at?: string; assets?: { name: string; browser_download_url: string; size?: number; digest?: string | null }[] }
+
 export interface SyncResult { platform: Platform; version: string | null; action: 'published' | 'unchanged' | 'skipped'; reason?: string }
 
 /**
@@ -102,13 +108,37 @@ export class ReleaseSyncService implements OnApplicationBootstrap {
     if (this.running) return this.running;
     if (!force && Date.now() - this.lastRun < MIN_GAP_MS) return Promise.resolve([]);
     this.lastRun = Date.now();
-    this.running = Promise.all(RELEASE_SOURCES.map((s) => this.syncOne(s).catch((e: Error) => ({
-      platform: s.platform, version: null, action: 'skipped' as const, reason: e.message,
-    })))).finally(() => { this.running = null; });
+    this.running = (async () => {
+      const all = await this.fetchAll().catch(() => undefined);
+      if (all === null) {
+        return RELEASE_SOURCES.map((s) => ({ platform: s.platform, version: null, action: 'unchanged' as const, reason: 'sem alterações' }));
+      }
+      return Promise.all(RELEASE_SOURCES.map((s) => this.syncOne(s, all?.get(s.tag)).catch((e: Error) => ({
+        platform: s.platform, version: null, action: 'skipped' as const, reason: e.message,
+      }))));
+    })().finally(() => { this.running = null; });
     return this.running;
   }
 
-  private async syncOne(src: (typeof RELEASE_SOURCES)[number]): Promise<SyncResult> {
+  /** Todas as releases num só pedido. `null` = nada mudou (304); `undefined` = falhou. */
+  private async fetchAll(): Promise<Map<string, ReleaseJson> | null | undefined> {
+    const url = `${API}/repos/${REPO}/releases?per_page=30`;
+    const headers: Record<string, string> = { Accept: 'application/vnd.github+json', 'User-Agent': 'lps-vendas-api' };
+    const etag = this.etags.get(url);
+    if (etag) headers['If-None-Match'] = etag;
+    if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+    const res = await fetch(url, { headers, signal: AbortSignal.timeout(10_000) });
+    if (res.status === 304) return null;
+    if (!res.ok) return undefined;
+    const list = (await res.json()) as (ReleaseJson & { tag_name?: string })[];
+    const map = new Map<string, ReleaseJson>();
+    for (const r of list) if (r.tag_name) map.set(r.tag_name, r);
+    const e = res.headers.get('etag'); if (e) this.etags.set(url, e);
+    return map;
+  }
+
+  private async syncOne(src: (typeof RELEASE_SOURCES)[number], pre?: ReleaseJson): Promise<SyncResult> {
+    if (pre) return this.apply(src, pre, null);
     const url = `${API}/repos/${REPO}/releases/tags/${src.tag}`;
     const headers: Record<string, string> = { Accept: 'application/vnd.github+json', 'User-Agent': 'lps-vendas-api' };
     const etag = this.etags.get(url);
@@ -116,7 +146,7 @@ export class ReleaseSyncService implements OnApplicationBootstrap {
     if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
     const res = await fetch(url, { headers, signal: AbortSignal.timeout(10_000) });
     if (res.status === 304) return { platform: src.platform, version: null, action: 'unchanged', reason: 'sem alterações' };
-    let rel: { body?: string; published_at?: string; assets?: { name: string; browser_download_url: string; size?: number; digest?: string | null }[] };
+    let rel: ReleaseJson;
     if (res.ok) {
       rel = (await res.json()) as typeof rel;
     } else if (res.status === 403 || res.status === 429) {
@@ -130,6 +160,10 @@ export class ReleaseSyncService implements OnApplicationBootstrap {
     } else {
       return { platform: src.platform, version: null, action: 'skipped', reason: `GitHub ${res.status}` };
     }
+    return this.apply(src, rel, { url, res });
+  }
+
+  private async apply(src: (typeof RELEASE_SOURCES)[number], rel: ReleaseJson, from: { url: string; res: Response } | null): Promise<SyncResult> {
     const version = versionFromNotes(rel.body);
     if (!version) return { platform: src.platform, version: null, action: 'skipped', reason: 'release sem "Versão:" nas notas' };
     const asset = rel.assets?.find((a) => a.name === src.asset);
@@ -145,7 +179,7 @@ export class ReleaseSyncService implements OnApplicationBootstrap {
       if (digest && current.sha256 !== digest && current.version === version && current.fileUrl === asset.browser_download_url) {
         await this.prisma.appRelease.update({ where: { id: current.id }, data: { sha256: digest, fileSize: asset.size ?? current.fileSize } });
       }
-      const e = res.headers.get('etag'); if (e) this.etags.set(url, e);
+      const e = from?.res.headers.get('etag'); if (e && from) this.etags.set(from.url, e);
       return { platform: src.platform, version, action: 'unchanged', reason: `publicada ${current.version}` };
     }
 
@@ -165,7 +199,7 @@ export class ReleaseSyncService implements OnApplicationBootstrap {
         },
       });
     });
-    const e = res.headers.get('etag'); if (e) this.etags.set(url, e);
+    const e = from?.res.headers.get('etag'); if (e && from) this.etags.set(from.url, e);
     this.logger.log(`${src.platform}: versão ${version} publicada — versões anteriores bloqueadas.`);
     return { platform: src.platform, version, action: 'published' };
   }

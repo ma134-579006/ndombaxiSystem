@@ -97,7 +97,28 @@ describe('ReleaseSyncService', () => {
     const svc = new ReleaseSyncService(fakePrisma([]) as never);
     await svc.sync();
     await svc.sync();
-    expect(f).toHaveBeenCalledTimes(RELEASE_SOURCES.length); // uma por app
+    // 1 pedido à lista (aqui sem formato de lista) + reserva de 1 por app; a 2.ª chamada não repete.
+    expect(f).toHaveBeenCalledTimes(RELEASE_SOURCES.length + 1);
+  });
+
+  it('com a lista de releases: UM só pedido ao GitHub para todas as apps (limite de 60/h)', async () => {
+    const tags = [...new Set(RELEASE_SOURCES.map((s) => s.tag))];
+    const f = jest.fn(async () => ({
+      ok: true, status: 200, headers: { get: () => '"lista"' },
+      json: async () => tags.map((tag) => ({
+        tag_name: tag, body: 'Versão: 1.5.700', published_at: '2026-10-06T10:00:00Z',
+        assets: RELEASE_SOURCES.filter((s) => s.tag === tag).map((s) => ({
+          name: s.asset, browser_download_url: `https://github.com/x/y/releases/download/${tag}/${s.asset}`, size: 5,
+          digest: 'sha256:' + 'a'.repeat(64),
+        })),
+      })),
+    }));
+    global.fetch = f as never;
+    const rows: Row[] = [];
+    const out = await new ReleaseSyncService(fakePrisma(rows) as never).sync(true);
+    expect(f).toHaveBeenCalledTimes(1);
+    expect(out.every((r) => r.action === 'published')).toBe(true);
+    expect(rows).toHaveLength(RELEASE_SOURCES.length);
   });
 });
 
@@ -115,11 +136,11 @@ describe('ReleaseSyncService.syncIfStale', () => {
     // falhavam com a máquina carregada (teste instável na bateria completa).
     const until = async (ok: () => boolean) => { for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 10)); };
     svc.syncIfStale();
-    await until(() => f.mock.calls.length >= RELEASE_SOURCES.length);
-    expect(f).toHaveBeenCalledTimes(RELEASE_SOURCES.length); // uma por app
+    await until(() => f.mock.calls.length >= RELEASE_SOURCES.length + 1);
+    expect(f).toHaveBeenCalledTimes(RELEASE_SOURCES.length + 1); // lista + reserva por app
     svc.syncIfStale();
     await new Promise((r) => setTimeout(r, 50));
-    expect(f).toHaveBeenCalledTimes(RELEASE_SOURCES.length); // a 2.ª chamada não volta a sincronizar
+    expect(f).toHaveBeenCalledTimes(RELEASE_SOURCES.length + 1); // a 2.ª chamada não volta a sincronizar
   });
 });
 
