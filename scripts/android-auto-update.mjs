@@ -305,7 +305,8 @@ public class LpsInstallStatus extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
         int st = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -999);
-        if (st == PackageInstaller.STATUS_SUCCESS) return;
+        // Sucesso, ou a pessoa cancelou a confirmação: não reabre nada (sem ciclos).
+        if (st == PackageInstaller.STATUS_SUCCESS || st == PackageInstaller.STATUS_FAILURE_ABORTED) return;
         if (st == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
             if (confirm == null) return;

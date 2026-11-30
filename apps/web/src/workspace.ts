@@ -57,6 +57,11 @@ function write(userId: string, d: DraftStore): void {
 }
 
 /** Assinatura estável de um campo (id > name > placeholder+posição). */
+/** Texto do separador SEM contadores («Pendentes (3)» → «Pendentes»). */
+function tabText(t: Element | null | undefined): string {
+  return (t?.textContent ?? '').replace(/\(?\s*\d+\s*\)?/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
 type Campo = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
 function signatureOf(el: Campo): string | null {
   if (el instanceof HTMLInputElement) {
@@ -98,7 +103,7 @@ export function startDraftCapture(userId: string, getSection: () => string): () 
   // Separador (aba) interno: guarda o texto do que foi clicado.
   const onClick = (ev: Event) => {
     const t = (ev.target as Element | null)?.closest?.('[role="tab"]');
-    const txt = t?.textContent?.trim();
+    const txt = tabText(t);
     if (!txt || txt.length > 60) return;
     const d = read(userId) ?? { savedAt: Date.now(), section: getSection(), fields: {} };
     d.tabs = { ...(d.tabs ?? {}), [getSection()]: txt };
@@ -140,7 +145,7 @@ export function restoreDrafts(userId: string, section: string): void {
   const tab = d.tabs?.[section];
   if (tab) {
     const alvo = Array.from(document.querySelectorAll<HTMLElement>('.content [role="tab"]'))
-      .find((t) => t.textContent?.trim() === tab);
+      .find((t) => tabText(t) === tab);
     if (alvo && alvo.getAttribute('aria-selected') !== 'true') alvo.click();
   }
   // 2) Campos e filtros.
