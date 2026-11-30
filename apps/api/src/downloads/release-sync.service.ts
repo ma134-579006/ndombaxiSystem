@@ -5,11 +5,11 @@ import type { Platform } from './downloads.service';
 /** Repositório público onde o CI publica as apps (Releases). */
 const REPO = process.env.RELEASES_REPO || 'ma134-579006/ndombaxiSystem';
 const API = process.env.RELEASES_API_URL || 'https://api.github.com';
-const EVERY_MS = 10 * 60 * 1000;
+const EVERY_MS = 2 * 60 * 1000; // tempo real: o CI avisa logo; isto é a rede de segurança (ETag → 304 não gasta limite)
 /** Um pedido manual (CI) não pode martelar o GitHub. */
 const MIN_GAP_MS = 20 * 1000;
 /** Uma app a perguntar pela versão dispara uma sincronização se a última for mais antiga. */
-const STALE_MS = 5 * 60 * 1000;
+const STALE_MS = 60 * 1000;
 
 /** Cada app: a release `*-latest` que o CI substitui e o ficheiro de nome fixo. */
 export const RELEASE_SOURCES: { platform: Platform; tag: string; asset: string }[] = [

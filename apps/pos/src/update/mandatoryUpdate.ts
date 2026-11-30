@@ -24,7 +24,7 @@ import { listPendingSales } from '../offline/db';
 const FIRST_CHECK_MS = 1_500;
 /** Postos ficam ligados dias seguidos — daí voltar a perguntar. */
 // 15 min: uma versão publicada bloqueia as antigas no próprio dia, não 6 h depois.
-const EVERY_MS = 15 * 60 * 1000;
+const EVERY_MS = 30 * 1000; // TEMPO REAL: nova versão publicada → a app atualiza-se em segundos
 /** Curto: isto é de segundo plano, ninguém espera por uma verificação. */
 const TIMEOUT_MS = 10_000;
 /** Com pendentes por enviar, volta a olhar para a fila neste ritmo. */

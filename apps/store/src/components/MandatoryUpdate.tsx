@@ -20,7 +20,7 @@ const INSTALLED = KWANZA_APP?.version || ((import.meta.env.VITE_APP_VERSION as s
 const PLATFORM = KWANZA_APP ? `${KWANZA_APP.os}-kwanza` : 'android-loja';
 const BRAND = KWANZA_APP ? 'LPS Kwanza' : 'LPS Loja';
 const OFFICIAL_PAGE = 'https://lpsvendas.com.de/baixar';
-const EVERY_MS = 15 * 60 * 1000;
+const EVERY_MS = 30 * 1000; // tempo real
 
 export function compareVersions(a: string, b: string): number {
   const pa = a.split('.').map((n) => parseInt(n, 10) || 0), pb = b.split('.').map((n) => parseInt(n, 10) || 0);
@@ -130,11 +130,14 @@ function AutoInstall({ block }: { block: Official }) {
   const [fase, setFase] = useState<'espera' | 'descarregar' | 'instalar' | 'erro'>('espera');
   const [p, setP] = useState<Prog>({ received: 0, total: block.fileSize });
   const [erro, setErro] = useState('');
+  // Sem botões: depois de uma falha volta a tentar SOZINHO (5 s, 10 s, 20 s… até 60 s).
+  const [falhas, setFalhas] = useState(0);
+  const [contagem, setContagem] = useState(0);
   const aCorrer = useRef(false);
   const concluido = useRef(false); // instalador lançado: não volta a descarregar
   const esperaRede = useRef(false);
   const pedePermissao = useRef(false); // ao voltar da definição do Android, retoma sozinho
-  // A verificação cria um objeto NOVO a cada 15 min com os mesmos dados: os
+  // A verificação cria um objeto NOVO a cada 30 s com os mesmos dados: os
   // efeitos dependem da CHAVE, não do objeto (senão repetiam a descarga).
   const blockRef = useRef(block);
   blockRef.current = block;
@@ -169,11 +172,26 @@ function AutoInstall({ block }: { block: Official }) {
       setFase('instalar');
     } catch (e) {
       setErro(e instanceof Error && e.message ? e.message : 'Falha ao atualizar');
+      setFalhas((n) => n + 1);
       setFase('erro');
     } finally {
       aCorrer.current = false;
     }
   }, [desk, plugin, suportado]);
+
+  // Nova tentativa AUTOMÁTICA depois de um erro (contagem decrescente visível).
+  useEffect(() => {
+    if (fase !== 'erro' || !suportado) return;
+    const espera = Math.min(60, 5 * 2 ** Math.max(0, falhas - 1));
+    setContagem(espera);
+    const t = window.setInterval(() => {
+      setContagem((s) => {
+        if (s <= 1) { window.clearInterval(t); pedePermissao.current = false; void iniciar(); return 0; }
+        return s - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(t);
+  }, [fase, falhas, iniciar, suportado]);
 
   useEffect(() => {
     if (!suportado) return;
@@ -181,9 +199,8 @@ function AutoInstall({ block }: { block: Official }) {
     const tenta = () => {
       if (aCorrer.current || document.visibilityState !== 'visible') return;
       if (pedePermissao.current) { pedePermissao.current = false; void iniciar(); return; }
-      // Android: voltou à app sem instalar (instalador cancelado) → oferece repetir.
-      // Depois de um erro não se repete sozinho.
-      if (concluido.current && !desk) { concluido.current = false; setErro('A instalação não foi concluída. Toque em «Tentar de novo» e depois em «Instalar».'); setFase('erro'); }
+      // Android: voltou à app sem instalar (instalador cancelado) → repete sozinho.
+      if (concluido.current && !desk) { concluido.current = false; setErro('A instalação não foi concluída. Quando aparecer, toque em «Instalar».'); setFalhas((n) => n + 1); setFase('erro'); }
     };
     const online = () => { if (!aCorrer.current && !concluido.current && esperaRede.current) void iniciar(); };
     window.addEventListener('online', online);
@@ -209,8 +226,8 @@ function AutoInstall({ block }: { block: Official }) {
       {fase === 'erro' ? (
         <>
           <div className="mu-prog-err">{erro}</div>
-          <button type="button" className="mu-btn" onClick={() => void iniciar()}>Tentar de novo</button>
-          <a className="mu-prog-manual" href={block.downloadPageUrl} target="_blank" rel="noreferrer">Descarregar manualmente</a>
+          <div className="mu-prog-mb">Nova tentativa automática em {contagem} s…</div>
+          {falhas >= 3 ? <a className="mu-prog-manual" href={block.downloadPageUrl} target="_blank" rel="noreferrer">Descarregar manualmente</a> : null}
         </>
       ) : null}
     </div>

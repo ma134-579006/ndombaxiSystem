@@ -17,9 +17,9 @@ interface Props {
 }
 
 /**
- * Campo de texto que respeita o "Teclado no ecrã". Quando activo, o campo fica
- * read-only (entrada só pelo teclado virtual — ideal para PCs táteis) e encaminha
- * as teclas; caso contrário, é um input normal com o teclado físico.
+ * Campo de texto que respeita o "Teclado no ecrã". Quando activo, o campo não
+ * abre o teclado do sistema (`inputMode="none"`), mostra o cursor a piscar e
+ * recebe as teclas do teclado virtual; o teclado físico continua a funcionar.
  */
 export function KeyboardInput({
   value,
@@ -97,8 +97,9 @@ export function KeyboardInput({
           placeholder={placeholder}
           maxLength={maxLength}
           autoFocus={autoFocus}
-          readOnly={kbd.enabled}
-          inputMode={numeric ? 'decimal' : undefined}
+          // NÃO readOnly: um campo só de leitura esconde o cursor (a linha que pisca).
+          // `inputMode="none"` impede o teclado do sistema e mantém o cursor visível.
+          inputMode={kbd.enabled ? 'none' : numeric ? 'decimal' : undefined}
           onChange={(e) => onChange(e.target.value)}
           onFocus={handleFocus}
           onBlur={handleBlur}

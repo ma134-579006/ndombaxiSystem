@@ -17,6 +17,9 @@ export function AutoUpdatePanel({ release, onManual }: { release: OfficialReleas
   const [fase, setFase] = useState<Fase>('espera');
   const [p, setP] = useState<InstallProgress>({ received: 0, total: release.fileSize ?? 0 });
   const [erro, setErro] = useState<string | null>(null);
+  // Sem botões: depois de uma falha volta a tentar SOZINHO (5 s, 10 s, 20 s… até 60 s).
+  const [falhas, setFalhas] = useState(0);
+  const [contagem, setContagem] = useState(0);
   const aCorrer = useRef(false);
   // Concluído = o instalador já foi lançado. A rede a oscilar ou a app a voltar
   // ao ecrã NÃO podem disparar outra descarga (nem um segundo instalador).
@@ -27,7 +30,7 @@ export function AutoUpdatePanel({ release, onManual }: { release: OfficialReleas
   const pedePermissao = useRef(false);
   const suportado = autoInstallSupported(release);
   const android = autoInstallIsAndroid();
-  // A verificação devolve um objeto NOVO a cada 15 min com os mesmos dados: os
+  // A verificação devolve um objeto NOVO a cada 30 s com os mesmos dados: os
   // efeitos dependem da CHAVE (versão + ficheiro + hash), não do objeto — senão
   // repetiam a descarga (dezenas de MB) depois de um erro ou cancelamento.
   const relRef = useRef(release);
@@ -44,11 +47,26 @@ export function AutoUpdatePanel({ release, onManual }: { release: OfficialReleas
     const rel = relRef.current;
     const r = await autoInstall(rel, (x) => setP({ received: x.received, total: x.total || rel.fileSize || 0 }));
     aCorrer.current = false;
-    if (r.ok) { concluido.current = true; setFase('instalar'); return; }
+    if (r.ok) { concluido.current = true; setFalhas(0); setFase('instalar'); return; }
     pedePermissao.current = r.needsPermission === true;
     setErro(r.error);
+    setFalhas((n) => n + 1);
     setFase('erro');
   }, [suportado]);
+
+  // Nova tentativa AUTOMÁTICA depois de um erro (com contagem decrescente visível).
+  useEffect(() => {
+    if (fase !== 'erro' || !suportado) return;
+    const espera = Math.min(60, 5 * 2 ** Math.max(0, falhas - 1));
+    setContagem(espera);
+    const t = window.setInterval(() => {
+      setContagem((s) => {
+        if (s <= 1) { window.clearInterval(t); pedePermissao.current = false; void iniciar(); return 0; }
+        return s - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(t);
+  }, [fase, falhas, iniciar, suportado]);
 
   // Começa logo. Retoma sozinho só quando a rede volta (se estava à espera dela)
   // ou quando a app regressa depois de dar a permissão de instalar (Android).
@@ -59,11 +77,11 @@ export function AutoUpdatePanel({ release, onManual }: { release: OfficialReleas
       if (aCorrer.current || document.visibilityState !== 'visible') return;
       if (pedePermissao.current) { pedePermissao.current = false; void iniciar(); return; }
       // Android: a app voltou ao ecrã mas continua na versão antiga → o
-      // instalador do sistema foi cancelado. Oferece repetir (sem forçar).
-      // Depois de um ERRO não se repete sozinho (seriam dezenas de MB de cada vez).
+      // instalador do sistema foi cancelado. Repete sozinho daqui a segundos.
       if (concluido.current && android) {
         concluido.current = false;
-        setErro('A instalação não foi concluída. Toque em «Tentar de novo» e depois em «Instalar».');
+        setErro('A instalação não foi concluída. Quando aparecer, toque em «Instalar».');
+        setFalhas((n) => n + 1);
         setFase('erro');
       }
     };
@@ -119,8 +137,9 @@ export function AutoUpdatePanel({ release, onManual }: { release: OfficialReleas
       {fase === 'erro' ? (
         <>
           <div style={{ marginTop: 12, fontSize: 14, color: '#fca5a5' }}>{erro}</div>
-          <button type="button" onClick={() => void iniciar()} style={{ ...btn, marginTop: 16 }}>Tentar de novo</button>
-          <button type="button" onClick={onManual} style={link}>Descarregar manualmente</button>
+          <div style={{ marginTop: 8, fontSize: 13, opacity: 0.8 }}>Nova tentativa automática em {contagem} s…</div>
+          {/* Só depois de várias falhas seguidas: alternativa discreta (não é preciso tocar). */}
+          {falhas >= 3 ? <button type="button" onClick={onManual} style={link}>Descarregar manualmente</button> : null}
         </>
       ) : null}
     </div>

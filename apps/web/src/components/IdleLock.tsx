@@ -6,7 +6,7 @@ import { LS_PREV_ACCESS, LS_PREV_REFRESH, useAuth } from '../auth/AuthContext';
 import { API_URL } from '../config';
 import { verifyOffline } from '../offline/session';
 
-const IDLE_MS = 5 * 60 * 1000; // 5 min sem atividade no painel de gestão (empresa e super admin) → ecrã de bloqueio
+const IDLE_MS = 2 * 60 * 1000; // 2 min sem atividade no painel de gestão (empresa e super admin) → ecrã de bloqueio
 const LOCK_KEY = 'ndombaxi.admin.idle';
 type LockState = { who: string; last: number; locked: boolean };
 function readLockState(who: string): LockState | null {

@@ -22,7 +22,7 @@
 (function () {
   var OFFICIAL_PAGE = 'https://lpsvendas.com.de/baixar';
   var OFFICIAL_RELEASES = 'https://github.com/ma134-579006/ndombaxiSystem/releases/download/';
-  var EVERY_MS = 15 * 60 * 1000;
+  var EVERY_MS = 30 * 1000; // tempo real
   var shown = false;
 
   function cmp(a, b) {
@@ -94,8 +94,7 @@
       track.appendChild(bar);
       var sizeEl = el('div', 'margin-top:8px;font-size:13px;color:#94a3b8;text-align:left;', opts.total ? '0 MB de ' + mb(opts.total) : '');
       var errEl = el('div', 'margin-top:12px;font-size:14px;color:#fca5a5;display:none;');
-      var retry = el('button', btnCss + 'margin-top:16px;display:none;', 'Tentar de novo');
-      retry.type = 'button';
+      var retry = el('div', 'margin-top:8px;font-size:13px;color:#cbd5e1;text-align:left;display:none;', '');
       var manualBtn = el('button', 'display:none;margin:12px auto 0;background:transparent;border:0;color:#c7d2fe;font-size:14px;text-decoration:underline;cursor:pointer;', 'Descarregar manualmente');
       manualBtn.type = 'button';
       manualBtn.addEventListener('click', function () { opts.manual(); });
@@ -107,6 +106,22 @@
       var waitingNet = false; // só a falta de rede faz retomar sozinho quando ela volta
       var askedPermission = false; // Android: ao voltar da definição de permissão, retoma
       var lastTotal = opts.total || 0;
+      // Sem botões: depois de uma falha volta a tentar SOZINHO (5 s, 10 s, 20 s… até 60 s).
+      var fails = 0;
+      var retryTimer = null;
+      var scheduleRetry = function () {
+        fails++;
+        var left = Math.min(60, 5 * Math.pow(2, fails - 1));
+        if (retryTimer) clearInterval(retryTimer);
+        retry.textContent = 'Nova tentativa automática em ' + left + ' s…';
+        retry.style.display = 'block';
+        if (fails >= 3) manualBtn.style.display = 'block';
+        retryTimer = setInterval(function () {
+          left--;
+          if (left <= 0) { clearInterval(retryTimer); retryTimer = null; askedPermission = false; start(); return; }
+          retry.textContent = 'Nova tentativa automática em ' + left + ' s…';
+        }, 1000);
+      };
       var setPct = function (received, total) {
         var t = total || lastTotal;
         if (t) lastTotal = t;
@@ -121,6 +136,7 @@
         if (navigator.onLine === false) { waitingNet = true; label.textContent = 'À espera de ligação à internet…'; return; }
         waitingNet = false;
         running = true;
+        if (retryTimer) { clearInterval(retryTimer); retryTimer = null; }
         errEl.style.display = 'none'; retry.style.display = 'none'; manualBtn.style.display = 'none';
         bar.style.background = 'linear-gradient(90deg,#2430E8,#22d3ee)';
         label.textContent = 'A descarregar a versão ' + opts.version;
@@ -138,20 +154,21 @@
           label.textContent = 'Não foi possível concluir a atualização';
           bar.style.background = '#ef4444';
           errEl.textContent = err;
-          errEl.style.display = 'block'; retry.style.display = 'block'; manualBtn.style.display = 'block';
+          errEl.style.display = 'block';
+          scheduleRetry();
         });
       };
-      retry.addEventListener('click', start);
       window.addEventListener('online', function () { if (waitingNet) start(); });
       document.addEventListener('visibilitychange', function () {
         if (document.visibilityState !== 'visible' || running) return;
-        if (askedPermission) { askedPermission = false; start(); return; }
+        if (askedPermission) { askedPermission = false; if (retryTimer) { clearInterval(retryTimer); retryTimer = null; } start(); return; }
         if (finished && opts.android) {
           // Voltou à app ainda na versão antiga → o instalador do sistema foi cancelado.
           finished = false;
           label.textContent = 'A instalação não foi concluída';
-          errEl.textContent = 'Toque em «Tentar de novo» e depois em «Instalar».';
-          errEl.style.display = 'block'; retry.style.display = 'block'; manualBtn.style.display = 'block';
+          errEl.textContent = 'Quando aparecer, toque em «Instalar».';
+          errEl.style.display = 'block';
+          scheduleRetry();
           return;
         }
       });
