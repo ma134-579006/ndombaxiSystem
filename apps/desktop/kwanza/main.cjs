@@ -7,8 +7,11 @@
  * (a mesma regra do LPS Vendas). Sem rede mostra um ecrã para tentar de novo.
  * Ligações de fora (WhatsApp, lojas, comprovativos) abrem no navegador do sistema.
  */
-const { app, BrowserWindow, Menu, shell, nativeTheme } = require('electron');
+const { app, BrowserWindow, Menu, shell, nativeTheme, ipcMain, net } = require('electron');
 const path = require('node:path');
+const fs = require('node:fs');
+const { spawn } = require('node:child_process');
+const crypto = require('node:crypto');
 
 const ORIGIN = 'https://loja.lpsvendas.com.de';
 const START = `${ORIGIN}/kwanza?app=kwanza&appOs=windows&appVersion=${app.getVersion()}`;
@@ -32,7 +35,10 @@ function createWindow() {
     width: 1280, height: 820, minWidth: 380, minHeight: 560,
     title: 'LPS Kwanza', backgroundColor: '#ffffff', show: false, autoHideMenuBar: true,
     icon: path.join(__dirname, 'icon.ico'),
-    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
+    webPreferences: {
+      contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false,
+      preload: path.join(__dirname, 'preload.cjs'),
+    },
   });
   Menu.setApplicationMenu(null);
   win.once('ready-to-show', () => win.show());
@@ -51,6 +57,140 @@ function createWindow() {
   });
   void win.loadURL(START);
 }
+
+// ── ATUALIZAÇÃO AUTOMÁTICA (regra permanente) ────────────────────────────────
+// A página pede; AQUI é que se confirma a versão publicada e o instalador
+// oficial (releases do GitHub do projeto), se descarrega com progresso, se corre
+// o instalador em silêncio e a app reabre na versão nova.
+const APIS = ['https://api-production-eb240263.up.railway.app', 'https://ndombaxi-api-bwwr.onrender.com'];
+const OFFICIAL = 'https://github.com/ma134-579006/ndombaxiSystem/releases/download/';
+let installing = false;
+
+function cmpVer(a, b) {
+  const pa = String(a).split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = String(b).split('.').map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0);
+    if (d) return d < 0 ? -1 : 1;
+  }
+  return 0;
+}
+
+async function latestRelease() {
+  for (const base of APIS) {
+    try {
+      const r = await net.fetch(`${base}/downloads/latest?platform=windows-kwanza`, { cache: 'no-store' });
+      if (r.ok) return await r.json();
+    } catch { /* tenta o seguinte */ }
+  }
+  return null;
+}
+
+function download(url, dest, expected, onProgress) {
+  return new Promise((resolve, reject) => {
+    let settled = false; let idle = null;
+    const hash = crypto.createHash('sha256');
+    const out = fs.createWriteStream(dest);
+    // Redirecionamentos só para https do GitHub (releases → servidor de ficheiros).
+    const req = net.request({ url, method: 'GET', redirect: 'manual' });
+    req.on('redirect', (_status, _method, to) => {
+      let ok = false;
+      try { const u = new URL(to); ok = u.protocol === 'https:' && /(^|\.)(github\.com|githubusercontent\.com)$/i.test(u.hostname); } catch { ok = false; }
+      if (ok) req.followRedirect(); else fail(new Error('Redirecionamento não oficial'));
+    });
+    const fail = (e) => {
+      if (settled) return; settled = true;
+      if (idle) clearTimeout(idle);
+      try { req.abort(); } catch { /* já terminou */ }
+      out.destroy(); reject(e);
+    };
+    const bump = () => { if (idle) clearTimeout(idle); idle = setTimeout(() => fail(new Error('Ligação parada (60 s sem dados)')), 60000); };
+    out.on('error', fail);
+    bump();
+    req.on('response', (res) => {
+      if (res.statusCode !== 200) { fail(new Error(`HTTP ${res.statusCode}`)); return; }
+      const h = Number([].concat(res.headers['content-length'] || [])[0]);
+      const total = h > 0 ? h : expected;
+      let received = 0; let last = 0;
+      res.on('data', (c) => {
+        bump(); received += c.length; hash.update(c);
+        if (!out.write(c)) { res.pause(); out.once('drain', () => res.resume()); }
+        const now = Date.now();
+        if (now - last > 120) { last = now; onProgress({ received, total }); }
+      });
+      res.on('aborted', () => fail(new Error('Ligação interrompida')));
+      res.on('error', fail);
+      res.on('end', () => {
+        if (settled) return;
+        if (idle) clearTimeout(idle);
+        out.end(() => {
+          if (settled) return; settled = true;
+          onProgress({ received, total: total || received });
+          if (total > 0 && received !== total) reject(new Error('Download incompleto')); else resolve(hash.digest('hex'));
+        });
+      });
+    });
+    req.on('error', fail);
+    req.end();
+  });
+}
+
+function sha256File(file) {
+  return new Promise((resolve, reject) => {
+    const h = crypto.createHash('sha256');
+    fs.createReadStream(file).on('data', (c) => h.update(c)).on('error', reject).on('end', () => resolve(h.digest('hex')));
+  });
+}
+
+function launchInstaller(file) {
+  return new Promise((resolve, reject) => {
+    try {
+      const child = spawn(file, ['/S', '--force-run'], { detached: true, stdio: 'ignore', windowsHide: true });
+      child.once('error', reject);
+      child.once('spawn', () => { child.unref(); resolve(); });
+    } catch (e) { reject(e); }
+  });
+}
+
+ipcMain.handle('kwanza:update-install', async (e) => {
+  // Origem EXATA: só o marketplace oficial (/kwanza ou /kwanza/...).
+  let from = null;
+  try { from = new URL(String(e.senderFrame?.url || '')); } catch { from = null; }
+  if (!from || from.origin !== ORIGIN || !(from.pathname === '/kwanza' || from.pathname.startsWith('/kwanza/'))) {
+    return { ok: false, error: 'Origem não autorizada' };
+  }
+  if (installing) return { ok: false, error: 'A atualização já está em curso' };
+  installing = true;
+  try {
+    const rel = await latestRelease();
+    const url = rel && rel.downloadUrl;
+    if (!rel || rel.platform !== 'windows-kwanza' || cmpVer(app.getVersion(), rel.version) >= 0) return { ok: false, error: 'Já está na versão mais recente' };
+    if (rel.mandatory === false || (rel.channel && rel.channel !== 'production')) return { ok: false, error: 'Versão não destinada a esta instalação' };
+    if (typeof url !== 'string' || !url.startsWith(OFFICIAL) || !/\.exe$/i.test(url) || url.includes('..')) return { ok: false, error: 'Sem instalador oficial publicado' };
+    // Sem hash publicado não se instala sozinho (falha FECHADA).
+    if (typeof rel.sha256 !== 'string' || !/^[0-9a-f]{64}$/i.test(rel.sha256)) return { ok: false, error: 'A versão publicada ainda não tem verificação (SHA-256)' };
+    const dir = path.join(app.getPath('userData'), 'atualizacao');
+    fs.mkdirSync(dir, { recursive: true });
+    for (const f of fs.readdirSync(dir)) { try { fs.unlinkSync(path.join(dir, f)); } catch { /* em uso */ } }
+    const dest = path.join(dir, 'Atualizacao.exe');
+    const sha = await download(url, dest, Number(rel.fileSize) || 0, (p) => { if (!e.sender.isDestroyed()) e.sender.send('kwanza:update-progress', p); });
+    if (sha !== rel.sha256.toLowerCase()) {
+      try { fs.unlinkSync(dest); } catch { /* ignora */ }
+      return { ok: false, error: 'O ficheiro descarregado não é o oficial (verificação falhou)' };
+    }
+    if (await sha256File(dest) !== rel.sha256.toLowerCase()) {
+      try { fs.unlinkSync(dest); } catch { /* ignora */ }
+      return { ok: false, error: 'O ficheiro foi alterado depois de descarregado' };
+    }
+    await launchInstaller(dest);
+    setTimeout(() => app.quit(), 700);
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: (err && err.message) || 'Falha ao atualizar' };
+  } finally {
+    installing = false;
+  }
+});
 
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 app.whenReady().then(createWindow);

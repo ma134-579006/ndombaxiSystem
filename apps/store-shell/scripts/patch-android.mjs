@@ -17,6 +17,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { applyAndroidAutoUpdate } from '../../../scripts/android-auto-update.mjs';
 
 const shell = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repo = path.resolve(shell, '..', '..');
@@ -117,4 +118,7 @@ if (styles.includes('windowSplashScreenBackground')) {
 }
 fs.writeFileSync(stylesPath, styles);
 log('tema: barras brancas e arranque branco');
+
+// ── Atualização automática (barra 0–100 % e reabrir após instalar) ──────
+applyAndroidAutoUpdate(path.join(shell, 'android'), log);
 process.stdout.write('\nAjustes nativos da LPS Loja aplicados.\n\n');

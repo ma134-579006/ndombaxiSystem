@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { API_URL, KWANZA_APP } from '../config';
 import { isNativeApp } from '../native';
 
@@ -31,7 +31,13 @@ export function compareVersions(a: string, b: string): number {
   return 0;
 }
 
-interface Official { version: string; downloadPageUrl: string }
+interface Official { version: string; downloadPageUrl: string; downloadUrl: string | null; fileSize: number; sha256: string }
+
+/** Releases oficiais: o ÚNICO sítio de onde a app aceita instalar sozinha. */
+const OFFICIAL_RELEASES = 'https://github.com/ma134-579006/ndombaxiSystem/releases/download/';
+function officialInstaller(url: unknown): string | null {
+  return typeof url === 'string' && url.startsWith(OFFICIAL_RELEASES) && /^[^\s?#]+\.(exe|apk)$/i.test(url) && !url.includes('..') ? url : null;
+}
 
 /** Decide se a versão instalada tem de ser bloqueada (puro — testável). */
 export function mustBlock(installed: string, raw: unknown): Official | null {
@@ -42,7 +48,10 @@ export function mustBlock(installed: string, raw: unknown): Official | null {
   if (compareVersions(r.version, installed) <= 0) return null;
   if (r.mandatory === false) return null;
   const page = typeof r.downloadPageUrl === 'string' && /^https:\/\/\S+$/i.test(r.downloadPageUrl) ? r.downloadPageUrl : OFFICIAL_PAGE;
-  return { version: r.version, downloadPageUrl: page };
+  const rr = raw as { downloadUrl?: unknown; fileSize?: unknown; sha256?: unknown };
+  const size = typeof rr.fileSize === 'number' && rr.fileSize > 0 ? rr.fileSize : 0;
+  const sha = typeof rr.sha256 === 'string' && /^[0-9a-f]{64}$/i.test(rr.sha256) ? rr.sha256.toLowerCase() : '';
+  return { version: r.version, downloadPageUrl: page, downloadUrl: officialInstaller(rr.downloadUrl), fileSize: size, sha256: sha };
 }
 
 export function MandatoryUpdate() {
@@ -84,8 +93,126 @@ export function MandatoryUpdate() {
           <div><span>Versão instalada</span><b>{INSTALLED}</b></div>
           <div className="new"><span>Nova versão</span><b>{block.version}</b></div>
         </div>
-        <a className="mu-btn" href={block.downloadPageUrl} target="_blank" rel="noreferrer">Atualizar Agora</a>
+        <AutoInstall block={block} />
       </div>
+    </div>
+  );
+}
+
+// ── ATUALIZAÇÃO AUTOMÁTICA (regra permanente) ─────────────────────────────────
+// Barra 0–100 % com os MB reais; no fim a app fecha e reabre na versão nova.
+//   • LPS Kwanza Windows: `window.lpsKwanzaUpdate` (o processo principal verifica
+//     a versão e o instalador oficial, descarrega e instala em silêncio);
+//   • Android (Loja e Kwanza): plugin nativo `LpsUpdater` — o sistema pede um
+//     toque em «Instalar» e a app reabre sozinha.
+interface Prog { received: number; total: number }
+interface DeskHost { install(): Promise<{ ok: boolean; error?: string }>; onProgress?(fn: (p: Prog) => void): () => void }
+interface CapSub { remove(): Promise<void> | void }
+interface Updater {
+  canInstall(): Promise<{ allowed: boolean }>;
+  openInstallPermission(): Promise<void>;
+  install(): Promise<unknown>;
+  addListener(ev: 'progress', fn: (p: Prog) => void): Promise<CapSub> | CapSub;
+}
+function deskHost(): DeskHost | null {
+  return (window as unknown as { lpsKwanzaUpdate?: DeskHost }).lpsKwanzaUpdate ?? null;
+}
+function androidUpdater(): Updater | null {
+  return (window as unknown as { Capacitor?: { Plugins?: { LpsUpdater?: Updater } } }).Capacitor?.Plugins?.LpsUpdater ?? null;
+}
+const mb = (b: number) => { const v = Math.max(0, b) / 1048576; return `${v.toFixed(v >= 100 ? 0 : 1).replace('.', ',')} MB`; };
+
+function AutoInstall({ block }: { block: Official }) {
+  const desk = deskHost();
+  const plugin = block.downloadUrl && /\.apk$/i.test(block.downloadUrl) ? androidUpdater() : null;
+  // Falha FECHADA: sem instalador oficial com SHA-256 publicado → botão manual.
+  const suportado = (!!desk || !!plugin) && !!block.sha256 && !!block.downloadUrl;
+  const [fase, setFase] = useState<'espera' | 'descarregar' | 'instalar' | 'erro'>('espera');
+  const [p, setP] = useState<Prog>({ received: 0, total: block.fileSize });
+  const [erro, setErro] = useState('');
+  const aCorrer = useRef(false);
+  const concluido = useRef(false); // instalador lançado: não volta a descarregar
+  const esperaRede = useRef(false);
+  const pedePermissao = useRef(false); // ao voltar da definição do Android, retoma sozinho
+  // A verificação cria um objeto NOVO a cada 15 min com os mesmos dados: os
+  // efeitos dependem da CHAVE, não do objeto (senão repetiam a descarga).
+  const blockRef = useRef(block);
+  blockRef.current = block;
+  const chave = `${block.version}|${block.downloadUrl ?? ''}|${block.sha256}`;
+
+  const iniciar = useCallback(async () => {
+    if (aCorrer.current || concluido.current || !suportado) return;
+    if (navigator.onLine === false) { esperaRede.current = true; setFase('espera'); return; }
+    esperaRede.current = false;
+    aCorrer.current = true;
+    setErro('');
+    setFase('descarregar');
+    const block = blockRef.current;
+    const onP = (x: Prog) => setP({ received: x.received, total: x.total || block.fileSize });
+    try {
+      if (desk) {
+        const off = desk.onProgress?.(onP);
+        const r = await desk.install().finally(() => off?.());
+        if (!r.ok) throw new Error(r.error || 'Falha ao atualizar');
+      } else if (plugin && block.downloadUrl) {
+        const perm = await plugin.canInstall().catch(() => ({ allowed: true }));
+        if (!perm.allowed) {
+          await plugin.openInstallPermission().catch(() => undefined);
+          pedePermissao.current = true;
+          throw new Error('Permita «Instalar apps desconhecidas» para a app e volte aqui.');
+        }
+        const sub = await plugin.addListener('progress', onP);
+        // O nativo obtém a versão, o endereço e o SHA-256 da API oficial.
+        await plugin.install().finally(() => { void sub.remove(); });
+      }
+      concluido.current = true;
+      setFase('instalar');
+    } catch (e) {
+      setErro(e instanceof Error && e.message ? e.message : 'Falha ao atualizar');
+      setFase('erro');
+    } finally {
+      aCorrer.current = false;
+    }
+  }, [desk, plugin, suportado]);
+
+  useEffect(() => {
+    if (!suportado) return;
+    void iniciar();
+    const tenta = () => {
+      if (aCorrer.current || document.visibilityState !== 'visible') return;
+      if (pedePermissao.current) { pedePermissao.current = false; void iniciar(); return; }
+      // Android: voltou à app sem instalar (instalador cancelado) → oferece repetir.
+      // Depois de um erro não se repete sozinho.
+      if (concluido.current && !desk) { concluido.current = false; setErro('A instalação não foi concluída. Toque em «Tentar de novo» e depois em «Instalar».'); setFase('erro'); }
+    };
+    const online = () => { if (!aCorrer.current && !concluido.current && esperaRede.current) void iniciar(); };
+    window.addEventListener('online', online);
+    document.addEventListener('visibilitychange', tenta);
+    return () => { window.removeEventListener('online', online); document.removeEventListener('visibilitychange', tenta); };
+  }, [iniciar, suportado, desk, chave]);
+
+  if (!suportado) {
+    return <a className="mu-btn" href={block.downloadPageUrl} target="_blank" rel="noreferrer">Atualizar Agora</a>;
+  }
+  const total = p.total || block.fileSize;
+  const pct = fase === 'instalar' ? 100 : total > 0 ? Math.min(100, Math.floor((p.received / total) * 100)) : 0;
+  const titulo = fase === 'instalar' ? (desk ? 'A instalar… a app vai fechar e reabrir sozinha' : 'Toque em «Instalar» e, no fim, em «Abrir»')
+    : fase === 'erro' ? 'Não foi possível concluir a atualização'
+      : fase === 'espera' ? 'À espera de ligação à internet…' : `A descarregar a versão ${block.version}`;
+  return (
+    <div className="mu-prog" aria-live="polite">
+      <div className="mu-prog-h"><span>{titulo}</span><b>{pct}%</b></div>
+      <div className="mu-prog-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label="Progresso da atualização">
+        <div className={`mu-prog-bar${fase === 'erro' ? ' err' : ''}`} style={{ width: `${pct}%` }} />
+      </div>
+      <div className="mu-prog-mb">{total > 0 ? `${mb(fase === 'instalar' ? total : p.received)} de ${mb(total)}` : mb(p.received)}</div>
+      {fase === 'erro' ? (
+        <>
+          <div className="mu-prog-err">{erro}</div>
+          <button type="button" className="mu-btn" onClick={() => void iniciar()}>Tentar de novo</button>
+          <a className="mu-prog-manual" href={block.downloadPageUrl} target="_blank" rel="noreferrer">Descarregar manualmente</a>
+        </>
+      ) : null}
     </div>
   );
 }

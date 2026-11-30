@@ -1191,3 +1191,15 @@ html.touch-ui .btn.sm { min-height: 40px; }
 /* "Lembrar-me" no login do cliente. */
 .remember-me { display: flex; align-items: center; gap: 8px; margin: 4px 0 12px; font-size: 14px; color: var(--text, #333); cursor: pointer; user-select: none; }
 .remember-me input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent, #1577eb); }
+
+/* Atualização automática: barra 0–100 % (MB reais). */
+.mu-prog { margin-top: 24px; text-align: left; }
+.mu-prog-h { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 14px; font-weight: 600; }
+.mu-prog-h span { min-width: 0; }
+.mu-prog-h b { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.mu-prog-track { margin-top: 10px; height: 12px; border-radius: 999px; background: rgba(255,255,255,.1); overflow: hidden; }
+.mu-prog-bar { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #2430E8, #22d3ee); transition: width .25s ease; }
+.mu-prog-bar.err { background: #ef4444; }
+.mu-prog-mb { margin-top: 8px; font-size: 13px; opacity: .7; font-variant-numeric: tabular-nums; }
+.mu-prog-err { margin-top: 12px; font-size: 14px; color: #fca5a5; }
+.mu-prog-manual { display: block; margin-top: 12px; text-align: center; color: #c7d2fe; font-size: 14px; }

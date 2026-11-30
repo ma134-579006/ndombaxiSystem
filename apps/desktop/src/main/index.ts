@@ -22,7 +22,7 @@ import { openDatabase, closeDatabase, query, exec, batch, backupTo } from './dat
 import { deviceSecret } from './secure-store';
 import { readSettings, writeSettings, type ModuleId } from './settings';
 import {
-  checkForUpdates, lastDecision, openDownloadPage, quitAfterUpdatePrompt, scheduleUpdateCheck,
+  checkForUpdates, installUpdate, lastDecision, openDownloadPage, quitAfterUpdatePrompt, scheduleUpdateCheck,
 } from './updater';
 import { signInWithGoogle } from './google-auth';
 import { buildMenu } from './menu';
@@ -720,6 +720,11 @@ function registerIpc(): void {
   });
 
   handleTrusted('ndombaxi:update-check', () => checkForUpdates());
+
+  /** Atualização AUTOMÁTICA: descarrega com progresso, instala em silêncio e reabre. */
+  handleTrusted('ndombaxi:update-install', (e) => installUpdate((p) => {
+    if (!e.sender.isDestroyed()) e.sender.send('ndombaxi:update-progress', p);
+  }));
 
   /**
    * "Atualizar Agora": abre a página oficial e ENCERRA a aplicação.
