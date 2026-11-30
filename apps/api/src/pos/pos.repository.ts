@@ -46,6 +46,10 @@ export interface CustomerRow {
   is_active: boolean;
 }
 
+
+/** O carrinho de cada operador fica guardado até 10 dias sem alterações. */
+const CART_DRAFT_TTL_MS = 10 * 24 * 60 * 60 * 1000;
+
 @Injectable()
 export class PosRepository {
   constructor(
@@ -644,10 +648,20 @@ export class PosRepository {
   /** Lê o rascunho do carrinho guardado para um operador (ou null). */
   async getCartDraft(schema: string, userId: string): Promise<unknown | null> {
     return this.prisma.runInTenant(schema, async (tx) => {
-      const rows = await tx.$queryRaw<{ cart_draft: unknown | null }[]>(
-        Prisma.sql`SELECT cart_draft FROM users WHERE id = ${userId}::uuid LIMIT 1`,
+      const rows = await tx.$queryRaw<{ cart_draft: unknown | null; updated_at: Date | null }[]>(
+        Prisma.sql`SELECT cart_draft, updated_at FROM users WHERE id = ${userId}::uuid LIMIT 1`,
       );
-      return rows[0]?.cart_draft ?? null;
+      const draft = rows[0]?.cart_draft ?? null;
+      // Carrinho com mais de 10 dias sem alterações: limpa-se sozinho. Rascunhos
+      // antigos (sem `savedAt`) contam a partir da última gravação do utilizador.
+      const declared = draft && typeof draft === 'object' ? Date.parse(String((draft as { savedAt?: unknown }).savedAt ?? '')) : NaN;
+      const savedAt = Number.isFinite(declared) ? declared : rows[0]?.updated_at ? new Date(rows[0].updated_at).getTime() : NaN;
+      if (Number.isFinite(savedAt) && Date.now() - savedAt > CART_DRAFT_TTL_MS) {
+        // Só limpa se ninguém gravou entretanto (outro aparelho): condicional ao valor lido.
+        await tx.$executeRaw(Prisma.sql`UPDATE users SET cart_draft = NULL WHERE id = ${userId}::uuid AND cart_draft = ${JSON.stringify(draft)}::jsonb`);
+        return null;
+      }
+      return draft;
     });
   }
 
@@ -655,7 +669,12 @@ export class PosRepository {
   async saveCartDraft(schema: string, userId: string, draft: unknown): Promise<void> {
     await this.prisma.runInTenant(schema, async (tx) => {
       await tx.$executeRaw(
-        Prisma.sql`UPDATE users SET cart_draft = ${JSON.stringify(draft)}::jsonb, updated_at = now() WHERE id = ${userId}::uuid`,
+        // `savedAt` só muda quando o carrinho MUDA (artigos/cliente): reenviar o mesmo
+        // conteúdo (abrir a app, refresh do catálogo) não reinicia o prazo de 10 dias.
+        Prisma.sql`UPDATE users SET cart_draft = CASE
+            WHEN cart_draft IS NOT NULL AND (cart_draft - 'savedAt') = ${JSON.stringify(draft ?? {})}::jsonb THEN cart_draft
+            ELSE ${JSON.stringify({ ...((draft ?? {}) as object), savedAt: new Date().toISOString() })}::jsonb END,
+          updated_at = now() WHERE id = ${userId}::uuid`,
       );
     });
   }

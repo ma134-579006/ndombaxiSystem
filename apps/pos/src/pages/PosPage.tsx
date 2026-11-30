@@ -283,15 +283,29 @@ export function PosPage() {
   // `cartKey`, a persistência NÃO escreve — senão um carrinho vazio do 1.º render
   // (utilizador ainda por decidir) apagava o que estava guardado (B-03).
   const loadedKeyRef = useRef<string | null>(null);
+  // Igual, mas como ESTADO: só muda no render em que o carrinho do novo operador já
+  // está no ecrã — a persistência e o envio ao servidor esperam por ele (nunca gravam
+  // o carrinho/cliente do operador anterior na chave do novo).
+  // No arranque: só conta como carregado se o localStorage TINHA o carrinho; senão o
+  // efeito de troca de chave lê primeiro a cópia de segurança (IndexedDB) e só depois
+  // se grava/sincroniza — um `[]` nunca apaga o rascunho do servidor por engano.
+  const initialStored = useMemo(
+    () => (cartKey ? parseStoredCart<Product>(readLocal(cartKey)) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+  const [loadedKey, setLoadedKey] = useState<string | null>(initialStored ? cartKey : null);
   // Cópia guardada mais recente (com updatedAt/syncedAt) — base da hidratação (B-01).
   const storedRef = useRef<StoredCart<Product> | null>(null);
   // O próximo conteúdo gravado veio do SERVIDOR → já está sincronizado.
   const fromServerRef = useRef(false);
+  // `savedAt` do rascunho do servidor acabado de aplicar: passa a ser o `updatedAt`
+  // local — abrir a app noutro aparelho não reinicia o prazo de 10 dias.
+  const serverSavedAtRef = useRef<number | null>(null);
   const [cart, setCart] = useState<CartLine[]>(() => {
-    const s = cartKey ? parseStoredCart<Product>(readLocal(cartKey)) : null;
-    storedRef.current = s;
-    loadedKeyRef.current = cartKey;
-    return s?.lines ?? [];
+    storedRef.current = initialStored;
+    loadedKeyRef.current = initialStored ? cartKey : null;
+    return initialStored?.lines ?? [];
   });
   const cartRef = useRef(cart);
   cartRef.current = cart;
@@ -742,11 +756,18 @@ export function PosPage() {
   useEffect(() => {
     if (!cartKey || loadedKeyRef.current === cartKey) return;
     let cancel = false;
+    // O carrinho do operador ANTERIOR nunca passa para este: o ecrã esvazia já, e
+    // o rascunho deste operador no servidor volta a ser lido (hidratação por chave).
+    setCart([]);
+    setCustomer(null);
+    customerRestoredRef.current = false;
+    hydratedRef.current = null;
     const s = parseStoredCart<Product>(readLocal(cartKey));
     if (s) {
       storedRef.current = s;
       loadedKeyRef.current = cartKey;
       setCart(s.lines);
+      setLoadedKey(cartKey);
       return;
     }
     void kvGet<StoredCart<Product>>(cartBackupKey(cartKey)).then((b) => {
@@ -754,8 +775,9 @@ export function PosPage() {
       const backup = b ? parseStoredCart<Product>(JSON.stringify(b)) : null;
       storedRef.current = backup;
       loadedKeyRef.current = cartKey;
-      if (backup?.lines.length) setCart(backup.lines);
-    }).catch(() => { if (!cancel) loadedKeyRef.current = cartKey; });
+      setCart(backup?.lines ?? []);
+      setLoadedKey(cartKey);
+    }).catch(() => { if (!cancel) { storedRef.current = null; loadedKeyRef.current = cartKey; setCart([]); setLoadedKey(cartKey); } });
     return () => { cancel = true; };
   }, [cartKey]);
 
@@ -763,10 +785,11 @@ export function PosPage() {
   // localStorage (síncrono, sobrevive a refresh/fecho) + cópia na base local.
   // Falha de escrita deixa de ser silenciosa (B-05).
   useEffect(() => {
-    if (!cartKey || loadedKeyRef.current !== cartKey) return;
+    if (!cartKey || loadedKeyRef.current !== cartKey || loadedKey !== cartKey) return;
     const now = Date.now();
     const synced = fromServerRef.current;
     fromServerRef.current = false;
+    if (!synced) serverSavedAtRef.current = null;
     const prev = storedRef.current;
     // Cliente ainda por restaurar (lista de clientes a carregar): mantém o guardado.
     const customerId = customer?.id ?? (customerRestoredRef.current ? null : prev?.customerId ?? null);
@@ -778,7 +801,7 @@ export function PosPage() {
       v: 2,
       lines: cart,
       customerId,
-      updatedAt: synced ? now : changed ? now : (prev?.updatedAt ?? now),
+      updatedAt: synced ? (serverSavedAtRef.current ?? now) : changed ? now : (prev?.updatedAt ?? now),
       syncedAt: synced ? now : (prev?.syncedAt ?? 0),
     };
     storedRef.current = stored;
@@ -791,7 +814,7 @@ export function PosPage() {
       .then(() => { if (!ok) setCartStorageWarn(false); })
       .catch(() => { if (!ok) setCartStorageWarn(true); });
     if (ok) setCartStorageWarn(false);
-  }, [cart, cartKey, customer]);
+  }, [cart, cartKey, customer, loadedKey]);
 
   // Troca de operador: carrega as vendas suspensas DESSE operador.
   const parkedLoadedRef = useRef(parkedKey);
@@ -844,7 +867,7 @@ export function PosPage() {
   // Repõe o cliente da venda guardada quando a lista de clientes chega (online
   // ou da cache local) — o cliente associado sobrevive a refresh/reinício.
   useEffect(() => {
-    if (customerRestoredRef.current || customers.length === 0) return;
+    if (customerRestoredRef.current || customers.length === 0 || loadedKey !== cartKey) return;
     customerRestoredRef.current = true;
     const id = storedRef.current?.customerId;
     if (id && !customer && cartRef.current.length) {
@@ -852,7 +875,7 @@ export function PosPage() {
       if (c) setCustomer(c);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [customers]);
+  }, [customers, loadedKey]);
 
   // Diz ao posto que a caixa está OCUPADA — turno aberto, carrinho com artigos
   // ou fatura a ser emitida. É o único sinal que só este ecrã tem, e é o que
@@ -892,10 +915,11 @@ export function PosPage() {
   // HIDRATAÇÃO CROSS-DEVICE: ao ligar (em QUALQUER dispositivo), recupera do
   // SERVIDOR o carrinho por finalizar deste operador. O catálogo é necessário
   // para reconstruir as linhas; o stock é reconfirmado (clamp ao disponível).
-  const hydratedRef = useRef(false);
+  // Guarda a CHAVE (operador) já hidratada: outro operador volta a hidratar.
+  const hydratedRef = useRef<string | null>(null);
   useEffect(() => {
-    if (hydratedRef.current || products.length === 0) return;
-    hydratedRef.current = true;
+    if (!cartKey || hydratedRef.current === cartKey || loadedKey !== cartKey || products.length === 0) return;
+    hydratedRef.current = cartKey;
     (async () => {
       try {
         // Uma venda concluída SEM rede não conseguiu apagar o rascunho no servidor:
@@ -908,6 +932,7 @@ export function PosPage() {
           return;
         }
         const draft = await api.getCartDraft();
+        if (hydratedRef.current !== cartKey) return; // entretanto mudou de operador
         const serverHasLines = !!draft && Array.isArray(draft.lines) && draft.lines.length > 0;
         // B-01: alterações locais ainda não enviadas (ex.: feitas sem rede) ganham
         // SEMPRE ao rascunho do servidor — nunca são substituídas às cegas.
@@ -930,7 +955,12 @@ export function PosPage() {
             if (!madeToOrder && !sellWithoutStockNow() && stock <= 0) continue;
             lines.push({ product: p, quantity: madeToOrder || sellWithoutStockNow() ? d.quantity : Math.min(d.quantity, stock) });
           }
-          if (lines.length) { fromServerRef.current = true; setCart(lines); }
+          if (lines.length) {
+            const sa = Date.parse(String((draft as { savedAt?: unknown }).savedAt ?? ''));
+            serverSavedAtRef.current = Number.isFinite(sa) ? sa : null;
+            fromServerRef.current = true;
+            setCart(lines);
+          }
           if (draft.customerId) {
             const c = customers.find((x) => x.id === draft.customerId);
             if (c) setCustomer(c);
@@ -939,13 +969,16 @@ export function PosPage() {
       } catch { /* offline → mantém o cache local deste dispositivo */ }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [products]);
+    // `loadedKey`: quando a cópia local deste operador acaba de carregar, hidrata.
+  }, [products, cartKey, loadedKey]);
 
   // Sincroniza o carrinho para o SERVIDOR (debounce) → segue o operador para
   // outro dispositivo. Offline mantém só o cache local; volta a sincronizar online.
   const saveTimer = useRef<number | null>(null);
   useEffect(() => {
-    if (!hydratedRef.current || !sync.online) return;
+    // Só envia o carrinho DESTE operador, depois de carregado e hidratado — nunca o
+    // que ficou no ecrã de outro operador.
+    if (!cartKey || hydratedRef.current !== cartKey || loadedKey !== cartKey || !sync.online) return;
     if (saveTimer.current) window.clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(() => {
       // Marca como sincronizado SÓ o conteúdo que o servidor confirmou.
@@ -962,7 +995,7 @@ export function PosPage() {
       else void api.saveCartDraft(cart.map((l) => ({ productId: l.product.id, quantity: l.quantity })), customer?.id ?? null).then(markSynced).catch(() => undefined);
     }, 700);
     return () => { if (saveTimer.current) window.clearTimeout(saveTimer.current); };
-  }, [cart, customer, sync.online]);
+  }, [cart, customer, sync.online, cartKey, loadedKey]);
 
   /**
    * Resolve um código lido (leitor físico, câmara ou Enter na pesquisa):
