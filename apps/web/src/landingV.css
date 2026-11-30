@@ -386,3 +386,28 @@
   .lv-fe-dl { grid-template-columns: minmax(0, 1fr); }
   .lv-fe-name { font-size: 20px; }
 }
+
+/* ── SEO/acessibilidade (auditoria SearchFit) ───────────────────────────────
+   Ecrãs táteis: alvos de toque com pelo menos 44×44 (WCAG 2.5.5). Os pontos do
+   carrossel ficam visualmente pequenos e ganham a área de toque com um
+   pseudo-elemento (sem mexer no layout nem se sobreporem uns aos outros). */
+@media (pointer: coarse) {
+  .lv-fcols a, .lv-fcols button { min-height: 44px; min-width: 44px; display: flex; align-items: center; }
+  .lv-social a, .lv-lang-btn { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+  .lv-tabs button, .lv-logo, .lv-fe-card a { min-height: 44px; }
+  .lv-logo { display: inline-flex; align-items: center; }
+  .lv-fe-card a { display: inline-flex; align-items: center; }
+  .lv-dots { gap: 34px; }
+  .lv-dots button { position: relative; }
+  .lv-dots button::before { content: ''; position: absolute; left: -17px; right: -17px; top: -17px; bottom: -17px; }
+}
+/* Telemóvel: texto corrido a 16px (legível sem zoom). */
+@media (max-width: 760px) {
+  .lv-plan li, .lv-about p, .lv-note, .lv-stats-txt p, .lv-testi-h p, .lv-why-txt > p:not(.lv-eyebrow), .lv-fe-note, .dl-tag { font-size: 16px; }
+}
+/* Cartão «Facturação Electrónica» no telemóvel: rótulo por cima do valor.
+   Em duas colunas o valor ficava com ~39px e as palavras partiam letra a letra. */
+@media (max-width: 520px) {
+  .lv-fe-dl { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .lv-fe-dl dd { margin-bottom: 8px; }
+}
