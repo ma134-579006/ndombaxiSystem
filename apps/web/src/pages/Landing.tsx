@@ -40,9 +40,13 @@ interface Props {
 }
 
 const IMG = (f: string) => `${import.meta.env.BASE_URL}landing/${f}`;
-const UNSPLASH = (id: string, w = 900) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${w}&q=80`;
-/** Fotos da secção "Porquê escolher" (uma por slide). */
-const WHY_PHOTOS = ['photo-1522529599102-193c0d76b5b6', 'photo-1531123897727-8f129e1688ce', 'photo-1611432579699-484f7990b127', 'photo-1615813967515-e1838c1c5116'];
+/** Fotos da secção "Porquê escolher" (uma por slide). Servidas do próprio site
+ *  (WebP 700px; antes vinham do Unsplash — pedido externo e mais lento). */
+const WHY_PHOTOS: [string, number, number][] = [['porque-1.webp', 700, 467], ['porque-2.webp', 700, 1050], ['porque-3.webp', 700, 467], ['porque-4.webp', 700, 1050]];
+/** Dimensões reais das capturas (width/height evitam saltos de layout — CLS). */
+const SHOT: Record<string, [number, number]> = { 'caixa-pos.webp': [1280, 592], 'painel.webp': [1280, 673], 'caixa-grelha.webp': [769, 532] };
+const ALT = 'Caixa POS e painel de gestão do LPS Vendas';
+const dims = (src: string) => { const d = SHOT[src.split('/').pop() || '']; return d ? { width: d[0], height: d[1] } : {}; };
 
 type SolTab = 'fat' | 'ret' | 'rest';
 type Peek = 'desktop' | 'mobile' | 'tablet';
@@ -79,7 +83,7 @@ function CountUp({ to, prefix = '', suffix = '', decimals = 0, run }: { to: numb
 function PosTerminal({ src, className = '' }: { src: string; className?: string }) {
   return (
     <div className={`lv-term ${className}`} aria-hidden="true">
-      <div className="lv-term-screen"><img src={src} alt="" loading="eager" /></div>
+      <div className="lv-term-screen"><img src={src} alt={ALT} {...dims(src)} loading="eager" /></div>
       <div className="lv-term-neck" />
       <div className="lv-term-base" />
     </div>
@@ -89,18 +93,18 @@ function PosTerminal({ src, className = '' }: { src: string; className?: string 
 function Laptop({ src }: { src: string }) {
   return (
     <div className="lv-laptop" aria-hidden="true">
-      <div className="lv-laptop-lid"><img src={src} alt="" loading="lazy" /></div>
+      <div className="lv-laptop-lid"><img src={src} alt="Painel de gestão do LPS Vendas no portátil" {...dims(src)} loading="lazy" /></div>
       <div className="lv-laptop-base" />
     </div>
   );
 }
 
 function Tablet({ src, className = '' }: { src: string; className?: string }) {
-  return <div className={`lv-tablet ${className}`} aria-hidden="true"><img src={src} alt="" loading="lazy" /></div>;
+  return <div className={`lv-tablet ${className}`} aria-hidden="true"><img src={src} alt="LPS Vendas no tablet" {...dims(src)} loading="lazy" /></div>;
 }
 
 function Phone({ src, className = '' }: { src: string; className?: string }) {
-  return <div className={`lv-phone ${className}`} aria-hidden="true"><i /><img src={src} alt="" loading="lazy" /></div>;
+  return <div className={`lv-phone ${className}`} aria-hidden="true"><i /><img src={src} alt="LPS Vendas no telemóvel" {...dims(src)} loading="lazy" /></div>;
 }
 
 const SOCIAL = {
@@ -181,6 +185,35 @@ export function Landing({ onGoLogin, onGoRegister }: Props) {
   const trialDays = cfg?.trialDays ?? 14;
   const plans = data?.plans ?? [];
   const ads = (cfg?.showAds && cfg?.ads?.filter((a) => a.active !== false)) || [];
+  // SEO: preços dos planos como dados estruturados (Offer) — o Google pode
+  // mostrar o preço nos resultados. Gerado dos planos REAIS (vêm da API), por
+  // isso nunca fica desatualizado; só na landing pública.
+  useEffect(() => {
+    const paid = plans.filter((p) => p.tier === 'FREE' || p.priceKz > 0);
+    if (!paid.length || cfg?.showPricing === false) return;
+    const el = document.createElement('script');
+    el.type = 'application/ld+json';
+    el.id = 'seo-offers';
+    el.text = JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'SoftwareApplication',
+      name: brand,
+      applicationCategory: 'BusinessApplication',
+      operatingSystem: 'Windows, Android, Web',
+      url: 'https://lpsvendas.com.de/',
+      offers: paid.map((p) => ({
+        '@type': 'Offer',
+        name: p.name,
+        price: p.tier === 'FREE' ? 0 : p.priceKz,
+        priceCurrency: 'AOA',
+        url: 'https://lpsvendas.com.de/#planos',
+        availability: 'https://schema.org/InStock',
+      })),
+    }).replace(/</g, '\\u003c');
+    document.getElementById('seo-offers')?.remove();
+    document.head.appendChild(el);
+    return () => el.remove();
+  }, [plans, brand, cfg?.showPricing]);
 
   const openRegister = (tier: PlanTier = 'BUSINESS') => {
     if (onGoRegister) { onGoRegister(); return; }
@@ -215,7 +248,7 @@ export function Landing({ onGoLogin, onGoRegister }: Props) {
       {/* ── Barra de topo fixa ───────────────────────────── */}
       <nav className={`lv-nav${scrolled ? ' scrolled' : ''}`}>
         <div className="lv-nav-in">
-          <a className="lv-logo" href="#top" aria-label={brand}><img src={LOGO_WIDE} alt="" /></a>
+          <a className="lv-logo" href="#top" aria-label={brand}><img src={LOGO_WIDE} alt="" width={640} height={362} /></a>
           <div className="lv-dd lv-lang">
             <button type="button" className="lv-lang-btn" aria-haspopup="menu" aria-expanded={langOpen} onClick={() => { setLangOpen((v) => !v); setHelpOpen(false); }}>
               {curLang.short}<svg width="12" height="12" aria-hidden viewBox="0 0 24 24" fill="currentColor"><path d="M12 16a1 1 0 0 1-.64-.23l-6-5a1 1 0 1 1 1.28-1.54L12 13.71l5.36-4.32a1 1 0 0 1 1.41.15 1 1 0 0 1-.14 1.46l-6 4.83A1 1 0 0 1 12 16z" /></svg>
@@ -297,7 +330,7 @@ export function Landing({ onGoLogin, onGoRegister }: Props) {
         <div className="lv-hero-art" aria-hidden="true">
           <div className="lv-hero-panel" />
           <PosTerminal src={IMG('caixa-pos.webp')} className="hero" />
-          <img className="lv-hero-person" src={IMG('pessoa-hero.webp')} alt="" />
+          <img className="lv-hero-person" src={IMG('pessoa-hero.webp')} alt="Comerciante a usar o LPS Vendas" width={610} height={960} />
         </div>
       </header>
 
@@ -345,7 +378,7 @@ export function Landing({ onGoLogin, onGoRegister }: Props) {
         <div className="lv-wrap">
           <div className="lv-why-card">
             <div className="lv-why-media" key={'m' + why}>
-              <img className="lv-why-photo" src={UNSPLASH(WHY_PHOTOS[why], 700)} alt="" />
+              <img className="lv-why-photo" src={IMG(WHY_PHOTOS[why][0])} alt={t.whyEyebrow} width={WHY_PHOTOS[why][1]} height={WHY_PHOTOS[why][2]} loading="lazy" />
               <Tablet src={IMG('caixa-pos.webp')} className="lv-why-tab" />
             </div>
             <div className="lv-why-txt" key={'t' + why + lang}>
@@ -534,7 +567,7 @@ export function Landing({ onGoLogin, onGoRegister }: Props) {
             </div>
           </div>
           <div className="lv-fbar">
-            <img className="lv-flogo" src={LOGO_WIDE} alt={brand} />
+            <img className="lv-flogo" src={LOGO_WIDE} alt={brand} width={640} height={362} loading="lazy" />
             <div className="lv-social">
               {cfg?.contactPhone ? <a href={`https://wa.me/${cfg.contactPhone.replace(/\D/g, '')}`} target="_blank" rel="noreferrer" aria-label="WhatsApp">{SOCIAL.whatsapp}</a> : null}
               {cfg?.contactEmail ? <a href={`mailto:${cfg.contactEmail}`} aria-label="E-mail">{SOCIAL.mail}</a> : null}

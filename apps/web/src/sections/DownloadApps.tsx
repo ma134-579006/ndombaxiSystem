@@ -43,7 +43,7 @@ const AppleIcon = () => (
 );
 /** Ícone da app LPS Loja: o mesmo da app instalada (logótipo LPS num saco de compras). */
 const StoreAppIcon = () => (
-  <img src={`${import.meta.env.BASE_URL}app-icon-loja.png`} alt="" width={64} height={64} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+  <img src={`${import.meta.env.BASE_URL}app-icon-loja.png`} alt="" width={64} height={64} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
 );
 const DlIcon = () => (
   <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14" /></svg>
@@ -51,7 +51,7 @@ const DlIcon = () => (
 
 /** Ícone da app LPS Kwanza: o mesmo da app instalada (carrinho branco em azul). */
 const KwanzaAppIcon = () => (
-  <img src={`${import.meta.env.BASE_URL}app-icon-kwanza.png`} alt="" width={64} height={64} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+  <img src={`${import.meta.env.BASE_URL}app-icon-kwanza.png`} alt="" width={64} height={64} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
 );
 const Arrow = () => (
   <svg className="dl-arrow" width="16" height="16" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M5 13h11.86l-3.63 4.36a1 1 0 0 0 1.54 1.28l5-6a1.19 1.19 0 0 0 .09-.15c0-.05.05-.08.07-.13A1 1 0 0 0 20 12a1 1 0 0 0-.07-.36c0-.05-.05-.08-.07-.13a1.19 1.19 0 0 0-.09-.15l-5-6A1 1 0 0 0 14 5a1 1 0 0 0-.64.23 1 1 0 0 0-.13 1.41L16.86 11H5a1 1 0 0 0 0 2z" /></svg>
@@ -61,7 +61,7 @@ interface Group { id: string; title: string; brand: React.ReactNode; apps: Platf
 
 const GROUPS: Group[] = [
   {
-    id: 'vendas', title: 'LPS Vendas', brand: <img src={`${import.meta.env.BASE_URL}app-icon-foreground.png`} alt="" />,
+    id: 'vendas', title: 'LPS Vendas', brand: <img src={`${import.meta.env.BASE_URL}app-icon-foreground.png`} alt="" width={64} height={64} loading="lazy" />,
     apps: [
       { id: 'windows', label: 'Windows', tagline: 'Gestão e caixa no computador', defaultReq: 'Windows 10 ou 11 · 64-bit', icon: <WinIcon /> },
       { id: 'windows7', label: 'Windows 7/8', tagline: 'Gestão e caixa no computador', defaultReq: 'Windows 7, 8 ou 8.1 · 64-bit', icon: <WinIcon /> },
@@ -72,7 +72,7 @@ const GROUPS: Group[] = [
     ],
   },
   {
-    id: 'kwanza', title: 'LPS Kwanza', brand: <img src={`${import.meta.env.BASE_URL}app-icon-kwanza.png`} alt="" />,
+    id: 'kwanza', title: 'LPS Kwanza', brand: <img src={`${import.meta.env.BASE_URL}app-icon-kwanza.png`} alt="" width={64} height={64} loading="lazy" />,
     apps: [
       { id: 'android-kwanza', label: 'Android', tagline: 'Marketplace de associados', defaultReq: 'Android 6 ou superior', icon: <KwanzaAppIcon /> },
       { id: 'windows-kwanza', label: 'Windows', tagline: 'Marketplace de associados', defaultReq: 'Windows 10 ou 11 · 64-bit', icon: <KwanzaAppIcon /> },
