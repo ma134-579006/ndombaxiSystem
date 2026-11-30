@@ -405,3 +405,9 @@
 @media (max-width: 760px) {
   .lv-plan li, .lv-about p, .lv-note, .lv-stats-txt p, .lv-testi-h p, .lv-why-txt > p:not(.lv-eyebrow), .lv-fe-note, .dl-tag { font-size: 16px; }
 }
+/* Cartão «Facturação Electrónica» no telemóvel: rótulo por cima do valor.
+   Em duas colunas o valor ficava com ~39px e as palavras partiam letra a letra. */
+@media (max-width: 520px) {
+  .lv-fe-dl { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .lv-fe-dl dd { margin-bottom: 8px; }
+}
