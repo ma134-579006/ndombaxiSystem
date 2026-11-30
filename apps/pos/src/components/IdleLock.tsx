@@ -18,7 +18,16 @@ const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'jul
  */
 export function IdleLock({ photo, name, role }: { photo: string | null; name: string; role: string }) {
   const { logout, loginPin, companyCode, user } = useAuth();
-  const [locked, setLocked] = useState(false);
+  // Acabou de se atualizar (a app fechou e reabriu): abre no ecrã de bloqueio,
+  // pede o PIN e continua exatamente onde estava (carrinho e ecrã guardados).
+  const [locked, setLocked] = useState(() => {
+    try {
+      const t = Number(localStorage.getItem('lps.lockAfterUpdate') || 0);
+      if (!t) return false;
+      localStorage.removeItem('lps.lockAfterUpdate');
+      return Date.now() - t < 24 * 60 * 60 * 1000;
+    } catch { return false; }
+  });
   const [now, setNow] = useState(() => new Date());
   const [pin, setPin] = useState('');
   const [busy, setBusy] = useState(false);

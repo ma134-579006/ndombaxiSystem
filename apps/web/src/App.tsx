@@ -1,8 +1,8 @@
 import { lazyRetry } from './lazyRetry';
 import { LOGO_ROUND } from './brand';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AuthProvider, useAuth } from './auth/AuthContext';
-import { loadSection, restoreDrafts, saveSection, startDraftCapture } from './workspace';
+import { loadSection, restoreDrafts, restoreScroll, saveSection, startDraftCapture } from './workspace';
 import { KeyboardProvider } from './keyboard/KeyboardProvider';
 import { Shell, type NavItem } from './components/Shell';
 import {
@@ -252,10 +252,17 @@ function useWorkspace(defaultSection: string): [string, (s: string) => void] {
   const uid = user?.sub ?? 'anon';
   const [section, setSectionState] = useState(() => loadSection(uid) ?? defaultSection);
   const setSection = (s: string) => { setSectionState(s); saveSection(uid, s); };
-  useEffect(() => startDraftCapture(uid, () => section), [uid]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A secção ATUAL (ref): antes a captura ficava presa à secção do arranque e
+  // os rascunhos das outras páginas eram guardados com a chave errada.
+  const sectionRef = useRef(section);
+  sectionRef.current = section;
+  useEffect(() => startDraftCapture(uid, () => sectionRef.current), [uid]);
   useEffect(() => {
     const t = window.setTimeout(() => restoreDrafts(uid, section), 350); // após o render/fetchs
-    return () => window.clearTimeout(t);
+    // Os dados da página chegam um pouco depois: repõe o scroll quando já há altura.
+    const s1 = window.setTimeout(() => restoreScroll(uid, section), 900);
+    const s2 = window.setTimeout(() => restoreScroll(uid, section), 2500);
+    return () => { window.clearTimeout(t); window.clearTimeout(s1); window.clearTimeout(s2); };
   }, [uid, section]);
   return [section, setSection];
 }

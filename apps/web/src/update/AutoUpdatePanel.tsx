@@ -47,7 +47,12 @@ export function AutoUpdatePanel({ release, onManual }: { release: OfficialReleas
     const rel = relRef.current;
     const r = await autoInstall(rel, (x) => setP({ received: x.received, total: x.total || rel.fileSize || 0 }));
     aCorrer.current = false;
-    if (r.ok) { concluido.current = true; setFalhas(0); setFase('instalar'); return; }
+    if (r.ok) {
+      concluido.current = true; setFalhas(0); setFase('instalar');
+      // Ao reabrir na versão nova: ecrã de bloqueio (PIN/senha) e continua onde estava.
+      try { localStorage.setItem('lps.lockAfterUpdate', String(Date.now())); } catch { /* ignora */ }
+      return;
+    }
     pedePermissao.current = r.needsPermission === true;
     setErro(r.error);
     setFalhas((n) => n + 1);
@@ -109,7 +114,7 @@ export function AutoUpdatePanel({ release, onManual }: { release: OfficialReleas
   const total = p.total || release.fileSize || 0;
   const pct = fase === 'instalar' ? 100 : total > 0 ? Math.min(100, Math.floor((p.received / total) * 100)) : 0;
   const titulo = fase === 'instalar'
-    ? (android ? 'Toque em «Instalar» e, no fim, em «Abrir»' : 'A instalar… a app vai fechar e reabrir sozinha')
+    ? (android ? 'A instalar… a app vai reabrir sozinha (se o Android pedir, confirme)' : 'A instalar… a app vai fechar e reabrir sozinha')
     : fase === 'erro'
       ? 'Não foi possível concluir a atualização'
       : fase === 'espera'

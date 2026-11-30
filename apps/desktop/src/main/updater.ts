@@ -209,7 +209,7 @@ function sha256File(file: string): Promise<string> {
 function launchInstaller(file: string): Promise<void> {
   return new Promise((resolve, reject) => {
     try {
-      const child = spawn(file, ['/S', '--force-run'], { detached: true, stdio: 'ignore', windowsHide: true });
+      const child = spawn(file, ['/S', '/currentuser', '--force-run'], { detached: true, stdio: 'ignore', windowsHide: true });
       child.once('error', reject); // antivírus, EACCES, ENOENT… → a app NÃO fecha
       child.once('spawn', () => { child.unref(); resolve(); });
     } catch (e) {
@@ -255,8 +255,10 @@ export async function installUpdate(onProgress: (p: InstallProgress) => void): P
       try { fs.unlinkSync(dest); } catch { /* ignora */ }
       return { ok: false, error: 'O ficheiro foi alterado depois de descarregado' };
     }
+    // A barra mostra 100 % (descarga concluída e verificada) ANTES de fechar.
+    onProgress({ received: rel.fileSize || 1, total: rel.fileSize || 1 });
     await launchInstaller(dest);
-    setTimeout(() => { app.quit(); }, 700);
+    setTimeout(() => { app.quit(); }, 1500);
     return { ok: true };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : 'Falha ao atualizar' };

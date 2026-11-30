@@ -52,6 +52,16 @@ async function verifyPlatformPassword(password: string): Promise<boolean> {
   return !!j.ok;
 }
 
+/** A app acabou de se atualizar (fechou e reabriu): abre no ecrã de bloqueio. */
+function lockedAfterUpdate(): boolean {
+  try {
+    const t = Number(localStorage.getItem('lps.lockAfterUpdate') || 0);
+    if (!t) return false;
+    localStorage.removeItem('lps.lockAfterUpdate');
+    return Date.now() - t < 24 * 60 * 60 * 1000;
+  } catch { return false; }
+}
+
 const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 
 /**
@@ -68,7 +78,7 @@ export function IdleLock({ photo, name, role }: { photo: string | null; name: st
   // abre já bloqueada. Associado ao utilizador, para um login novo começar limpo.
   const who = user?.sub ?? user?.email ?? '';
   const saved = readLockState(who);
-  const [locked, setLockedRaw] = useState(() => !!saved && (saved.locked || Date.now() - saved.last >= IDLE_MS));
+  const [locked, setLockedRaw] = useState(() => lockedAfterUpdate() || (!!saved && (saved.locked || Date.now() - saved.last >= IDLE_MS)));
   const [now, setNow] = useState(() => new Date());
   const [pw, setPw] = useState('');
   const [busy, setBusy] = useState(false);
