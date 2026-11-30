@@ -33,7 +33,7 @@ interface CapListener { remove(): Promise<void> | void }
 interface LpsUpdaterPlugin {
   canInstall(): Promise<{ allowed: boolean }>;
   openInstallPermission(): Promise<void>;
-  install(o: { url: string; size: number; sha256: string }): Promise<{ ok: boolean }>;
+  install(o?: Record<string, never>): Promise<{ ok: boolean }>;
   addListener(ev: 'progress', fn: (p: InstallProgress) => void): Promise<CapListener> | CapListener;
 }
 
@@ -99,7 +99,8 @@ export async function autoInstall(
       }
       const sub = await plugin.addListener('progress', onProgress);
       try {
-        await plugin.install({ url: release.downloadUrl, size: release.fileSize ?? 0, sha256: release.sha256 ?? '' });
+        // O nativo vai buscar a versão, o endereço e o SHA-256 à API oficial.
+        await plugin.install();
         return { ok: true };
       } finally {
         void sub.remove();

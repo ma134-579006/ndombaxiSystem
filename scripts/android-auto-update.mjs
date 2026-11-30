@@ -50,11 +50,63 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.security.MessageDigest;
+import java.io.ByteArrayOutputStream;
+import org.json.JSONObject;
 
 /** Atualização automática: descarrega o APK oficial com progresso e abre o instalador. */
 @CapacitorPlugin(name = "LpsUpdater")
 public class LpsUpdater extends Plugin {
     private static final String OFFICIAL = "${OFFICIAL_RELEASES}";
+    /** API oficial (Railway primeiro; o Render está suspenso). */
+    private static final String[] APIS = {
+        "https://api-production-eb240263.up.railway.app",
+        "https://ndombaxi-api-bwwr.onrender.com"
+    };
+
+    /** Plataforma desta app, deduzida do PACOTE (nunca da página). */
+    private String platform() {
+        String pkg = getContext().getPackageName();
+        if ("com.lpsvendas.loja".equals(pkg)) return "android-loja";
+        if ("com.lpsvendas.kwanza".equals(pkg)) return "android-kwanza";
+        return "android";
+    }
+
+    private static int cmp(String a, String b) {
+        String[] pa = a.split("[.]"), pb = b.split("[.]");
+        for (int i = 0; i < Math.max(pa.length, pb.length); i++) {
+            int x = 0, y = 0;
+            try { x = i < pa.length ? Integer.parseInt(pa[i].replaceAll("[^0-9]", "")) : 0; } catch (Exception ignored) { }
+            try { y = i < pb.length ? Integer.parseInt(pb[i].replaceAll("[^0-9]", "")) : 0; } catch (Exception ignored) { }
+            if (x != y) return x < y ? -1 : 1;
+        }
+        return 0;
+    }
+
+    /** Pergunta à API oficial qual é a versão publicada desta app. */
+    private JSONObject fetchRelease() throws Exception {
+        Exception last = null;
+        for (String base : APIS) {
+            HttpURLConnection h = null;
+            try {
+                h = (HttpURLConnection) new URL(base + "/downloads/latest?platform=" + platform()).openConnection();
+                h.setConnectTimeout(15000);
+                h.setReadTimeout(15000);
+                h.setRequestProperty("Accept", "application/json");
+                if (h.getResponseCode() != 200) throw new Exception("HTTP " + h.getResponseCode());
+                ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                try (InputStream in = h.getInputStream()) {
+                    byte[] b = new byte[8192]; int n;
+                    while ((n = in.read(b)) != -1) bo.write(b, 0, n);
+                }
+                return new JSONObject(bo.toString("UTF-8"));
+            } catch (Exception e) {
+                last = e;
+            } finally {
+                if (h != null) h.disconnect();
+            }
+        }
+        throw last == null ? new Exception("Sem resposta do servidor") : last;
+    }
     private volatile boolean busy = false;
 
     @PluginMethod
@@ -77,25 +129,27 @@ public class LpsUpdater extends Plugin {
         call.resolve();
     }
 
+    /**
+     * Instala a versão publicada. Tudo o que importa (versão, endereço, SHA-256,
+     * tamanho) é obtido AQUI, no nativo, da API oficial — nada vem da página.
+     */
     @PluginMethod
     public void install(PluginCall call) {
-        final String url = call.getString("url", "");
-        if (url == null || !url.startsWith(OFFICIAL) || !url.endsWith(".apk")) {
-            call.reject("Endereço de atualização não oficial");
-            return;
-        }
-        // Validações ANTES de marcar «ocupado» (senão um pedido recusado deixava-o preso).
-        final String sha = call.getString("sha256", "");
-        if (sha == null || !sha.matches("[0-9a-fA-F]{64}")) {
-            call.reject("A versão publicada ainda não tem verificação (SHA-256)");
-            return;
-        }
         if (busy) { call.reject("Já está a descarregar"); return; }
         busy = true;
-        final long expected = call.getData().optLong("size", 0L);
         new Thread(() -> {
             HttpURLConnection c = null;
             try {
+                JSONObject rel = fetchRelease();
+                final String url = rel.optString("downloadUrl", "");
+                final String sha = rel.optString("sha256", "");
+                final long expected = rel.optLong("fileSize", 0L);
+                String installed = getContext().getPackageManager()
+                    .getPackageInfo(getContext().getPackageName(), 0).versionName;
+                if (!platform().equals(rel.optString("platform", ""))) throw new Exception("Resposta de outra plataforma");
+                if (installed != null && cmp(installed, rel.optString("version", "0")) >= 0) throw new Exception("Já está na versão mais recente");
+                if (!url.startsWith(OFFICIAL) || !url.endsWith(".apk") || url.contains("..")) throw new Exception("Endereço de atualização não oficial");
+                if (!sha.matches("[0-9a-fA-F]{64}")) throw new Exception("A versão publicada ainda não tem verificação (SHA-256)");
                 File dir = new File(getContext().getCacheDir(), "updates");
                 if (!dir.exists()) dir.mkdirs();
                 File[] old = dir.listFiles();
@@ -103,6 +157,7 @@ public class LpsUpdater extends Plugin {
                 File apk = new File(dir, "lps-update.apk");
                 String current = url;
                 // Seguir os redirecionamentos do GitHub (releases → servidor de ficheiros), só https.
+                boolean pronto = false;
                 for (int hop = 0; hop < 6; hop++) {
                     c = (HttpURLConnection) new URL(current).openConnection();
                     c.setInstanceFollowRedirects(false);
@@ -121,8 +176,10 @@ public class LpsUpdater extends Plugin {
                         continue;
                     }
                     if (code != 200) throw new Exception("HTTP " + code);
+                    pronto = true;
                     break;
                 }
+                if (!pronto) throw new Exception("Demasiados redirecionamentos");
                 // (getContentLengthLong só existe no Android 7+; a app suporta o 6.)
                 long total = -1;
                 try { total = Long.parseLong(c.getHeaderField("Content-Length")); } catch (Exception ignored) { /* sem tamanho */ }

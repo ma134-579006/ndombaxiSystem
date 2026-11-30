@@ -198,7 +198,8 @@
           return;
         }
         var sub = plugin.addListener('progress', function (p) { onProgress(p.received, p.total || size); });
-        plugin.install({ url: url, size: size || 0, sha256: sha256 || '' }).then(function () {
+        // O nativo obtém a versão, o endereço e o SHA-256 da API oficial.
+        plugin.install().then(function () {
           Promise.resolve(sub).then(function (s) { if (s && s.remove) s.remove(); });
           done(null);
         }, function (e) {

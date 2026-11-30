@@ -135,6 +135,13 @@ function download(url, dest, expected, onProgress) {
   });
 }
 
+function sha256File(file) {
+  return new Promise((resolve, reject) => {
+    const h = crypto.createHash('sha256');
+    fs.createReadStream(file).on('data', (c) => h.update(c)).on('error', reject).on('end', () => resolve(h.digest('hex')));
+  });
+}
+
 function launchInstaller(file) {
   return new Promise((resolve, reject) => {
     try {
@@ -162,7 +169,7 @@ ipcMain.handle('kwanza:update-install', async (e) => {
     if (typeof url !== 'string' || !url.startsWith(OFFICIAL) || !/\.exe$/i.test(url) || url.includes('..')) return { ok: false, error: 'Sem instalador oficial publicado' };
     // Sem hash publicado não se instala sozinho (falha FECHADA).
     if (typeof rel.sha256 !== 'string' || !/^[0-9a-f]{64}$/i.test(rel.sha256)) return { ok: false, error: 'A versão publicada ainda não tem verificação (SHA-256)' };
-    const dir = path.join(app.getPath('temp'), 'LPS-Kwanza-Atualizacao');
+    const dir = path.join(app.getPath('userData'), 'atualizacao');
     fs.mkdirSync(dir, { recursive: true });
     for (const f of fs.readdirSync(dir)) { try { fs.unlinkSync(path.join(dir, f)); } catch { /* em uso */ } }
     const dest = path.join(dir, 'Atualizacao.exe');
@@ -170,6 +177,10 @@ ipcMain.handle('kwanza:update-install', async (e) => {
     if (sha !== rel.sha256.toLowerCase()) {
       try { fs.unlinkSync(dest); } catch { /* ignora */ }
       return { ok: false, error: 'O ficheiro descarregado não é o oficial (verificação falhou)' };
+    }
+    if (await sha256File(dest) !== rel.sha256.toLowerCase()) {
+      try { fs.unlinkSync(dest); } catch { /* ignora */ }
+      return { ok: false, error: 'O ficheiro foi alterado depois de descarregado' };
     }
     await launchInstaller(dest);
     setTimeout(() => app.quit(), 700);

@@ -111,7 +111,7 @@ interface CapSub { remove(): Promise<void> | void }
 interface Updater {
   canInstall(): Promise<{ allowed: boolean }>;
   openInstallPermission(): Promise<void>;
-  install(o: { url: string; size: number; sha256: string }): Promise<unknown>;
+  install(): Promise<unknown>;
   addListener(ev: 'progress', fn: (p: Prog) => void): Promise<CapSub> | CapSub;
 }
 function deskHost(): DeskHost | null {
@@ -162,7 +162,8 @@ function AutoInstall({ block }: { block: Official }) {
           throw new Error('Permita «Instalar apps desconhecidas» para a app e volte aqui.');
         }
         const sub = await plugin.addListener('progress', onP);
-        await plugin.install({ url: block.downloadUrl, size: block.fileSize, sha256: block.sha256 }).finally(() => { void sub.remove(); });
+        // O nativo obtém a versão, o endereço e o SHA-256 da API oficial.
+        await plugin.install().finally(() => { void sub.remove(); });
       }
       concluido.current = true;
       setFase('instalar');

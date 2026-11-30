@@ -198,6 +198,13 @@ function download(url: string, dest: string, expected: number, onProgress: (p: I
   });
 }
 
+function sha256File(file: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const h = crypto.createHash('sha256');
+    fs.createReadStream(file).on('data', (c) => h.update(c)).on('error', reject).on('end', () => resolve(h.digest('hex')));
+  });
+}
+
 /** Corre o instalador e só devolve quando o Windows o arrancou de facto. */
 function launchInstaller(file: string): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -230,7 +237,8 @@ export async function installUpdate(onProgress: (p: InstallProgress) => void): P
     }
     // Sem hash publicado não se instala sozinho (falha FECHADA): fica o botão manual.
     if (!rel.sha256) return { ok: false, error: 'A versão publicada ainda não tem verificação (SHA-256)' };
-    const dir = path.join(app.getPath('temp'), 'LPS-Atualizacao');
+    // Pasta do PERFIL da app (não o %TEMP% partilhado): menos sítios onde trocar o ficheiro.
+    const dir = path.join(app.getPath('userData'), 'atualizacao');
     fs.mkdirSync(dir, { recursive: true });
     for (const f of fs.readdirSync(dir)) { try { fs.unlinkSync(path.join(dir, f)); } catch { /* em uso */ } }
     const dest = path.join(dir, `Atualizacao-${rel.version.replace(/[^\d.]/g, '')}.exe`);
@@ -242,6 +250,11 @@ export async function installUpdate(onProgress: (p: InstallProgress) => void): P
     }
     // Silencioso + reabrir no fim (electron-builder NSIS). Destacado: continua
     // depois de esta app fechar. Só fecha se o instalador arrancou mesmo.
+    // Volta a calcular o hash IMEDIATAMENTE antes de lançar (o ficheiro não mudou?).
+    if (await sha256File(dest) !== rel.sha256) {
+      try { fs.unlinkSync(dest); } catch { /* ignora */ }
+      return { ok: false, error: 'O ficheiro foi alterado depois de descarregado' };
+    }
     await launchInstaller(dest);
     setTimeout(() => { app.quit(); }, 700);
     return { ok: true };
