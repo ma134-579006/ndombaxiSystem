@@ -102,6 +102,12 @@ export function KeyboardInput({
           inputMode={kbd.enabled ? 'none' : numeric ? 'decimal' : undefined}
           onChange={(e) => onChange(e.target.value)}
           onFocus={handleFocus}
+          // O teclado virtual escreve/apaga sempre no FIM: o cursor fica lá também.
+          onSelect={(e) => {
+            if (!kbdRef.current.enabled) return;
+            const el = e.currentTarget, n = el.value.length;
+            if (el.selectionStart !== n || el.selectionEnd !== n) el.setSelectionRange(n, n);
+          }}
           onBlur={handleBlur}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && submitRef.current) {

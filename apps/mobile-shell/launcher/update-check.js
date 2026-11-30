@@ -173,7 +173,8 @@
           // Voltou à app ainda na versão antiga → o instalador do sistema foi cancelado.
           finished = false;
           label.textContent = 'A instalação não foi concluída';
-          errEl.textContent = 'Quando aparecer, toque em «Instalar».';
+          errEl.textContent = 'Na próxima vez que voltar à app, toque em «Instalar».';
+          askedPermission = true; // cancelado de propósito: não descarrega de novo sozinho
           errEl.style.display = 'block';
           scheduleRetry();
           return;
@@ -283,7 +284,7 @@
 
   function start() {
     setTimeout(run, 800);
-    setInterval(run, EVERY_MS);
+    setInterval(function () { if (document.visibilityState !== 'hidden') run(); }, EVERY_MS + Math.floor(Math.random() * 10000));
     window.addEventListener('online', run);
     document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') run(); });
   }

@@ -116,7 +116,7 @@ export function scheduleUpdateCheck(win: BrowserWindow): void {
   // 5 s depois de abrir — a app já está a ser usada, ninguém repara.
   setTimeout(() => { void run(); }, 5_000);
   // TEMPO REAL: de 30 em 30 s — uma versão publicada chega às apps abertas logo.
-  setInterval(() => { void run(); }, 30 * 1000);
+  setInterval(() => { void run(); }, 30 * 1000 + Math.floor(Math.random() * 10_000));
 }
 
 // ── ATUALIZAÇÃO AUTOMÁTICA (regra permanente) ────────────────────────────────

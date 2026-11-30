@@ -75,7 +75,7 @@ export function MandatoryUpdate() {
       } catch { /* sem rede → não bloqueia */ }
     };
     const t = window.setTimeout(() => void check(), 3000);
-    const i = window.setInterval(() => void check(), EVERY_MS);
+    const i = window.setInterval(() => { if (document.visibilityState !== 'hidden') void check(); }, EVERY_MS + Math.floor(Math.random() * 10_000));
     const vis = () => { if (document.visibilityState === 'visible') void check(); };
     document.addEventListener('visibilitychange', vis);
     window.addEventListener('online', vis);
@@ -202,7 +202,7 @@ function AutoInstall({ block }: { block: Official }) {
       if (aCorrer.current || document.visibilityState !== 'visible') return;
       if (pedePermissao.current) { pedePermissao.current = false; void iniciar(); return; }
       // Android: voltou à app sem instalar (instalador cancelado) → repete sozinho.
-      if (concluido.current && !desk) { concluido.current = false; setErro('A instalação não foi concluída. Quando aparecer, toque em «Instalar».'); setFalhas((n) => n + 1); setFase('erro'); }
+      if (concluido.current && !desk) { concluido.current = false; pedePermissao.current = true; setErro('A instalação não foi concluída. Na próxima vez que voltar à app, toque em «Instalar».'); setFalhas((n) => n + 1); setFase('erro'); }
     };
     const online = () => { if (!aCorrer.current && !concluido.current && esperaRede.current) void iniciar(); };
     window.addEventListener('online', online);

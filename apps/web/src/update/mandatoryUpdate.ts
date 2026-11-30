@@ -129,7 +129,9 @@ class MandatoryUpdate {
     this.started = true;
     const run = () => { void this.check(platform); };
     window.setTimeout(run, FIRST_CHECK_MS);
-    window.setInterval(run, EVERY_MS);
+    // Com a app escondida não pergunta (volta a perguntar ao reaparecer), e cada
+    // aparelho tem um intervalo ligeiramente diferente: não chegam todos ao mesmo tempo.
+    window.setInterval(() => { if (document.visibilityState !== 'hidden') run(); }, EVERY_MS + Math.floor(Math.random() * 10_000));
     window.addEventListener('online', run);
     window.addEventListener('focus', run);
     // Android: voltar à app (sair do segundo plano) também verifica.

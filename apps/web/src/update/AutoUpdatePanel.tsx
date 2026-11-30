@@ -82,7 +82,10 @@ export function AutoUpdatePanel({ release, onManual }: { release: OfficialReleas
       // instalador do sistema foi cancelado. Repete sozinho daqui a segundos.
       if (concluido.current && android) {
         concluido.current = false;
-        setErro('A instalação não foi concluída. Quando aparecer, toque em «Instalar».');
+        // Cancelado de propósito: NÃO descarrega de novo sozinho; volta a tentar
+        // na próxima vez que a pessoa regressar à app.
+        pedePermissao.current = true;
+        setErro('A instalação não foi concluída. Na próxima vez que voltar à app, toque em «Instalar».');
         setFalhas((n) => n + 1);
         setFase('erro');
       }
