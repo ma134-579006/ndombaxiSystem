@@ -57,15 +57,15 @@ export function AutoUpdatePanel({ release, onManual }: { release: OfficialReleas
   // Nova tentativa AUTOMÁTICA depois de um erro (com contagem decrescente visível).
   useEffect(() => {
     if (fase !== 'erro' || !suportado) return;
+    // Falta a permissão «Instalar apps desconhecidas» (Android): não insiste de
+    // segundos a segundos — retoma sozinho quando a pessoa volta à app.
+    if (pedePermissao.current) { setContagem(0); return; }
     const espera = Math.min(60, 5 * 2 ** Math.max(0, falhas - 1));
     setContagem(espera);
-    const t = window.setInterval(() => {
-      setContagem((s) => {
-        if (s <= 1) { window.clearInterval(t); pedePermissao.current = false; void iniciar(); return 0; }
-        return s - 1;
-      });
-    }, 1000);
-    return () => window.clearInterval(t);
+    const fim = Date.now() + espera * 1000;
+    const tic = window.setInterval(() => setContagem(Math.max(0, Math.ceil((fim - Date.now()) / 1000))), 1000);
+    const t = window.setTimeout(() => { void iniciar(); }, espera * 1000);
+    return () => { window.clearInterval(tic); window.clearTimeout(t); };
   }, [fase, falhas, iniciar, suportado]);
 
   // Começa logo. Retoma sozinho só quando a rede volta (se estava à espera dela)
@@ -137,7 +137,7 @@ export function AutoUpdatePanel({ release, onManual }: { release: OfficialReleas
       {fase === 'erro' ? (
         <>
           <div style={{ marginTop: 12, fontSize: 14, color: '#fca5a5' }}>{erro}</div>
-          <div style={{ marginTop: 8, fontSize: 13, opacity: 0.8 }}>Nova tentativa automática em {contagem} s…</div>
+          <div style={{ marginTop: 8, fontSize: 13, opacity: 0.8 }}>{contagem > 0 ? `Nova tentativa automática em ${contagem} s…` : 'Volta a tentar sozinha quando regressar à app.'}</div>
           {/* Só depois de várias falhas seguidas: alternativa discreta (não é preciso tocar). */}
           {falhas >= 3 ? <button type="button" onClick={onManual} style={link}>Descarregar manualmente</button> : null}
         </>

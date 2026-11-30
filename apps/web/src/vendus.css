@@ -2149,9 +2149,10 @@ html.touch-ui .admin.nav-rail .topbar::before { display: none !important; }
    Continua sem sobreposição: o menu nunca tapa a página. */
 @media (min-width: 901px) and (hover: hover) and (pointer: fine) {
   .admin.nav-rail:not(.menu-fixo) { overflow-x: clip; }
-  .admin.nav-rail:not(.menu-fixo) .main { transition: transform .25s cubic-bezier(.42,0,1,1) !important; }
-  .admin.nav-rail:not(.menu-fixo):has(.sidebar.vds:hover) .main,
-  .admin.nav-rail:not(.menu-fixo):has(.sidebar.vds :focus-visible) .main { margin-left: 60px !important; transform: translateX(217px); }
+  .admin.nav-rail:not(.menu-fixo) .main { transition: transform .25s cubic-bezier(.42,0,1,1), margin-left .25s cubic-bezier(.42,0,1,1) !important; }
+  /* Só com o RATO (efémero). Com o foco do teclado mantém-se o empurrar normal,
+     para nada da página ficar escondido enquanto se navega pelo menu. */
+  .admin.nav-rail:not(.menu-fixo):has(.sidebar.vds:hover):not(:has(.sidebar.vds :focus-visible)) .main { margin-left: 60px !important; transform: translateX(217px); }
 }
 @media (min-width: 901px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: reduce) {
   .admin.nav-rail:not(.menu-fixo) .main { transition: none !important; }

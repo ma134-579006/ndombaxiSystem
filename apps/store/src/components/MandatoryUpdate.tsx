@@ -182,15 +182,15 @@ function AutoInstall({ block }: { block: Official }) {
   // Nova tentativa AUTOMÁTICA depois de um erro (contagem decrescente visível).
   useEffect(() => {
     if (fase !== 'erro' || !suportado) return;
+    // Falta a permissão «Instalar apps desconhecidas» (Android): não insiste de
+    // segundos a segundos — retoma sozinho quando a pessoa volta à app.
+    if (pedePermissao.current) { setContagem(0); return; }
     const espera = Math.min(60, 5 * 2 ** Math.max(0, falhas - 1));
     setContagem(espera);
-    const t = window.setInterval(() => {
-      setContagem((s) => {
-        if (s <= 1) { window.clearInterval(t); pedePermissao.current = false; void iniciar(); return 0; }
-        return s - 1;
-      });
-    }, 1000);
-    return () => window.clearInterval(t);
+    const fim = Date.now() + espera * 1000;
+    const tic = window.setInterval(() => setContagem(Math.max(0, Math.ceil((fim - Date.now()) / 1000))), 1000);
+    const t = window.setTimeout(() => { void iniciar(); }, espera * 1000);
+    return () => { window.clearInterval(tic); window.clearTimeout(t); };
   }, [fase, falhas, iniciar, suportado]);
 
   useEffect(() => {
@@ -226,7 +226,7 @@ function AutoInstall({ block }: { block: Official }) {
       {fase === 'erro' ? (
         <>
           <div className="mu-prog-err">{erro}</div>
-          <div className="mu-prog-mb">Nova tentativa automática em {contagem} s…</div>
+          <div className="mu-prog-mb">{contagem > 0 ? `Nova tentativa automática em ${contagem} s…` : 'Volta a tentar sozinha quando regressar à app.'}</div>
           {falhas >= 3 ? <a className="mu-prog-manual" href={block.downloadPageUrl} target="_blank" rel="noreferrer">Descarregar manualmente</a> : null}
         </>
       ) : null}

@@ -111,6 +111,12 @@
       var retryTimer = null;
       var scheduleRetry = function () {
         fails++;
+        if (askedPermission) {
+          // Falta a permissão (Android): retoma sozinho ao voltar à app, sem insistir.
+          retry.textContent = 'Volta a tentar sozinha quando regressar à app.';
+          retry.style.display = 'block';
+          return;
+        }
         var left = Math.min(60, 5 * Math.pow(2, fails - 1));
         if (retryTimer) clearInterval(retryTimer);
         retry.textContent = 'Nova tentativa automática em ' + left + ' s…';
