@@ -259,6 +259,21 @@ async function prepararApi() {
   arquivarApi(destino);
 }
 
+/** Caminhos relativos (com /) de todos os ficheiros, seguindo atalhos/junções. */
+function listarReais(dir) {
+  const out = [];
+  const walk = (d, rel) => {
+    for (const e of fs.readdirSync(d)) {
+      const p = path.join(d, e);
+      let st; try { st = fs.statSync(p); } catch { continue; }
+      const r = rel ? `${rel}/${e}` : e;
+      if (st.isDirectory()) walk(p, r); else out.push(r);
+    }
+  };
+  walk(dir, '');
+  return out;
+}
+
 /** Conta ficheiros seguindo atalhos/junções (é assim que ficam depois de copiados). */
 function contarReais(dir) {
   let n = 0;
@@ -284,7 +299,6 @@ function arquivarApi(destino) {
   if (process.platform !== 'win32') { log('api.zip: só na build de Windows — mantém-se a pasta resources/api'); return; }
   const tar = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
   const zip = path.join(resources, 'api.zip');
-  const prova = path.join(resources, '.prova-api-zip');
   const esperado = contarReais(destino);
   // O tar.exe do runner falha raramente um ficheiro (1 em ~15 700, sem dar erro): arquiva
   // de novo até 3 vezes antes de desistir — o instalador nunca sai com a API incompleta.
@@ -292,13 +306,17 @@ function arquivarApi(destino) {
   for (let tentativa = 1; tentativa <= 3; tentativa++) {
     fs.rmSync(zip, { force: true });
     execSync(`"${tar}" -a -c -L -f "${zip}" -C "${resources}" api`, { stdio: 'inherit' });
-    fs.rmSync(prova, { recursive: true, force: true });
-    fs.mkdirSync(prova, { recursive: true });
-    execSync(`"${tar}" -x -f "${zip}" -C "${prova}"`, { stdio: 'inherit' });
-    obtido = contarReais(path.join(prova, 'api'));
-    fs.rmSync(prova, { recursive: true, force: true });
+    // PROVA pela LISTA do arquivo (`tar -t`), não extraindo: extrair para uma pasta de
+    // prova punha os caminhos mais compridos que os originais e 1–3 ficheiros fundos de
+    // node_modules passavam o limite de 260 caracteres do Windows — falhava a prova com
+    // o zip completo (build do Windows a falhar ao acaso com «api.zip incompleto»).
+    const lista = execSync(`"${tar}" -t -f "${zip}"`, { maxBuffer: 256 * 1024 * 1024 }).toString('utf8')
+      .split(/\r?\n/).map((l) => l.trim().replace(/\\/g, '/')).filter((l) => l && !l.endsWith('/'));
+    obtido = new Set(lista).size;
     if (obtido === esperado && fs.existsSync(zip)) break;
-    log(`api.zip: tentativa ${tentativa} com ${obtido} de ${esperado} ficheiros — a repetir`);
+    const noZip = new Set(lista.map((l) => l.replace(/^api\//, '')));
+    const faltam = listarReais(destino).filter((r) => !noZip.has(r)).slice(0, 10);
+    log(`api.zip: tentativa ${tentativa} com ${obtido} de ${esperado} ficheiros — a repetir. Em falta: ${faltam.join(', ') || '(nenhum por nome)'}`);
   }
   if (obtido !== esperado || !fs.existsSync(zip)) {
     throw new Error(`api.zip incompleto: ${obtido} de ${esperado} ficheiros.`);

@@ -25,7 +25,9 @@ function apiDirFor(o: LayoutOptions, base: string): string {
   const archive = path.join(o.resourcesDir, 'api.zip');
   if (fs.existsSync(unpacked) || !fs.existsSync(archive)) return unpacked; // desenvolvimento / instaladores antigos
   const st = fs.statSync(archive);
-  const dir = path.join(base, 'api', `${st.size}-${Math.round(st.mtimeMs)}`);
+  // Nome CURTO (base 36): os ficheiros mais fundos de node_modules ficam perto do
+  // limite de 260 caracteres do Windows — cada carácter poupado aqui conta.
+  const dir = path.join(base, 'api', `${st.size.toString(36)}${Math.round(st.mtimeMs).toString(36)}`);
   archives.set(dir, archive);
   return dir;
 }
@@ -40,7 +42,9 @@ export function ensureApiExtracted(apiDir: string): void {
   if (!archive || fs.existsSync(path.join(apiDir, '.pronto'))) return;
   const parent = path.dirname(apiDir);
   fs.mkdirSync(parent, { recursive: true });
-  const tmp = `${apiDir}.tmp-${process.pid}`;
+  // curto (ver apiDirFor), mas com o PID: duas instâncias a extrair ao mesmo tempo
+  // nunca apagam a pasta uma da outra.
+  const tmp = `${apiDir}~${process.pid.toString(36)}`;
   fs.rmSync(tmp, { recursive: true, force: true });
   fs.mkdirSync(tmp, { recursive: true });
   // tar.exe vem com o Windows 10 (1803+) e 11 e extrai .zip.
