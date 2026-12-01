@@ -4326,7 +4326,8 @@ dialog.pdfv:modal { overscroll-behavior: contain; }
 dialog.pdfv::backdrop { background: rgb(0 0 0 / .55); overflow: hidden; overscroll-behavior: contain; }
 .pdfv-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
 .pdfv-h h1 { margin: 0; font-size: 16px; min-width: 0; overflow-wrap: anywhere; }
-.pdfv-h form { margin: 0; flex: none; }
+.pdfv-a { display: flex; align-items: center; gap: 8px; flex: none; }
+.pdfv-h form { margin: 0; }
 .pdfv-msg { margin: 16px; color: var(--muted); }
 .pdfv-msg.bad { color: var(--danger, #dc2626); }
 .pdfv-pages { overflow: auto; overscroll-behavior: contain; padding: 12px; display: grid; gap: 12px; justify-items: center; background: var(--surface-2); min-height: 0; }

@@ -24,12 +24,39 @@ function loadPdfJs(): Promise<PdfJs> {
   return pdfjsPromise;
 }
 
-export function PdfDialog({ title, load, onClose }: { title: string; load: () => Promise<Blob>; onClose: () => void }) {
+/**
+ * Imprime as páginas JÁ desenhadas, tal e qual (cada página numa folha), num
+ * <iframe> escondido — assim sai exactamente o documento original.
+ */
+function imprimirPaginas(box: HTMLElement, titulo: string): void {
+  const paginas = Array.from(box.querySelectorAll('canvas')).map((c) => c.toDataURL('image/png'));
+  if (!paginas.length) return;
+  const f = document.createElement('iframe');
+  f.setAttribute('aria-hidden', 'true');
+  f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+  document.body.appendChild(f);
+  const doc = f.contentDocument;
+  const win = f.contentWindow;
+  if (!doc || !win) { f.remove(); return; }
+  doc.open();
+  doc.write('<!doctype html><html><head><meta charset="utf-8"><style>@page{margin:0}html,body{margin:0}img{display:block;width:100%;break-after:page;page-break-after:always}img:last-child{break-after:auto;page-break-after:auto}</style></head><body></body></html>');
+  doc.close();
+  doc.title = titulo;
+  const imgs = paginas.map((src) => { const i = doc.createElement('img'); i.src = src; i.alt = ''; doc.body.appendChild(i); return i; });
+  void Promise.all(imgs.map((i) => (i.complete ? Promise.resolve() : new Promise((r) => { i.onload = r; i.onerror = r; })))).then(() => {
+    win.focus();
+    win.print();
+    setTimeout(() => f.remove(), 60_000);
+  });
+}
+
+export function PdfDialog({ title, load, onClose, autoPrint = false }: { title: string; load: () => Promise<Blob>; onClose: () => void; autoPrint?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   const pagesRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const [estado, setEstado] = useState<'carregar' | 'pronto' | 'erro'>('carregar');
   const [erro, setErro] = useState('');
+  const [tudo, setTudo] = useState(false); // todas as páginas desenhadas (pode imprimir)
 
   useEffect(() => {
     const d = ref.current;
@@ -66,18 +93,26 @@ export function PdfDialog({ title, load, onClose }: { title: string; load: () =>
           if (ctx) await page.render({ canvasContext: ctx, viewport: vp }).promise;
           if (n === 1 && !cancelado) setEstado('pronto');
         }
+        if (!cancelado) {
+          setTudo(true);
+          if (autoPrint && pagesRef.current) imprimirPaginas(pagesRef.current, title);
+        }
       } catch (e) {
         if (!cancelado) { setErro(e instanceof Error ? e.message : 'Não foi possível abrir o PDF.'); setEstado('erro'); }
       }
     })();
     return () => { cancelado = true; void doc?.destroy().catch(() => undefined); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- título e autoPrint só contam na abertura
   }, [load]);
 
   return (
     <dialog ref={ref} className="pdfv" aria-labelledby={titleId} onClose={onClose}>
       <div className="pdfv-h">
         <h1 id={titleId}>{title}</h1>
-        <form method="dialog"><button className="btn ghost sm" autoFocus>Fechar</button></form>
+        <div className="pdfv-a">
+          <button type="button" className="btn sm" disabled={!tudo} onClick={() => pagesRef.current && imprimirPaginas(pagesRef.current, title)}>Imprimir</button>
+          <form method="dialog"><button className="btn ghost sm" autoFocus>Fechar</button></form>
+        </div>
       </div>
       {estado === 'carregar' ? <p className="pdfv-msg" aria-live="polite">A abrir o documento…</p> : null}
       {estado === 'erro' ? <p className="pdfv-msg bad" role="alert">{erro}</p> : null}
