@@ -20,7 +20,7 @@ const release = (tag: string, version: string | null, asset: string) => ({
   json: async () => ({
     body: version ? `App. Commit abc1234, build #40. Versão: ${version}` : 'Notas antigas sem versão',
     published_at: '2026-10-06T10:00:00Z',
-    assets: [{ name: asset, browser_download_url: `https://github.com/x/y/releases/download/${tag}/${asset}`, size: 123 }],
+    assets: [{ name: asset, browser_download_url: `https://github.com/x/y/releases/download/${tag}/${asset}`, size: 123, digest: 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', state: 'uploaded' }],
   }),
 });
 
@@ -48,7 +48,7 @@ describe('ReleaseSyncService', () => {
       if (url.endsWith('/windows7-latest')) {
         const r = release('windows7-latest', '1.5.640', 'LPSVendas-Setup-win7-x64.exe');
         const j = r.json;
-        return { ...r, json: async () => { const b = await j(); b.assets.push({ name: 'LPSVendas-Setup-win7-ia32.exe', browser_download_url: 'https://github.com/x/y/releases/download/windows7-latest/LPSVendas-Setup-win7-ia32.exe', size: 1 }); return b; } };
+        return { ...r, json: async () => { const b = await j(); b.assets.push({ name: 'LPSVendas-Setup-win7-ia32.exe', browser_download_url: 'https://github.com/x/y/releases/download/windows7-latest/LPSVendas-Setup-win7-ia32.exe', size: 1, digest: 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', state: 'uploaded' }); return b; } };
       }
       if (url.endsWith('/android-latest')) return release('android-latest', '1.5.640', 'LPSVendas-Android.apk');
       if (url.endsWith('/android-kwanza-latest')) return release('android-kwanza-latest', '1.5.640', 'LPSKwanza-Android.apk');
@@ -66,6 +66,29 @@ describe('ReleaseSyncService', () => {
     expect(rows.find((r) => r.id === 'a')!.published).toBe(false);
     expect(pub.every((r) => r.mandatory)).toBe(true);
     expect(pub.find((r) => r.platform === 'windows')!.fileUrl).toContain('/windows-latest/LPSVendas-Setup-x64.exe');
+  });
+
+  it('não publica enquanto o CI ainda carrega o ficheiro (sem SHA-256): fica a anterior', async () => {
+    const rows: Row[] = [
+      { id: 'a', platform: 'windows', version: '3.5.130', published: true, releasedAt: new Date('2026-11-30'), fileUrl: 'x', mandatory: true },
+    ];
+    let completo = false;
+    global.fetch = jest.fn(async (url: string) => {
+      const r = release(url.split('/').pop()!, '3.5.134', 'LPSVendas-Setup-x64.exe');
+      const j = r.json;
+      return { ...r, headers: { get: () => null }, json: async () => {
+        const b = (await j()) as { assets: Record<string, unknown>[] };
+        if (!completo) b.assets = b.assets.map((a) => ({ ...a, digest: null, size: 0, state: 'starter' }));
+        return b;
+      } };
+    }) as never;
+    const svc = new ReleaseSyncService(fakePrisma(rows) as never);
+    const antes = await svc.sync(true);
+    expect(antes[0]).toMatchObject({ platform: 'windows', action: 'skipped' });
+    expect(rows.find((r) => r.published && r.platform === 'windows')!.version).toBe('3.5.130');
+    completo = true;
+    const depois = await new ReleaseSyncService(fakePrisma(rows) as never).sync(true);
+    expect(depois[0]).toMatchObject({ platform: 'windows', action: 'published', version: '3.5.134' });
   });
 
   it('não duplica nem regride: mesma versão ou mais antiga fica como está', async () => {

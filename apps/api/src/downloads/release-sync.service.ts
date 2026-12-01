@@ -116,7 +116,7 @@ export class ReleaseSyncService implements OnApplicationBootstrap {
     if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
     const res = await fetch(url, { headers, signal: AbortSignal.timeout(10_000) });
     if (res.status === 304) return { platform: src.platform, version: null, action: 'unchanged', reason: 'sem alterações' };
-    let rel: { body?: string; published_at?: string; assets?: { name: string; browser_download_url: string; size?: number; digest?: string | null }[] };
+    let rel: { body?: string; published_at?: string; assets?: { name: string; browser_download_url: string; size?: number; digest?: string | null; state?: string }[] };
     if (res.ok) {
       rel = (await res.json()) as typeof rel;
     } else if (res.status === 403 || res.status === 429) {
@@ -134,6 +134,14 @@ export class ReleaseSyncService implements OnApplicationBootstrap {
     if (!version) return { platform: src.platform, version: null, action: 'skipped', reason: 'release sem "Versão:" nas notas' };
     const asset = rel.assets?.find((a) => a.name === src.asset);
     if (!asset) return { platform: src.platform, version, action: 'skipped', reason: `ficheiro ${src.asset} em falta` };
+    const digest = /^sha256:[0-9a-f]{64}$/i.test(asset.digest ?? '') ? (asset.digest as string).slice(7).toLowerCase() : null;
+    // O CI ainda está a carregar o ficheiro (sem SHA-256 / sem tamanho): NÃO publica
+    // já — senão as apps viam a versão nova «sem verificação» e não se atualizavam
+    // sozinhas. Fica a anterior; a próxima sincronização publica-a completa.
+    // (O feed de recurso, sem a API, não traz o hash: aí publica-se como antes.)
+    if (res.ok && (!digest || !asset.size || (asset.state && asset.state !== 'uploaded'))) {
+      return { platform: src.platform, version, action: 'skipped', reason: `ficheiro ${src.asset} ainda a carregar` };
+    }
 
     const current = await this.prisma.appRelease.findFirst({
       where: { platform: src.platform, published: true }, orderBy: { releasedAt: 'desc' },
@@ -141,7 +149,6 @@ export class ReleaseSyncService implements OnApplicationBootstrap {
     if (current && compareVersions(version, current.version) <= 0) {
       // Versão já publicada sem SHA-256 (de antes desta função) ou ficheiro da
       // mesma versão republicado: o hash fica sempre igual ao do ficheiro atual.
-      const digest = /^sha256:[0-9a-f]{64}$/i.test(asset.digest ?? '') ? (asset.digest as string).slice(7).toLowerCase() : null;
       if (digest && current.sha256 !== digest && current.version === version && current.fileUrl === asset.browser_download_url) {
         await this.prisma.appRelease.update({ where: { id: current.id }, data: { sha256: digest, fileSize: asset.size ?? current.fileSize } });
       }
@@ -158,7 +165,7 @@ export class ReleaseSyncService implements OnApplicationBootstrap {
           fileSize: asset.size ?? null,
           // SHA-256 calculado pelo próprio GitHub ao publicar: as apps verificam-no
           // antes de instalar sozinhas (ficheiro corrompido ou trocado → não instala).
-          sha256: /^sha256:[0-9a-f]{64}$/i.test(asset.digest ?? '') ? (asset.digest as string).slice(7).toLowerCase() : null,
+          sha256: digest,
           notes: [`Publicada automaticamente pelo CI (release ${src.tag}).`],
           fixes: [], mandatory: true, published: true,
           releasedAt: rel.published_at ? new Date(rel.published_at) : new Date(),
