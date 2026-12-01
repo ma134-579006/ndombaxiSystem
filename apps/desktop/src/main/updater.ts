@@ -390,6 +390,8 @@ export async function installUpdate(onProgress: (p: InstallProgress) => void): P
     onProgress({ received: rel.fileSize || 1, total: rel.fileSize || 1 });
     await launchInstaller(dest);
     setTimeout(() => { app.quit(); }, 1500);
+    // O instalador só arranca quando esta app fecha: nada a pode segurar aberta.
+    setTimeout(() => { app.exit(0); }, 10_000);
     return { ok: true };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : 'Falha ao atualizar' };
