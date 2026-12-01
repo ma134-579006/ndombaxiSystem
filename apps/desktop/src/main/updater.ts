@@ -330,6 +330,9 @@ export function scheduleOldCopyCleanup(win: BrowserWindow): void {
         noLink: true,
       });
       if (r.response !== 0 || aInstalar) return;
+      // Fica marcado até a app fechar: nenhuma atualização arranca em paralelo
+      // (duas cadeias a mexer nas mesmas pastas).
+      aInstalar = true;
       const eu = app.getPath('exe');
       // Espera que esta app feche → desinstalador (pede «Sim») → espera que a
       // pasta antiga desapareça enquanto o desinstalador corre (máx. ~80 s) → reabre.
@@ -337,8 +340,11 @@ export function scheduleOldCopyCleanup(win: BrowserWindow): void {
         `${esperaFechar(process.pid)} & start "" /wait ${q(velha.desinstalador)} /S /allusers`
         + ` & (for /l %i in (1,1,40) do (if exist ${q(velha.exe)} (${sys("tasklist.exe")} | ${sys("findstr.exe")} /i /b "Un_" >nul && ${sys("PING.EXE")} -n 3 127.0.0.1 >nul)))`
         + ` & start "" ${q(eu)}`,
-      );
+      ).catch((e) => { aInstalar = false; throw e; });
+      // A pessoa escolheu «Remover agora» (o carrinho fica guardado). Fecha
+      // mesmo: se algo segurar o quit, sai à força antes de a cadeia avançar.
       setTimeout(() => { app.quit(); }, 500);
+      setTimeout(() => { app.exit(0); }, 8_000);
     })().catch(() => { /* nunca impede ninguém de trabalhar */ });
   }, 20_000);
 }
