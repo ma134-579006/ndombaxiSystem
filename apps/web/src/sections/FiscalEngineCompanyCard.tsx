@@ -50,6 +50,9 @@ export function FiscalEngineCompanyCard({ admin }: { admin: boolean }) {
     }
   };
   useEffect(() => { void load(); }, []);
+  // (antes do return antecipado: hooks sempre pela mesma ordem) O PDF abre DENTRO da app (sem descarregar). A função de carga é estável por
+  // documento, para o visualizador não o voltar a pedir a cada render.
+  const carregarPdf = React.useCallback(() => api.fiscalEngine.pdf(aberto!.id), [aberto]);
 
   if (!st || (st.engine === 'LPS' && !st.account)) return null;
 
@@ -57,9 +60,6 @@ export function FiscalEngineCompanyCard({ admin }: { admin: boolean }) {
     setBusy(true);
     try { await fn(); if (ok) toast.success(ok); } catch (e) { toast.error(e instanceof ApiError ? e.message : 'Operação falhou.'); } finally { setBusy(false); }
   };
-  // O PDF abre DENTRO da app (sem descarregar). A função de carga é estável por
-  // documento, para o visualizador não o voltar a pedir a cada render.
-  const carregarPdf = React.useCallback(() => api.fiscalEngine.pdf(aberto!.id), [aberto]);
   const ind = INDICATOR[st.indicator] ?? { t: st.indicator, c: 'off' as const };
 
   return (
