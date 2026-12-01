@@ -20,6 +20,7 @@ import type { JwtPayload } from '@nexus/types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../rbac/roles.enum';
+import { effectiveStoreId } from '../auth/store-scope';
 import { localSeries } from '../common/device-series';
 import { TenantContext } from '../tenancy/tenant-context';
 import { FiscalEngineService } from '../fiscal-engine/fiscal-engine.service';
@@ -375,15 +376,15 @@ export class PosController {
   @Get('invoices')
   @Roles(Role.CASHIER)
   @ApiOperation({ summary: 'Histórico de vendas (FT/FS) com filtro por datas' })
-  listSales(@Query('from') from?: string, @Query('to') to?: string) {
-    return this.invoices.listSales(this.ctx.requireTenantSchema(), { from, to });
+  listSales(@Query('from') from?: string, @Query('to') to?: string, @CurrentUser() user?: JwtPayload) {
+    return this.invoices.listSales(this.ctx.requireTenantSchema(), { from, to, storeId: effectiveStoreId(user) });
   }
 
   @Get('invoices/:id')
   @Roles(Role.CASHIER)
   @ApiOperation({ summary: 'Detalhe de um documento para REIMPRESSÃO (2ª via)' })
-  getSale(@Param('id') id: string) {
-    return this.invoices.getSaleDetail(this.ctx.requireTenantSchema(), id);
+  getSale(@Param('id') id: string, @CurrentUser() user?: JwtPayload) {
+    return this.invoices.getSaleDetail(this.ctx.requireTenantSchema(), id, effectiveStoreId(user));
   }
 
   @Post('invoices/:id/cancel')

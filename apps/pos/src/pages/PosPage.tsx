@@ -38,6 +38,7 @@ import { CustomerChatModal } from '../components/CustomerChatModal';
 import { SelfConsumptionModal } from '../components/SelfConsumptionModal';
 import { SalaryAdvanceModal } from '../components/SalaryAdvanceModal';
 import { LeaveRequestModal } from '../components/LeaveRequestModal';
+import { StoreSwitchModal } from '../components/StoreSwitchModal';
 import { IdleLock } from '../components/IdleLock';
 import { ThemePicker } from '../components/ThemePicker';
 import { LangChoice, IconGlobe } from '../components/LangPicker';
@@ -106,8 +107,8 @@ function grossUnit(p: Product): number {
 
 /** Menu do operador (canto superior direito): avatar + seta → nome, email e
  *  terminar sessão. Fecha ao clicar fora. */
-function OperatorMenu({ photo, name, email, role, unread, custUnread, canCustChat, onChat, onCustChat, onSelfConsumption, onSalaryAdvance, onLeave, onDocumento, onLogout }: {
-  photo: string | null; name: string; email: string; role: string; unread: number; custUnread: number; canCustChat: boolean; onChat(): void; onCustChat(): void; onSelfConsumption(): void; onSalaryAdvance(): void; onLeave(): void; onDocumento(): void; onLogout(): void;
+function OperatorMenu({ photo, name, email, role, unread, custUnread, canCustChat, onChat, onCustChat, onSelfConsumption, onSalaryAdvance, onLeave, onDocumento, onSwitchStore, onLogout }: {
+  photo: string | null; name: string; email: string; role: string; unread: number; custUnread: number; canCustChat: boolean; onChat(): void; onCustChat(): void; onSelfConsumption(): void; onSalaryAdvance(): void; onLeave(): void; onDocumento(): void; onSwitchStore(): void; onLogout(): void;
 }) {
   const totalBadge = unread + (canCustChat ? custUnread : 0);
   const [open, setOpen] = useState(false);
@@ -171,6 +172,11 @@ function OperatorMenu({ photo, name, email, role, unread, custUnread, canCustCha
               <MenuIcon d={OP_ICONS.doc} /> Documento
             </button>
           </div>
+          <div className="acct2-group">
+            <button role="menuitem" className="acct2-item" onClick={go(onSwitchStore)}>
+              <MenuIcon d={OP_ICONS.store} /> Trocar de loja
+            </button>
+          </div>
           {/* Idioma do sistema (antes na barra do topo): escolha em linha no menu da conta. */}
           <div className="acct2-group acct2-lang">
             <div className="acct2-lang-h"><IconGlobe size={16} /> Idioma</div>
@@ -208,6 +214,7 @@ const OP_ICONS = {
   expand: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
   shrink: 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5',
   logout: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
+  store: 'M4 9l1.5-5h13L20 9M4 9h16M4 9v11h16V9M9 20v-6h6v6M4 9a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0',
 } as const;
 
 function MenuIcon({ d, size = 18, className }: { d: string; size?: number; className?: string }) {
@@ -235,7 +242,7 @@ const OPTS_COMPACT = '(max-width: 900px), (max-height: 600px)';
 export function PosPage() {
   // "Permitir vender produtos sem stock" (escolha do gestor no painel).
   const sellNoStock = useSellWithoutStock();
-  const { user, logout, companyCode } = useAuth();
+  const { user, logout, companyCode, switchStore } = useAuth();
   const kbd = useKeyboard();
   const sync = useSync();
   const [operatorPhoto, setOperatorPhoto] = useState<string | null>(null);
@@ -411,6 +418,7 @@ export function PosPage() {
   const [showConsumption, setShowConsumption] = useState(false);
   const [showAdvance, setShowAdvance] = useState(false);
   const [showLeave, setShowLeave] = useState(false);
+  const [showStores, setShowStores] = useState(false);
 
   // ── ONDE O OPERADOR ESTAVA (regra: atualização/bloqueio não perde nada) ──
   // Além do carrinho (guardado à parte), guarda-se o ECRÃ de cada operador:
@@ -1361,6 +1369,7 @@ export function PosPage() {
             onSalaryAdvance={() => setShowAdvance(true)}
             onLeave={() => setShowLeave(true)}
             onDocumento={() => setShowSales(true)}
+            onSwitchStore={() => setShowStores(true)}
             onLogout={logout}
           />
         </header>
@@ -1673,6 +1682,7 @@ export function PosPage() {
         <SelfConsumptionModal products={products} onClose={() => setShowConsumption(false)} />
       ) : null}
       {showLeave ? <LeaveRequestModal onClose={() => setShowLeave(false)} /> : null}
+      {showStores ? <StoreSwitchModal onSwitch={switchStore} pending={sync.pending} onClose={() => setShowStores(false)} /> : null}
       {showAdvance ? (
         <SalaryAdvanceModal onClose={() => setShowAdvance(false)} />
       ) : null}

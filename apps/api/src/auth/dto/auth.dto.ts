@@ -5,6 +5,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUUID,
   Length,
   Matches,
 } from 'class-validator';
@@ -161,6 +162,17 @@ export class UpdateThemeDto {
 }
 
 /** Desbloqueio do ecrã de bloqueio do POS (re-verifica o PIN do próprio utilizador). */
+/** Trocar de loja: loja de destino e, se não for a direção, o PIN de um gerente. */
+export class SwitchStoreDto {
+  @IsUUID('all', { message: 'Loja inválida.' })
+  storeId!: string;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{4,8}$/, { message: 'PIN inválido.' })
+  approvalPin?: string;
+}
+
 export class VerifyPinDto {
   @IsString()
   @Matches(/^\d{4,8}$/, { message: 'PIN inválido.' })

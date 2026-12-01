@@ -496,7 +496,7 @@ function ManageAccessModal({
 
   const saveRole = async () => {
     setErr(null); setBusy('role');
-    try { await api.staff.updateUser(user.id, { role, storeId: storeId || undefined }); onInfo(`Permissões de ${name} atualizadas.`); onChanged(); }
+    try { await api.staff.updateUser(user.id, { role, storeId: storeId || null }); onInfo(`Permissões de ${name} atualizadas.`); onChanged(); }
     catch (e) { setErr(e instanceof ApiError ? e.message : 'Falhou.'); }
     finally { setBusy(null); }
   };

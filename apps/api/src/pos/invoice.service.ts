@@ -156,6 +156,11 @@ function assertOwnStore(actor: { storeId?: string | null; role?: string | null }
   }
 }
 
+/** Vendas de UMA loja (as antigas sem loja contam como da loja principal). Alias da tabela: `i`. */
+function sqlDaLoja(storeId: string): Prisma.Sql {
+  return Prisma.sql`COALESCE(i.store_id, (SELECT s.id FROM stores s WHERE s.is_default ORDER BY s.created_at LIMIT 1)) = ${storeId}::uuid`;
+}
+
 type PlatformKey = Awaited<ReturnType<PlatformSigningService['getPrivateKeyForSigning']>>;
 
 @Injectable()
@@ -872,10 +877,13 @@ export class InvoiceService {
    */
   async listSales(
     schema: string,
-    filters: { from?: string; to?: string } = {},
+    filters: { from?: string; to?: string; storeId?: string } = {},
   ): Promise<Array<Record<string, unknown>>> {
     return this.prisma.runInTenant(schema, async (tx) => {
       const conds: Prisma.Sql[] = [Prisma.sql`i.doc_type IN ('FT','FS')`];
+      // MULTI-LOJA: um funcionário de UMA loja só vê as vendas da SUA loja (as
+      // antigas sem loja contam como da loja principal). Direção: todas.
+      if (filters.storeId) conds.push(sqlDaLoja(filters.storeId));
       if (filters.from && /^\d{4}-\d{2}-\d{2}$/.test(filters.from)) conds.push(Prisma.sql`i.system_entry_date >= ${filters.from}::date`);
       if (filters.to && /^\d{4}-\d{2}-\d{2}$/.test(filters.to)) conds.push(Prisma.sql`i.system_entry_date < (${filters.to}::date + 1)`);
       const where = Prisma.sql`WHERE ${Prisma.join(conds, ' AND ')}`;
@@ -900,7 +908,7 @@ export class InvoiceService {
    * vendas/documentos de hoje ou de dias anteriores que não foram impressos.
    * Nada se altera; é uma cópia fiel do documento fiscal original.
    */
-  async getSaleDetail(schema: string, id: string): Promise<{
+  async getSaleDetail(schema: string, id: string, storeId?: string): Promise<{
     invoice: { id: string; number: string; hash: string; previousHash: string; netTotal: number; ivaTotal: number; grossTotal: number; feQr?: boolean };
     docType: string; date: string; operationDate: string | null; status: string;
     customerName: string | null; cashierName: string | null;
@@ -924,9 +932,10 @@ export class InvoiceService {
                    FROM invoices i
                    LEFT JOIN customers c ON c.id = i.customer_id
                    LEFT JOIN users u ON u.id = i.cashier_id
-                   WHERE i.id = ${id}::uuid LIMIT 1`,
+                   WHERE i.id = ${id}::uuid ${storeId ? Prisma.sql`AND ${sqlDaLoja(storeId)}` : Prisma.empty} LIMIT 1`,
       );
       const inv = rows[0];
+      // Venda de outra loja: para um funcionário de loja é como se não existisse.
       if (!inv) throw new BadRequestException('Documento não encontrado.');
       const items = await tx.$queryRaw<{ product_code: string; description: string; quantity: string; gross_amount: string }[]>(
         Prisma.sql`SELECT product_code, description, quantity, gross_amount FROM invoice_items

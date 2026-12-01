@@ -53,9 +53,10 @@ export class UpdateStaffDto {
   @IsString()
   role?: string;
 
+  /** Loja do funcionário; `null` = sem loja específica (vê/vende em todas). */
   @IsOptional()
   @IsString()
-  storeId?: string;
+  storeId?: string | null;
 
   @IsOptional()
   @IsBoolean()

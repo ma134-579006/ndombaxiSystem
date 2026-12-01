@@ -63,10 +63,18 @@ export class CashboxService {
       if (open[0]) {
         throw new BadRequestException('Já tem um turno aberto. Feche-o antes de abrir outro.');
       }
+      // Caixa = o aparelho: o nome dele fica no turno (ex.: «Loja 2 - Caixa 1»).
+      let registerCode = dto.registerCode?.trim() || null;
+      if (!registerCode && dto.deviceKey?.trim()) {
+        const d = await tx.$queryRaw<{ name: string | null }[]>(
+          Prisma.sql`SELECT name FROM devices WHERE device_key = ${dto.deviceKey.trim()} LIMIT 1`,
+        ).catch(() => []);
+        registerCode = d[0]?.name ?? null;
+      }
       const rows = await tx.$queryRaw<{ id: string }[]>(
         Prisma.sql`INSERT INTO cash_sessions
             (store_id, register_code, opened_by, opened_by_name, opening_float, status, client_op_id)
-          VALUES (${dto.storeId ?? null}::uuid, ${dto.registerCode ?? null},
+          VALUES (${dto.storeId ?? null}::uuid, ${registerCode},
                   ${actor.id ?? null}::uuid, ${actor.name ?? null}, ${round2(dto.openingFloat)}, 'OPEN',
                   ${clientOpId}::uuid)
           RETURNING id`,
@@ -75,7 +83,7 @@ export class CashboxService {
       await this.audit.recordInTx(tx, {
         actorId: actor.id, actorName: actor.name, action: 'SHIFT_OPEN',
         entity: 'cash_session', entityId: id,
-        details: { openingFloat: round2(dto.openingFloat), registerCode: dto.registerCode ?? null },
+        details: { openingFloat: round2(dto.openingFloat), registerCode, storeId: dto.storeId ?? null },
       });
       return { id };
     });
@@ -307,14 +315,18 @@ export class CashboxService {
   }
 
   /** Histórico de turnos (gerente). */
-  listSessions(schema: string, limit = 50): Promise<unknown[]> {
+  listSessions(schema: string, limit = 50, storeId?: string): Promise<unknown[]> {
     const n = Math.min(Math.max(limit, 1), 200);
+    // Gerente de UMA loja: só os turnos da sua loja (os antigos sem loja = loja principal).
+    const where = storeId
+      ? Prisma.sql`WHERE COALESCE(store_id, (SELECT s.id FROM stores s WHERE s.is_default ORDER BY s.created_at LIMIT 1)) = ${storeId}::uuid`
+      : Prisma.empty;
     return this.prisma.runInTenant(schema, (tx) =>
       tx.$queryRaw(
-        Prisma.sql`SELECT id, register_code, opened_by_name, opened_at, closed_by_name, closed_at,
+        Prisma.sql`SELECT id, store_id, register_code, opened_by_name, opened_at, closed_by_name, closed_at,
                           opening_float, counted_cash, expected_cash, difference, status,
                           total_sales, sales_count
-                   FROM cash_sessions ORDER BY opened_at DESC LIMIT ${n}`,
+                   FROM cash_sessions ${where} ORDER BY opened_at DESC LIMIT ${n}`,
       ),
     );
   }

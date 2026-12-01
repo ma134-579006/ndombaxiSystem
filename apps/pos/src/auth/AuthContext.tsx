@@ -18,6 +18,7 @@ import {
 import { syncAuth } from '../offline/syncIdentity';
 import { isOfflineToken, syncCredentials } from '../offline/credentials';
 import { registerDevice } from '../offline/device';
+import { setCatalogStore } from '../offline/catalog';
 import { offerSessionToHost, startCloudSession, stopCloudSession } from '../offline/localServer';
 
 type AuthStatus = 'loading' | 'authed' | 'guest';
@@ -56,6 +57,8 @@ interface AuthContextValue {
   loginPin(companyCode: string, userId: string, pin: string): Promise<void>;
   loginStaff(email: string, pin: string): Promise<void>;
   logout(): Promise<void>;
+  /** Multi-loja: troca a loja do funcionário (sessão nova com a loja escolhida). */
+  switchStore(storeId: string, approvalPin?: string): Promise<{ storeName: string; approvedBy: string | null }>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -374,9 +377,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     clearSession();
   }, [clearSession]);
 
+  // MULTI-LOJA: o servidor muda a loja do funcionário e devolve uma sessão NOVA
+  // com essa loja — o caixa passa logo a mostrar só os dados dela.
+  const switchStore = useCallback(async (storeId: string, approvalPin?: string) => {
+    const r = await api.switchStore(storeId, approvalPin);
+    applyTokens(r);
+    return { storeName: r.storeName, approvedBy: r.approvedBy };
+  }, [applyTokens]);
+
+  // Catálogo offline por loja: síncrono (antes dos efeitos dos filhos, que já o usam).
+  setCatalogStore(user?.storeId);
+
   const value = useMemo<AuthContextValue>(
-    () => ({ status, user, companyCode, login, loginGoogle, loginFacebook, loginPin, loginStaff, logout }),
-    [status, user, companyCode, login, loginGoogle, loginFacebook, loginPin, loginStaff, logout],
+    () => ({ status, user, companyCode, login, loginGoogle, loginFacebook, loginPin, loginStaff, logout, switchStore }),
+    [status, user, companyCode, login, loginGoogle, loginFacebook, loginPin, loginStaff, logout, switchStore],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
