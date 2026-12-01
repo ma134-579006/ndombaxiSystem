@@ -22,7 +22,7 @@ import { openDatabase, closeDatabase, query, exec, batch, backupTo } from './dat
 import { deviceSecret } from './secure-store';
 import { readSettings, writeSettings, type ModuleId } from './settings';
 import {
-  checkForUpdates, installUpdate, lastDecision, openDownloadPage, quitAfterUpdatePrompt, scheduleUpdateCheck,
+  checkForUpdates, installUpdate, lastDecision, openDownloadPage, quitAfterUpdatePrompt, scheduleOldCopyCleanup, scheduleUpdateCheck,
 } from './updater';
 import { signInWithGoogle } from './google-auth';
 import { buildMenu } from './menu';
@@ -551,6 +551,7 @@ function createWindow(): BrowserWindow {
   void win.loadURL(`${SCHEME}://launcher/index.html`);
 
   scheduleUpdateCheck(win);
+  scheduleOldCopyCleanup(win);
   return win;
 }
 
