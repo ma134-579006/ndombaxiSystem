@@ -11,8 +11,8 @@ import { formatKz } from '../format';
  */
 export async function originalFiscalDoc(invoiceId: string) {
   try {
-    const d = await api.fiscalEngine.forInvoice(invoiceId);
-    return d && d.has_pdf ? d : null;
+    // Devolve o documento mesmo SEM PDF ainda (quem chama decide); null = motor próprio.
+    return (await api.fiscalEngine.forInvoice(invoiceId)) ?? null;
   } catch (e) {
     if (e instanceof ApiError && (e.status === 404 || e.status === 403)) return null; // sem motor externo / servidor local
     throw e;
@@ -26,6 +26,11 @@ export async function invoicePdf(invoiceId: string): Promise<void> {
   let orig: Awaited<ReturnType<typeof originalFiscalDoc>>;
   try { orig = await originalFiscalDoc(invoiceId); } catch {
     toast.error('Sem ligação para confirmar a fatura original. Tente de novo.');
+    return;
+  }
+  if (orig && !orig.has_pdf) {
+    // Emitida pelo Vendus mas o PDF original ainda não chegou: não se entrega a cópia do LPS.
+    toast.error('A fatura original ainda está a ser obtida do Cegid Vendus. Tente daqui a um minuto.');
     return;
   }
   if (orig) {

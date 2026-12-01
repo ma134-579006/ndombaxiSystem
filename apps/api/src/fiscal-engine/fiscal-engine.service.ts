@@ -1102,7 +1102,7 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
         fields.last_error = `PDF: ${pdf.error?.message ?? `HTTP ${pdf.status}`}`.slice(0, 500);
       }
     }
-    if (Object.keys(fields).length) await this.setDoc(schema, id, fields, fields.state ? (d.mode === 'tests' ? 'Documento de testes (sem validade fiscal)' : 'A aguardar confirmação AGT (consulta no Backoffice Vendus)') : undefined);
+    if (Object.keys(fields).length) await this.setDoc(schema, id, fields, fields.state ? (d.mode === 'tests' ? 'Documento de testes (sem validade fiscal)' : fields.state === 'AGT_ACEITE' ? 'Nº AGT atribuído pela AGT (bloco agt do Vendus)' : 'A aguardar o Nº AGT (consulta no Backoffice Vendus)') : undefined);
   }
 
   private async docSummary(schema: string, id: string) {

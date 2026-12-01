@@ -202,9 +202,9 @@ export function Documents({ onGo }: { onGo?: (section: string) => void } = {}) {
           ) : null}
           {open.row.id && !origErro ? (
             <div className="vd-actions">
-              {orig ? <button className="vd-btn outline" onClick={() => setVerOrig('ver')}>Ver fatura original</button> : null}
+              {orig ? <button className="vd-btn outline" disabled={!orig.has_pdf} title={orig.has_pdf ? undefined : 'A obter o PDF original do Cegid Vendus…'} onClick={() => setVerOrig('ver')}>Ver fatura original</button> : null}
               <button className="vd-btn outline" onClick={() => void invoicePdf(open.row.id!)}>Descarregar PDF</button>
-              <button className="vd-btn" onClick={() => (orig ? setVerOrig('imprimir') : void invoicePdf(open.row.id!))}>Imprimir 2.ª via</button>
+              <button className="vd-btn" onClick={() => (orig?.has_pdf ? setVerOrig('imprimir') : void invoicePdf(open.row.id!))}>Imprimir 2.ª via</button>
             </div>
           ) : null}
         </Modal>
