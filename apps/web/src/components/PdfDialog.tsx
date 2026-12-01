@@ -43,7 +43,7 @@ async function imprimirPaginas(pdf: PdfDoc, titulo: string): Promise<void> {
     canvas.width = Math.floor(vp.width);
     canvas.height = Math.floor(vp.height);
     const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    if (!ctx) throw new Error('Este aparelho não conseguiu preparar a impressão.');
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     await page.render({ canvasContext: ctx, viewport: vp }).promise;
@@ -79,10 +79,14 @@ export function PdfDialog({ title, load, onClose, autoPrint = false }: { title: 
   const [tudo, setTudo] = useState(false); // todas as páginas desenhadas (pode imprimir)
   const pdfRef = useRef<PdfDoc | null>(null);
   const [aImprimir, setAImprimir] = useState(false);
+  const [erroImp, setErroImp] = useState('');
   const imprimir = () => {
     if (!pdfRef.current || aImprimir) return;
     setAImprimir(true);
-    void imprimirPaginas(pdfRef.current, title).catch(() => setErro('Não foi possível imprimir.')).finally(() => setAImprimir(false));
+    setErroImp('');
+    void imprimirPaginas(pdfRef.current, title)
+      .catch((e) => setErroImp(e instanceof Error ? e.message : 'Não foi possível imprimir.'))
+      .finally(() => setAImprimir(false));
   };
 
   useEffect(() => {
@@ -144,6 +148,7 @@ export function PdfDialog({ title, load, onClose, autoPrint = false }: { title: 
       </div>
       {estado === 'carregar' ? <p className="pdfv-msg" aria-live="polite">A abrir o documento…</p> : null}
       {estado === 'erro' ? <p className="pdfv-msg bad" role="alert">{erro}</p> : null}
+      {erroImp ? <p className="pdfv-msg bad" role="alert">{erroImp}</p> : null}
       <div ref={pagesRef} className="pdfv-pages" />
     </dialog>
   );

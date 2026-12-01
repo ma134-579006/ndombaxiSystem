@@ -1022,9 +1022,18 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
     // Documentos que JÁ têm o número AGT guardado mas ficaram «pendentes» (antes
     // de o número AGT contar como aprovação) passam a aprovados.
     await this.prisma.runInTenant(schema, (tx) => tx.$executeRaw`
-      UPDATE fiscal_engine_documents SET state = 'AGT_ACEITE', updated_at = now()
-      WHERE state = 'COMUNICACAO_AGT_PENDENTE' AND COALESCE(mode, 'normal') <> 'tests'
-        AND COALESCE(agt ->> 'document_number', '') ~ '[A-Za-z]'`).catch((e) => this.log.warn(`Nº AGT → aprovados (${co.name}): ${msg(e)}`));
+      WITH alvo AS (
+        SELECT id FROM fiscal_engine_documents
+        WHERE state = 'COMUNICACAO_AGT_PENDENTE' AND COALESCE(mode, 'normal') <> 'tests'
+          AND COALESCE(agt ->> 'document_number', '') ~ '[A-Za-z]'
+        ORDER BY created_at LIMIT 200
+      ), up AS (
+        UPDATE fiscal_engine_documents d SET state = 'AGT_ACEITE', updated_at = now()
+        FROM alvo WHERE d.id = alvo.id AND d.state = 'COMUNICACAO_AGT_PENDENTE'
+        RETURNING d.id
+      )
+      INSERT INTO fiscal_engine_events (document_id, state, detail)
+      SELECT id, 'AGT_ACEITE', ${'Nº AGT atribuído pela AGT (bloco agt do Vendus)'} FROM up`).catch((e) => this.log.warn(`Nº AGT → aprovados (${co.name}): ${msg(e)}`));
     const rows = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ id: string; vendus_id: string; mode: string }[]>`
       SELECT id, vendus_id, mode FROM fiscal_engine_documents
       WHERE vendus_id IS NOT NULL AND COALESCE(mode, 'normal') <> 'tests'
@@ -1043,12 +1052,17 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
       await this.prisma.runInTenant(schema, (tx) => x
         ? tx.$executeRaw`UPDATE fiscal_engine_documents SET agt = ${JSON.stringify(x.agt ?? null)}::jsonb,
             details = ${JSON.stringify(x)}::jsonb, qrcode_data = COALESCE(${x.qrcode_data ?? null}, qrcode_data),
-            -- só PROMOVE pendente → aprovado (com Nº AGT); nunca piora um estado
-            state = CASE WHEN state = 'COMUNICACAO_AGT_PENDENTE' AND ${agtDocumentNumber(x.agt) !== null} THEN 'AGT_ACEITE' ELSE state END,
             updated_at = now()
             WHERE id = ${r.id}::uuid`
         : tx.$executeRaw`UPDATE fiscal_engine_documents SET updated_at = now() WHERE id = ${r.id}::uuid`).catch(() => undefined);
-      if (x && agtDocumentNumber(x.agt)) n++;
+      if (x && agtDocumentNumber(x.agt)) {
+        n++;
+        // Só PROMOVE pendente → aprovado; nunca piora um estado. Fica no histórico.
+        const up = await this.prisma.runInTenant(schema, (tx) => tx.$executeRaw`
+          UPDATE fiscal_engine_documents SET state = 'AGT_ACEITE', updated_at = now()
+          WHERE id = ${r.id}::uuid AND state = 'COMUNICACAO_AGT_PENDENTE'`).catch(() => 0);
+        if (up) await this.event(schema, r.id, 'AGT_ACEITE', 'Nº AGT atribuído pela AGT (bloco agt do Vendus)');
+      }
     }
     return n;
   }
