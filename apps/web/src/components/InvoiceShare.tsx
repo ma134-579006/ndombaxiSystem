@@ -1,20 +1,33 @@
 import React from 'react';
-import { api } from '../api/client';
-import { runDownload, runTransfer } from './feedback';
+import { api, ApiError } from '../api/client';
+import { runDownload, runTransfer, toast } from './feedback';
 import { Modal } from './ui';
 import { formatKz } from '../format';
 
-/** Documento do motor fiscal externo (Vendus) desta fatura, com PDF original — ou null. */
+/**
+ * Documento do motor fiscal externo (Vendus) desta fatura, com PDF original — ou
+ * null se não houver (motor próprio). Falha de rede/servidor LANÇA: nunca se
+ * entrega em silêncio a cópia do LPS de uma fatura que tem original na AGT.
+ */
 export async function originalFiscalDoc(invoiceId: string) {
-  const d = await api.fiscalEngine.forInvoice(invoiceId).catch(() => null);
-  return d && d.has_pdf ? d : null;
+  try {
+    const d = await api.fiscalEngine.forInvoice(invoiceId);
+    return d && d.has_pdf ? d : null;
+  } catch (e) {
+    if (e instanceof ApiError && (e.status === 404 || e.status === 403)) return null; // sem motor externo / servidor local
+    throw e;
+  }
 }
 
 /** Gera e descarrega o PDF da fatura (fatura física = imprimir; digital = enviar o PDF). */
 export async function invoicePdf(invoiceId: string): Promise<void> {
   // Emitida pelo Cegid Vendus: entrega-se a fatura ORIGINAL (a que a AGT
   // conhece: Nº AGT e QR da AGT), nunca uma cópia refeita pelo LPS.
-  const orig = await originalFiscalDoc(invoiceId);
+  let orig: Awaited<ReturnType<typeof originalFiscalDoc>>;
+  try { orig = await originalFiscalDoc(invoiceId); } catch {
+    toast.error('Sem ligação para confirmar a fatura original. Tente de novo.');
+    return;
+  }
   if (orig) {
     const nome = String(orig.agt_number ?? orig.number ?? 'fatura').replace(/[\\/:*?"<>|\s]+/g, '_');
     await runDownload({ title: 'Fatura original', fileName: `${nome}.pdf`, make: () => api.fiscalEngine.pdf(orig.id) });

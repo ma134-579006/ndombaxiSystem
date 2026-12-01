@@ -1025,7 +1025,7 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
       WITH alvo AS (
         SELECT id FROM fiscal_engine_documents
         WHERE state = 'COMUNICACAO_AGT_PENDENTE' AND COALESCE(mode, 'normal') <> 'tests'
-          AND COALESCE(agt ->> 'document_number', '') ~ '[A-Za-z]'
+          AND COALESCE(agt ->> 'document_number', agt ->> 'documentNumber', agt ->> 'number', '') ~ '[A-Za-z]'
         ORDER BY created_at LIMIT 200
       ), up AS (
         UPDATE fiscal_engine_documents d SET state = 'AGT_ACEITE', updated_at = now()
@@ -1038,7 +1038,7 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
       SELECT id, vendus_id, mode FROM fiscal_engine_documents
       WHERE vendus_id IS NOT NULL AND COALESCE(mode, 'normal') <> 'tests'
         AND state = 'COMUNICACAO_AGT_PENDENTE'
-        AND COALESCE(agt ->> 'document_number', '') !~ '[A-Za-z]'
+        AND COALESCE(agt ->> 'document_number', agt ->> 'documentNumber', agt ->> 'number', '') !~ '[A-Za-z]'
         AND created_at > now() - interval '30 days' AND updated_at < now() - interval '10 minutes'
       ORDER BY updated_at ASC LIMIT ${limit}`).catch(() => []);
     if (!rows.length) return 0;

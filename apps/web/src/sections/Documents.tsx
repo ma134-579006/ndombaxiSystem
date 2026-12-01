@@ -36,11 +36,16 @@ export function Documents({ onGo }: { onGo?: (section: string) => void } = {}) {
   // Fatura emitida pelo motor Vendus: o PDF ORIGINAL (Nº AGT + QR da AGT).
   const [orig, setOrig] = useState<Awaited<ReturnType<typeof originalFiscalDoc>>>(null);
   const [verOrig, setVerOrig] = useState<'' | 'ver' | 'imprimir'>('');
+  const [origErro, setOrigErro] = useState(false);
+  const [origTentativa, setOrigTentativa] = useState(0);
   useEffect(() => {
-    setOrig(null);
+    setOrig(null); setOrigErro(false);
     const id = open?.row.id;
-    if (id) void originalFiscalDoc(id).then((d) => setOrig((cur) => (open?.row.id === id ? d : cur)));
-  }, [open?.row.id]);
+    if (!id) return;
+    let vivo = true;
+    originalFiscalDoc(id).then((d) => { if (vivo) setOrig(d); }).catch(() => { if (vivo) setOrigErro(true); });
+    return () => { vivo = false; };
+  }, [open?.row.id, origTentativa]);
   const carregarOrig = useCallback(() => api.fiscalEngine.pdf(orig!.id), [orig]);
 
   useEffect(() => { api.staff.listStores().then(setStores).catch(() => undefined); }, []);
@@ -189,7 +194,13 @@ export function Documents({ onGo }: { onGo?: (section: string) => void } = {}) {
             <span>IVA <b>{formatKz(num(open.row.iva_total))}</b></span>
             <span>Total <b>{formatKz(num(open.row.gross_total))}</b></span>
           </div>
-          {open.row.id ? (
+          {origErro ? (
+            <div className="vd-empty" role="alert">
+              Não foi possível confirmar se esta fatura tem original na AGT (sem ligação).{' '}
+              <button className="vd-btn outline" onClick={() => setOrigTentativa((n) => n + 1)}>Tentar de novo</button>
+            </div>
+          ) : null}
+          {open.row.id && !origErro ? (
             <div className="vd-actions">
               {orig ? <button className="vd-btn outline" onClick={() => setVerOrig('ver')}>Ver fatura original</button> : null}
               <button className="vd-btn outline" onClick={() => void invoicePdf(open.row.id!)}>Descarregar PDF</button>
