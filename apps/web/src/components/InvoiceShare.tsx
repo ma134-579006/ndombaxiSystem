@@ -29,9 +29,24 @@ export async function invoicePdf(invoiceId: string): Promise<void> {
     return;
   }
   if (orig && !orig.has_pdf) {
-    // Emitida pelo Vendus mas o PDF original ainda não chegou: não se entrega a cópia do LPS.
-    toast.error('A fatura original ainda está a ser obtida do Cegid Vendus. Tente daqui a um minuto.');
-    return;
+    // Emitida pelo Vendus mas o PDF original ainda está a chegar (logo a seguir à
+    // venda): espera até ~30 s, sozinho. Nunca se entrega a cópia do LPS.
+    const espera = await runTransfer({ title: 'A obter a fatura original', kind: 'generate', task: async (ctl) => {
+      for (let i = 1; i <= 6; i++) {
+        ctl.setPct(Math.min(90, i * 15), 'Cegid Vendus');
+        await new Promise((r) => setTimeout(r, 5000));
+        const d = await originalFiscalDoc(invoiceId).catch(() => null);
+        if (d?.has_pdf) return d;
+      }
+      return null;
+    } }).catch(() => null);
+    if (!espera) {
+      toast.error(orig.state === 'CORRECCAO_NECESSARIA' || orig.state === 'ERRO_DE_COMUNICACAO'
+        ? 'Esta fatura ficou com erro no Cegid Vendus: veja «AG Tributária → Motor fiscal» para a reenviar.'
+        : 'A fatura original ainda não chegou do Cegid Vendus. Tente daqui a um minuto.');
+      return;
+    }
+    orig = espera;
   }
   if (orig) {
     const nome = String(orig.agt_number ?? orig.number ?? 'fatura').replace(/[\\/:*?"<>|\s]+/g, '_');

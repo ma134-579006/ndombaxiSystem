@@ -1033,7 +1033,7 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
         RETURNING d.id
       )
       INSERT INTO fiscal_engine_events (document_id, state, detail)
-      SELECT id, 'AGT_ACEITE', ${'Nº AGT atribuído pela AGT (bloco agt do Vendus)'} FROM up`).catch((e) => this.log.warn(`Nº AGT → aprovados (${co.name}): ${msg(e)}`));
+      SELECT id, 'AGT_ACEITE', ${'Nº AGT atribuído pela AGT (bloco agt do Vendus)'}::text FROM up`).catch((e) => this.log.warn(`Nº AGT → aprovados (${co.name}): ${msg(e)}`));
     const rows = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ id: string; vendus_id: string; mode: string }[]>`
       SELECT id, vendus_id, mode FROM fiscal_engine_documents
       WHERE vendus_id IS NOT NULL AND COALESCE(mode, 'normal') <> 'tests'
