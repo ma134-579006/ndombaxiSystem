@@ -24,12 +24,32 @@ function loadPdfJs(): Promise<PdfJs> {
   return pdfjsPromise;
 }
 
+type PdfDoc = { numPages: number; getPage(n: number): Promise<{ getViewport(o: { scale: number }): { width: number; height: number }; render(o: { canvasContext: CanvasRenderingContext2D; viewport: unknown }): { promise: Promise<void> } }> };
+
+/** Escala de impressão: ~200 dpi (o PDF mede-se a 72 pt/polegada) — o QR da AGT tem de ler. */
+const ESCALA_IMPRESSAO = 200 / 72;
+
 /**
- * Imprime as páginas JÁ desenhadas, tal e qual (cada página numa folha), num
- * <iframe> escondido — assim sai exactamente o documento original.
+ * Imprime o documento ORIGINAL tal e qual (cada página numa folha), num <iframe>
+ * escondido. Cada página é desenhada de novo a ~200 dpi, independentemente do
+ * ecrã (num telemóvel o ecrã daria ~90 dpi e o QR podia não ler), uma de cada vez.
  */
-function imprimirPaginas(box: HTMLElement, titulo: string): void {
-  const paginas = Array.from(box.querySelectorAll('canvas')).map((c) => c.toDataURL('image/png'));
+async function imprimirPaginas(pdf: PdfDoc, titulo: string): Promise<void> {
+  const paginas: string[] = [];
+  const canvas = document.createElement('canvas');
+  for (let n = 1; n <= pdf.numPages; n++) {
+    const page = await pdf.getPage(n);
+    const vp = page.getViewport({ scale: ESCALA_IMPRESSAO });
+    canvas.width = Math.floor(vp.width);
+    canvas.height = Math.floor(vp.height);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    await page.render({ canvasContext: ctx, viewport: vp }).promise;
+    paginas.push(canvas.toDataURL('image/png'));
+  }
+  canvas.width = 0; canvas.height = 0; // liberta a memória do canvas de impressão
   if (!paginas.length) return;
   const f = document.createElement('iframe');
   f.setAttribute('aria-hidden', 'true');
@@ -57,6 +77,13 @@ export function PdfDialog({ title, load, onClose, autoPrint = false }: { title: 
   const [estado, setEstado] = useState<'carregar' | 'pronto' | 'erro'>('carregar');
   const [erro, setErro] = useState('');
   const [tudo, setTudo] = useState(false); // todas as páginas desenhadas (pode imprimir)
+  const pdfRef = useRef<PdfDoc | null>(null);
+  const [aImprimir, setAImprimir] = useState(false);
+  const imprimir = () => {
+    if (!pdfRef.current || aImprimir) return;
+    setAImprimir(true);
+    void imprimirPaginas(pdfRef.current, title).catch(() => setErro('Não foi possível imprimir.')).finally(() => setAImprimir(false));
+  };
 
   useEffect(() => {
     const d = ref.current;
@@ -72,6 +99,7 @@ export function PdfDialog({ title, load, onClose, autoPrint = false }: { title: 
         const data = new Uint8Array(await blob.arrayBuffer());
         const pdf = await pdfjs.getDocument({ data, isEvalSupported: false }).promise;
         doc = pdf;
+        pdfRef.current = pdf as unknown as PdfDoc;
         const box = pagesRef.current;
         if (cancelado || !box) return;
         box.replaceChildren();
@@ -95,13 +123,13 @@ export function PdfDialog({ title, load, onClose, autoPrint = false }: { title: 
         }
         if (!cancelado) {
           setTudo(true);
-          if (autoPrint && pagesRef.current) imprimirPaginas(pagesRef.current, title);
+          if (autoPrint) imprimir();
         }
       } catch (e) {
         if (!cancelado) { setErro(e instanceof Error ? e.message : 'Não foi possível abrir o PDF.'); setEstado('erro'); }
       }
     })();
-    return () => { cancelado = true; void doc?.destroy().catch(() => undefined); };
+    return () => { cancelado = true; pdfRef.current = null; void doc?.destroy().catch(() => undefined); };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- título e autoPrint só contam na abertura
   }, [load]);
 
@@ -110,7 +138,7 @@ export function PdfDialog({ title, load, onClose, autoPrint = false }: { title: 
       <div className="pdfv-h">
         <h1 id={titleId}>{title}</h1>
         <div className="pdfv-a">
-          <button type="button" className="btn sm" disabled={!tudo} onClick={() => pagesRef.current && imprimirPaginas(pagesRef.current, title)}>Imprimir</button>
+          <button type="button" className="btn sm" disabled={!tudo || aImprimir} onClick={imprimir}>{aImprimir ? 'A preparar…' : 'Imprimir'}</button>
           <form method="dialog"><button className="btn ghost sm" autoFocus>Fechar</button></form>
         </div>
       </div>
