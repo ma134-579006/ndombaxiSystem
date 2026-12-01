@@ -114,7 +114,7 @@ export function AutoUpdatePanel({ release, onManual }: { release: OfficialReleas
   const total = p.total || release.fileSize || 0;
   const pct = fase === 'instalar' ? 100 : total > 0 ? Math.min(100, Math.floor((p.received / total) * 100)) : 0;
   const titulo = fase === 'instalar'
-    ? (android ? 'A instalar… a app vai reabrir sozinha (se o Android pedir, confirme)' : 'A instalar… a app vai fechar e reabrir sozinha')
+    ? (android ? 'A instalar… a app vai reabrir sozinha (se o Android pedir, confirme)' : 'A instalar… a app fecha, aparece a barra da instalação e reabre sozinha (cerca de 1 minuto)')
     : fase === 'erro'
       ? 'Não foi possível concluir a atualização'
       : fase === 'espera'
