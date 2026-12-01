@@ -210,7 +210,7 @@ function EditModal({ user, stores, onClose, onSaved }: { user: ManagerStaff; sto
   const submit = async () => {
     setBusy(true); setErr(null);
     try {
-      await api.staff.updateUser(user.id, { name: name.trim(), role, storeId: storeId || undefined });
+      await api.staff.updateUser(user.id, { name: name.trim(), role, storeId: storeId || null });
       onSaved();
     } catch (e) { setErr(e instanceof ApiError ? e.message : 'Não foi possível guardar.'); }
     finally { setBusy(false); }

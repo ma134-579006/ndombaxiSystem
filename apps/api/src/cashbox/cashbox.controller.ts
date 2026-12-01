@@ -6,6 +6,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../rbac/roles.enum';
 import { TenantContext } from '../tenancy/tenant-context';
+import { effectiveStoreId } from '../auth/store-scope';
 import { CashboxService } from './cashbox.service';
 import { InventoryService } from './inventory.service';
 import { TenantAuditService } from './tenant-audit.service';
@@ -37,7 +38,10 @@ export class CashboxController {
   @Post('session/open')
   @ApiOperation({ summary: 'Abrir turno de caixa (fundo de troco)' })
   open(@Body() dto: OpenSessionDto, @CurrentUser() u: JwtPayload) {
-    return this.cash.open(this.ctx.requireTenantSchema(), dto, actor(u));
+    // MULTI-LOJA: o turno é SEMPRE da loja do funcionário (o pedido não escolhe);
+    // só a direção (sem loja própria) pode indicar a loja.
+    const storeId = effectiveStoreId(u) ?? (u.role === Role.COMPANY_ADMIN ? dto.storeId : undefined);
+    return this.cash.open(this.ctx.requireTenantSchema(), { ...dto, storeId }, actor(u));
   }
 
   @Post('session/movement')
@@ -61,8 +65,8 @@ export class CashboxController {
   @Get('sessions')
   @Roles(Role.STORE_MANAGER)
   @ApiOperation({ summary: 'Histórico de turnos (gestor)' })
-  sessions() {
-    return this.cash.listSessions(this.ctx.requireTenantSchema());
+  sessions(@CurrentUser() u: JwtPayload) {
+    return this.cash.listSessions(this.ctx.requireTenantSchema(), 50, effectiveStoreId(u));
   }
 }
 

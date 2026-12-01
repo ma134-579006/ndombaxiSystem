@@ -38,6 +38,7 @@ import {
   UpdateThemeDto,
   VerifyPasswordDto,
   VerifyPinDto,
+  SwitchStoreDto,
 } from './dto/auth.dto';
 import { Public } from './decorators/public.decorator';
 import { CurrentUser } from './decorators/current-user.decorator';
@@ -215,6 +216,29 @@ export class AuthController {
   })
   offlineCredentials(@CurrentUser() user: JwtPayload) {
     return this.auth.offlineBundle(user);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @Get('my-stores')
+  @ApiOperation({ summary: 'Lojas da empresa e a loja actual (caixa: «Trocar de loja»)' })
+  myStores(@CurrentUser() user: JwtPayload) {
+    return this.auth.myStores(user);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @Throttle(SECRET_THROTTLE)
+  @Post('switch-store')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Trocar de loja (direção directo; restantes com PIN de gerente da loja de destino)' })
+  switchStore(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: SwitchStoreDto,
+    @Ip() ip: string,
+    @Headers('user-agent') ua?: string,
+  ) {
+    return this.auth.switchStore(user, dto.storeId, dto.approvalPin, { ip, userAgent: ua });
   }
 
   @UseGuards(JwtAuthGuard)

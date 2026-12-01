@@ -8,14 +8,18 @@
  * descarregando tudo de novo. Sem rede, as páginas e pesquisas de produtos são
  * respondidas daqui (`queryCatalog`), com a mesma forma que a API devolve.
  *
- * Uma base por empresa: um aparelho partilhado nunca mistura catálogos.
+ * Uma base por empresa E POR LOJA: um aparelho partilhado nunca mistura
+ * catálogos, nem o stock de uma loja com o de outra (multi-loja).
  */
 type Row = Record<string, unknown> & { id: string; name?: string; code?: string; barcode?: string | null; is_active?: boolean; is_ingredient?: boolean };
 
 const STORE = 'products';
 const META = 'meta';
 
-function dbName(company: string): string { return `ndombaxi.catalog.${company.toLowerCase()}`; }
+let lojaAtual = '';
+/** Loja do funcionário com sessão (o AuthProvider mantém-na em dia). */
+export function setCatalogStore(storeId: string | null | undefined): void { lojaAtual = storeId ?? ''; }
+function dbName(company: string): string { return `ndombaxi.catalog.${company.toLowerCase()}${lojaAtual ? `.${lojaAtual}` : ''}`; }
 
 function open(company: string): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {

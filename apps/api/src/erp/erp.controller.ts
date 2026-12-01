@@ -5,6 +5,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../rbac/roles.enum';
 import { TenantContext } from '../tenancy/tenant-context';
+import { effectiveStoreId } from '../auth/store-scope';
 import { CreateSupplierDto } from './dto/supplier.dto';
 import { CreateWarehouseDto } from './dto/warehouse.dto';
 import { AdjustStockDto, StockEntryDto, TransferStockDto } from './dto/stock.dto';
@@ -66,14 +67,15 @@ export class ErpController {
   // ── Stock ──────────────────────────────────────────────────
   @Get('stock')
   @ApiOperation({ summary: 'Saldos de stock por produto/armazém' })
-  listStock() {
-    return this.repo.listStock(this.ctx.requireTenantSchema());
+  listStock(@CurrentUser() user: JwtPayload, @Query('storeId') storeId?: string) {
+    // Funcionário de UMA loja: só o stock da sua loja. Direção: todas (ou a escolhida).
+    return this.repo.listStock(this.ctx.requireTenantSchema(), effectiveStoreId(user, storeId));
   }
 
   @Get('stock/low')
   @ApiOperation({ summary: 'Produtos abaixo do stock mínimo' })
-  listLowStock() {
-    return this.repo.listLowStock(this.ctx.requireTenantSchema());
+  listLowStock(@CurrentUser() user: JwtPayload, @Query('storeId') storeId?: string) {
+    return this.repo.listLowStock(this.ctx.requireTenantSchema(), effectiveStoreId(user, storeId));
   }
 
   @Get('stock/movements')

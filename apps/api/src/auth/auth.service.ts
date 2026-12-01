@@ -700,6 +700,67 @@ export class AuthService {
     return { tokens, companyCode: company.code, companyName: company.name, email: user.email };
   }
 
+  // ─── MULTI-LOJA: trocar de loja ──────────────────────────────
+  /** Lojas activas da empresa, com a loja actual do utilizador (caixa: «Trocar de loja»). */
+  async myStores(user: JwtPayload): Promise<{ current: string | null; canSwitchFreely: boolean; stores: { id: string; code: string; name: string }[] }> {
+    if (user.subjectType !== 'TENANT' || !user.tenantSchema) throw new ForbiddenException('Só para funcionários de uma empresa.');
+    const stores = await this.prisma.runInTenant(user.tenantSchema, (tx) => tx.$queryRaw<{ id: string; code: string; name: string }[]>(
+      Prisma.sql`SELECT id::text AS id, code, name FROM stores WHERE is_active = TRUE ORDER BY is_default DESC, name`));
+    return { current: user.storeId ?? null, canSwitchFreely: podeTrocarSemAprovacao(user.role), stores };
+  }
+
+  /**
+   * TROCAR DE LOJA (caixa e backoffice). A loja do funcionário passa a ser a
+   * escolhida (fica gravada) e recebe já uma sessão nova com essa loja — a partir
+   * daí só vê e vende os dados dessa loja.
+   *  • Administrador da empresa e gestor regional: trocam directamente.
+   *  • Restantes: precisam do PIN de um GERENTE da loja de destino (ou da direção).
+   *  • Nunca com o turno de caixa aberto (o turno pertence à loja onde abriu).
+   */
+  async switchStore(user: JwtPayload, storeId: string, approvalPin: string | undefined, ctx: RequestCtx): Promise<TokenPair & { storeId: string; storeName: string; approvedBy: string | null }> {
+    if (user.subjectType !== 'TENANT' || !user.tenantSchema || !user.tenantId) throw new ForbiddenException('Só para funcionários de uma empresa.');
+    const schema = user.tenantSchema;
+    const lojas = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ id: string; name: string }[]>(
+      Prisma.sql`SELECT id::text AS id, name FROM stores WHERE id = ${storeId}::uuid AND is_active = TRUE LIMIT 1`)).catch(() => []);
+    const loja = lojas[0];
+    if (!loja) throw new BadRequestException('Loja não encontrada ou inactiva.');
+    if (loja.id === user.storeId) throw new BadRequestException('Já está nesta loja.');
+    const turno = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ id: string }[]>(
+      Prisma.sql`SELECT id FROM cash_sessions WHERE status = 'OPEN' AND opened_by = ${user.sub}::uuid LIMIT 1`)).catch(() => []);
+    if (turno[0]) throw new BadRequestException('Feche o turno de caixa antes de trocar de loja (o turno pertence a esta loja).');
+
+    let approvedBy: { id: string; name: string } | null = null;
+    if (!podeTrocarSemAprovacao(user.role)) {
+      if (!approvalPin?.trim()) throw new ForbiddenException('Trocar de loja precisa do PIN de um gerente da loja de destino.');
+      const gestores = Object.values(Role).filter((r) => ROLE_LEVEL[r] <= ROLE_LEVEL[Role.STORE_MANAGER] && r !== Role.SUPER_ADMIN);
+      const candidatos = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ id: string; name: string; pin_hash: string }[]>(
+        Prisma.sql`SELECT id::text AS id, name, pin_hash FROM users
+                   WHERE is_active = TRUE AND pin_hash IS NOT NULL AND id::text <> ${user.sub}
+                     AND role IN (${Prisma.join(gestores)})
+                     AND (store_id IS NULL OR store_id = ${loja.id}::uuid OR role IN ('COMPANY_ADMIN','REGIONAL_MANAGER'))
+                   ORDER BY role, name LIMIT 40`));
+      for (const c of candidatos) {
+        if (await this.passwords.verify(c.pin_hash, approvalPin.trim())) { approvedBy = { id: c.id, name: c.name }; break; }
+      }
+      if (!approvedBy) throw new ForbiddenException('PIN inválido: tem de ser o PIN de um gerente da loja de destino (ou da direção).');
+    }
+
+    const antes = user.storeId ?? null;
+    await this.prisma.runInTenant(schema, (tx) => tx.$executeRaw(
+      Prisma.sql`UPDATE users SET store_id = ${loja.id}::uuid, updated_at = now() WHERE id = ${user.sub}::uuid`));
+    await this.audit.record({
+      actorType: 'TENANT', actorId: user.sub, tenantSchema: schema, action: 'STORE_SWITCH', entity: 'User', entityId: user.sub,
+      before: { storeId: antes }, after: { storeId: loja.id, storeName: loja.name, approvedBy }, ip: ctx.ip,
+    });
+    const payload: JwtPayload = {
+      sub: user.sub, email: user.email, name: user.name, role: user.role, subjectType: 'TENANT',
+      tenantId: user.tenantId, tenantSchema: schema, storeId: loja.id, storeName: loja.name,
+      twoFaVerified: user.twoFaVerified,
+    };
+    const tokens = await this.tokens.issuePair(payload, ctx);
+    return { ...tokens, storeId: loja.id, storeName: loja.name, approvedBy: approvedBy?.name ?? null };
+  }
+
   // ─── Refresh com rotação ────────────────────────────────────
   async refresh(rawRefresh: string, ctx: RequestCtx): Promise<TokenPair> {
     const payload = await this.reconstructPayload(rawRefresh);
@@ -892,6 +953,11 @@ export class AuthService {
       twoFaVerified: !u.two_fa_enabled,
     };
   }
+}
+
+/** Direção (administrador da empresa e gestor regional) troca de loja sem aprovação. */
+function podeTrocarSemAprovacao(role: string | undefined): boolean {
+  return role === Role.COMPANY_ADMIN || role === Role.REGIONAL_MANAGER;
 }
 
 export { Role };

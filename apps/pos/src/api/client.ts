@@ -433,8 +433,15 @@ export const api = {
 
   // ── Turno de caixa ─────────────────────────────────────────
   currentSession: () => request<CashSession | null>('GET', '/cashbox/session/current'),
-  openSession: (openingFloat: number, registerCode?: string) =>
-    request<{ id: string }>('POST', '/cashbox/session/open', { openingFloat, registerCode }),
+  // O aparelho (caixa) vai no pedido: o turno fica com o nome do caixa e a loja do funcionário.
+  openSession: async (openingFloat: number, registerCode?: string) => {
+    const deviceKey = await import('../offline/device').then((m) => m.deviceKey()).catch(() => undefined);
+    return request<{ id: string }>('POST', '/cashbox/session/open', { openingFloat, registerCode, deviceKey });
+  },
+  // ── Multi-loja ─────────────────────────────────────────────
+  myStores: () => request<{ current: string | null; canSwitchFreely: boolean; stores: { id: string; code: string; name: string }[] }>('GET', '/auth/my-stores'),
+  switchStore: (storeId: string, approvalPin?: string) =>
+    request<TokenPair & { storeId: string; storeName: string; approvedBy: string | null }>('POST', '/auth/switch-store', { storeId, approvalPin }),
   cashMovement: (type: 'CASH_IN' | 'CASH_OUT', amount: number, reference?: string) =>
     request<{ id: string }>('POST', '/cashbox/session/movement', { type, amount, reference }),
   closeSession: (countedCash: number, notes?: string) =>

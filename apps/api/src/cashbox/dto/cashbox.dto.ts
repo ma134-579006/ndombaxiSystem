@@ -4,6 +4,8 @@ import { IsIn, IsInt, IsNumber, IsOptional, IsString, Length, Max, Min } from 'c
 export class OpenSessionDto {
   @IsOptional() @IsString() registerCode?: string;
   @IsOptional() @IsString() storeId?: string;
+  /** Aparelho (caixa) onde o turno é aberto — o nome do caixa fica no turno. */
+  @IsOptional() @IsString() deviceKey?: string;
   @IsNumber() @Min(0) openingFloat!: number; // fundo de troco inicial
 }
 

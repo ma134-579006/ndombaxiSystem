@@ -5,6 +5,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../rbac/roles.enum';
 import { TenantContext } from '../tenancy/tenant-context';
+import { effectiveStoreId } from '../auth/store-scope';
 import { CreateTransferRequestDto, RejectTransferDto, SetLocationDto, ValuationQueryDto } from './dto/inventory.dto';
 import { InventoryService } from './inventory.service';
 
@@ -25,14 +26,16 @@ export class InventoryController {
   @Get('abc')
   @Roles(Role.STORE_MANAGER)
   @ApiOperation({ summary: 'Curva ABC de produtos (valor de venda + rotatividade) no período' })
-  abc(@Query('from') from?: string, @Query('to') to?: string, @Query('storeId') storeId?: string) {
-    return this.svc.abc(this.ctx.requireTenantSchema(), { from, to, storeId });
+  abc(@CurrentUser() user: JwtPayload, @Query('from') from?: string, @Query('to') to?: string, @Query('storeId') storeId?: string) {
+    // Gerente de UMA loja: só a sua (a loja pedida é ignorada). Direção: a pedida ou todas.
+    return this.svc.abc(this.ctx.requireTenantSchema(), { from, to, storeId: effectiveStoreId(user, storeId) });
   }
 
   @Get('replenishment')
   @Roles(Role.STORE_MANAGER)
   @ApiOperation({ summary: 'Previsão de reposição + sugestão automática de compra (mínimo/lead time)' })
   replenishment(
+    @CurrentUser() user: JwtPayload,
     @Query('days') days?: string,
     @Query('coverage') coverage?: string,
     @Query('leadDays') leadDays?: string,
@@ -42,15 +45,15 @@ export class InventoryController {
       days: days ? Number(days) : undefined,
       coverage: coverage ? Number(coverage) : undefined,
       leadDays: leadDays ? Number(leadDays) : undefined,
-      storeId,
+      storeId: effectiveStoreId(user, storeId),
     });
   }
 
   @Get('valuation')
   @Roles(Role.STORE_MANAGER)
   @ApiOperation({ summary: 'Valorização financeira do stock (FIFO, LIFO e Custo Médio Ponderado)' })
-  valuation(@Query() q: ValuationQueryDto, @Query('storeId') storeId?: string) {
-    return this.svc.valuation(this.ctx.requireTenantSchema(), { method: q.method, storeId });
+  valuation(@CurrentUser() user: JwtPayload, @Query() q: ValuationQueryDto, @Query('storeId') storeId?: string) {
+    return this.svc.valuation(this.ctx.requireTenantSchema(), { method: q.method, storeId: effectiveStoreId(user, storeId) });
   }
 
   @Get('fraud-signals')
@@ -64,8 +67,8 @@ export class InventoryController {
   @Get('locations')
   @Roles(Role.SHIFT_SUPERVISOR)
   @ApiOperation({ summary: 'Mapa de localização dos produtos (corredor/prateleira) por loja' })
-  listLocations(@Query('storeId') storeId?: string, @Query('q') q?: string) {
-    return this.svc.listLocations(this.ctx.requireTenantSchema(), { storeId, q });
+  listLocations(@CurrentUser() user: JwtPayload, @Query('storeId') storeId?: string, @Query('q') q?: string) {
+    return this.svc.listLocations(this.ctx.requireTenantSchema(), { storeId: effectiveStoreId(user, storeId), q });
   }
 
   @Post('locations')

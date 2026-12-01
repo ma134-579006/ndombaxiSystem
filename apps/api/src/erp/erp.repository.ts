@@ -94,7 +94,8 @@ export class ErpRepository {
   }
 
   // ── Stock ──────────────────────────────────────────────────
-  listStock(schema: string): Promise<StockLevelRow[]> {
+  listStock(schema: string, storeId?: string): Promise<StockLevelRow[]> {
+    const daLoja = storeId ? Prisma.sql`WHERE si.warehouse_id = ${storeId}::uuid` : Prisma.empty;
     return this.prisma.runInTenant(schema, (tx) =>
       tx.$queryRaw<StockLevelRow[]>(
         Prisma.sql`SELECT si.product_id, p.code AS product_code, p.name AS product_name,
@@ -103,6 +104,7 @@ export class ErpRepository {
                    FROM stock_items si
                    JOIN products p ON p.id = si.product_id
                    JOIN stores w ON w.id = si.warehouse_id
+                   ${daLoja}
                    ORDER BY p.name, w.code`,
       ),
     );
@@ -143,7 +145,8 @@ export class ErpRepository {
   }
 
   /** Produtos abaixo do mínimo (alerta de reposição). */
-  listLowStock(schema: string): Promise<StockLevelRow[]> {
+  listLowStock(schema: string, storeId?: string): Promise<StockLevelRow[]> {
+    const daLoja = storeId ? Prisma.sql`AND si.warehouse_id = ${storeId}::uuid` : Prisma.empty;
     return this.prisma.runInTenant(schema, (tx) =>
       tx.$queryRaw<StockLevelRow[]>(
         Prisma.sql`SELECT si.product_id, p.code AS product_code, p.name AS product_name,
@@ -152,7 +155,7 @@ export class ErpRepository {
                    FROM stock_items si
                    JOIN products p ON p.id = si.product_id
                    JOIN stores w ON w.id = si.warehouse_id
-                   WHERE p.is_active = TRUE AND si.min_qty > 0 AND si.quantity <= si.min_qty
+                   WHERE p.is_active = TRUE AND si.min_qty > 0 AND si.quantity <= si.min_qty ${daLoja}
                    ORDER BY p.name`,
       ),
     );
