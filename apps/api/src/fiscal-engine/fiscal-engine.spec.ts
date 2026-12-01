@@ -135,7 +135,13 @@ describe('indicadores e activação', () => {
 
 describe('estado AGT nunca deduzido da resposta HTTP', () => {
   it('detalhe com hash, QR e PDF → só COMUNICACAO_AGT_PENDENTE', () => {
-    expect(agtStateFromDetails({ id: 1, hash: 'abc', qrcode: '<svg/>', agt: { document_number: 'FT X/1', qrcode_image: 'x' } }, 'normal')).toBe('COMUNICACAO_AGT_PENDENTE');
+    expect(agtStateFromDetails({ id: 1, hash: 'abc', qrcode: '<svg/>' }, 'normal')).toBe('COMUNICACAO_AGT_PENDENTE');
+    // bloco agt vazio (a AGT ainda não atribuiu número) continua pendente
+    expect(agtStateFromDetails({ id: 1, agt: { document_number: '' } }, 'normal')).toBe('COMUNICACAO_AGT_PENDENTE');
+  });
+  it('NÚMERO AGT atribuído pela AGT → AGT_ACEITE (aprovado)', () => {
+    expect(agtStateFromDetails({ id: 1, agt: { document_number: 'FR FR4026S94851N/57', qrcode_image: 'x' } }, 'normal')).toBe('AGT_ACEITE');
+    expect(agtStateFromDetails({ id: 1, agt: { document_number: 'FR FR4026S94851N/57' } }, 'tests')).toBe('CRIADO_NO_VENDUS');
   });
   it('modo testes → CRIADO_NO_VENDUS (sem validade fiscal)', () => {
     expect(agtStateFromDetails({ id: 1 }, 'tests')).toBe('CRIADO_NO_VENDUS');
