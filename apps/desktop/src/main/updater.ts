@@ -264,16 +264,18 @@ function correDestacado(linha: string): Promise<void> {
 }
 
 /**
- * Corre o instalador em silêncio e, NO FIM, reabre a app — sem depender do
- * `--force-run` do NSIS, que nem sempre reabria. O instalador só arranca depois
- * de esta app fechar: o instalador fecha à força a árvore de processos do
- * «LPS Vendas» e, se fosse filho dela, matava-se a si próprio.
+ * Corre o instalador COM A JANELA À VISTA (só a barra de instalação: o
+ * `--updated` salta as páginas — installer/atualizacao.nsh) e, NO FIM, reabre a
+ * app. Em silêncio (`/S`) não se via nada durante ~45 s e parecia que a app não
+ * voltava. Sem administrador (`/currentuser`). O instalador só arranca depois
+ * de esta app fechar: fecha à força a árvore de processos do «LPS Vendas» e, se
+ * fosse filho dela, matava-se a si próprio.
  */
 function launchInstaller(file: string): Promise<void> {
   const novo = exeDepoisDeAtualizar();
   const atual = app.getPath('exe');
   return correDestacado(
-    `${esperaFechar(process.pid)} & start "" /wait ${q(file)} /S /currentuser`
+    `${esperaFechar(process.pid)} & start "" /wait ${q(file)} /currentuser --updated`
     + ` & if exist ${q(novo)} (start "" ${q(novo)}) else (start "" ${q(atual)})`,
   );
 }
@@ -351,7 +353,7 @@ export function scheduleOldCopyCleanup(win: BrowserWindow): void {
 
 /**
  * Descarrega e instala a versão nova; no fim a app fecha e o instalador
- * (silencioso, `/S --force-run`) volta a abri-la. Devolve só em caso de erro.
+ * (janela só com a barra, `/currentuser --updated`) e a app reabre. Devolve só em caso de erro.
  */
 export async function installUpdate(onProgress: (p: InstallProgress) => void): Promise<{ ok: boolean; error?: string }> {
   if (aInstalar) return { ok: false, error: 'A atualização já está em curso' };
@@ -389,7 +391,7 @@ export async function installUpdate(onProgress: (p: InstallProgress) => void): P
     // A barra mostra 100 % (descarga concluída e verificada) ANTES de fechar.
     onProgress({ received: rel.fileSize || 1, total: rel.fileSize || 1 });
     await launchInstaller(dest);
-    setTimeout(() => { app.quit(); }, 1500);
+    setTimeout(() => { app.quit(); }, 800);
     // O instalador só arranca quando esta app fecha: nada a pode segurar aberta.
     setTimeout(() => { app.exit(0); }, 10_000);
     return { ok: true };

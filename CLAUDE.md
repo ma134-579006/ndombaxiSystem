@@ -12,7 +12,7 @@ Todas as apps, em TODAS as versões lançadas, atualizam-se sozinhas — sem bot
 
 1. **Detetar** — com a app aberta (a ser usada) OU ao abrir, assim que há internet e o servidor anuncia uma versão nova.
 2. **Descarregar** — começa sozinho, com a barra 0–100 % e os MB reais do instalador.
-3. **Instalar** — sozinho e em silêncio, no perfil do utilizador (Windows: NSIS `/S /currentuser`, sem administrador; Android: o sistema só pede o toque em «Instalar»).
+3. **Instalar** — sozinho, no perfil do utilizador e SEM administrador, com a BARRA DO INSTALADOR À VISTA e por cima de tudo (Windows: NSIS `/currentuser --updated` — sem páginas nem cliques, fecha sozinho no fim: `apps/desktop/installer/atualizacao.nsh`; nunca em silêncio total, que parecia que a app não voltava; Android: o sistema só pede o toque em «Instalar»).
 4. **Fechar e reabrir** — no fim a app fecha e reabre JÁ na versão nova, sozinha (`launchInstaller` em `apps/desktop/src/main/updater.ts`).
 
 Para isto funcionar, ao lançar qualquer versão nova:

@@ -1,3 +1,4 @@
+!include "${PROJECT_DIR}\installer\atualizacao.nsh"
 ; Fecha o LPS Vendas antes de instalar/desinstalar — substitui a verificação padrão
 ; do electron-builder, que falhava com "Não é possível fechar o LPS Vendas":
 ;  • o nome do executável tem um espaço ("LPS Vendas.exe");
@@ -24,5 +25,7 @@
 !macro customWelcomePage
   !define MUI_WELCOMEPAGE_TITLE "Bem-vindo ao LPS Vendas"
   !define MUI_WELCOMEPAGE_TEXT "Gestão, caixa e faturação certificada pela AGT, num só programa — mesmo sem internet.$\r$\n$\r$\nEste assistente instala o LPS Vendas neste computador. Os dados que já existem são mantidos.$\r$\n$\r$\nClique em Seguinte para continuar."
+  ; Atualização (--updated): sem boas-vindas — só a barra de instalação.
+  !insertmacro skipPageIfUpdated
   !insertmacro MUI_PAGE_WELCOME
 !macroend
