@@ -40,7 +40,9 @@ export class CashboxController {
   open(@Body() dto: OpenSessionDto, @CurrentUser() u: JwtPayload) {
     // MULTI-LOJA: o turno é SEMPRE da loja do funcionário (o pedido não escolhe);
     // só a direção (sem loja própria) pode indicar a loja.
-    const storeId = effectiveStoreId(u) ?? (u.role === Role.COMPANY_ADMIN ? dto.storeId : undefined);
+    // Administrador: a loja pedida ou, sem pedido, a loja onde está (depois de
+    // «Trocar de loja»); sem nenhuma, o turno conta como da loja principal.
+    const storeId = effectiveStoreId(u) ?? (u.role === Role.COMPANY_ADMIN ? dto.storeId ?? u.storeId : undefined);
     return this.cash.open(this.ctx.requireTenantSchema(), { ...dto, storeId }, actor(u));
   }
 

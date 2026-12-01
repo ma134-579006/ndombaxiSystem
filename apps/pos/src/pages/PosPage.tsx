@@ -1682,7 +1682,7 @@ export function PosPage() {
         <SelfConsumptionModal products={products} onClose={() => setShowConsumption(false)} />
       ) : null}
       {showLeave ? <LeaveRequestModal onClose={() => setShowLeave(false)} /> : null}
-      {showStores ? <StoreSwitchModal onSwitch={switchStore} onClose={() => setShowStores(false)} /> : null}
+      {showStores ? <StoreSwitchModal onSwitch={switchStore} pending={sync.pending} onClose={() => setShowStores(false)} /> : null}
       {showAdvance ? (
         <SalaryAdvanceModal onClose={() => setShowAdvance(false)} />
       ) : null}

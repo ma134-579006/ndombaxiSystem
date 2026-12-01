@@ -10,9 +10,11 @@ import { KeyboardInput } from '../keyboard/KeyboardInput';
  *  • Restantes: o servidor pede o PIN de um gerente da loja de destino.
  *  • Com o turno aberto não se troca (o turno pertence à loja onde abriu).
  */
-export function StoreSwitchModal({ onSwitch, onClose }: {
+export function StoreSwitchModal({ onSwitch, onClose, pending = 0 }: {
   onSwitch(storeId: string, approvalPin?: string): Promise<{ storeName: string; approvedBy: string | null }>;
   onClose(): void;
+  /** Vendas/operações feitas sem rede ainda por enviar (pertencem à loja actual). */
+  pending?: number;
 }) {
   const [stores, setStores] = useState<{ id: string; code: string; name: string }[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
@@ -32,6 +34,7 @@ export function StoreSwitchModal({ onSwitch, onClose }: {
   const confirm = async () => {
     setError(null);
     if (!target) { setError('Escolha a loja.'); return; }
+    if (pending > 0) { setError(`Há ${pending} operação(ões) feitas sem rede por enviar desta loja. Espere que sejam enviadas e troque depois.`); return; }
     if (!free && pin.trim().length < 4) { setError('Peça a um gerente da loja de destino para escrever o PIN dele.'); return; }
     setBusy(true);
     try {
