@@ -1580,6 +1580,8 @@ export interface FiscalEngineDocRow {
   id: string; kind: string; mode: string; state: string; attempts: number; vendus_id: string | null; doc_type: string | null; number: string | null;
   doc_date: string | null; amount_gross: string | null; amount_net: string | null; hash: string | null; divergence: string | null;
   last_error: string | null; last_error_code: string | null; created_at: string; updated_at: string; has_pdf: boolean; internal_number: string | null; invoice_id: string | null;
+  /** Número atribuído pela AGT (bloco `agt` do Vendus). Presente = aprovado pela AGT. */
+  agt_number?: string | null;
 }
 export interface FiscalEngineDocDetail extends FiscalEngineDocRow {
   events: { state: string; detail: string; at: string }[]; tx_id: string; external_reference: string; qrcode_data: string | null; pdf_sha256: string | null;

@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import type { ManagerStore, ReportDocRow, SaleDetail } from '../api/types';
 import { formatKz } from '../format';
-import { invoicePdf } from '../components/InvoiceShare';
+import { invoicePdf, originalFiscalDoc } from '../components/InvoiceShare';
+import { PdfDialog } from '../components/PdfDialog';
 import { Modal } from '../components/ui';
 import { IconPlus, IconSearch } from '../components/Icons';
 
@@ -32,6 +33,20 @@ export function Documents({ onGo }: { onGo?: (section: string) => void } = {}) {
   const [applied, setApplied] = useState(draft);
   const [q, setQ] = useState('');
   const [open, setOpen] = useState<{ row: ReportDocRow; detail: SaleDetail | null } | null>(null);
+  // Fatura emitida pelo motor Vendus: o PDF ORIGINAL (Nº AGT + QR da AGT).
+  const [orig, setOrig] = useState<Awaited<ReturnType<typeof originalFiscalDoc>>>(null);
+  const [verOrig, setVerOrig] = useState<'' | 'ver' | 'imprimir'>('');
+  const [origErro, setOrigErro] = useState(false);
+  const [origTentativa, setOrigTentativa] = useState(0);
+  useEffect(() => {
+    setOrig(null); setOrigErro(false);
+    const id = open?.row.id;
+    if (!id) return;
+    let vivo = true;
+    originalFiscalDoc(id).then((d) => { if (vivo) setOrig(d); }).catch(() => { if (vivo) setOrigErro(true); });
+    return () => { vivo = false; };
+  }, [open?.row.id, origTentativa]);
+  const carregarOrig = useCallback(() => api.fiscalEngine.pdf(orig!.id), [orig]);
 
   useEffect(() => { api.staff.listStores().then(setStores).catch(() => undefined); }, []);
   const load = useCallback(async (f = applied) => {
@@ -162,6 +177,7 @@ export function Documents({ onGo }: { onGo?: (section: string) => void } = {}) {
             <span>{open.row.customer_name || (open.row.customer_tax_id ? `NIF ${open.row.customer_tax_id}` : 'Consumidor final')}</span>
             {open.row.cashier_name ? <span>Operador: {open.row.cashier_name}</span> : null}
             {open.row.status === 'A' ? <span className="vd-tag bad">Anulado</span> : <span className="vd-tag ok">Válido</span>}
+            {orig?.agt_number ? <span translate="no">Nº AGT {orig.agt_number}</span> : null}
           </div>
           {open.detail ? (
             <table className="vd-table doc-lines">
@@ -178,13 +194,23 @@ export function Documents({ onGo }: { onGo?: (section: string) => void } = {}) {
             <span>IVA <b>{formatKz(num(open.row.iva_total))}</b></span>
             <span>Total <b>{formatKz(num(open.row.gross_total))}</b></span>
           </div>
-          {open.row.id ? (
+          {origErro ? (
+            <div className="vd-empty" role="alert">
+              Não foi possível confirmar se esta fatura tem original na AGT (sem ligação).{' '}
+              <button className="vd-btn outline" onClick={() => setOrigTentativa((n) => n + 1)}>Tentar de novo</button>
+            </div>
+          ) : null}
+          {open.row.id && !origErro ? (
             <div className="vd-actions">
+              {orig ? <button className="vd-btn outline" disabled={!orig.has_pdf} title={orig.has_pdf ? undefined : 'A obter o PDF original do Cegid Vendus…'} onClick={() => setVerOrig('ver')}>Ver fatura original</button> : null}
               <button className="vd-btn outline" onClick={() => void invoicePdf(open.row.id!)}>Descarregar PDF</button>
-              <button className="vd-btn" onClick={() => void invoicePdf(open.row.id!)}>Imprimir 2.ª via</button>
+              <button className="vd-btn" onClick={() => (orig?.has_pdf ? setVerOrig('imprimir') : void invoicePdf(open.row.id!))}>Imprimir 2.ª via</button>
             </div>
           ) : null}
         </Modal>
+      ) : null}
+      {open && orig && verOrig ? (
+        <PdfDialog title={`${orig.agt_number ?? orig.number ?? open.row.number} · fatura original`} load={carregarOrig} autoPrint={verOrig === 'imprimir'} onClose={() => setVerOrig('')} />
       ) : null}
     </div>
   );

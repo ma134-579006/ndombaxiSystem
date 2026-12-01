@@ -26,6 +26,7 @@ import {
   readVendusPlan,
   vendusSubscriptionPeriod,
   agtDocumentNumber,
+  DOC_STATES,
 } from './fiscal-engine.policy';
 import { buildCreditNote, buildSaleDocument, totalsDivergence, type CompanyMaps, type CreditNoteSnapshot, type SaleSnapshot } from './vendus-payload';
 import { VENDUS_VERSIONS, VendusClient, type VendusResult } from './vendus.client';
@@ -78,7 +79,8 @@ const RETRYABLE: DocState[] = ['A_PREPARAR', 'ERRO_DE_COMUNICACAO', 'ESTADO_DESC
  *   • a API KEY é cifrada (AES-256-GCM) e nunca sai do servidor;
  *   • uma venda → um tx_id persistente; depois de timeout NUNCA se repete o POST sem
  *     antes procurar o documento por external_reference (reconciliação);
- *   • estado AGT_ACEITE nunca é deduzido de HTTP 200/201, PDF, hash ou QR Code;
+ *   • estado AGT_ACEITE nunca é deduzido de HTTP 200/201, PDF, hash ou QR Code —
+ *     só do NÚMERO AGT atribuído pela AGT (bloco `agt` do detalhe Vendus);
  *   • sem motor autorizado a emissão é recusada — sem passagem automática para o LPS.
  */
 @Injectable()
@@ -1017,12 +1019,28 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
    * máximo `limit` por ciclo e cada um de 10 em 10 min).
    */
   async refreshAgtNumbers(schema: string, co: CompanyRef, limit = 10): Promise<number> {
+    // Documentos que JÁ têm o número AGT guardado mas ficaram «pendentes» (antes
+    // de o número AGT contar como aprovação) passam a aprovados.
+    await this.prisma.runInTenant(schema, (tx) => tx.$executeRaw`
+      WITH alvo AS (
+        SELECT id FROM fiscal_engine_documents
+        WHERE state = 'COMUNICACAO_AGT_PENDENTE' AND COALESCE(mode, 'normal') <> 'tests'
+          AND COALESCE(agt ->> 'document_number', agt ->> 'documentNumber', agt ->> 'number', '') ~ '[A-Za-z]'
+        ORDER BY created_at LIMIT 200
+      ), up AS (
+        UPDATE fiscal_engine_documents d SET state = 'AGT_ACEITE', updated_at = now()
+        FROM alvo WHERE d.id = alvo.id AND d.state = 'COMUNICACAO_AGT_PENDENTE'
+        RETURNING d.id
+      )
+      INSERT INTO fiscal_engine_events (document_id, state, detail)
+      SELECT id, 'AGT_ACEITE', ${'Nº AGT atribuído pela AGT (bloco agt do Vendus)'}::text FROM up`).catch((e) => this.log.warn(`Nº AGT → aprovados (${co.name}): ${msg(e)}`));
     const rows = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ id: string; vendus_id: string; mode: string }[]>`
       SELECT id, vendus_id, mode FROM fiscal_engine_documents
       WHERE vendus_id IS NOT NULL AND COALESCE(mode, 'normal') <> 'tests'
-        AND COALESCE(agt ->> 'document_number', '') !~ '[A-Za-z]'
-        AND created_at > now() - interval '7 days' AND updated_at < now() - interval '10 minutes'
-      ORDER BY created_at DESC LIMIT ${limit}`).catch(() => []);
+        AND state = 'COMUNICACAO_AGT_PENDENTE'
+        AND COALESCE(agt ->> 'document_number', agt ->> 'documentNumber', agt ->> 'number', '') !~ '[A-Za-z]'
+        AND created_at > now() - interval '30 days' AND updated_at < now() - interval '10 minutes'
+      ORDER BY updated_at ASC LIMIT ${limit}`).catch(() => []);
     if (!rows.length) return 0;
     const l = await this.link(co.id);
     if (!l?.apiKeyEnc) return 0;
@@ -1033,10 +1051,18 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
       const x = det?.ok ? (det.data as Record<string, any>) : null;
       await this.prisma.runInTenant(schema, (tx) => x
         ? tx.$executeRaw`UPDATE fiscal_engine_documents SET agt = ${JSON.stringify(x.agt ?? null)}::jsonb,
-            details = ${JSON.stringify(x)}::jsonb, qrcode_data = COALESCE(${x.qrcode_data ?? null}, qrcode_data), updated_at = now()
+            details = ${JSON.stringify(x)}::jsonb, qrcode_data = COALESCE(${x.qrcode_data ?? null}, qrcode_data),
+            updated_at = now()
             WHERE id = ${r.id}::uuid`
         : tx.$executeRaw`UPDATE fiscal_engine_documents SET updated_at = now() WHERE id = ${r.id}::uuid`).catch(() => undefined);
-      if (x && agtDocumentNumber(x.agt)) n++;
+      if (x && agtDocumentNumber(x.agt)) {
+        n++;
+        // Só PROMOVE pendente → aprovado; nunca piora um estado. Fica no histórico.
+        const up = await this.prisma.runInTenant(schema, (tx) => tx.$executeRaw`
+          UPDATE fiscal_engine_documents SET state = 'AGT_ACEITE', updated_at = now()
+          WHERE id = ${r.id}::uuid AND state = 'COMUNICACAO_AGT_PENDENTE'`).catch(() => 0);
+        if (up) await this.event(schema, r.id, 'AGT_ACEITE', 'Nº AGT atribuído pela AGT (bloco agt do Vendus)');
+      }
     }
     return n;
   }
@@ -1076,7 +1102,7 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
         fields.last_error = `PDF: ${pdf.error?.message ?? `HTTP ${pdf.status}`}`.slice(0, 500);
       }
     }
-    if (Object.keys(fields).length) await this.setDoc(schema, id, fields, fields.state ? (d.mode === 'tests' ? 'Documento de testes (sem validade fiscal)' : 'A aguardar confirmação AGT (consulta no Backoffice Vendus)') : undefined);
+    if (Object.keys(fields).length) await this.setDoc(schema, id, fields, fields.state ? (d.mode === 'tests' ? 'Documento de testes (sem validade fiscal)' : fields.state === 'AGT_ACEITE' ? 'Nº AGT atribuído pela AGT (bloco agt do Vendus)' : 'A aguardar o Nº AGT (consulta no Backoffice Vendus)') : undefined);
   }
 
   private async docSummary(schema: string, id: string) {
@@ -1108,13 +1134,16 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
   // ── Consulta ─────────────────────────────────────────────────────────────
   async listDocuments(schema: string, q: { state?: string; limit?: number }) {
     const lim = Math.min(Math.max(Number(q.limit) || 100, 1), 500);
-    const where = q.state ? Prisma.sql`WHERE d.state = ${q.state}` : Prisma.empty;
+    // Vários estados separados por vírgula (ex.: «Rejeitados» = AGT_REJEITADO,CORRECCAO_NECESSARIA).
+    const states = String(q.state ?? '').split(',').map((s) => s.trim()).filter((s) => (DOC_STATES as readonly string[]).includes(s));
+    // Filtro pedido mas sem nenhum estado válido → lista vazia (nunca «todos»).
+    const where = states.length ? Prisma.sql`WHERE d.state IN (${Prisma.join(states)})` : q.state ? Prisma.sql`WHERE false` : Prisma.empty;
     return this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<any[]>`
       SELECT d.id, d.kind, d.mode, d.state, d.attempts, d.vendus_id, d.doc_type, d.number, d.doc_date, d.amount_gross, d.amount_net,
              d.hash, d.agt, d.divergence, d.last_error, d.last_error_code, d.created_at, d.updated_at, d.pdf IS NOT NULL AS has_pdf,
              i.number AS internal_number, d.invoice_id
       FROM fiscal_engine_documents d LEFT JOIN invoices i ON i.id = d.invoice_id
-      ${where} ORDER BY d.created_at DESC LIMIT ${lim}`);
+      ${where} ORDER BY d.created_at DESC LIMIT ${lim}`).then((rows) => rows.map((r) => ({ ...r, agt_number: agtDocumentNumber(r.agt) })));
   }
 
   async documentSummaryCounts(schema: string) {

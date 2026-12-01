@@ -994,7 +994,7 @@ export const api = {
     badge: () => request<FiscalEngineBadge>('GET', '/fiscal-engine/badge'),
     documents: (state?: string) => request<FiscalEngineDocRow[]>('GET', state ? `/fiscal-engine/documents?state=${encodeURIComponent(state)}` : '/fiscal-engine/documents'),
     document: (id: string) => request<FiscalEngineDocDetail>('GET', `/fiscal-engine/documents/${id}`),
-    forInvoice: (invoiceId: string) => request<{ id: string; state: string; number: string | null; has_pdf: boolean; last_error: string | null } | null>('GET', `/fiscal-engine/invoice/${invoiceId}`),
+    forInvoice: (invoiceId: string) => request<{ id: string; state: string; number: string | null; agt_number?: string | null; has_pdf: boolean; last_error: string | null } | null>('GET', `/fiscal-engine/invoice/${invoiceId}`),
     pdf: (id: string) => requestBlob(`/fiscal-engine/documents/${id}/pdf`),
     retry: (id: string) => request<FiscalEngineDocSummary>('POST', `/fiscal-engine/documents/${id}/retry`, {}),
     syncClients: () => request<FiscalEngineSyncResult>('POST', '/fiscal-engine/sync/clients', {}),

@@ -241,16 +241,19 @@ export function isYes(v: unknown): boolean {
 /**
  * Estado AGT de um documento a partir do detalhe devolvido pelo Vendus.
  *
- * A API v1.1/v1.2 só devolve `agt: { document_number, qrcode_image }` — não há
- * campo de aceitação/rejeição. Por isso NUNCA se conclui AGT_ACEITE nem
- * AGT_REJEITADO a partir de HTTP 200/201, de PDF, hash ou QR Code: o documento
- * fica em COMUNICACAO_AGT_PENDENTE (a consulta oficial é no Backoffice Vendus:
- * Gestão → Factura Electrónica → documentos rejeitados).
+ * A API v1.1/v1.2 só devolve `agt: { document_number, qrcode_image }` (confirmado
+ * na especificação OpenAPI da Cegid, 01-12-2026) — não há campo de rejeição.
+ *   • HTTP 200/201, PDF, hash ou QR sozinhos NUNCA bastam: COMUNICACAO_AGT_PENDENTE.
+ *   • NÚMERO no bloco `agt` («AGT Invoice Details», ex.: "FR FR4026S94851N/57") →
+ *     AGT_ACEITE: só existe depois de a AGT registar o documento (vem impresso
+ *     no PDF original junto do QR da AGT).
+ *   • Rejeições feitas pela própria AGT só se vêem no Backoffice Vendus
+ *     (Gestão → Factura Electrónica); a API não as devolve.
  */
 export function agtStateFromDetails(details: Record<string, any> | null | undefined, mode: string): DocState {
   if (!details || !details.id) return 'ESTADO_DESCONHECIDO';
   if (mode === 'tests') return 'CRIADO_NO_VENDUS'; // Formação/Testes: sem validade fiscal, não é comunicado
-  return 'COMUNICACAO_AGT_PENDENTE';
+  return agtDocumentNumber(details.agt) ? 'AGT_ACEITE' : 'COMUNICACAO_AGT_PENDENTE';
 }
 
 /** Próxima tentativa (backoff exponencial, máx. 30 min). */

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import type { FiscalEngineDocRow, FiscalEngineSaft, FiscalEngineTenantStatus } from '../api/types';
 import { runDownload, toast } from '../components/feedback';
+import { PdfDialog } from '../components/PdfDialog';
 import { INDICATOR } from './FiscalEngineAdmin';
 
 const STATE: Record<string, { t: string; c: 'ok' | 'off' | 'bad' }> = {
@@ -10,13 +11,14 @@ const STATE: Record<string, { t: string; c: 'ok' | 'off' | 'bad' }> = {
   A_ENVIAR: { t: 'A enviar', c: 'off' },
   CRIADO_NO_VENDUS: { t: 'Criado no Vendus', c: 'off' },
   COMUNICACAO_AGT_PENDENTE: { t: 'Comunicação AGT pendente', c: 'off' },
-  AGT_ACEITE: { t: 'Aceite pela AGT', c: 'ok' },
+  AGT_ACEITE: { t: 'Aprovado · Nº AGT atribuído', c: 'ok' },
   AGT_REJEITADO: { t: 'Rejeitado pela AGT', c: 'bad' },
   ESTADO_DESCONHECIDO: { t: 'Estado desconhecido', c: 'bad' },
   ERRO_DE_COMUNICACAO: { t: 'Erro de comunicação', c: 'bad' },
-  CORRECCAO_NECESSARIA: { t: 'Correcção necessária', c: 'bad' },
+  CORRECCAO_NECESSARIA: { t: 'Rejeitado · correcção necessária', c: 'bad' },
 };
-const FILTERS: [string, string][] = [['', 'Todos'], ['COMUNICACAO_AGT_PENDENTE', 'Pendentes AGT'], ['CORRECCAO_NECESSARIA', 'Correcção'], ['ERRO_DE_COMUNICACAO', 'Erros'], ['ESTADO_DESCONHECIDO', 'Desconhecidos']];
+const REJEITADOS = 'AGT_REJEITADO,CORRECCAO_NECESSARIA';
+const FILTERS: [string, string][] = [['', 'Todos'], ['AGT_ACEITE', 'Aprovados AGT'], ['COMUNICACAO_AGT_PENDENTE', 'Pendentes AGT'], [REJEITADOS, 'Rejeitados'], ['ERRO_DE_COMUNICACAO', 'Erros'], ['ESTADO_DESCONHECIDO', 'Desconhecidos']];
 const ENGINE: Record<string, string> = { LPS: 'Motor próprio LPS', VENDUS: 'Cegid Vendus', SUSPENSO: 'Emissão suspensa' };
 const RETRYABLE = new Set(['CORRECCAO_NECESSARIA', 'ERRO_DE_COMUNICACAO', 'ESTADO_DESCONHECIDO', 'A_PREPARAR']);
 
@@ -31,6 +33,7 @@ export function FiscalEngineCompanyCard({ admin }: { admin: boolean }) {
   const [filter, setFilter] = useState('');
   const [saft, setSaft] = useState<FiscalEngineSaft[]>([]);
   const [busy, setBusy] = useState(false);
+  const [aberto, setAberto] = useState<FiscalEngineDocRow | null>(null);
   const now = new Date();
   const [ym, setYm] = useState(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`);
 
@@ -54,11 +57,9 @@ export function FiscalEngineCompanyCard({ admin }: { admin: boolean }) {
     setBusy(true);
     try { await fn(); if (ok) toast.success(ok); } catch (e) { toast.error(e instanceof ApiError ? e.message : 'Operação falhou.'); } finally { setBusy(false); }
   };
-  const pdf = (d: FiscalEngineDocRow) => guard(async () => {
-    const url = URL.createObjectURL(await api.fiscalEngine.pdf(d.id));
-    window.open(url, '_blank');
-    setTimeout(() => URL.revokeObjectURL(url), 120_000);
-  });
+  // O PDF abre DENTRO da app (sem descarregar). A função de carga é estável por
+  // documento, para o visualizador não o voltar a pedir a cada render.
+  const carregarPdf = React.useCallback(() => api.fiscalEngine.pdf(aberto!.id), [aberto]);
   const ind = INDICATOR[st.indicator] ?? { t: st.indicator, c: 'off' as const };
 
   return (
@@ -76,25 +77,39 @@ export function FiscalEngineCompanyCard({ admin }: { admin: boolean }) {
         {Object.entries(st.counts).map(([k, n]) => <div key={k}><small>{STATE[k]?.t ?? k}</small><b>{n}</b></div>)}
       </div>
 
+      {aberto ? <PdfDialog title={`${aberto.agt_number ?? aberto.number ?? 'Documento'} · PDF original`} load={carregarPdf} onClose={() => setAberto(null)} /> : null}
       <div className="fx-tabs" role="tablist">
         {FILTERS.map(([k, label]) => (
           <button key={k || 'all'} role="tab" aria-selected={filter === k} className={filter === k ? 'on' : ''} onClick={() => { setFilter(k); void load(k); }}>{label}</button>
         ))}
       </div>
+      {filter === 'AGT_ACEITE' ? (
+        <div className="fx-note">
+          Aprovados = documentos a que a AGT já atribuiu o número AGT (impresso na fatura original junto do QR da AGT).
+          O Vendus não envia uma confirmação à parte: se a AGT rejeitar depois um documento, isso só aparece no Backoffice Vendus (Gestão → Factura Electrónica).
+        </div>
+      ) : null}
+      {filter === REJEITADOS ? (
+        <div className="fx-note">
+          Aqui ficam os documentos marcados como rejeitados e os que o Vendus recusou antes de chegar à AGT (com o motivo).
+          As rejeições feitas pela própria AGT só aparecem no Backoffice Vendus (Gestão → Factura Electrónica): a API não as devolve.
+        </div>
+      ) : null}
       <div className="fe-docs">
         {docs.length === 0 ? <div className="muted">Sem documentos</div> : docs.map((d) => {
           const s = STATE[d.state] ?? { t: d.state, c: 'off' as const };
           return (
             <div key={d.id} className="fe-doc">
               <div>
-                <b>{d.number ?? 'Sem número fiscal'}</b>
+                <b translate="no">{d.agt_number ?? d.number ?? 'Sem número fiscal'}</b>
+                {d.agt_number ? <span className="fe-doc-agt" translate="no">Nº AGT · Vendus {d.number ?? '—'}</span> : null}
                 <small>{d.kind === 'TEST' ? 'Teste (sem validade fiscal)' : `Ref. interna ${d.internal_number ?? '—'}`} · {new Date(d.created_at).toLocaleString('pt-PT')}</small>
                 {d.last_error ? <small>{d.last_error}</small> : null}
                 {d.divergence ? <small>{d.divergence}</small> : null}
               </div>
               <div><Badge {...s} />{d.amount_gross ? <small>{Number(d.amount_gross).toLocaleString('pt-PT', { minimumFractionDigits: 2 })} Kz</small> : null}</div>
               <div className="fe-doc-a">
-                <button className="btn ghost sm" disabled={busy || !d.has_pdf} onClick={() => void pdf(d)}>PDF original</button>
+                <button className="btn ghost sm" disabled={busy || !d.has_pdf} onClick={() => setAberto(d)}>Ver PDF</button>
                 {admin && RETRYABLE.has(d.state) ? <button className="btn ghost sm" disabled={busy} onClick={() => void guard(async () => { await api.fiscalEngine.retry(d.id); await load(); }, 'Reenvio feito (com reconciliação).')}>Reenviar</button> : null}
               </div>
             </div>

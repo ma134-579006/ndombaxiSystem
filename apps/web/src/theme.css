@@ -4316,6 +4316,22 @@ img, video, canvas { max-width: 100%; }
 .fe-doc small { display: block; color: var(--muted); }
 .fe-doc-a { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 @media (max-width: 640px) { .fe-doc { grid-template-columns: minmax(0, 1fr); } .fe-doc-a { justify-content: flex-start; } }
+.fe-doc-agt { display: block; font-size: 12px; color: var(--muted); }
+
+/* Visualizador de PDF dentro da app (<dialog> nativo em modal). */
+dialog.pdfv { width: min(920px, calc(100vw - 24px)); max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); padding: 0; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--text); }
+dialog.pdfv[open] { display: flex; flex-direction: column; }
+/* Sem isto, o scroll dentro do diálogo ou por cima do fundo passa para a página de trás. */
+dialog.pdfv:modal { overscroll-behavior: contain; }
+dialog.pdfv::backdrop { background: rgb(0 0 0 / .55); overflow: hidden; overscroll-behavior: contain; }
+.pdfv-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.pdfv-h h1 { margin: 0; font-size: 16px; min-width: 0; overflow-wrap: anywhere; }
+.pdfv-a { display: flex; align-items: center; gap: 8px; flex: none; }
+.pdfv-h form { margin: 0; }
+.pdfv-msg { margin: 16px; color: var(--muted); }
+.pdfv-msg.bad { color: var(--danger, #dc2626); }
+.pdfv-pages { overflow: auto; overscroll-behavior: contain; padding: 12px; display: grid; gap: 12px; justify-items: center; background: var(--surface-2); min-height: 0; }
+.pdfv-page { display: block; width: 100%; max-width: 100%; height: auto; background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / .18); border-radius: 4px; }
 
 /* PREENCHIMENTO AUTOMÁTICO (sugestões do navegador/Google: e-mail, senha, nome…):
    o campo NUNCA muda de cor ao escolher uma sugestão. O navegador muda o fundo e
