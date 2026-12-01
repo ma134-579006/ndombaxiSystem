@@ -1198,7 +1198,11 @@ function Profile({ token, me, flash }: { token: string; me: Associate; flash(t: 
   };
   const changePw = async (e?: React.FormEvent) => {
     e?.preventDefault(); setPwErr(null);
-    try { await kw.password(token, pw.current, pw.next, pwAsk ? pwCode : undefined); setPw({ current: '', next: '' }); setPwAsk(null); setPwCode(''); flash('Senha alterada'); }
+    try {
+      const r = await kw.password(token, pw.current, pw.next, pwAsk ? pwCode : undefined);
+      // A senha nova corta as sessões antigas: guarda já a sessão nova devolvida.
+      if (r.token) { const s = session.get(); if (s) session.set({ ...s, token: r.token }, !!localStorage.getItem('ndombaxi.kwanza.session')); }
+      setPw({ current: '', next: '' }); setPwAsk(null); setPwCode(''); flash('Senha alterada'); }
     catch (er) { const a = codeAsk(er); if (a) { setPwAsk(a); setPwCode(''); } else setPwErr(er instanceof ApiError ? er.message : 'Não foi possível.'); }
   };
   return (

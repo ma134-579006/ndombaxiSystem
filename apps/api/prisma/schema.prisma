@@ -728,6 +728,8 @@ model KwanzaAssociate {
   address      String?
   bio          String?
   status       String   @default("ACTIVE") // ACTIVE | BLOCKED
+  /// Versão das sessões: mudar/recuperar a senha incrementa-a e as sessões antigas deixam de valer.
+  sessionVersion Int @default(0)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 

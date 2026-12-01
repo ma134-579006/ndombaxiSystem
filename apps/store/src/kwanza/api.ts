@@ -69,7 +69,7 @@ export const kw = {
   recoverConfirm: (b: { login: string; code: string; password: string; twoFaCode?: string; twoFaResend?: boolean }) => request<{ ok: true }>('POST', '/kwanza/auth/recover/confirm', b),
   me: (t: string) => request<Associate>('GET', '/kwanza/me', undefined, t),
   saveProfile: (t: string, b: Partial<Associate>) => request<Associate>('PUT', '/kwanza/me', b, t),
-  password: (t: string, current: string, next: string, twoFaCode?: string) => request<{ ok: true }>('POST', '/kwanza/me/password', { current, next, twoFaCode }, t),
+  password: (t: string, current: string, next: string, twoFaCode?: string) => request<{ ok: true; token?: string }>('POST', '/kwanza/me/password', { current, next, twoFaCode }, t),
   twoFa: {
     status: (t: string) => request<TwoFaStatus>('GET', '/kwanza/me/two-factor', undefined, t),
     setup: (t: string, method: 'EMAIL' | 'WHATSAPP', target: string) => request<Sent>('POST', '/kwanza/me/two-factor/setup', { method, target }, t),

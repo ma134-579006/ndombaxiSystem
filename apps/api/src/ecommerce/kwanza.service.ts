@@ -30,7 +30,7 @@ const r2 = (v: number) => Math.round(v * 100) / 100;
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 const phoneNorm = (p: string) => p.replace(/[^\d+]/g, '').replace(/^\+?244/, '');
 
-export interface KwanzaClaims { sub: string; typ: 'kwanza'; name: string }
+export interface KwanzaClaims { sub: string; typ: 'kwanza'; name: string; sv?: number }
 export interface AssociateRow {
   id: string; name: string; phone: string; email: string | null; code: string; photoUrl: string | null; taxId: string | null;
   province: string | null; municipality: string | null; address: string | null; bio: string | null; status: string; createdAt: Date;
@@ -65,8 +65,9 @@ export class KwanzaService implements OnModuleInit {
   }
 
   private get secret(): string { return `${this.config.get('JWT_ACCESS_SECRET')}::kwanza`; }
-  private sign(a: { id: string; name: string }) {
-    return this.jwt.signAsync({ sub: a.id, typ: 'kwanza', name: a.name }, { secret: this.secret, expiresIn: '30d' });
+  /** `sv` = versão das sessões do associado: só vale enquanto for a atual (ver verify). */
+  private sign(a: { id: string; name: string; sessionVersion?: number }) {
+    return this.jwt.signAsync({ sub: a.id, typ: 'kwanza', name: a.name, sv: a.sessionVersion ?? 0 }, { secret: this.secret, expiresIn: '30d' });
   }
   private publicAssociate(a: AssociateRow) {
     return { id: a.id, name: a.name, phone: a.phone, email: a.email, code: a.code, photoUrl: a.photoUrl, taxId: a.taxId, province: a.province, municipality: a.municipality, address: a.address, bio: a.bio, createdAt: a.createdAt };
@@ -100,8 +101,8 @@ export class KwanzaService implements OnModuleInit {
   async login(p: { login: string; password: string; twoFaCode?: string; twoFaResend?: boolean }) {
     const l = (p.login ?? '').trim().toLowerCase();
     const phone = phoneNorm(l);
-    const rows = await this.prisma.$queryRaw<(AssociateRow & { passwordHash: string })[]>(Prisma.sql`
-      SELECT id, name, phone, email, code, "photoUrl", "taxId", province, municipality, address, bio, status, "createdAt", "passwordHash"
+    const rows = await this.prisma.$queryRaw<(AssociateRow & { passwordHash: string; sessionVersion: number })[]>(Prisma.sql`
+      SELECT id, name, phone, email, code, "photoUrl", "taxId", province, municipality, address, bio, status, "createdAt", "passwordHash", "sessionVersion"
       FROM ${T('kwanza_associates')} WHERE phone = ${phone} OR email = ${l} LIMIT 1`);
     const a = rows[0];
     if (!a || !(await argon2.verify(a.passwordHash, p.password ?? '').catch(() => false))) throw new UnauthorizedException('Telefone/email ou senha errados.');
@@ -117,10 +118,16 @@ export class KwanzaService implements OnModuleInit {
     let c: KwanzaClaims;
     try { c = await this.jwt.verifyAsync<KwanzaClaims>(token, { secret: this.secret }); } catch { throw new UnauthorizedException('Sessão expirada. Entre de novo.'); }
     if (c.typ !== 'kwanza') throw new UnauthorizedException('Sessão inválida.');
-    const rows = await this.prisma.$queryRaw<AssociateRow[]>(Prisma.sql`
-      SELECT id, name, phone, email, code, "photoUrl", "taxId", province, municipality, address, bio, status, "createdAt" FROM ${T('kwanza_associates')} WHERE id = ${c.sub}::uuid`);
+    const rows = await this.prisma.$queryRaw<(AssociateRow & { sessionVersion: number })[]>(Prisma.sql`
+      SELECT id, name, phone, email, code, "photoUrl", "taxId", province, municipality, address, bio, status, "createdAt", "sessionVersion" FROM ${T('kwanza_associates')} WHERE id = ${c.sub}::uuid`);
     if (!rows[0] || rows[0].status !== 'ACTIVE') throw new UnauthorizedException('Conta indisponível.');
-    return rows[0];
+    // Senha mudada/recuperada depois desta sessão ser emitida → a sessão deixa de valer
+    // (um telemóvel roubado ou uma sessão copiada não sobrevivem à troca de senha).
+    // Por VERSÃO (não por data: sem fusos horários nem relógios desacertados).
+    // Sessões emitidas antes desta funcionalidade não têm `sv` → contam como 0.
+    if ((c.sv ?? 0) !== Number(rows[0].sessionVersion ?? 0)) throw new UnauthorizedException('Sessão expirada. Entre de novo.');
+    const { sessionVersion: _sv, ...row } = rows[0];
+    return row;
   }
 
   async me(a: AssociateRow) { return this.publicAssociate(a); }
@@ -158,8 +165,9 @@ export class KwanzaService implements OnModuleInit {
     if ((next ?? '').length < 6) throw new BadRequestException('A nova senha tem de ter pelo menos 6 caracteres.');
     // Com a 2FA ligada, mudar a senha pede o código (enviado por "pedir código" ou na 1.ª tentativa).
     await this.twoFactor.gate(TwoFactorService.kwanza(a.id), 'CHANGE_PW', twoFaCode);
-    await this.prisma.$executeRaw(Prisma.sql`UPDATE ${T('kwanza_associates')} SET "passwordHash" = ${await argon2.hash(next)}, "updatedAt" = now() WHERE id = ${a.id}::uuid`);
-    return { ok: true as const };
+    const upd = await this.prisma.$queryRaw<{ v: number }[]>(Prisma.sql`UPDATE ${T('kwanza_associates')} SET "passwordHash" = ${await argon2.hash(next)}, "sessionVersion" = "sessionVersion" + 1, "updatedAt" = now() WHERE id = ${a.id}::uuid RETURNING "sessionVersion" AS v`);
+    // Todas as sessões antigas caem; quem mudou a senha recebe já uma sessão nova.
+    return { ok: true as const, token: await this.sign({ ...a, sessionVersion: Number(upd[0]?.v ?? 0) }) };
   }
 
   /**
@@ -206,7 +214,8 @@ export class KwanzaService implements OnModuleInit {
     // Conta com 2FA: o código de recuperação não chega — pede também o da verificação em 2 passos.
     await this.twoFactor.gate(TwoFactorService.kwanza(acc[0].id), 'RESET', twoFaCode, twoFaResend);
     await this.prisma.$executeRaw(Prisma.sql`UPDATE ${T('kwanza_password_resets')} SET "usedAt" = now() WHERE id = ${r.id}::uuid`);
-    await this.prisma.$executeRaw(Prisma.sql`UPDATE ${T('kwanza_associates')} SET "passwordHash" = ${await argon2.hash(password)}, "updatedAt" = now() WHERE id = ${acc[0].id}::uuid`);
+    // Recuperar a senha corta TODAS as sessões abertas (ex.: telemóvel perdido).
+    await this.prisma.$executeRaw(Prisma.sql`UPDATE ${T('kwanza_associates')} SET "passwordHash" = ${await argon2.hash(password)}, "sessionVersion" = "sessionVersion" + 1, "updatedAt" = now() WHERE id = ${acc[0].id}::uuid`);
     return { ok: true as const };
   }
 
