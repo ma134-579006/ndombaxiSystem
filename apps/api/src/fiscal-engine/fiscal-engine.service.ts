@@ -1024,14 +1024,14 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
     await this.prisma.runInTenant(schema, (tx) => tx.$executeRaw`
       UPDATE fiscal_engine_documents SET state = 'AGT_ACEITE', updated_at = now()
       WHERE state = 'COMUNICACAO_AGT_PENDENTE' AND COALESCE(mode, 'normal') <> 'tests'
-        AND COALESCE(agt ->> 'document_number', '') ~ '[A-Za-z]'`).catch(() => undefined);
+        AND COALESCE(agt ->> 'document_number', '') ~ '[A-Za-z]'`).catch((e) => this.log.warn(`Nº AGT → aprovados (${co.name}): ${msg(e)}`));
     const rows = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ id: string; vendus_id: string; mode: string }[]>`
       SELECT id, vendus_id, mode FROM fiscal_engine_documents
       WHERE vendus_id IS NOT NULL AND COALESCE(mode, 'normal') <> 'tests'
         AND state = 'COMUNICACAO_AGT_PENDENTE'
         AND COALESCE(agt ->> 'document_number', '') !~ '[A-Za-z]'
-        AND created_at > now() - interval '60 days' AND updated_at < now() - interval '10 minutes'
-      ORDER BY created_at DESC LIMIT ${limit}`).catch(() => []);
+        AND created_at > now() - interval '30 days' AND updated_at < now() - interval '10 minutes'
+      ORDER BY updated_at ASC LIMIT ${limit}`).catch(() => []);
     if (!rows.length) return 0;
     const l = await this.link(co.id);
     if (!l?.apiKeyEnc) return 0;
@@ -1043,7 +1043,9 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
       await this.prisma.runInTenant(schema, (tx) => x
         ? tx.$executeRaw`UPDATE fiscal_engine_documents SET agt = ${JSON.stringify(x.agt ?? null)}::jsonb,
             details = ${JSON.stringify(x)}::jsonb, qrcode_data = COALESCE(${x.qrcode_data ?? null}, qrcode_data),
-            state = ${agtStateFromDetails(x, r.mode)}, updated_at = now()
+            -- só PROMOVE pendente → aprovado (com Nº AGT); nunca piora um estado
+            state = CASE WHEN state = 'COMUNICACAO_AGT_PENDENTE' AND ${agtDocumentNumber(x.agt) !== null} THEN 'AGT_ACEITE' ELSE state END,
+            updated_at = now()
             WHERE id = ${r.id}::uuid`
         : tx.$executeRaw`UPDATE fiscal_engine_documents SET updated_at = now() WHERE id = ${r.id}::uuid`).catch(() => undefined);
       if (x && agtDocumentNumber(x.agt)) n++;
@@ -1120,7 +1122,8 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
     const lim = Math.min(Math.max(Number(q.limit) || 100, 1), 500);
     // Vários estados separados por vírgula (ex.: «Rejeitados» = AGT_REJEITADO,CORRECCAO_NECESSARIA).
     const states = String(q.state ?? '').split(',').map((s) => s.trim()).filter((s) => (DOC_STATES as readonly string[]).includes(s));
-    const where = states.length ? Prisma.sql`WHERE d.state IN (${Prisma.join(states)})` : Prisma.empty;
+    // Filtro pedido mas sem nenhum estado válido → lista vazia (nunca «todos»).
+    const where = states.length ? Prisma.sql`WHERE d.state IN (${Prisma.join(states)})` : q.state ? Prisma.sql`WHERE false` : Prisma.empty;
     return this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<any[]>`
       SELECT d.id, d.kind, d.mode, d.state, d.attempts, d.vendus_id, d.doc_type, d.number, d.doc_date, d.amount_gross, d.amount_net,
              d.hash, d.agt, d.divergence, d.last_error, d.last_error_code, d.created_at, d.updated_at, d.pdf IS NOT NULL AS has_pdf,

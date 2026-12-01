@@ -11,7 +11,7 @@ const STATE: Record<string, { t: string; c: 'ok' | 'off' | 'bad' }> = {
   A_ENVIAR: { t: 'A enviar', c: 'off' },
   CRIADO_NO_VENDUS: { t: 'Criado no Vendus', c: 'off' },
   COMUNICACAO_AGT_PENDENTE: { t: 'Comunicação AGT pendente', c: 'off' },
-  AGT_ACEITE: { t: 'Aprovado pela AGT', c: 'ok' },
+  AGT_ACEITE: { t: 'Aprovado · Nº AGT atribuído', c: 'ok' },
   AGT_REJEITADO: { t: 'Rejeitado pela AGT', c: 'bad' },
   ESTADO_DESCONHECIDO: { t: 'Estado desconhecido', c: 'bad' },
   ERRO_DE_COMUNICACAO: { t: 'Erro de comunicação', c: 'bad' },
@@ -83,6 +83,12 @@ export function FiscalEngineCompanyCard({ admin }: { admin: boolean }) {
           <button key={k || 'all'} role="tab" aria-selected={filter === k} className={filter === k ? 'on' : ''} onClick={() => { setFilter(k); void load(k); }}>{label}</button>
         ))}
       </div>
+      {filter === 'AGT_ACEITE' ? (
+        <div className="fx-note">
+          Aprovados = documentos a que a AGT já atribuiu o número AGT (impresso na fatura original junto do QR da AGT).
+          O Vendus não envia uma confirmação à parte: se a AGT rejeitar depois um documento, isso só aparece no Backoffice Vendus (Gestão → Factura Electrónica).
+        </div>
+      ) : null}
       {filter === REJEITADOS ? (
         <div className="fx-note">
           Aqui ficam os documentos marcados como rejeitados e os que o Vendus recusou antes de chegar à AGT (com o motivo).

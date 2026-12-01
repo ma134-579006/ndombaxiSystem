@@ -76,7 +76,7 @@ export function PdfDialog({ title, load, onClose, autoPrint = false }: { title: 
         if (cancelado || !box) return;
         box.replaceChildren();
         const largura = Math.max(280, box.clientWidth - 2);
-        const dpr = Math.min(window.devicePixelRatio || 1, 3);
+        const dpr = Math.min(window.devicePixelRatio || 1, 2); // nitidez sem gastar memória a mais
         for (let n = 1; n <= pdf.numPages; n++) {
           const page = await pdf.getPage(n);
           if (cancelado) return;
