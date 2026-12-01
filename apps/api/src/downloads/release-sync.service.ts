@@ -60,6 +60,18 @@ export function releaseFromAtom(atom: string, tag: string): { body: string; publ
   return null;
 }
 
+/**
+ * SHA-256 de cada ficheiro, lido da página pública de ficheiros da release
+ * (`/releases/expanded_assets/<tag>`), que NÃO conta para o limite da API. É o
+ * mesmo digest que a API devolve (o GitHub calcula-o ao carregar o ficheiro).
+ */
+export function digestsFromExpandedAssets(html: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  const re = /clipboard-button-sha256:([0-9a-f]{64})"[^>]*aria-label="Copy to clipboard digest for ([^"]+)"/gi;
+  for (let m = re.exec(html); m; m = re.exec(html)) out[m[2]] = m[1].toLowerCase();
+  return out;
+}
+
 export interface SyncResult { platform: Platform; version: string | null; action: 'published' | 'unchanged' | 'skipped'; reason?: string }
 
 /**
@@ -126,7 +138,15 @@ export class ReleaseSyncService implements OnApplicationBootstrap {
       });
       const fromAtom = feed.ok ? releaseFromAtom(await feed.text(), src.tag) : null;
       if (!fromAtom) return { platform: src.platform, version: null, action: 'skipped', reason: `GitHub ${res.status} (feed sem a release)` };
-      rel = { ...fromAtom, assets: [{ name: src.asset, browser_download_url: `https://github.com/${REPO}/releases/download/${src.tag}/${src.asset}` }] };
+      const fileUrl = `https://github.com/${REPO}/releases/download/${src.tag}/${src.asset}`;
+      // Sem a API, o SHA-256 vem da página pública dos ficheiros e o tamanho de um HEAD.
+      const page = await fetch(`https://github.com/${REPO}/releases/expanded_assets/${src.tag}`, {
+        headers: { 'User-Agent': 'lps-vendas-api' }, signal: AbortSignal.timeout(10_000),
+      }).then((r) => (r.ok ? r.text() : '')).catch(() => '');
+      const sha = digestsFromExpandedAssets(page)[src.asset];
+      const head = sha ? await fetch(fileUrl, { method: 'HEAD', redirect: 'follow', headers: { 'User-Agent': 'lps-vendas-api' }, signal: AbortSignal.timeout(10_000) }).catch(() => null) : null;
+      const size = Number(head?.ok ? head.headers.get('content-length') : NaN);
+      rel = { ...fromAtom, assets: [{ name: src.asset, browser_download_url: fileUrl, digest: sha ? `sha256:${sha}` : null, size: Number.isFinite(size) && size > 0 ? size : undefined, state: sha ? 'uploaded' : 'starter' }] };
     } else {
       return { platform: src.platform, version: null, action: 'skipped', reason: `GitHub ${res.status}` };
     }
@@ -135,11 +155,13 @@ export class ReleaseSyncService implements OnApplicationBootstrap {
     const asset = rel.assets?.find((a) => a.name === src.asset);
     if (!asset) return { platform: src.platform, version, action: 'skipped', reason: `ficheiro ${src.asset} em falta` };
     const digest = /^sha256:[0-9a-f]{64}$/i.test(asset.digest ?? '') ? (asset.digest as string).slice(7).toLowerCase() : null;
-    // O CI ainda está a carregar o ficheiro (sem SHA-256 / sem tamanho): NÃO publica
-    // já — senão as apps viam a versão nova «sem verificação» e não se atualizavam
-    // sozinhas. Fica a anterior; a próxima sincronização publica-a completa.
-    // (O feed de recurso, sem a API, não traz o hash: aí publica-se como antes.)
-    if (res.ok && (!digest || !asset.size || (asset.state && asset.state !== 'uploaded'))) {
+    // REGRA PERMANENTE (pedida pelo dono do produto): uma versão SÓ passa a ser
+    // obrigatória (bloquear as anteriores) depois de o instalador estar completo
+    // e verificado — SHA-256 e tamanho. Sem isso as apps abertas mostravam o botão
+    // manual em vez de se atualizarem sozinhas. Fica a anterior; a sincronização
+    // seguinte (2 min, ou o aviso do CI) publica-a completa. Vale também para o
+    // plano B sem a API.
+    if (!digest || !asset.size || (asset.state && asset.state !== 'uploaded')) {
       return { platform: src.platform, version, action: 'skipped', reason: `ficheiro ${src.asset} ainda a carregar` };
     }
 

@@ -156,17 +156,40 @@ describe('ReleaseSyncService — API do GitHub em 403 (auditoria 2026-11-09)', (
     <content type="html">&lt;p&gt;APK. Versão: 1.5.964&lt;/p&gt;</content></entry>
 </feed>`;
 
-  it('lê a versão pelo feed público e publica com o link fixo do ficheiro', async () => {
+  // Página pública dos ficheiros (expanded_assets): traz o SHA-256 de cada ficheiro.
+  const page = (asset: string) => `<a href="/x/releases/download/t/${asset}">${asset}</a> <span class="Truncate-text">sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb</span>
+    <clipboard-copy id="clipboard-button-sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" aria-label="Copy to clipboard digest for ${asset}" type="button" value="sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"></clipboard-copy>`;
+  const fetchSemApi = (comSha: boolean) => jest.fn(async (url: string, init?: { method?: string }) => {
+    if (url.endsWith('/releases.atom')) return { ok: true, status: 200, text: async () => ATOM, headers: { get: (): string | null => null } };
+    if (url.includes('/expanded_assets/')) {
+      const tag = url.split('/').pop()!;
+      const asset = RELEASE_SOURCES.find((x) => x.tag === tag)!.asset;
+      return { ok: true, status: 200, text: async () => (comSha ? page(asset) : '<p>sem ficheiros</p>'), headers: { get: (): string | null => null } };
+    }
+    if (init?.method === 'HEAD') return { ok: true, status: 200, headers: { get: (h: string) => (h === 'content-length' ? '271511171' : null) } };
+    return { ok: false, status: 403, headers: { get: (): string | null => null } };
+  });
+
+  it('API em 403 mas ficheiro verificado na página pública → publica com SHA-256 e tamanho', async () => {
     const rows: Row[] = [];
-    global.fetch = jest.fn(async (url: string) => {
-      if (url.endsWith('/releases.atom')) return { ok: true, status: 200, text: async () => ATOM, headers: { get: (): string | null => null } };
-      return { ok: false, status: 403, headers: { get: (): string | null => null } };
-    }) as never;
+    global.fetch = fetchSemApi(true) as never;
     const out = await new ReleaseSyncService(fakePrisma(rows) as never).sync(true);
     expect(out.map((r) => r.action)).toEqual(['published', 'skipped', 'skipped', 'published', 'skipped', 'skipped', 'skipped']); // o Windows 7, a Loja e o Kwanza não estão no feed de teste
     const win = rows.find((r) => r.platform === 'windows')!;
     expect(win.version).toBe('1.5.966');
     expect(win.mandatory).toBe(true);
     expect(win.fileUrl).toBe('https://github.com/ma134-579006/ndombaxiSystem/releases/download/windows-latest/LPSVendas-Setup-x64.exe');
+    expect((win as Row & { sha256?: string }).sha256).toBe('bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb');
+    expect((win as Row & { fileSize?: number }).fileSize).toBe(271511171);
+  });
+
+  it('REGRA: sem SHA-256 (ficheiro ainda a carregar) NUNCA publica nem bloqueia — fica a anterior', async () => {
+    const rows: Row[] = [
+      { id: 'a', platform: 'windows', version: '1.5.900', published: true, releasedAt: new Date('2026-11-01'), fileUrl: 'x', mandatory: true },
+    ];
+    global.fetch = fetchSemApi(false) as never;
+    const out = await new ReleaseSyncService(fakePrisma(rows) as never).sync(true);
+    expect(out[0]).toMatchObject({ platform: 'windows', action: 'skipped' });
+    expect(rows.filter((r) => r.published).map((r) => r.version)).toEqual(['1.5.900']);
   });
 });
