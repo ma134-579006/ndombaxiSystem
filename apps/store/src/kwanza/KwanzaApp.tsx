@@ -15,7 +15,7 @@ import { Claims, ProductSocial } from './Trust';
 import { CodeBox, TwoFaCard, codeAsk, leftText, useNow, type CodeAsk } from './Security';
 import { CartDrawer, Checkout, ORDER_LABEL, Orders, cart, useCart } from './Shop';
 import { CatStrip, HeroSearch, HowItWorks, KwLogo, PHOTOS, PassField, SaveButton, Skeleton, useSaved, PageTools, PosterCard, PromoCarousel, SecHead, Shops, ThemeButton, useTheme, type HeroSlide, type Poster } from './Vitrine';
-import { banners as loadBanners, platformAds as loadPlatformAds, kw, type PlatformAd, session, shareLink, type Affiliation, type Associate, type Dashboard, type KBanner, type Listing, type PayoutAccount } from './api';
+import { banners as loadBanners, platformAds as loadPlatformAds, KW_PROVINCES, kw, type PlatformAd, session, shareLink, type Affiliation, type Associate, type Dashboard, type KBanner, type Listing, type PayoutAccount } from './api';
 
 /* LPS Kwanza — marketplace de associados com a estrutura do Kikolo Online (cabeçalho por cima
    do anúncio, carrosséis, faixa de ofertas, categorias, descobertas do dia, página de produto com
@@ -155,7 +155,7 @@ export function KwanzaApp() {
     body = list === null ? <KLoader overlay={false} /> : <div className="kk-wrap kv-page"><section className="kv-sec"><SecHead icon={P.heart} title="Guardados" sub={`${mine.length} ${mine.length === 1 ? 'produto' : 'produtos'}`} />{mine.length ? <div className="kk-grid">{mine.map((p) => <div key={p.code}>{card(p)}</div>)}</div> : <div className="kk-empty">Ainda não guardou produtos</div>}</section></div>;
   }
   else if (route.n === 'claims') body = <div className="kk-page"><div className="kk-wrap"><Claims companies={[...new Map((list ?? []).map((l) => [l.companyCode, { code: l.companyCode, name: l.companyName }])).values()]} /></div></div>;
-  else if (route.n === 'search') body = list === null ? <KLoader overlay={false} /> : <div className="kk-page"><div className="kk-wrap"><Search products={products} state={route.s} card={card} onState={(s) => go({ n: 'search', s })} /></div></div>;
+  else if (route.n === 'search') body = list === null ? <KLoader overlay={false} /> : <div className="kk-page"><div className="kk-wrap"><Search products={products} state={route.s} card={card} onState={(s) => go({ n: 'search', s })} popularity={(x) => (x as MP).listing?.views ?? 0} group={{ label: 'Loja', of: (x) => (x as MP).listing?.companyName ?? '' }} /></div></div>;
   else if (route.n === 'product') body = <ProductRoute key={`${route.c}/${route.p}/${route.a ?? ''}/${route.q ?? ''}`} route={route} list={list} sess={sess} go={go} flash={flash} card={card} products={products} />;
   else if (PRIVATE.has(route.n) && sess) body = <Area route={route.n as AreaTab} mine={route.n === 'market' && route.t === 'mine'} chat={route.n === 'msgs' ? route.c : undefined} go={go} token={sess.token} me={sess.associate} flash={flash} products={products} ads={ads} />;
   else body = <Home products={list === null ? null : products} cats={cats} own={own} ads={ads} adGo={adGo} go={go} card={card} buyer={!sess} />;
@@ -317,28 +317,37 @@ function Footer({ go, sess }: { go(r: Route): void; sess: boolean }) {
 /* ───────────── cartão de produto ───────────── */
 function KCard({ p, onOpen, hot, aff }: { p: MP; onOpen(): void; hot?: boolean; aff?: boolean }) {
   const l = p.listing; const d = off(l);
+  const pics = [...new Set([p.imageUrl, ...(p.gallery ?? [])].filter((x): x is string => !!x))];
+  const seller = l.associate?.name ?? l.companyName;
   return (
-    <article className="kk-card">
+    <article className={`kk-card kc${aff ? ' aff' : ''}`}>
       <SaveButton code={p.code} name={p.name} />
-      <button className="kk-card-img" onClick={onOpen} aria-label={p.name} tabIndex={-1}>
+      <button className="kk-card-img kc-img" onClick={onOpen} aria-label={p.name} tabIndex={-1}>
         <Pic p={p} />
-        <span className="kk-card-cart" aria-hidden="true"><I d={P.cart} size={15} /></span>
-        {(l.views ?? 0) > 0 ? <span className="kk-card-views"><I d={P.eye} size={13} />{l.views}</span> : null}
-        {hot ? <span className="kk-card-hot">Em alta</span> : null}
-        <span className="kk-card-pay"><I d={P.truck} size={12} />Entrega pela empresa</span>
-        {d > 0 ? <span className="kk-card-off">-{d}%</span> : null}
+        {pics[1] ? <img className="kc-alt" src={pics[1]} alt="" loading="lazy" decoding="async" /> : null}
+        <span className="kc-tags">
+          {hot ? <span className="kc-tag hot"><I d={P.bolt} size={11} />Em alta</span> : null}
+          {d > 0 ? <span className="kc-tag off">-{d}%</span> : null}
+          {!p.inStock ? <span className="kc-tag out">Esgotado</span> : null}
+        </span>
+        {p.category || pics.length > 1 ? <span className="kc-strip">{p.category ? <span className="kc-strip-t">{p.category}</span> : <span />}{pics.length > 1 ? <span className="kc-strip-n" title={`${pics.length} fotografias`}><I d={P.doc} size={11} />{pics.length}</span> : null}</span> : null}
       </button>
-      <button className="kk-card-body" onClick={onOpen}>
-        <h3>{p.name}</h3>
+      <button className="kk-card-body kc-body" onClick={onOpen}>
         {aff ? <>
           {l.affiliation === 'RESTRICTED' ? <span className="kk-card-restr"><I d={P.close} size={13} /> Afiliação Restrita</span> : null}
-          <small className="kk-card-k">Comissão de até</small><b className="kk-card-com">{kz(com(l))}</b>
-          <small className="kk-card-k">Valor de venda</small><b className="kk-card-val">{kz(l.grossPrice)}</b>
+          <span className="kc-price"><b className="com">{kz(com(l))}</b><small>comissão</small></span>
+          <h3>{p.name}</h3>
+          <span className="kc-meta"><span>Venda {kz(l.grossPrice)}</span><span>{l.commissionPct}%</span></span>
         </> : <>
-          {d > 0 && l.listPrice ? <s className="kk-card-old">{kz(l.listPrice)}</s> : null}
-          <b className="kk-card-price">{kz(l.grossPrice)}</b>
-          <span className="kk-card-ship">{p.inStock ? <><em>Disponível</em> Pronto para <b>envio</b></> : <em className="out">Esgotado</em>}</span>
+          <span className="kc-price"><b>{kz(l.grossPrice)}</b>{d > 0 && l.listPrice ? <s>{kz(l.listPrice)}</s> : null}</span>
+          <h3>{p.name}</h3>
+          <span className="kc-meta"><span className="kc-seller"><I d={P.bag} size={12} />{seller}</span></span>
         </>}
+        <span className="kc-stats">
+          <span title="Visualizações"><I d={P.eye} size={13} />{l.views ?? 0}</span>
+          <span title="Vendidos"><I d={P.cart} size={13} />{l.sold ?? 0}</span>
+          {l.associates ? <span title="Associados"><I d={P.user} size={13} />{l.associates}</span> : <span title="Entrega pela empresa"><I d={P.truck} size={13} /></span>}
+        </span>
       </button>
     </article>
   );
@@ -664,30 +673,134 @@ function Login({ onDone, go }: { onDone(): void; go(r: Route): void }) {
   );
 }
 function Register({ onDone, go }: { onDone(): void; go(r: Route): void }) {
-  const [f, setF] = useState({ name: '', phone: '', email: '', password: '' }); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
-  const [step, setStep] = useState<1 | 2>(1);
-  const next = () => { setErr(null); if (f.name.trim().length < 3) { setErr('Indica o nome completo.'); return; } if (f.phone.replace(/\D/g, '').length < 9) { setErr('Indica um telefone válido.'); return; } setStep(2); };
-  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
-  const submit = async (e: React.FormEvent) => { e.preventDefault(); if (step === 1) { next(); return; } setErr(null); setBusy(true); try { session.set(await kw.register({ ...f, email: f.email || undefined })); onDone(); } catch (er) { setErr(er instanceof ApiError ? er.message : 'Não foi possível criar a conta.'); } finally { setBusy(false); } };
+  const [f, setF] = useState({ nif: '', name: '', phone: '', email: '', password: '', password2: '', province: '' });
+  const [nifOk, setNifOk] = useState<{ name: string } | null>(null);
+  const [nifBusy, setNifBusy] = useState(false);
+  const [nifErr, setNifErr] = useState<string | null>(null);
+  const [nifDown, setNifDown] = useState(false);
+  const [doc, setDoc] = useState<{ url: string; name: string; pdf: boolean } | null>(null);
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
+  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const STEPS = ['Identificação', 'Contacto e senha', 'Onde está'];
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF((x) => ({ ...x, [k]: e.target.value }));
+  const checkNif = async () => {
+    const v = f.nif.replace(/[\s.-]+/g, '');
+    setNifErr(null);
+    if (!/^[A-Za-z0-9]{6,15}$/.test(v)) { setNifErr('Escreva o NIF completo (pelo menos 6 caracteres, sem espaços).'); return; }
+    setNifBusy(true);
+    try {
+      const r = await kw.nif(v);
+      if (r.found) { setNifOk({ name: r.name }); setF((x) => ({ ...x, nif: r.nif, name: r.name, email: x.email || r.email || '' })); }
+      else { setNifErr(r.message); setNifDown(r.reason === 'UNAVAILABLE'); }
+    } catch { setNifErr('Não foi possível confirmar agora. Tente de novo.'); setNifDown(true); }
+    finally { setNifBusy(false); }
+  };
+  const undoNif = () => { setNifOk(null); setF((x) => ({ ...x, name: '' })); setNifErr(null); };
+  const pickDoc = (file: File | undefined) => {
+    setErr(null);
+    if (!file) return;
+    if (!/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(file.type)) { setErr('Escolha uma fotografia (JPEG, PNG, WebP) ou um PDF.'); return; }
+    const pdf = file.type === 'application/pdf';
+    if (pdf && file.size > 5 * 1024 * 1024) { setErr('O PDF passa de 5 MB.'); return; }
+    const rd = new FileReader();
+    rd.onload = () => {
+      const url = String(rd.result);
+      if (pdf || file.size <= 4 * 1024 * 1024) { setDoc({ url, name: file.name, pdf }); return; }
+      // Fotografia grande: reduz para 2400 px em JPEG (como o dabanda)
+      const img = new Image();
+      img.onload = () => {
+        const k = Math.min(1, 2400 / Math.max(img.naturalWidth, img.naturalHeight));
+        const cv = document.createElement('canvas'); cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
+        const ctx = cv.getContext('2d'); if (!ctx) { setErr('Não foi possível ler a fotografia.'); return; }
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.drawImage(img, 0, 0, cv.width, cv.height);
+        const out = cv.toDataURL('image/jpeg', 0.85);
+        if (out.length * 0.75 > 5 * 1024 * 1024) { setErr('A fotografia passa de 5 MB.'); return; }
+        setDoc({ url: out, name: file.name.replace(/\.[^.]+$/, '.jpg'), pdf: false });
+      };
+      img.onerror = () => setErr('Não foi possível ler a fotografia.');
+      img.src = url;
+    };
+    rd.readAsDataURL(file);
+  };
+  const next = () => {
+    setErr(null);
+    if (step === 1) {
+      if (!nifOk && !nifDown) { setErr('Confirme o NIF nas Finanças.'); return; }
+      if (f.name.trim().length < 3) { setErr('Indique o nome completo.'); return; }
+      if (!doc) { setErr('Envie a fotografia ou o PDF do documento de identidade.'); return; }
+      setStep(2); return;
+    }
+    if (!/^9\d{8}$/.test(f.phone.replace(/\D/g, ''))) { setErr('Telemóvel: 9 dígitos, começa por 9.'); return; }
+    if (f.email && !/^\S+@\S+\.\S+$/.test(f.email)) { setErr('Email inválido.'); return; }
+    if (f.password.length < 6) { setErr('A senha tem de ter pelo menos 6 caracteres.'); return; }
+    if (f.password !== f.password2) { setErr('As senhas não coincidem.'); return; }
+    setStep(3);
+  };
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (step < 3) { next(); return; }
+    setErr(null); setBusy(true);
+    try {
+      session.set(await kw.register({ name: f.name.trim(), phone: f.phone.replace(/\D/g, ''), email: f.email || undefined, password: f.password, taxId: f.nif.replace(/[\s.-]+/g, ''), province: f.province || undefined, document: doc!.url }));
+      onDone();
+    } catch (er) { setErr(er instanceof ApiError ? er.message : 'Não foi possível criar a conta.'); }
+    finally { setBusy(false); }
+  };
   return (
     <AuthCard title="Criar conta">
-      <form className="kw-auth-form" onSubmit={(e) => void submit(e)}>
-        <div className="kv-steps"><span>Passo {step} de 2</span><b>{step === 1 ? 'Quem és' : 'Acesso'}</b><i className="on" /><i className={step === 2 ? 'on' : ''} /></div>
+      <form className="kw-auth-form kv-reg" onSubmit={(e) => void submit(e)} noValidate>
+        <div className="kv-steps3" aria-label={`Passo ${step} de 3`}><span>Passo {step} de 3</span><b>{STEPS[step - 1]}</b><span className="kv-steps3-bar">{[1, 2, 3].map((i) => <i key={i} className={i <= step ? 'on' : ''} />)}</span></div>
         {step === 1 ? (
           <div className="kv-step" key="1">
-            <label className="kw-f"><span>Nome completo</span><input value={f.name} onChange={set('name')} autoComplete="name" autoFocus /></label>
-            <label className="kw-f"><span>Telefone</span><span className="kv-tel"><em>+244</em><input value={f.phone} onChange={set('phone')} inputMode="tel" autoComplete="tel-national" placeholder="9XX XXX XXX" /></span></label>
+            <h2 className="kv-reg-t">Dados de quem se associa</h2>
+            <label className="kw-f"><span>NIF</span>
+              <span className="kv-nif"><input value={f.nif} onChange={(e) => { setNifErr(null); setF({ ...f, nif: e.target.value }); }} readOnly={!!nifOk} inputMode="text" autoComplete="off" placeholder="Ex.: 5417123456 ou o nº do BI" aria-invalid={!!nifErr} autoFocus onKeyDown={(e) => { if (e.key === 'Enter' && !nifOk) { e.preventDefault(); void checkNif(); } }} />
+                {nifOk ? null : <button type="button" className="kv-nif-btn" onClick={() => void checkNif()} disabled={nifBusy || !f.nif.trim()}>{nifBusy ? <><i className="kv-spin" aria-hidden="true" />A confirmar…</> : 'Confirmar'}</button>}
+              </span>
+            </label>
+            {nifErr ? <div className="kv-field-err" role="alert">{nifErr}</div> : null}
+            {nifOk ? (
+              <div className="kv-nif-ok" role="status">
+                <span className="kv-nif-ico" aria-hidden="true"><I d={P.check} size={16} /></span>
+                <div><small>NIF confirmado nas Finanças</small><b>{nifOk.name}</b><button type="button" className="kw-link" onClick={undoNif}>Não é este? Alterar o NIF</button></div>
+              </div>
+            ) : nifDown ? (
+              <label className="kw-f"><span>Nome completo</span><input value={f.name} onChange={set('name')} autoComplete="name" /></label>
+            ) : null}
+            <div className="kw-f"><span>Documento de identidade</span>
+              <label className={`kv-upload${doc ? ' has' : ''}`}>
+                <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf,.pdf" onChange={(e) => { pickDoc(e.target.files?.[0]); e.target.value = ''; }} />
+                {doc && !doc.pdf ? <img src={doc.url} alt="" /> : <span className="kv-upload-ico" aria-hidden="true">{doc ? <b>PDF</b> : <I d={P.doc} size={22} />}</span>}
+                <span className="kv-upload-txt"><strong>{doc ? doc.name : 'Tirar fotografia ou escolher ficheiro'}</strong><span>{doc ? 'Trocar' : 'BI ou passaporte · fotografia ou PDF até 5 MB'}</span></span>
+              </label>
+              {doc ? <button type="button" className="kw-link kv-upload-rm" onClick={() => setDoc(null)}>Retirar documento</button> : null}
+            </div>
+          </div>
+        ) : step === 2 ? (
+          <div className="kv-step" key="2">
+            <h2 className="kv-reg-t">Contacto e senha</h2>
+            <label className="kw-f"><span>Número de telemóvel</span><span className="kv-tel"><em>+244</em><input value={f.phone} onChange={set('phone')} inputMode="tel" autoComplete="tel-national" placeholder="9XX XXX XXX" autoFocus /></span></label>
+            <label className="kw-f"><span>Email</span><input type="email" value={f.email} onChange={set('email')} autoComplete="email" /></label>
+            <label className="kw-f"><span>Criar senha</span><PassField value={f.password} onChange={(v) => setF({ ...f, password: v })} autoComplete="new-password" /></label>
+            <label className="kw-f"><span>Repetir a senha</span><PassField value={f.password2} onChange={(v) => setF({ ...f, password2: v })} autoComplete="new-password" /></label>
           </div>
         ) : (
-          <div className="kv-step" key="2">
-            <label className="kw-f"><span>Email (para recuperar a senha)</span><input type="email" value={f.email} onChange={set('email')} autoComplete="email" autoFocus /></label>
-            <label className="kw-f"><span>Senha</span><PassField value={f.password} onChange={(v) => setF({ ...f, password: v })} autoComplete="new-password" /></label>
+          <div className="kv-step" key="3">
+            <h2 className="kv-reg-t">Onde está?</h2>
+            <label className="kw-f"><span>Província <em className="kv-opt">opcional</em></span>
+              <select value={f.province} onChange={set('province')} autoFocus><option value="">Escolher…</option>{KW_PROVINCES.map((x) => <option key={x}>{x}</option>)}</select>
+            </label>
+            <div className="kv-reg-sum">
+              <span><small>Nome</small><b>{f.name}</b>{nifOk ? <em><I d={P.check} size={12} />Finanças</em> : null}</span>
+              <span><small>Telemóvel</small><b>+244 {f.phone}</b></span>
+              <span><small>Documento</small><b>{doc ? doc.name : '—'}</b></span>
+            </div>
           </div>
         )}
         {err ? <div className="kw-err" role="alert">{err}</div> : null}
         <div className="kv-auth-act">
-          {step === 2 ? <button type="button" className="kv-back" onClick={() => { setErr(null); setStep(1); }}>Voltar</button> : null}
-          <button className="kw-btn kw-btn-primary kw-block" disabled={busy}>{busy ? 'Um momento…' : step === 1 ? 'Continuar' : 'Criar conta'}</button>
+          {step > 1 ? <button type="button" className="kv-back" onClick={() => { setErr(null); setStep((step - 1) as 1 | 2); }}><I d={P.back} size={15} /> Voltar</button> : null}
+          <button className="kw-btn kw-btn-primary kw-block" disabled={busy || nifBusy}>{busy ? (step === 3 ? 'A conferir o documento…' : 'Um momento…') : step < 3 ? <>Continuar <I d={P.next} size={15} /></> : 'Criar conta'}</button>
         </div>
         <div className="kw-auth-links"><span>Já tem conta? <button type="button" className="kw-link" onClick={() => go({ n: 'login' })}>Entrar</button></span></div>
       </form>

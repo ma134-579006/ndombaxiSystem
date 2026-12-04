@@ -723,6 +723,13 @@ model KwanzaAssociate {
   code         String   @unique // código pessoal das ligações (6 caracteres)
   photoUrl     String?
   taxId        String?
+  /// Fotografia do documento (opcional, no registo): data URL de imagem.
+  documentUrl  String?
+  /// O nome foi confirmado nas Finanças (AGT) pelo NIF.
+  taxIdVerified Boolean @default(false)
+  /// Documento × NIF, automático: MATCH | MISMATCH | UNCLEAR | PENDING — ver id-check.ts.
+  idCheckStatus String  @default("PENDING")
+  idCheckNote   String?
   province     String?
   municipality String?
   address      String?

@@ -38,10 +38,13 @@ import { KwanzaService } from './kwanza.service';
 import { KwanzaCheckoutController, KwanzaCheckoutService } from './kwanza-checkout';
 import { KwanzaTrustAdminController, KwanzaTrustPublicController, KwanzaTrustService } from './kwanza-trust';
 import { AdminNotificationsController, AdminNotificationsService } from './admin-notifications';
+import { NifLookupService } from './nif-lookup';
+import { IdCheckService } from './id-check';
+import { KwanzaIdentityController } from './kwanza-identity';
 
 @Module({
   imports: [PosModule, SiteModule, PaymentsModule, AiModule, HotelModule, ServiceOrdersModule, ClinicModule, FiscalModule, JwtModule.register({})],
-  controllers: [StorefrontController, OrdersController, CustomerChatController, MarketingController, MembersController, BannersController, AffiliatesController, KwanzaAffiliateController, KwanzaPublicController, KwanzaAdminController, KwanzaTrustPublicController, KwanzaTrustAdminController, KwanzaCheckoutController, KwanzaBannersController, MediaR2Controller, KwanzaMediaController, KwanzaAdsPublicController, KwanzaAdsAdminController, AdminNotificationsController, KwanzaPayoutsPublicController, KwanzaPayoutsAdminController, KwanzaPayoutsSuperController],
+  controllers: [StorefrontController, OrdersController, CustomerChatController, MarketingController, MembersController, BannersController, AffiliatesController, KwanzaAffiliateController, KwanzaPublicController, KwanzaAdminController, KwanzaTrustPublicController, KwanzaTrustAdminController, KwanzaCheckoutController, KwanzaBannersController, MediaR2Controller, KwanzaMediaController, KwanzaIdentityController, KwanzaAdsPublicController, KwanzaAdsAdminController, AdminNotificationsController, KwanzaPayoutsPublicController, KwanzaPayoutsAdminController, KwanzaPayoutsSuperController],
   providers: [
     StorefrontService,
     OrdersService,
@@ -54,6 +57,8 @@ import { AdminNotificationsController, AdminNotificationsService } from './admin
     BannersService,
     AffiliatesService,
     KwanzaService,
+    NifLookupService,
+    IdCheckService,
     KwanzaTrustService,
     KwanzaCheckoutService,
     KwanzaBannersService,

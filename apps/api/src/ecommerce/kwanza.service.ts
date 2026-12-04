@@ -74,7 +74,7 @@ export class KwanzaService implements OnModuleInit {
   }
 
   /* ═══════════════ contas de associado ═══════════════ */
-  async register(p: { name: string; phone: string; email?: string; password: string }) {
+  async register(p: { name: string; phone: string; email?: string; password: string; taxId?: string | null; taxIdVerified?: boolean; province?: string | null; document?: string | null; idCheckStatus?: string; idCheckNote?: string | null }) {
     const name = (p.name ?? '').trim().slice(0, 120);
     const phone = phoneNorm(p.phone ?? '');
     const email = (p.email ?? '').trim().toLowerCase() || null;
@@ -89,8 +89,8 @@ export class KwanzaService implements OnModuleInit {
       const code = genCode();
       try {
         const rows = await this.prisma.$queryRaw<AssociateRow[]>(Prisma.sql`
-          INSERT INTO ${T('kwanza_associates')} (id, name, phone, email, "passwordHash", code, status, "createdAt", "updatedAt")
-          VALUES (gen_random_uuid(), ${name}, ${phone}, ${email}, ${hash}, ${code}, 'ACTIVE', now(), now())
+          INSERT INTO ${T('kwanza_associates')} (id, name, phone, email, "passwordHash", code, status, "taxId", "taxIdVerified", province, "documentUrl", "idCheckStatus", "idCheckNote", "createdAt", "updatedAt")
+          VALUES (gen_random_uuid(), ${name}, ${phone}, ${email}, ${hash}, ${code}, 'ACTIVE', ${p.taxId ?? null}, ${!!p.taxIdVerified}, ${p.province ?? null}, ${p.document ?? null}, ${p.idCheckStatus ?? 'PENDING'}, ${p.idCheckNote ?? null}, now(), now())
           RETURNING id, name, phone, email, code, "photoUrl", "taxId", province, municipality, address, bio, status, "createdAt"`);
         return { token: await this.sign(rows[0]), associate: this.publicAssociate(rows[0]) };
       } catch (e) { if (!String((e as Error).message).includes('code')) throw e; }

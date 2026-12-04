@@ -220,6 +220,7 @@ import type {
   ServiceOrderDetail,
   ServiceOrderRow,
   ServicesDashboard,
+  KwanzaIdentityRow,
 } from './types';
 
 /** IVA dos produtos importados (migração). */
@@ -872,6 +873,10 @@ export const api = {
     get: () => request<MediaStorageView>('GET', '/super-admin/media-storage'),
     save: (d: MediaStorageInput) => request<MediaStorageView>('PUT', '/super-admin/media-storage', d),
     test: () => request<{ ok: boolean; message: string }>('POST', '/super-admin/media-storage/test', {}),
+  },
+  kwanzaIdentity: {
+    list: (status: string, q?: string) => request<{ rows: KwanzaIdentityRow[]; counts: Record<string, number> }>('GET', `/super-admin/kwanza/identity?status=${encodeURIComponent(status)}${q ? `&q=${encodeURIComponent(q)}` : ''}`),
+    document: (id: string) => request<{ document: string }>('GET', `/super-admin/kwanza/identity/${id}/document`),
   },
   kwanzaAds: {
     list: () => request<KwanzaAdRow[]>('GET', '/super-admin/kwanza/ads'),

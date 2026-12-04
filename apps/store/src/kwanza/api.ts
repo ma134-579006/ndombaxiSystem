@@ -63,7 +63,8 @@ const e = encodeURIComponent;
 export const kw = {
   market: (t?: string) => request<Listing[]>('GET', '/kwanza/market', undefined, t),
   view: (c: string, p: string) => request<{ ok: true }>('POST', `/kwanza/market/${e(c)}/${e(p)}/view`),
-  register: (b: { name: string; phone: string; email?: string; password: string }) => request<Session>('POST', '/kwanza/auth/register', b),
+  register: (b: { name: string; phone: string; email?: string; password: string; taxId?: string; province?: string; document?: string }) => request<Session>('POST', '/kwanza/auth/register', b),
+  nif: (nif: string) => request<NifCheck>('POST', '/kwanza/nif', { nif }),
   login: (b: { login: string; password: string; twoFaCode?: string; twoFaResend?: boolean }) => request<Session>('POST', '/kwanza/auth/login', b),
   recover: (login: string, via?: 'EMAIL' | 'WHATSAPP') => request<{ sent: true; viaEmail: boolean; via: 'EMAIL' | 'WHATSAPP' | null; to: string | null; twoFa: boolean }>('POST', '/kwanza/auth/recover', { login, via }),
   recoverConfirm: (b: { login: string; code: string; password: string; twoFaCode?: string; twoFaResend?: boolean }) => request<{ ok: true }>('POST', '/kwanza/auth/recover/confirm', b),
@@ -128,3 +129,6 @@ export const banners = () => request<KBanner[]>('GET', '/kwanza/banners');
 /** Publicidade do próprio LPS Kwanza (Super Admin). */
 export interface PlatformAd { id: string; slot: 'HERO' | 'MAIN' | 'MID'; title: string; subtitle: string; buttonLabel: string; link: string; tone: string; image: string | null }
 export const platformAds = () => request<PlatformAd[]>('GET', '/kwanza/ads');
+
+export type NifCheck = { found: true; nif: string; name: string; email: string | null; active: boolean } | { found: false; reason: 'INVALID' | 'NOT_FOUND' | 'UNAVAILABLE'; message: string };
+export const KW_PROVINCES = ['Bengo', 'Benguela', 'Bié', 'Cabinda', 'Cuando', 'Cuanza Norte', 'Cuanza Sul', 'Cubango', 'Cunene', 'Huambo', 'Huíla', 'Icolo e Bengo', 'Luanda', 'Lunda Norte', 'Lunda Sul', 'Malanje', 'Moxico', 'Moxico Leste', 'Namibe', 'Uíge', 'Zaire'];

@@ -1614,3 +1614,5 @@ export interface AccProductLines { from: string; to: string; rows: AccProductLin
 export interface AccDailySales { from: string; to: string; rows: { store_name: string; code: string; description: string; qty: number; net: number; gross: number }[] }
 export interface AccPaymentTypes { from: string; to: string; rows: { store_name: string; register: string; method: string; count: number; total: number }[] }
 export interface AccSupplierTaxMap { from: string; to: string; rows: { rate: number; label: string; products: number; iva: number; base: number; total: number }[] }
+
+export interface KwanzaIdentityRow { id: string; name: string; phone: string; code: string; taxId: string | null; taxIdVerified: boolean; idCheckStatus: string; idCheckNote: string | null; status: string; province: string | null; createdAt: string; hasDocument: boolean }
