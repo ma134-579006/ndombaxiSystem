@@ -1433,6 +1433,14 @@ export interface ServicesDashboard {
   mechanic?: { scheduledToday: number; awaitingApproval: number; avgWorkMinutes: number };
 }
 
+// ── Publicidade do LPS Kwanza (Super Admin) ──────────────────
+export type KwanzaAdSlot = 'HERO' | 'MAIN' | 'MID';
+export interface KwanzaAdInput { slot: KwanzaAdSlot; title: string; subtitle: string; buttonLabel: string; link: string; tone: string; sortOrder: number; active: boolean; image?: string }
+export interface KwanzaAdRow extends Omit<KwanzaAdInput, 'image'> { id: string; image: string | null }
+
+export interface MediaStorageView { enabled: boolean; accountId: string; bucket: string; publicBase: string; accessKeyId: string; hasSecret: boolean; objects: number; bytes: number; pending: number }
+export interface MediaStorageInput { enabled: boolean; accountId: string; bucket: string; publicBase: string; accessKeyId: string; secret?: string }
+
 // ── Backup completo da base de dados (Super Admin) ───────────
 export interface PlatformBackupRunRow {
   id: string; kind: 'MANUAL' | 'AUTO'; status: 'RUNNING' | 'OK' | 'FAILED'; startedAt: string; finishedAt: string | null;
@@ -1606,3 +1614,5 @@ export interface AccProductLines { from: string; to: string; rows: AccProductLin
 export interface AccDailySales { from: string; to: string; rows: { store_name: string; code: string; description: string; qty: number; net: number; gross: number }[] }
 export interface AccPaymentTypes { from: string; to: string; rows: { store_name: string; register: string; method: string; count: number; total: number }[] }
 export interface AccSupplierTaxMap { from: string; to: string; rows: { rate: number; label: string; products: number; iva: number; base: number; total: number }[] }
+
+export interface KwanzaIdentityRow { id: string; name: string; phone: string; code: string; taxId: string | null; taxIdVerified: boolean; idCheckStatus: string; idCheckNote: string | null; status: string; province: string | null; createdAt: string; hasDocument: boolean }

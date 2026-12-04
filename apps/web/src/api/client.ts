@@ -180,7 +180,7 @@ import type {
   SecurityView,
   PayoutsView,
   KwanzaRules,
-  PlatformBackupOverview,
+  PlatformBackupOverview, KwanzaAdRow, KwanzaAdInput, MediaStorageView, MediaStorageInput,
   FiscalEngineOverview, FiscalEngineCompanyDetail, FiscalEngineCatalog, FiscalEngineDocSummary, FiscalEngineDocRow, FiscalEngineDocDetail, FiscalEngineTenantStatus, FiscalEngineBadge, FiscalEngineSyncResult, FiscalEngineSaft,
   ChatContact,
   ChatMessage,
@@ -220,6 +220,7 @@ import type {
   ServiceOrderDetail,
   ServiceOrderRow,
   ServicesDashboard,
+  KwanzaIdentityRow,
 } from './types';
 
 /** IVA dos produtos importados (migração). */
@@ -866,6 +867,22 @@ export const api = {
     get: () => request<MailConfigView>('GET', '/super-admin/mail'),
     save: (dto: MailConfigInput) => request<MailConfigView>('PUT', '/super-admin/mail', dto),
     test: (to: string) => request<{ ok: boolean; message: string }>('POST', '/super-admin/mail/test', { to }),
+  },
+
+  mediaStorage: {
+    get: () => request<MediaStorageView>('GET', '/super-admin/media-storage'),
+    save: (d: MediaStorageInput) => request<MediaStorageView>('PUT', '/super-admin/media-storage', d),
+    test: () => request<{ ok: boolean; message: string }>('POST', '/super-admin/media-storage/test', {}),
+  },
+  kwanzaIdentity: {
+    list: (status: string, q?: string) => request<{ rows: KwanzaIdentityRow[]; counts: Record<string, number> }>('GET', `/super-admin/kwanza/identity?status=${encodeURIComponent(status)}${q ? `&q=${encodeURIComponent(q)}` : ''}`),
+    document: (id: string) => request<{ document: string }>('GET', `/super-admin/kwanza/identity/${id}/document`),
+  },
+  kwanzaAds: {
+    list: () => request<KwanzaAdRow[]>('GET', '/super-admin/kwanza/ads'),
+    create: (d: KwanzaAdInput) => request<KwanzaAdRow[]>('POST', '/super-admin/kwanza/ads', d),
+    update: (id: string, d: KwanzaAdInput) => request<KwanzaAdRow[]>('PUT', `/super-admin/kwanza/ads/${id}`, d),
+    remove: (id: string) => request<KwanzaAdRow[]>('DELETE', `/super-admin/kwanza/ads/${id}`),
   },
 
   // ── Backup COMPLETO da base de dados — Super Admin ───────────

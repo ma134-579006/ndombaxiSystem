@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Headers, Param, Patch, Post, Put, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Headers, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 const CODE_THROTTLE = { default: { limit: 12, ttl: 60_000 } };
@@ -10,8 +10,20 @@ import { Role } from '../rbac/roles.enum';
 import { TenantContext } from '../tenancy/tenant-context';
 import { PrismaService } from '../prisma/prisma.service';
 import { KwanzaService } from './kwanza.service';
+import { originOf, withMediaUrls } from './kwanza-media';
+import { MediaR2Service } from './media-r2';
+import { NifLookupService, cleanNif, parseIdDocument } from './nif-lookup';
+import { IdCheckService, noteOf } from './id-check';
 
-class RegisterDto { @IsString() @MaxLength(120) name!: string; @IsString() @MaxLength(20) phone!: string; @IsOptional() @IsString() @MaxLength(160) email?: string; @IsString() @MaxLength(100) password!: string; }
+export const KW_PROVINCES = ['Bengo', 'Benguela', 'Bié', 'Cabinda', 'Cuando', 'Cuanza Norte', 'Cuanza Sul', 'Cubango', 'Cunene', 'Huambo', 'Huíla', 'Icolo e Bengo', 'Luanda', 'Lunda Norte', 'Lunda Sul', 'Malanje', 'Moxico', 'Moxico Leste', 'Namibe', 'Uíge', 'Zaire'];
+
+class RegisterDto {
+  @IsString() @MaxLength(120) name!: string; @IsString() @MaxLength(20) phone!: string; @IsOptional() @IsString() @MaxLength(160) email?: string; @IsString() @MaxLength(100) password!: string;
+  @IsString() @MaxLength(20) taxId!: string; @IsOptional() @IsIn(KW_PROVINCES) province?: string;
+  /** Documento de identidade (obrigatório): fotografia JPEG/PNG/WebP ou PDF, até 5 MB. */
+  @IsString() @MaxLength(7_000_000) document!: string;
+}
+class NifDto { @IsString() @MaxLength(20) nif!: string; }
 class LoginDto { @IsString() @MaxLength(160) login!: string; @IsString() @MaxLength(100) password!: string; @IsOptional() @IsString() @MaxLength(10) twoFaCode?: string; @IsOptional() @IsBoolean() twoFaResend?: boolean; }
 class ProfileDto {
   @IsOptional() @IsString() @MaxLength(120) name?: string; @IsOptional() @IsString() @MaxLength(160) email?: string;
@@ -37,10 +49,29 @@ class WithdrawDto { @IsString() @MaxLength(60) companyCode!: string; @Type(() =>
 @Public()
 @Controller('kwanza')
 export class KwanzaPublicController {
-  constructor(private readonly k: KwanzaService) {}
+  constructor(private readonly k: KwanzaService, private readonly r2: MediaR2Service, private readonly nifs: NifLookupService, private readonly ids: IdCheckService) {}
 
-  @Post('auth/register') @ApiOperation({ summary: 'Cria conta de associado' })
-  register(@Body() d: RegisterDto) { return this.k.register(d); }
+  @Throttle({ default: { limit: 10, ttl: 60_000 } }) @Post('nif') @ApiOperation({ summary: 'Confirma o NIF nas Finanças (AGT) e devolve o nome oficial' })
+  async nif(@Body() d: NifDto) {
+    const r = await this.nifs.lookup(d.nif);
+    if (r.found) return { found: true, nif: r.info.nif, name: r.info.name, email: r.info.email, active: r.info.active };
+    return { found: false, reason: r.reason, message: r.reason === 'INVALID' ? 'Escreva o NIF completo (6 a 15 letras ou números).' : r.reason === 'NOT_FOUND' ? 'NIF não encontrado nas Finanças. Verifique o número.' : 'As Finanças não responderam. Pode continuar e escrever o nome.' };
+  }
+
+  @Throttle({ default: { limit: 8, ttl: 60_000 } }) @Post('auth/register') @ApiOperation({ summary: 'Cria conta de associado' })
+  async register(@Body() d: RegisterDto) {
+    if (!d.taxId?.trim()) throw new BadRequestException('Indique o NIF.');
+    const doc = parseIdDocument(d.document);
+    let name = d.name; let taxId: string; let verified = false;
+    const r = await this.nifs.lookup(d.taxId);
+    if (!r.found && r.reason !== 'UNAVAILABLE') throw new BadRequestException(r.reason === 'INVALID' ? 'NIF inválido.' : 'NIF não encontrado nas Finanças. Verifique o número.');
+    if (r.found) { name = r.info.name; taxId = r.info.nif; verified = true; } else taxId = cleanNif(d.taxId);
+    const document = doc;
+    const idc = await this.ids.check(doc, { name, nif: taxId });
+    if (idc.status === 'MISMATCH') throw new BadRequestException('O documento enviado não corresponde ao NIF. Envie o documento de identidade do titular do NIF.');
+    if (idc.status === 'UNCLEAR') throw new BadRequestException('Não conseguimos ler o documento. Envie uma fotografia nítida da frente do documento, sem reflexos e com o nome e o número visíveis.');
+    return this.k.register({ name, phone: d.phone, email: d.email, password: d.password, taxId, taxIdVerified: verified, province: d.province ?? null, document, idCheckStatus: idc.status, idCheckNote: noteOf(idc) });
+  }
   @Post('auth/login') @ApiOperation({ summary: 'Entrar (telefone ou email + senha)' })
   login(@Body() d: LoginDto) { return this.k.login(d); }
   @Post('auth/recover') @ApiOperation({ summary: 'Pede o código para recuperar a senha (email)' })
@@ -49,10 +80,12 @@ export class KwanzaPublicController {
   recoverConfirm(@Body() d: RecoverConfirmDto) { return this.k.recoverConfirm(d.login, d.code, d.password, d.twoFaCode, d.twoFaResend === true); }
 
   @Get('market') @ApiOperation({ summary: 'Produtos de todas as empresas no marketplace' })
-  async market(@Headers('authorization') a?: string) {
+  async market(@Headers('authorization') a?: string, @Headers('host') host?: string) {
     // Com sessão de associado válida → catálogo completo (para se afiliar); sem → só as publicações dos associados.
     const isAssociate = a ? await this.k.verify(a).then(() => true, () => false) : false;
-    return this.k.market(isAssociate);
+    const rows = await this.k.market(isAssociate);
+    const origin = originOf(host);
+    return origin ? withMediaUrls(rows as never[], origin, await this.r2.resolver().catch(() => null)) : rows;
   }
   @Post('market/:companyCode/:productCode/view') @ApiOperation({ summary: 'Conta uma visualização' })
   view(@Param('companyCode') c: string, @Param('productCode') p: string) { return this.k.view(c, p); }

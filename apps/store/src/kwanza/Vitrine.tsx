@@ -1,0 +1,235 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import './vitrine.css';
+import { I, P, Pic } from '../members/parts';
+import type { CatalogProduct } from '../api/types';
+
+/* Montra do LPS Kwanza: topo com pesquisa, cartazes, faixa de categorias, lojas e «como funciona».
+   Desenho, cores, textos e cartazes do LPS Kwanza. */
+
+const still = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** Índice que avança sozinho; pára com o rato/foco em cima, com o separador escondido e com movimento reduzido. */
+function useRotate(n: number, ms: number) {
+  const [i, setI] = useState(0);
+  const [hold, setHold] = useState(false);
+  useEffect(() => { if (i >= n) setI(0); }, [i, n]);
+  useEffect(() => {
+    if (n < 2 || hold || still()) return;
+    const t = window.setInterval(() => { if (!document.hidden) setI((x) => (x + 1) % n); }, ms);
+    return () => window.clearInterval(t);
+  }, [n, hold, ms]);
+  return { i: n ? i % n : 0, setI, hold: setHold };
+}
+
+export interface HeroSlide { id: string; image: string | null; caption: string; href?: string }
+export function HeroSearch({ slides, cats, popular, onSearch }: { slides: HeroSlide[]; cats: string[]; popular: string[]; onSearch(q: string, cat?: string): void }) {
+  const [q, setQ] = useState('');
+  const [cat, setCat] = useState('');
+  const { i, setI } = useRotate(slides.length, 6000);
+  return (
+    <section className="kv-hero" aria-label="Pesquisar no LPS Kwanza">
+      {slides.map((s, k) => (
+        <div key={s.id} className={`kv-hero-bg${k === i ? ' on' : ''}${s.image ? '' : ' art'}`} aria-hidden="true">
+          {s.image && (k === i || k === (i + 1) % slides.length || k === (i + slides.length - 1) % slides.length) ? <img src={s.image} alt="" /> : null}
+        </div>
+      ))}
+      <svg className="kv-arcs" viewBox="0 0 260 260" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="60" cy="200" r="50" /><circle cx="60" cy="200" r="84" /><circle cx="60" cy="200" r="118" /><circle cx="60" cy="200" r="152" /></svg>
+      <div className="kv-hero-in">
+        <h1>Compra às lojas de Angola, <em>num só sítio</em>.</h1>
+        <form className="kv-find" role="search" onSubmit={(e) => { e.preventDefault(); onSearch(q.trim(), cat || undefined); }}>
+          <label className="kv-find-q"><I d={P.search} size={18} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Que produto procuras?" aria-label="Produto" /></label>
+          <label className="kv-find-c"><I d={P.grid} size={17} />
+            <select value={cat} onChange={(e) => setCat(e.target.value)} aria-label="Categoria"><option value="">Todas</option>{cats.map((c) => <option key={c} value={c}>{c}</option>)}</select>
+          </label>
+          <button><I d={P.search} size={17} /> Pesquisar</button>
+        </form>
+        {popular.length ? <div className="kv-pop"><span>Populares:</span>{popular.map((c) => <button key={c} onClick={() => onSearch('', c)}>{c}</button>)}</div> : null}
+      </div>
+      {slides[i]?.caption ? <small className="kv-hero-cap" key={slides[i].id}>{slides[i].href ? <a href={slides[i].href} target="_blank" rel="noopener noreferrer">{slides[i].caption}</a> : slides[i].caption}</small> : null}
+      {slides.length > 1 ? <div className="kv-dots">{slides.map((s, k) => <button key={s.id} className={k === i ? 'on' : ''} onClick={() => setI(k)} aria-label={`Imagem ${k + 1}`} />)}</div> : null}
+    </section>
+  );
+}
+
+export interface Poster { id: string; image: string | null; title: string; subtitle?: string | null; cta?: string | null; tone?: string; photo?: string; onClick(): void }
+/** Cartaz: imagem inteira, ou composto (texto + fotografia). */
+export function PosterCard({ p, tabIndex }: { p: Poster; tabIndex?: number }) {
+  return (
+    <button className={`kv-poster t-${p.tone || 'blue'}${p.image ? ' img' : ''}`} onClick={p.onClick} tabIndex={tabIndex} aria-label={p.title}>
+      {p.image ? <img src={p.image} alt="" loading="lazy" /> : (
+        <>
+          <span className="kv-poster-t"><strong>{p.title}</strong>{p.subtitle ? <small>{p.subtitle}</small> : null}{p.cta ? <em>{p.cta} <I d={P.next} size={14} /></em> : null}</span>
+          {p.photo ? <span className="kv-poster-p" aria-hidden="true"><img src={p.photo} alt="" loading="lazy" /></span> : null}
+        </>
+      )}
+    </button>
+  );
+}
+
+export function PromoCarousel({ posters }: { posters: Poster[] }) {
+  const { i, setI, hold } = useRotate(posters.length, 5200);
+  const [full, setFull] = useState<string | null>(null);
+  const dlg = useRef<HTMLDialogElement | null>(null);
+  const touch = useRef<number | null>(null);
+  const n = posters.length;
+  const step = useCallback((d: number) => setI((x) => (x + d + n) % n), [n, setI]);
+  useEffect(() => { const d = dlg.current; if (!d || !d.showModal) return; if (full && !d.open) d.showModal(); if (!full && d.open) d.close(); }, [full]);
+  if (!n) return null;
+  return (
+    <section className="kv-promo" aria-roledescription="carrossel" aria-label="Publicidade" onMouseEnter={() => hold(true)} onMouseLeave={() => hold(false)} onFocus={() => hold(true)} onBlur={() => hold(false)}
+      onTouchStart={(e) => { touch.current = e.touches[0].clientX; }}
+      onTouchEnd={(e) => { const s = touch.current; touch.current = null; if (s == null) return; const d = e.changedTouches[0].clientX - s; if (Math.abs(d) > 40) step(d < 0 ? 1 : -1); }}>
+      <div className="kv-promo-track" style={{ transform: `translateX(-${i * 100}%)` }}>
+        {posters.map((p, k) => (
+          <div className="kv-promo-it" key={p.id} aria-hidden={k !== i}>
+            {p.image ? <img className="kv-promo-blur" src={p.image} alt="" aria-hidden="true" loading="lazy" /> : null}
+            <PosterCard p={p} tabIndex={k === i ? 0 : -1} />
+          </div>
+        ))}
+      </div>
+      {n > 1 ? (
+        <>
+          <button className="kv-arrow l" onClick={() => step(-1)} aria-label="Anterior"><I d={P.back} size={20} /></button>
+          <button className="kv-arrow r" onClick={() => step(1)} aria-label="Seguinte"><I d={P.next} size={20} /></button>
+          <div className="kv-dots">{posters.map((p, k) => <button key={p.id} className={k === i ? 'on' : ''} onClick={() => setI(k)} aria-label={`Anúncio ${k + 1}`} />)}</div>
+        </>
+      ) : null}
+      {posters[i]?.image ? (
+        <button className="kv-full" onClick={() => setFull(posters[i].image)} aria-label="Ver em ecrã inteiro">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
+        </button>
+      ) : null}
+      <dialog ref={dlg} className="kv-lightbox" onClose={() => setFull(null)} onClick={() => setFull(null)} aria-label="Anúncio em ecrã inteiro">
+        {full ? <><img src={full} alt="" /><button aria-label="Fechar"><I d={P.close} size={22} /></button></> : null}
+      </dialog>
+    </section>
+  );
+}
+
+export function SecHead({ icon, title, sub, more }: { icon: string; title: string; sub?: string; more?: () => void }) {
+  return <header className="kv-sec-h"><div><h2><I d={icon} size={17} />{title}</h2>{sub ? <small>{sub}</small> : null}</div>{more ? <button onClick={more}>Ver todos <I d={P.next} size={14} /></button> : null}</header>;
+}
+
+export function CatStrip({ items, onPick }: { items: Array<{ name: string; n: number; pic: React.ReactNode }>; onPick(name: string): void }) {
+  return <div className="kv-cats">{items.map((c) => <button key={c.name} className="kv-cat" onClick={() => onPick(c.name)}><span className="kv-cat-ic">{c.pic}</span><b>{c.name}</b>{c.n ? <small>{c.n} {c.n === 1 ? 'produto' : 'produtos'}</small> : null}</button>)}</div>;
+}
+
+export function Shops({ items, onPick }: { items: Array<{ code: string; name: string; n: number; img: CatalogProduct }>; onPick(name: string): void }) {
+  return <div className="kv-shops">{items.map((s) => <button key={s.code} className="kv-shop" onClick={() => onPick(s.name)}><span><Pic p={s.img} /></span><b>{s.name}</b><i>Empresa</i><small>{s.n} {s.n === 1 ? 'produto' : 'produtos'}</small><em>Ver loja</em></button>)}</div>;
+}
+
+export function HowItWorks({ buyer, onStart }: { buyer: boolean; onStart(): void }) {
+  const steps: Array<[string, string, string]> = [[P.search, 'Procura', 'Produtos de várias empresas'], [P.share, 'Partilha', 'A tua ligação de associado'], [P.card, 'Recebe', 'Comissão de cada venda']];
+  return (
+    <section className="kv-how kw-reveal">
+      <ol>{steps.map(([ic, t, d], k) => <li key={t}><span><I d={ic} size={22} /></span><b>{k + 1}. {t}</b><small>{d}</small></li>)}</ol>
+      <button onClick={onStart}>{buyer ? 'Ser associado' : 'Ir para o mercado'} <I d={P.next} size={15} /></button>
+    </section>
+  );
+}
+
+/* ───────────── modo claro/escuro e botões flutuantes ───────────── */
+export type Theme = 'light' | 'dark';
+const THEME_KEY = 'ndx:kwanza_theme';
+export function useTheme(): [Theme, (t: Theme) => void] {
+  const [t, setT] = useState<Theme>(() => { try { return localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light'; } catch { return 'light'; } });
+  const set = useCallback((x: Theme) => { setT(x); try { localStorage.setItem(THEME_KEY, x); } catch { /* sem armazenamento */ } }, []);
+  return [t, set];
+}
+export function ThemeButton({ theme, onChange }: { theme: Theme; onChange(t: Theme): void }) {
+  const dark = theme === 'dark';
+  return (
+    <button type="button" className="kk-strip-btn" onClick={() => onChange(dark ? 'light' : 'dark')} aria-label={dark ? 'Mudar para modo claro' : 'Mudar para modo escuro'}>
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {dark ? <path d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4" /> : <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />}
+      </svg>
+      <span className="kk-hide-xs">{dark ? 'Claro' : 'Escuro'}</span>
+    </button>
+  );
+}
+
+/** Partilhar a página e voltar ao topo. */
+export function PageTools({ onCopied }: { onCopied(): void }) {
+  const [down, setDown] = useState(false);
+  useEffect(() => { const on = () => setDown(window.scrollY > 500); on(); window.addEventListener('scroll', on, { passive: true }); return () => window.removeEventListener('scroll', on); }, []);
+  const share = async () => {
+    try {
+      if (navigator.share) { await navigator.share({ title: document.title, url: location.href }); return; }
+      await navigator.clipboard.writeText(location.href); onCopied();
+    } catch { /* cancelado */ }
+  };
+  return (
+    <div className="kv-tools">
+      {down ? <button onClick={() => window.scrollTo({ top: 0, behavior: still() ? 'auto' : 'smooth' })} aria-label="Voltar ao topo"><I d={P.up} size={20} /></button> : null}
+      <button onClick={() => void share()} aria-label="Partilhar esta página"><I d={P.share} size={19} /></button>
+    </div>
+  );
+}
+
+/* ───────────── logótipo ─────────────
+   O K abre-se numa curva de rio (o Kwanza) e num caminho para cima; nome em duas cores e
+   as três acções do marketplace por baixo. */
+export function KwLogo() {
+  return (
+    <span className="kv-logo">
+      <svg className="kv-logo-m" width="46" height="46" viewBox="0 0 48 48" aria-hidden="true">
+        <rect width="48" height="48" rx="11" fill="#fff" />
+        <path d="M12 9.5h6.4v29H12z" fill="#0b2a6f" />
+        <path d="M19.4 24.6C24 23.4 28.6 18 29.6 9.5h7.1c-.8 9.6-5.6 16.2-12.1 18.6z" fill="#0b2a6f" />
+        <path d="M22.2 27.2c5.2-.5 10 2.6 14.8 11.3h-7.6c-2.8-5.2-5.5-7.7-9.2-8.4z" fill="#f0a500" />
+      </svg>
+      <span className="kv-logo-t"><b><span>LPS</span>Kwanza</b>
+        <svg className="kv-logo-a" viewBox="0 0 120 6" preserveAspectRatio="none" aria-hidden="true"><path d="M1 5C34 .6 86 .6 119 3.6" fill="none" stroke="#f0a500" strokeWidth="1.8" strokeLinecap="round" /></svg>
+        <small>Compra<i /> Partilha<i /> Ganha</small>
+      </span>
+    </span>
+  );
+}
+
+/** Senha com botão para mostrar. */
+export function PassField({ value, onChange, autoComplete }: { value: string; onChange(v: string): void; autoComplete: string }) {
+  const [show, setShow] = useState(false);
+  return (
+    <span className="kv-pass">
+      <input type={show ? 'text' : 'password'} value={value} onChange={(e) => onChange(e.target.value)} autoComplete={autoComplete} />
+      <button type="button" onClick={() => setShow((x) => !x)} aria-label={show ? 'Esconder senha' : 'Mostrar senha'} aria-pressed={show}><I d={P.eye} size={18} /></button>
+    </span>
+  );
+}
+
+/* ───────────── guardados (neste aparelho) ───────────── */
+export const PHOTOS: HeroSlide[] = [
+  { id: 'baia', image: '/kwanza-fotos/baia-luanda.jpg', caption: 'Baía de Luanda · Fabio Vanin, CC BY-SA 3.0', href: 'https://commons.wikimedia.org/wiki/File:Marginal_Avenida_4_de_Fevreiro_Luanda_March_2013_05_(cropped).JPG' },
+  { id: 'ponte', image: '/kwanza-fotos/ponte-kwanza.jpg', caption: 'Rio Kwanza · Patyfessora, CC BY-SA 4.0', href: 'https://commons.wikimedia.org/wiki/File:Bridge_over_Kwanza_River.jpg' },
+  { id: 'marginal', image: '/kwanza-fotos/marginal-luanda.jpg', caption: 'Marginal de Luanda · Fabio Vanin, CC BY-SA 3.0', href: 'https://commons.wikimedia.org/wiki/File:Marginal_Avenida_4_de_Fevreiro_Luanda_March_2013_01.JPG' },
+  { id: 'belas-shopping', image: '/kwanza-fotos/belas-shopping.jpg', caption: 'Belas Shopping, Luanda · L.Willms, CC BY-SA 3.0', href: 'https://commons.wikimedia.org/wiki/File:Luanda-Sul_Talatona_Belas-Shopping_19.JPG' },
+  { id: 'palmeiras-luanda', image: '/kwanza-fotos/palmeiras-luanda.jpg', caption: 'Marginal de Luanda · Fabio Vanin, CC BY-SA 3.0', href: 'https://commons.wikimedia.org/wiki/File:Marginal_Avenida_4_de_Fevreiro_Luanda_March_2013_(cropped).JPG' },
+  { id: 'banco-nacional', image: '/kwanza-fotos/banco-nacional.jpg', caption: 'Baixa de Luanda · Fabio Vanin, CC BY-SA 3.0', href: 'https://commons.wikimedia.org/wiki/File:Marginal_Avenida_4_de_Fevreiro_Luanda_March_2013_14.JPG' },
+  { id: 'torres-luanda', image: '/kwanza-fotos/torres-luanda.jpg', caption: 'Luanda · Fabio Vanin, CC BY-SA 3.0', href: 'https://commons.wikimedia.org/wiki/File:Marginal_Avenida_4_de_Fevreiro_Luanda_March_2013_03_(cropped).JPG' },
+  { id: 'lubango', image: '/kwanza-fotos/lubango.jpg', caption: 'Lubango · Erik Kristensen, CC BY 2.0', href: 'https://commons.wikimedia.org/wiki/File:Lubango_sight.jpg' },
+  { id: 'frescos', image: '/kwanza-fotos/frescos.jpg', caption: 'Frescos · Bdx, CC0', href: 'https://commons.wikimedia.org/wiki/File:Rimi_supermarket_at_Kaunas_Mega_mall,_2025,_produce_section.jpg' },
+  { id: 'calcado', image: '/kwanza-fotos/calcado.jpg', caption: 'Calçado · Tomascastelazo, CC BY-SA 4.0', href: 'https://commons.wikimedia.org/wiki/File:Shoes_in_a_spanish_shoe_store.jpg' },
+  { id: 'galeria', image: '/kwanza-fotos/galeria.jpg', caption: 'Galeria comercial · Andre Carrotflower, CC BY-SA 3.0', href: 'https://commons.wikimedia.org/wiki/File:MarketArcadeInterior.JPG' },
+];
+const SAVED_KEY = 'ndx:kwanza_saved';
+const readSaved = (): string[] => { try { const v: unknown = JSON.parse(localStorage.getItem(SAVED_KEY) ?? '[]'); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, 200) : []; } catch { return []; } };
+export function useSaved(): [string[], (code: string) => void] {
+  const [v, setV] = useState<string[]>(readSaved);
+  useEffect(() => { const on = () => setV(readSaved()); window.addEventListener('kwanza:saved', on); window.addEventListener('storage', on); return () => { window.removeEventListener('kwanza:saved', on); window.removeEventListener('storage', on); }; }, []);
+  const toggle = useCallback((code: string) => {
+    const now = readSaved();
+    try { localStorage.setItem(SAVED_KEY, JSON.stringify(now.includes(code) ? now.filter((x) => x !== code) : [code, ...now].slice(0, 200))); } catch { /* sem armazenamento */ }
+    window.dispatchEvent(new Event('kwanza:saved'));
+  }, []);
+  return [v, toggle];
+}
+export function SaveButton({ code, name }: { code: string; name: string }) {
+  const [saved, toggle] = useSaved();
+  const on = saved.includes(code);
+  return <button type="button" className={`kv-save${on ? ' on' : ''}`} onClick={() => toggle(code)} aria-pressed={on} aria-label={`${on ? 'Retirar dos guardados' : 'Guardar'}: ${name}`}><I d={P.heart} size={18} /></button>;
+}
+
+/** Lugar dos produtos enquanto a lista não chega. */
+export function Skeleton({ n = 6 }: { n?: number }) {
+  return <div className="kk-grid kv-skel" role="status" aria-label="A carregar">{Array.from({ length: n }, (_, i) => <div key={i}><i /><b /><b /></div>)}</div>;
+}

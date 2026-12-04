@@ -1,0 +1,34 @@
+/* Super Admin → Identidade LPS Kwanza */
+.ki-top { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.ki-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.ki-tabs button { border: 1px solid var(--line, #e3e8f0); background: var(--panel, #fff); color: inherit; border-radius: 999px; padding: 6px 12px; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.ki-tabs button.on { background: #0b2447; border-color: #0b2447; color: #fff; }
+.ki-tabs i { font-style: normal; font-size: 11px; font-weight: 700; background: rgba(240, 165, 0, .9); color: #1b1403; border-radius: 999px; padding: 0 6px; }
+.ki-q { flex: 1 1 220px; max-width: 360px; min-width: 0; box-sizing: border-box; }
+.ki-list { display: grid; gap: 8px; }
+.ki-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.3fr) auto auto; gap: 12px; align-items: center; text-align: left; width: 100%; cursor: pointer; font: inherit; color: inherit; }
+.ki-who, .ki-nif { display: grid; gap: 2px; min-width: 0; }
+.ki-who b, .ki-nif b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ki-who small, .ki-nif small, .ki-date { color: var(--muted, #6b7690); font-size: 12px; }
+.ki-nif em { font-style: normal; font-size: 11px; font-weight: 700; color: #1f7a4d; }
+.ki-st { font-size: 12px; font-weight: 700; border-radius: 999px; padding: 3px 10px; white-space: nowrap; background: #eef1f5; color: #3d4a63; }
+.ki-st.match { background: #e6f6ee; color: #1f7a4d; }
+.ki-st.mismatch, .ki-st.unclear { background: #fde8ec; color: #b4233b; }
+.ki-st.pending { background: #fff4dc; color: #8a5a00; }
+.ki-empty { text-align: center; color: var(--muted, #6b7690); }
+.ki-modal { position: fixed; inset: 0; z-index: 60; background: rgba(8, 15, 35, .55); display: grid; place-items: center; padding: 16px; }
+.ki-box { width: min(920px, 100%); max-height: calc(100dvh - 32px); overflow: auto; background: var(--panel, #fff); border-radius: 14px; padding: 16px; box-sizing: border-box; display: grid; gap: 14px; }
+.ki-box header { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.ki-box header b { min-width: 0; overflow-wrap: anywhere; }
+.ki-cmp { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; }
+.ki-doc { min-height: 200px; display: grid; place-items: center; background: #f3f5f9; border-radius: 10px; overflow: hidden; }
+.ki-doc img { max-width: 100%; max-height: 60dvh; object-fit: contain; display: block; }
+.ki-data { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; align-content: start; font-size: 13.5px; }
+.ki-data dt { color: var(--muted, #6b7690); }
+.ki-data dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 720px) {
+  .ki-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .ki-nif { grid-column: 1; } .ki-date { display: none; }
+  .ki-cmp { grid-template-columns: 1fr; }
+  .ki-data { grid-template-columns: 1fr; gap: 2px; } .ki-data dd { margin-bottom: 8px; }
+}

@@ -723,6 +723,13 @@ model KwanzaAssociate {
   code         String   @unique // código pessoal das ligações (6 caracteres)
   photoUrl     String?
   taxId        String?
+  /// Fotografia do documento (opcional, no registo): data URL de imagem.
+  documentUrl  String?
+  /// O nome foi confirmado nas Finanças (AGT) pelo NIF.
+  taxIdVerified Boolean @default(false)
+  /// Documento × NIF, automático: MATCH | MISMATCH | UNCLEAR | PENDING — ver id-check.ts.
+  idCheckStatus String  @default("PENDING")
+  idCheckNote   String?
   province     String?
   municipality String?
   address      String?
@@ -1144,5 +1151,54 @@ model PlatformBackupRun {
 
   @@index([kind, startedAt])
   @@map("platform_backup_runs")
+  @@schema("nexus_public")
+}
+
+// Publicidade do próprio LPS Kwanza (Super Admin → Publicidade LPS Kwanza).
+model KwanzaPlatformAd {
+  id          String   @id @default(uuid()) @db.Uuid
+  slot        String // HERO | MAIN | MID
+  title       String
+  subtitle    String   @default("")
+  buttonLabel String   @default("")
+  link        String   @default("")
+  tone        String   @default("blue")
+  imageMime   String   @default("")
+  imageData   Bytes?
+  sortOrder   Int      @default(0)
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([active, slot, sortOrder])
+  @@map("kwanza_platform_ads")
+  @@schema("nexus_public")
+}
+
+// Imagens no Cloudflare R2 (Super Admin). A chave secreta fica cifrada (CONFIG_ENCRYPTION_KEY).
+model MediaStorageSettings {
+  id          String   @id @default("default")
+  enabled     Boolean  @default(false)
+  accountId   String   @default("")
+  bucket      String   @default("")
+  publicBase  String   @default("")
+  accessKeyId String   @default("")
+  secretEnc   String   @default("")
+  updatedBy   String   @default("")
+  updatedAt   DateTime @updatedAt
+
+  @@map("media_storage_settings")
+  @@schema("nexus_public")
+}
+
+// Imagens já enviadas para o R2 (id = resumo do conteúdo).
+model MediaObject {
+  id        String   @id
+  name      String
+  mime      String
+  bytes     Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@map("media_objects")
   @@schema("nexus_public")
 }

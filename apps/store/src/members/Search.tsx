@@ -5,8 +5,12 @@ import { I, P, canBuy, pct, useInfinite, useReveal } from './parts';
 
 export interface SearchState { q: string; cat?: string; promo?: boolean }
 
-export function Search({ products, state, card, onState }: {
+export function Search({ products, state, card, onState, popularity, group }: {
   products: CatalogProduct[]; state: SearchState; card(p: CatalogProduct): React.ReactNode; onState(s: SearchState): void;
+  /** Ordenação «Mais populares» (ex.: visualizações). */
+  popularity?(p: CatalogProduct): number;
+  /** Filtro extra por grupo (ex.: loja). */
+  group?: { label: string; of(p: CatalogProduct): string };
 }) {
   const allCats = useCategories(products);
   const [cats, setCats] = useState<string[]>(state.cat ? [state.cat] : []);
@@ -14,7 +18,8 @@ export function Search({ products, state, card, onState }: {
   const [max, setMax] = useState('');
   const [promo, setPromo] = useState(!!state.promo);
   const [stock, setStock] = useState(false);
-  const [sort, setSort] = useState<'rel' | 'asc' | 'desc' | 'sold' | 'off'>('rel');
+  const [groups, setGroups] = useState<string[]>([]);
+  const [sort, setSort] = useState<'rel' | 'asc' | 'desc' | 'sold' | 'off' | 'pop'>('rel');
   const [drawer, setDrawer] = useState(false);
   const [catMenu, setCatMenu] = useState(false);
   useEffect(() => { setCats(state.cat ? [state.cat] : []); setPromo(!!state.promo); }, [state.cat, state.promo, state.q]);
@@ -29,22 +34,29 @@ export function Search({ products, state, card, onState }: {
     for (const p of base) if (p.category) m.set(p.category, (m.get(p.category) ?? 0) + 1);
     return Array.from(m.entries()).sort((a, b) => b[1] - a[1]);
   }, [base]);
+  const gCounts = useMemo(() => {
+    const m = new Map<string, number>();
+    if (group) for (const p of base) { const g = group.of(p); if (g) m.set(g, (m.get(g) ?? 0) + 1); }
+    return Array.from(m.entries()).sort((a, b) => b[1] - a[1]);
+  }, [base, group]);
   const list = useMemo(() => {
     let r = base.filter((p) => (!cats.length || (p.category && cats.includes(p.category)))
       && (!min || p.grossPrice >= Number(min)) && (!max || p.grossPrice <= Number(max))
-      && (!promo || pct(p) > 0) && (!stock || canBuy(p)));
+      && (!promo || pct(p) > 0) && (!stock || canBuy(p)) && (!groups.length || (!!group && groups.includes(group.of(p)))));
     if (sort === 'asc') r = [...r].sort((a, b) => a.grossPrice - b.grossPrice);
     else if (sort === 'desc') r = [...r].sort((a, b) => b.grossPrice - a.grossPrice);
     else if (sort === 'sold') r = [...r].sort((a, b) => (b.sold ?? 0) - (a.sold ?? 0));
     else if (sort === 'off') r = [...r].sort((a, b) => pct(b) - pct(a));
+    else if (sort === 'pop' && popularity) r = [...r].sort((a, b) => popularity(b) - popularity(a));
     return r;
-  }, [base, cats, min, max, promo, stock, sort]);
-  const [shown, sentinel] = useInfinite(list.length, 24, `${term}|${cats.join()}|${min}|${max}|${promo}|${stock}|${sort}`);
+  }, [base, cats, min, max, promo, stock, sort, groups, group, popularity]);
+  const [shown, sentinel] = useInfinite(list.length, 24, `${term}|${cats.join()}|${min}|${max}|${promo}|${stock}|${sort}|${groups.join()}`);
   useReveal(shown);
 
   const toggleCat = (c: string) => setCats((x) => (x.includes(c) ? x.filter((y) => y !== c) : [...x, c]));
-  const active = cats.length + (min ? 1 : 0) + (max ? 1 : 0) + (promo ? 1 : 0) + (stock ? 1 : 0);
-  const clear = () => { setCats([]); setMin(''); setMax(''); setPromo(false); setStock(false); };
+  const toggleGroup = (g: string) => setGroups((x) => (x.includes(g) ? x.filter((y) => y !== g) : [...x, g]));
+  const active = groups.length + cats.length + (min ? 1 : 0) + (max ? 1 : 0) + (promo ? 1 : 0) + (stock ? 1 : 0);
+  const clear = () => { setGroups([]); setCats([]); setMin(''); setMax(''); setPromo(false); setStock(false); };
 
   const filters = (
     <>
@@ -56,6 +68,14 @@ export function Search({ products, state, card, onState }: {
           )) : <span className="kw-muted">—</span>}
         </div>
       </details>
+      {group && gCounts.length > 1 ? (
+        <details className="kw-facet" open>
+          <summary>{group.label}</summary>
+          <div className="kw-facet-list">
+            {gCounts.map(([g, n]) => <label key={g} className="kw-check"><input type="checkbox" checked={groups.includes(g)} onChange={() => toggleGroup(g)} /><span>{g}</span><small>({n})</small></label>)}
+          </div>
+        </details>
+      ) : null}
       <details className="kw-facet" open>
         <summary>Preço</summary>
         <div className="kw-price-range">
@@ -101,7 +121,7 @@ export function Search({ products, state, card, onState }: {
               <button className="kw-btn kw-filter-btn" onClick={() => setDrawer(true)}><I d={P.filter} size={16} /> Filtros{active ? <i>{active}</i> : null}</button>
               <label className="kw-sort"><span>Ordenar por</span>
                 <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
-                  <option value="rel">Mais relevantes</option><option value="sold">Mais vendidos</option>
+                  <option value="rel">Mais relevantes</option>{popularity ? <option value="pop">Mais populares</option> : null}<option value="sold">Mais vendidos</option>
                   <option value="off">Maior desconto</option><option value="asc">Menor preço</option><option value="desc">Maior preço</option>
                 </select>
               </label>
