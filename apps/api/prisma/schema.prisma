@@ -725,11 +725,15 @@ model KwanzaAssociate {
   taxId        String?
   /// Fotografia do documento (opcional, no registo): data URL de imagem.
   documentUrl  String?
+  /// Cópia reduzida (JPEG ≤ 170 KB) usada na leitura automática do documento.
+  documentAiUrl String?
   /// O nome foi confirmado nas Finanças (AGT) pelo NIF.
   taxIdVerified Boolean @default(false)
   /// Documento × NIF, automático: MATCH | MISMATCH | UNCLEAR | PENDING — ver id-check.ts.
   idCheckStatus String  @default("PENDING")
   idCheckNote   String?
+  /// Categorias que interessam ao associado (registo, passo «Onde está»).
+  interests     String[] @default([])
   province     String?
   municipality String?
   address      String?
@@ -927,6 +931,8 @@ model KwanzaReview {
   comment     String?
   reply       String?
   hidden      Boolean  @default(false)
+  /// Compra verificada (telefone da encomenda). Avaliações de associados com sessão sem compra ficam FALSE.
+  verified    Boolean  @default(true)
   createdAt   DateTime @default(now())
 
   @@unique([companyId, productCode, phone])

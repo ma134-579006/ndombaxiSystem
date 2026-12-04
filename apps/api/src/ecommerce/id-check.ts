@@ -68,9 +68,9 @@ export class IdCheckService implements OnModuleInit {
     if (this.running) return;
     this.running = true;
     try {
-      const rows = await this.prisma.kwanzaAssociate.findMany({ where: { idCheckStatus: 'PENDING', documentUrl: { not: null }, taxId: { not: null }, createdAt: { gt: new Date(Date.now() - 48 * 3600_000) } }, select: { id: true, name: true, taxId: true, documentUrl: true }, take: 20 });
+      const rows = await this.prisma.kwanzaAssociate.findMany({ where: { idCheckStatus: 'PENDING', documentUrl: { not: null }, taxId: { not: null }, createdAt: { gt: new Date(Date.now() - 48 * 3600_000) } }, select: { id: true, name: true, taxId: true, documentUrl: true, documentAiUrl: true }, take: 20 });
       for (const r of rows) {
-        const c = await this.check(r.documentUrl!, { name: r.name, nif: r.taxId! });
+        const c = await this.check(r.documentAiUrl ?? r.documentUrl!, { name: r.name, nif: r.taxId! });
         if (c.status === 'PENDING') break; // IA ainda em baixo: tenta mais tarde
         const ok = c.status === 'MATCH';
         await this.prisma.kwanzaAssociate.update({ where: { id: r.id }, data: { idCheckStatus: c.status, idCheckNote: noteOf(c), ...(ok ? {} : { status: 'BLOCKED', sessionVersion: { increment: 1 } }) } });

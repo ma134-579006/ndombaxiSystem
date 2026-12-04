@@ -410,3 +410,39 @@
 .kv-auth .kv-reg .kv-reg-t { text-align: left; font-weight: 800; font-size: 17px; }
 .kv-auth .kv-auth-act .kw-btn-primary:hover:not(:disabled) { background: #d99400; color: #1b1403; }
 .kv-nif-ok .kw-link { padding: 0; }
+
+.kv-rule { display: flex; align-items: center; gap: 5px; margin-top: -7px; font-size: 11.8px; color: #6b7690; transition: color .2s; }
+.kv-rule svg { flex: none; }
+.kv-rule.ok { color: #1f7a4d; } .kv-rule.bad { color: #c62a43; }
+.kk-dark .kv-rule.ok { color: #5fd59a; } .kk-dark .kv-rule.bad { color: #ff8095; }
+
+.kv-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.kv-auth .kw-f input:disabled { background: #eef1f5; }
+.kv-likes { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; min-width: 0; }
+.kv-likes legend { padding: 0; font-size: 12.5px; font-weight: 600; color: #1d2940; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+.kv-likes legend small { font-weight: 500; color: #6b7690; font-size: 11.5px; }
+.kv-likes-act { display: flex; gap: 14px; font-size: 12.5px; }
+.kv-chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 190px; overflow-y: auto; padding: 2px; }
+.kv-chip { position: relative; display: inline-flex; align-items: center; max-width: 100%; border: 1.5px solid #d7deea; border-radius: 999px; padding: 6px 12px; font-size: 12.5px; color: #24304a; background: #fff; cursor: pointer; transition: background .15s, border-color .15s, color .15s; }
+.kv-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kv-chip input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.kv-chip:focus-within { outline: 2px solid var(--kv-gold); outline-offset: 2px; }
+.kv-chip.on { background: #0b2447; border-color: #0b2447; color: #fff; }
+.kk-dark .kv-chip { background: #141d38; border-color: #2b3655; color: #e3e9f7; } .kk-dark .kv-chip.on { background: var(--kv-gold); border-color: var(--kv-gold); color: #1b1403; } .kk-dark .kv-likes legend { color: #e3e9f7; }
+
+/* avaliações (dabanda): média no título, cartão «Avaliar este produto» na página */
+.kw-revs-h h3 { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.kw-revs-h h3 svg { color: #f0a500; }
+.kw-revs-h h3 small { font-size: 14px; font-weight: 500; color: #6b7690; }
+.kw-rate-card { margin-top: 14px; display: grid; gap: 10px; padding: 16px; border: 1.5px solid #f0c24d; border-radius: 12px; background: #fffdf6; box-shadow: 0 2px 8px rgba(240, 165, 0, .08); min-width: 0; }
+.kw-rate-card h4 { margin: 0; display: flex; align-items: center; gap: 7px; font: 700 15px/1.3 Inter, sans-serif; color: #0b2447; }
+.kw-rate-card h4 svg { color: #f0a500; }
+.kw-rate-card select, .kw-rate-card textarea, .kw-rate-card input { width: 100%; box-sizing: border-box; font-size: 16px; border-radius: 8px; }
+.kw-rate-card textarea { resize: vertical; min-height: 76px; }
+.kw-rate-card .kw-btn-primary { justify-self: start; background: #f0a500; color: #1b1403; border: 0; font-weight: 700; }
+.kw-rate-as { color: #5d6880; font-size: 12.5px; }
+.kw-rate-who { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.kw-rate-login { grid-column: 1 / -1; font-size: 12.5px; color: #5d6880; } .kw-rate-login a { color: #1a3fb0; font-weight: 600; }
+.kw-rate-n { justify-self: end; font-size: 11.5px; color: #6b7690; }
+@media (max-width: 420px) { .kw-rate-card .kw-btn-primary { justify-self: stretch; } }
+.kk-dark .kw-rate-card { background: #1a1f2e; border-color: #6a5420; } .kk-dark .kw-rate-card h4 { color: #f1f4fc; }
