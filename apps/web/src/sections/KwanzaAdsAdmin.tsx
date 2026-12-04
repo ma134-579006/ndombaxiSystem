@@ -1,0 +1,81 @@
+import React, { useEffect, useState } from 'react';
+import { api, ApiError } from '../api/client';
+import type { KwanzaAdInput, KwanzaAdRow, KwanzaAdSlot } from '../api/types';
+import { confirmDialog, toast } from '../components/feedback';
+import { Switch } from '../components/ui';
+import { API_URL } from '../config';
+
+/** Super Admin → Publicidade LPS Kwanza: topo, carrossel e faixas do marketplace. */
+const SLOTS: Record<KwanzaAdSlot, string> = { HERO: 'Topo (fundo)', MAIN: 'Carrossel', MID: 'Faixa a meio' };
+const TONES: Record<string, [string, string]> = {
+  blue: ['Azul', '#1a24c4'], navy: ['Marinho', '#0b1846'], gold: ['Dourado', '#b7791f'], green: ['Verde', '#0f766e'], wine: ['Vinho', '#831843'],
+};
+const EMPTY: KwanzaAdInput = { slot: 'MAIN', title: '', subtitle: '', buttonLabel: '', link: '', tone: 'blue', sortOrder: 0, active: true };
+const MAX = 2 * 1024 * 1024;
+
+const readImage = (f: File) => new Promise<string>((ok, bad) => {
+  if (!/^image\/(png|jpeg|webp)$/.test(f.type)) { bad(new Error('Use PNG, JPEG ou WebP.')); return; }
+  if (f.size > MAX) { bad(new Error('Máximo 2 MB.')); return; }
+  const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => bad(new Error('Não foi possível ler a imagem.')); r.readAsDataURL(f);
+});
+
+export function KwanzaAdsAdmin() {
+  const [rows, setRows] = useState<KwanzaAdRow[] | null>(null);
+  const [edit, setEdit] = useState<{ id: string | null; d: KwanzaAdInput; preview: string | null } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    try { await fn(); } catch (e) { toast.error(e instanceof ApiError || e instanceof Error ? e.message : 'Operação falhou.'); } finally { setBusy(false); }
+  };
+  useEffect(() => { void run(async () => setRows(await api.kwanzaAds.list())); }, []);
+  const inputOf = ({ id: _id, image: _image, ...d }: KwanzaAdRow): KwanzaAdInput => d;
+  const set = (p: Partial<KwanzaAdInput>) => setEdit((e) => (e ? { ...e, d: { ...e.d, ...p } } : e));
+  const save = () => run(async () => {
+    if (!edit) return;
+    if (!edit.d.title.trim()) throw new Error('Indique o título.');
+    setRows(edit.id ? await api.kwanzaAds.update(edit.id, edit.d) : await api.kwanzaAds.create(edit.d));
+    setEdit(null); toast.success('Anúncio guardado.');
+  });
+
+  return (
+    <div className="fx-wrap">
+      <div className="fx-card">
+        <div className="fx-card-h"><h3>Publicidade LPS Kwanza</h3><button className="btn primary" disabled={busy} onClick={() => setEdit({ id: null, d: { ...EMPTY, sortOrder: rows?.length ?? 0 }, preview: null })}>Novo anúncio</button></div>
+        {rows === null ? 'A carregar…' : rows.length === 0 ? 'Nenhum anúncio.' : rows.map((r) => (
+          <div key={r.id} className="fe-doc">
+            <div style={{ display: 'flex', gap: 12, alignItems: 'center', minWidth: 0, flexWrap: 'wrap' }}>
+              <span style={{ width: 96, height: 54, borderRadius: 8, overflow: 'hidden', background: TONES[r.tone]?.[1], flex: 'none' }}>{r.image ? <img src={`${API_URL}${r.image}`} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : null}</span>
+              <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}><b>{r.title}</b><small style={{ display: 'block' }}>{SLOTS[r.slot]} · ordem {r.sortOrder}{r.link ? ` · ${r.link}` : ''}</small></span>
+            </div>
+            <div className="fe-doc-a">
+              <Switch checked={r.active} onChange={(v) => void run(async () => setRows(await api.kwanzaAds.update(r.id, { ...inputOf(r), active: v })))} />
+              <button className="btn ghost" disabled={busy} onClick={() => setEdit({ id: r.id, d: inputOf(r), preview: r.image ? `${API_URL}${r.image}` : null })}>Editar</button>
+              <button className="btn ghost" disabled={busy} onClick={() => void run(async () => { if (await confirmDialog({ message: `Apagar o anúncio «${r.title}»?` })) setRows(await api.kwanzaAds.remove(r.id)); })}>Apagar</button>
+            </div>
+          </div>
+        ))}
+      </div>
+      {edit ? (
+        <div className="fx-card">
+          <div className="fx-card-h"><h3>{edit.id ? 'Editar anúncio' : 'Novo anúncio'}</h3></div>
+          <div className="fx-grid">
+            <div className="field"><label htmlFor="ka-slot">Posição</label><select id="ka-slot" value={edit.d.slot} onChange={(e) => set({ slot: e.target.value as KwanzaAdSlot })}>{Object.entries(SLOTS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
+            <div className="field"><label htmlFor="ka-title">Título</label><input id="ka-title" maxLength={90} value={edit.d.title} onChange={(e) => set({ title: e.target.value })} /></div>
+            <div className="field"><label htmlFor="ka-sub">Texto</label><input id="ka-sub" maxLength={180} value={edit.d.subtitle} onChange={(e) => set({ subtitle: e.target.value })} /></div>
+            <div className="field"><label htmlFor="ka-btn">Botão</label><input id="ka-btn" maxLength={30} value={edit.d.buttonLabel} onChange={(e) => set({ buttonLabel: e.target.value })} /></div>
+            <div className="field"><label htmlFor="ka-link">Ligação (https://… ou #/…)</label><input id="ka-link" maxLength={400} value={edit.d.link} onChange={(e) => set({ link: e.target.value })} /></div>
+            <div className="field"><label htmlFor="ka-tone">Cor</label><select id="ka-tone" value={edit.d.tone} onChange={(e) => set({ tone: e.target.value })}>{Object.entries(TONES).map(([k, v]) => <option key={k} value={k}>{v[0]}</option>)}</select></div>
+            <div className="field"><label htmlFor="ka-ord">Ordem</label><input id="ka-ord" type="number" min={0} max={999} value={edit.d.sortOrder} onChange={(e) => set({ sortOrder: Math.max(0, Math.min(999, Math.trunc(Number(e.target.value) || 0))) })} /></div>
+            <div className="field"><label htmlFor="ka-img">Imagem (PNG, JPEG, WebP · 2 MB)</label><input id="ka-img" type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => { const f = e.target.files?.[0]; if (f) void run(async () => { const image = await readImage(f); setEdit((x) => (x ? { ...x, d: { ...x.d, image }, preview: image } : x)); }); }} /></div>
+          </div>
+          {edit.preview ? <img src={edit.preview} alt="" style={{ width: '100%', maxHeight: 260, objectFit: 'cover', borderRadius: 12, marginTop: 12 }} /> : null}
+          <div className="fx-actions">
+            <button className="btn primary" disabled={busy} onClick={() => void save()}>Guardar</button>
+            {edit.preview ? <button className="btn ghost" disabled={busy} onClick={() => setEdit({ ...edit, d: { ...edit.d, image: '' }, preview: null })}>Retirar imagem</button> : null}
+            <button className="btn ghost" disabled={busy} onClick={() => setEdit(null)}>Cancelar</button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}

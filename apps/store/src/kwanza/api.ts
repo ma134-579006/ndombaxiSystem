@@ -124,3 +124,7 @@ export interface KBanner {
   link: { kind: 'product' | 'search' | 'url'; value: string } | null; image: string | null;
 }
 export const banners = () => request<KBanner[]>('GET', '/kwanza/banners');
+
+/** Publicidade do próprio LPS Kwanza (Super Admin). */
+export interface PlatformAd { id: string; slot: 'HERO' | 'MAIN' | 'MID'; title: string; subtitle: string; buttonLabel: string; link: string; tone: string; image: string | null }
+export const platformAds = () => request<PlatformAd[]>('GET', '/kwanza/ads');

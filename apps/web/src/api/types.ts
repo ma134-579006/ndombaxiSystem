@@ -1433,6 +1433,11 @@ export interface ServicesDashboard {
   mechanic?: { scheduledToday: number; awaitingApproval: number; avgWorkMinutes: number };
 }
 
+// ── Publicidade do LPS Kwanza (Super Admin) ──────────────────
+export type KwanzaAdSlot = 'HERO' | 'MAIN' | 'MID';
+export interface KwanzaAdInput { slot: KwanzaAdSlot; title: string; subtitle: string; buttonLabel: string; link: string; tone: string; sortOrder: number; active: boolean; image?: string }
+export interface KwanzaAdRow extends Omit<KwanzaAdInput, 'image'> { id: string; image: string | null }
+
 // ── Backup completo da base de dados (Super Admin) ───────────
 export interface PlatformBackupRunRow {
   id: string; kind: 'MANUAL' | 'AUTO'; status: 'RUNNING' | 'OK' | 'FAILED'; startedAt: string; finishedAt: string | null;

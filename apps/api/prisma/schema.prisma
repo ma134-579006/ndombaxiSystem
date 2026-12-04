@@ -1146,3 +1146,24 @@ model PlatformBackupRun {
   @@map("platform_backup_runs")
   @@schema("nexus_public")
 }
+
+// Publicidade do próprio LPS Kwanza (Super Admin → Publicidade LPS Kwanza).
+model KwanzaPlatformAd {
+  id          String   @id @default(uuid()) @db.Uuid
+  slot        String // HERO | MAIN | MID
+  title       String
+  subtitle    String   @default("")
+  buttonLabel String   @default("")
+  link        String   @default("")
+  tone        String   @default("blue")
+  imageMime   String   @default("")
+  imageData   Bytes?
+  sortOrder   Int      @default(0)
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([active, slot, sortOrder])
+  @@map("kwanza_platform_ads")
+  @@schema("nexus_public")
+}

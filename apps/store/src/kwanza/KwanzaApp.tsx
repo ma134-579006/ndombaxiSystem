@@ -14,7 +14,8 @@ import { AffModal, ShareBar } from './Affiliate';
 import { Claims, ProductSocial } from './Trust';
 import { CodeBox, TwoFaCard, codeAsk, leftText, useNow, type CodeAsk } from './Security';
 import { CartDrawer, Checkout, ORDER_LABEL, Orders, cart, useCart } from './Shop';
-import { banners as loadBanners, kw, session, shareLink, type Affiliation, type Associate, type Dashboard, type KBanner, type Listing, type PayoutAccount } from './api';
+import { CatStrip, HeroSearch, HowItWorks, KwLogo, PHOTOS, PassField, SaveButton, useSaved, PageTools, PosterCard, PromoCarousel, SecHead, Shops, ThemeButton, useTheme, type HeroSlide, type Poster } from './Vitrine';
+import { banners as loadBanners, platformAds as loadPlatformAds, kw, type PlatformAd, session, shareLink, type Affiliation, type Associate, type Dashboard, type KBanner, type Listing, type PayoutAccount } from './api';
 
 /* LPS Kwanza — marketplace de associados com a estrutura do Kikolo Online (cabeçalho por cima
    do anúncio, carrosséis, faixa de ofertas, categorias, descobertas do dia, página de produto com
@@ -34,7 +35,7 @@ const off = (l: Listing) => (l.listPrice && l.listPrice > l.grossPrice ? Math.ro
 
 type Route =
   | { n: 'home' } | { n: 'search'; s: SearchState } | { n: 'product'; c: string; p: string; a?: string; q?: number }
-  | { n: 'login' } | { n: 'register' } | { n: 'recover' } | { n: 'claims' } | { n: 'cart' } | { n: 'orders' }
+  | { n: 'login' } | { n: 'register' } | { n: 'recover' } | { n: 'claims' } | { n: 'cart' } | { n: 'orders' } | { n: 'saved' }
   | { n: 'panel' } | { n: 'sales' } | { n: 'market'; t?: 'mine' } | { n: 'affs' } | { n: 'withdraw' } | { n: 'accounts' } | { n: 'profile' } | { n: 'msgs'; c?: string };
 const parse = (h: string): Route => {
   const [path, qs] = h.replace(/^#\/?/, '').split('?'); const s = path.split('/').filter(Boolean).map(decodeURIComponent); const q = new URLSearchParams(qs ?? '');
@@ -43,6 +44,7 @@ const parse = (h: string): Route => {
     case 'p': return s[1] && s[2] ? { n: 'product', c: s[1], p: s[2], a: s[3] || undefined, q: Math.min(99, Math.max(0, Number(q.get('q')) || 0)) || undefined } : { n: 'home' };
     case 'reclamacoes': return { n: 'claims' };
     case 'carrinho': return { n: 'cart' }; case 'compras': return { n: 'orders' };
+    case 'guardados': return { n: 'saved' };
     case 'entrar': return { n: 'login' }; case 'registar': return { n: 'register' }; case 'recuperar': return { n: 'recover' };
     case 'painel': return { n: 'panel' }; case 'vendas': return { n: 'sales' }; case 'mercado': return s[1] === 'meus' ? { n: 'market', t: 'mine' } : { n: 'market' }; case 'afiliacoes': return { n: 'affs' };
     case 'saques': return { n: 'withdraw' }; case 'contas': return { n: 'accounts' }; case 'perfil': return { n: 'profile' };
@@ -56,6 +58,7 @@ const hashOf = (r: Route): string => {
     case 'product': return `#/p/${encodeURIComponent(r.c)}/${encodeURIComponent(r.p)}${r.a ? `/${encodeURIComponent(r.a)}` : ''}`;
     case 'claims': return '#/reclamacoes';
     case 'cart': return '#/carrinho'; case 'orders': return '#/compras';
+    case 'saved': return '#/guardados';
     case 'login': return '#/entrar'; case 'register': return '#/registar'; case 'recover': return '#/recuperar';
     case 'panel': return '#/painel'; case 'sales': return '#/vendas'; case 'market': return r.t === 'mine' ? '#/mercado/meus' : '#/mercado'; case 'affs': return '#/afiliacoes'; case 'withdraw': return '#/saques'; case 'accounts': return '#/contas'; case 'profile': return '#/perfil';
     case 'msgs': return r.c ? `#/mensagens/${encodeURIComponent(r.c)}` : '#/mensagens';
@@ -70,13 +73,13 @@ export function KwanzaApp() {
   const [sess, setSess] = useState(() => session.get());
   const [list, setList] = useState<Listing[] | null>(null);
   const [ads, setAds] = useState<KBanner[]>([]);
+  const [own, setOwn] = useState<PlatformAd[]>([]);
   const [q, setQ] = useState('');
   const [toast, setToast] = useState<{ id: number; t: string } | null>(null);
-  const [scrolled, setScrolled] = useState(false);
   const [drawer, setDrawer] = useState(false);
+  const [theme, setTheme] = useTheme();
   useEffect(() => { const on = () => setRoute(parse(location.hash)); window.addEventListener('hashchange', on); return () => window.removeEventListener('hashchange', on); }, []);
   useEffect(() => { const on = () => setSess(session.get()); window.addEventListener('kwanza:session', on); return () => window.removeEventListener('kwanza:session', on); }, []);
-  useEffect(() => { const on = () => setScrolled(window.scrollY > 24); on(); window.addEventListener('scroll', on, { passive: true }); return () => window.removeEventListener('scroll', on); }, []);
   // Altura real do cabeçalho: o anúncio do início sobe por baixo dele (como no Kikolo).
   useEffect(() => {
     const h = document.querySelector('.kk-head'); if (!h) return;
@@ -108,7 +111,7 @@ export function KwanzaApp() {
   }, [sess?.token]);
   // Anúncios das empresas (geridos no painel de cada empresa).
   useEffect(() => {
-    const get = () => loadBanners().then(setAds).catch(() => undefined);
+    const get = () => { void loadPlatformAds().then(setOwn).catch(() => undefined); return loadBanners().then(setAds).catch(() => undefined); };
     void get(); const t = window.setInterval(get, 60_000); return () => window.clearInterval(t);
   }, []);
   useEffect(() => {
@@ -120,6 +123,7 @@ export function KwanzaApp() {
   const products = useMemo(() => (list ?? []).map(toMP), [list]);
   const cats = useMemo(() => { const m = new Map<string, { n: number; img: MP }>(); for (const p of products) if (p.category) { const c = m.get(p.category); if (c) c.n++; else m.set(p.category, { n: 1, img: p }); } return [...m.entries()].sort((a, b) => b[1].n - a[1].n); }, [products]);
   const open = useCallback((p: CatalogProduct) => { const [c, pc, a] = p.code.split('::'); go({ n: 'product', c, p: pc, a }); }, [go]);
+  const [saved] = useSaved();
   const card = (p: CatalogProduct, hot?: boolean) => <KCard p={p as MP} hot={hot} onOpen={() => open(p)} />;
   const adGo = useCallback((b: KBanner) => {
     if (!b.link) { go({ n: 'search', s: { q: b.companyName } }); return; }
@@ -137,17 +141,21 @@ export function KwanzaApp() {
   else if (route.n === 'recover') body = <Recover go={go} flash={flash} />;
   else if (route.n === 'cart') body = <Checkout go={go} flash={flash} />;
   else if (route.n === 'orders') body = <Orders go={go} />;
+  else if (route.n === 'saved') {
+    const mine = products.filter((p) => saved.includes(p.code));
+    body = list === null ? <KLoader overlay={false} /> : <div className="kk-wrap kv-page"><section className="kv-sec"><SecHead icon={P.heart} title="Guardados" sub={`${mine.length} ${mine.length === 1 ? 'produto' : 'produtos'}`} />{mine.length ? <div className="kk-grid">{mine.map((p) => <div key={p.code}>{card(p)}</div>)}</div> : <div className="kk-empty">Ainda não guardou produtos</div>}</section></div>;
+  }
   else if (route.n === 'claims') body = <div className="kk-page"><div className="kk-wrap"><Claims companies={[...new Map((list ?? []).map((l) => [l.companyCode, { code: l.companyCode, name: l.companyName }])).values()]} /></div></div>;
   else if (route.n === 'search') body = list === null ? <KLoader overlay={false} /> : <div className="kk-page"><div className="kk-wrap"><Search products={products} state={route.s} card={card} onState={(s) => go({ n: 'search', s })} /></div></div>;
   else if (route.n === 'product') body = <ProductRoute key={`${route.c}/${route.p}/${route.a ?? ''}/${route.q ?? ''}`} route={route} list={list} sess={sess} go={go} flash={flash} card={card} products={products} />;
   else if (PRIVATE.has(route.n) && sess) body = <Area route={route.n as AreaTab} mine={route.n === 'market' && route.t === 'mine'} chat={route.n === 'msgs' ? route.c : undefined} go={go} token={sess.token} me={sess.associate} flash={flash} products={products} ads={ads} />;
-  else body = <Home products={list === null ? null : products} cats={cats} ads={ads} adGo={adGo} go={go} card={card} buyer={!sess} />;
+  else body = <Home products={list === null ? null : products} cats={cats} own={own} ads={ads} adGo={adGo} go={go} card={card} buyer={!sess} />;
 
   // Entrar / criar conta / recuperar: UM ecrã só, sem barra nem rodapé e sem scroll da página.
   if (needLogin || route.n === 'login' || route.n === 'register' || route.n === 'recover') {
     return (
       <div className="kw-root kw-authscreen">
-        <div className="kw-as-art" aria-hidden="true"><img src="/kwanza-auth.svg" alt="" /></div>
+        <header className="kv-as-head"><button onClick={() => go({ n: 'home' })} aria-label={BRAND}><KwLogo /></button></header>
         <main className="kw-as-main">
           <button className="kw-as-back" onClick={() => go({ n: 'home' })} aria-label="Voltar ao marketplace"><I d={P.back} size={20} /></button>
           {body}
@@ -157,15 +165,17 @@ export function KwanzaApp() {
     );
   }
 
-  // No início o cabeçalho fica por cima do anúncio (transparente) até se fazer scroll.
-  const overHero = route.n === 'home' && list !== null && list.length > 0;
+  // Modo escuro nas páginas públicas da montra (início, pesquisa e produto).
+  const canDark = route.n === 'home' || route.n === 'search' || route.n === 'product' || route.n === 'saved';
+  const dark = canDark && theme === 'dark';
   return (
-    <div className="kw-root kk">
-      <Header sess={sess} go={go} q={q} setQ={setQ} clear={overHero && !scrolled} cats={cats} showCats={route.n !== 'home'} onCart={() => setDrawer(true)} unread={unread} />
-      <main className={`kk-main${overHero ? ' under' : ''}`} key={hashOf(route)}>{body}</main>
+    <div className={`kw-root kk${dark ? ' kk-dark' : ''}${route.n === 'home' ? ' kk-home' : ''}`}>
+      <Header sess={sess} go={go} q={q} setQ={setQ} route={route.n === 'search' ? (route.s.promo ? 'promo' : 'search') : route.n} cats={cats} showCats={route.n !== 'home'} onCart={() => setDrawer(true)} unread={unread} theme={canDark ? <ThemeButton theme={theme} onChange={setTheme} /> : null} />
+      <main className="kk-main" key={hashOf(route)}>{body}</main>
       {toast ? <div key={toast.id} className="kw-toast" role="status"><span className="kw-toast-ic"><I d={P.check} size={16} /></span>{toast.t}<i className="kw-toast-bar" /></div> : null}
       {drawer ? <CartDrawer onClose={() => setDrawer(false)} onCart={() => go({ n: 'cart' })} /> : null}
       {route.n !== 'msgs' ? <MsgFab sess={!!sess} unread={unread} go={go} lifted={route.n === 'product'} /> : null}
+      {route.n === 'home' || route.n === 'search' ? <PageTools onCopied={() => flash('Ligação copiada')} /> : null}
       <Footer go={go} sess={!!sess} />
     </div>
   );
@@ -195,13 +205,14 @@ function Drop({ label, icon, children, align = 'right', className = '' }: { labe
   );
 }
 
-function Header({ sess, go, q, setQ, clear, cats, showCats, onCart, unread }: {
-  sess: ReturnType<typeof session.get>; go(r: Route): void; q: string; setQ(v: string): void; clear: boolean;
-  cats: Array<[string, { n: number; img: MP }]>; showCats: boolean; onCart(): void; unread: number;
+function Header({ sess, go, q, setQ, route, cats, showCats, onCart, unread, theme }: {
+  sess: ReturnType<typeof session.get>; go(r: Route): void; q: string; setQ(v: string): void; route: string;
+  cats: Array<[string, { n: number; img: MP }]>; showCats: boolean; onCart(): void; unread: number; theme: React.ReactNode;
 }) {
   const n = useCart().reduce((s, i) => s + i.qty, 0);
+  const nSaved = useSaved()[0].length;
   return (
-    <header className={`kk-head${clear ? ' clear' : ''}`}>
+    <header className={`kk-head${sess ? '' : ' guest'}`}>
       <div className="kk-strip">
         <div className="kk-wrap kk-strip-in">
           <span className="kk-strip-l">
@@ -209,6 +220,7 @@ function Header({ sess, go, q, setQ, clear, cats, showCats, onCart, unread }: {
             <button type="button" className="kk-strip-btn" onClick={() => go({ n: 'orders' })}>Minhas compras</button>
           </span>
           <span className="kk-strip-r">
+            {theme}
             {sess ? <span className="kk-bell"><NotesBell token={sess.token} /><span className="kk-hide-sm">Notificações</span></span> : null}
             <Drop icon={P.help} label={<span className="kk-hide-xs">Ajuda</span>}>{(close) => <>
               <button role="menuitem" onClick={() => { close(); go({ n: 'orders' }); }}>Minhas compras</button>
@@ -229,12 +241,20 @@ function Header({ sess, go, q, setQ, clear, cats, showCats, onCart, unread }: {
         </div>
       </div>
       <div className="kk-wrap kk-bar">
-        <button className="kk-logo" onClick={() => go({ n: 'home' })} aria-label={BRAND}><Mark size={42} /><span className="kk-logo-txt"><b>LPS</b> Kwanza</span></button>
+        <button className="kk-logo" onClick={() => go({ n: 'home' })} aria-label={BRAND}><KwLogo /></button>
+        {theme ? <span className="kv-bar-theme">{theme}</span> : null}
+        <nav className="kv-nav" aria-label="Principal">
+          <button className={route === 'home' ? 'on' : ''} aria-current={route === 'home' ? 'page' : undefined} onClick={() => go({ n: 'home' })}>Início</button>
+          <button className={route === 'search' ? 'on' : ''} aria-current={route === 'search' ? 'page' : undefined} onClick={() => go({ n: 'search', s: { q: '' } })}>Explorar</button>
+          <button className={route === 'promo' ? 'on' : ''} aria-current={route === 'promo' ? 'page' : undefined} onClick={() => go({ n: 'search', s: { q: '', promo: true } })}>Promoções</button>
+        </nav>
         <form className="kk-search" role="search" onSubmit={(e) => { e.preventDefault(); go({ n: 'search', s: { q: q.trim() } }); }}>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar produtos, marcas e muito mais…" aria-label="Pesquisar" />
           <button aria-label="Pesquisar"><I d={P.search} size={18} /></button>
         </form>
+        {!sess ? <><button type="button" className="kv-enter" onClick={() => go({ n: 'login' })}><I d={P.user} size={16} /> Entrar</button><button type="button" className="kv-join" onClick={() => go({ n: 'register' })}>Criar conta</button></> : null}
         {sess ? <button type="button" className="kk-cart" onClick={() => go({ n: 'msgs' })} aria-label={`Mensagens${unread ? ` (${unread} por ler)` : ''}`}><I d={P.chat} size={26} />{unread ? <em>{unread > 99 ? '99+' : unread}</em> : null}</button> : null}
+        <button type="button" className={`kk-cart kv-saved${route === 'saved' ? ' on' : ''}`} onClick={() => go({ n: 'saved' })} aria-label={`Guardados${nSaved ? ` (${nSaved})` : ''}`}><I d={P.heart} size={25} />{nSaved ? <em>{nSaved > 99 ? '99+' : nSaved}</em> : null}</button>
         <button type="button" className="kk-cart" onClick={onCart} aria-label={`Carrinho${n ? ` (${n})` : ''}`}><I d={P.cart} size={27} />{n ? <em>{n > 99 ? '99+' : n}</em> : null}</button>
       </div>
       {showCats && cats.length ? (
@@ -276,7 +296,7 @@ function Footer({ go, sess }: { go(r: Route): void; sess: boolean }) {
   return (
     <footer className="kk-foot">
       <div className="kk-wrap kk-foot-in">
-        <div className="kk-foot-brand"><Mark size={70} inverse /><p>© {new Date().getFullYear()} {BRAND} TODOS OS DIREITOS RESERVADOS</p></div>
+        <div className="kk-foot-brand"><KwLogo /><p>© {new Date().getFullYear()} {BRAND} TODOS OS DIREITOS RESERVADOS</p></div>
         <div><h4>LPS Kwanza</h4><button onClick={() => go({ n: 'home' })}>Marketplace</button><button onClick={() => go({ n: 'search', s: { q: '' } })}>Todos os produtos</button><button onClick={() => go({ n: sess ? 'panel' : 'register' })}>Central do Associado</button></div>
         <div><h4>Consumidor</h4><button onClick={() => go({ n: 'orders' })}>Minhas compras</button><button onClick={() => go({ n: 'claims' })}>Reclamações</button><button onClick={() => go({ n: 'claims' })}>Devoluções e reembolsos</button></div>
         <div><h4>Associados</h4><button onClick={() => go({ n: 'market' })}>Mercado de Associados</button><button onClick={() => go({ n: 'withdraw' })}>Transações (Saques)</button><button onClick={() => go({ n: 'profile' })}>Perfil</button></div>
@@ -290,6 +310,7 @@ function KCard({ p, onOpen, hot, aff }: { p: MP; onOpen(): void; hot?: boolean; 
   const l = p.listing; const d = off(l);
   return (
     <article className="kk-card">
+      <SaveButton code={p.code} name={p.name} />
       <button className="kk-card-img" onClick={onOpen} aria-label={p.name} tabIndex={-1}>
         <Pic p={p} />
         <span className="kk-card-cart" aria-hidden="true"><I d={P.cart} size={15} /></span>
@@ -395,78 +416,63 @@ function dayShuffle<T>(arr: T[]): T[] {
   for (let i = a.length - 1; i > 0; i--) { x = (x * 9301 + 49297) % 233280; const j = Math.floor((x / 233280) * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
   return a;
 }
-/** Anúncios de origem do LPS Kwanza (até as empresas publicarem os seus). */
-const DEFAULT_MAIN = ['h1', 'h2', 'h3', 'h4'];
-const DEFAULT_SIDE = ['s1', 's2'];
-function Home({ products, cats, ads, adGo, go, card, buyer }: {
-  products: MP[] | null; cats: Array<[string, { n: number; img: MP }]>; ads: KBanner[]; adGo(b: KBanner): void; go(r: Route): void;
+/** Cartazes de origem (até haver publicidade no Super Admin): texto próprio e fotos reais dos produtos. */
+function Home({ products, cats, own, ads, adGo, go, card, buyer }: {
+  products: MP[] | null; cats: Array<[string, { n: number; img: MP }]>; own: PlatformAd[]; ads: KBanner[]; adGo(b: KBanner): void; go(r: Route): void;
   card(p: CatalogProduct, hot?: boolean): React.ReactNode; buyer: boolean;
 }) {
   const list = products ?? [];
   const promos = useMemo(() => list.filter((p) => off(p.listing) > 0).slice(0, 18), [list]);
-  // Associado: produtos com mais comissão. Cliente: publicações mais recentes dos associados.
-  const best = useMemo(() => (buyer ? list.slice(0, 18) : [...list].sort((a, b) => com(b.listing) - com(a.listing)).slice(0, 18)), [list, buyer]);
   const top = useMemo(() => [...list].sort((a, b) => (b.sold ?? 0) - (a.sold ?? 0)).slice(0, 18), [list]);
-  const companies = useMemo(() => { const m = new Map<string, { name: string; n: number; img: MP }>(); for (const p of list) { const c = m.get(p.listing.companyCode); if (c) c.n++; else m.set(p.listing.companyCode, { name: p.listing.companyName, n: 1, img: p }); } return [...m.entries()]; }, [list]);
+  const companies = useMemo(() => { const m = new Map<string, { name: string; n: number; img: MP }>(); for (const p of list) { const c = m.get(p.listing.companyCode); if (c) c.n++; else m.set(p.listing.companyCode, { name: p.listing.companyName, n: 1, img: p }); } return [...m.entries()].map(([code, c]) => ({ code, ...c })).sort((a, b) => b.n - a.n); }, [list]);
   const [shown, sentinel] = useInfinite(list.length, 24, list.length);
   useReveal(`${list.length}-${shown}`);
-  const withImg = ads.filter((b) => b.image);
-  // Anúncios das empresas primeiro; os de origem do LPS Kwanza completam o carrossel e os laterais.
-  const defGo: Record<string, () => void> = {
-    h1: () => go({ n: 'search', s: { q: '' } }), h2: () => go({ n: 'search', s: { q: '' } }), h3: () => go(buyer ? { n: 'register' } : { n: 'market' }), h4: () => go({ n: 'claims' }),
-    s1: () => go({ n: 'search', s: { q: '' } }), s2: () => go({ n: 'search', s: { q: '' } }),
-  };
-  const def = (id: string): Ad => ({ id: `def-${id}`, image: `/kwanza-ads/${id}.svg`, title: 'LPS Kwanza', onClick: defGo[id] });
-  const companyAds: Ad[] = withImg.map((b) => ({ id: b.id, image: bannerSrc(b), title: b.title, onClick: () => adGo(b) }));
-  const heroAds: Ad[] = [...companyAds.slice(0, 6), ...DEFAULT_MAIN.map(def)].slice(0, Math.max(4, Math.min(8, companyAds.length + 2)));
-  const sideAds: Ad[] = [...companyAds.slice(6, 8), ...DEFAULT_SIDE.map(def)].slice(0, 2);
-  const mid = withImg.slice(8, 10);
   const dayItems = useMemo(() => dayShuffle(list).slice(0, 18), [list]);
   const [hh, mm, ss] = useDayLeft();
-  const circles: Array<[string, React.ReactNode]> = (cats.length >= 6 ? cats.slice(0, 12).map(([name, c]) => [name, <Pic p={c.img} />] as [string, React.ReactNode])
-    : [...cats.map(([name, c]) => [name, <Pic p={c.img} />] as [string, React.ReactNode]), ...BASE_CATS.filter(([n]) => !cats.some(([c]) => c === n)).map(([n, bg, fg, d]) => [n, <i className="kk-emoji" style={{ background: bg, color: fg }}><CatIcon d={d} /></i>] as [string, React.ReactNode])].slice(0, 12));
   if (products === null) return <KLoader overlay={false} />;
-  if (!list.length) return <div className="kk-page"><div className="kk-wrap kk-empty">Ainda sem produtos no marketplace</div></div>;
-  const shelf = promos.length >= 4 ? promos : dayItems;
+  const all = () => go({ n: 'search', s: { q: '' } });
+  const follow = (a: PlatformAd) => () => { if (a.link.startsWith('#/')) go(parse(a.link)); else if (a.link) window.open(a.link, '_blank', 'noopener'); else all(); };
+  const poster = (a: PlatformAd): Poster => ({ id: a.id, image: a.image ? `${API_URL}${a.image}` : null, title: a.title, subtitle: a.subtitle, cta: a.buttonLabel, tone: a.tone, onClick: follow(a) });
+  const slot = (k: PlatformAd['slot']) => own.filter((a) => a.slot === k);
+  const co: Poster[] = ads.map((b) => ({ id: b.id, image: bannerSrc(b), title: b.title, subtitle: b.subtitle, cta: b.buttonLabel, tone: 'navy', onClick: () => adGo(b) }));
+  const defaults: Poster[] = [
+    { id: 'd1', image: null, tone: 'navy', photo: PHOTOS[0].image!, title: 'As lojas de Angola num só sítio', subtitle: 'Compra a várias empresas e acompanha cada encomenda.', cta: 'Ver produtos', onClick: all },
+    { id: 'd2', image: null, tone: 'blue', photo: PHOTOS[1].image!, title: 'Vende sem stock', subtitle: 'Partilha a tua ligação e recebe comissão por cada venda.', cta: buyer ? 'Ser associado' : 'Ir para o mercado', onClick: () => go(buyer ? { n: 'register' } : { n: 'market' }) },
+    { id: 'd3', image: null, tone: 'wine', photo: PHOTOS[2].image!, title: 'Promoções das lojas', subtitle: 'Produtos com desconto.', cta: 'Ver promoções', onClick: () => go({ n: 'search', s: { q: '', promo: true } }) },
+  ];
+  // Primeiro os do LPS Kwanza, depois os das empresas; os de origem só quando há poucos.
+  const main = [...slot('MAIN').map(poster), ...co.slice(0, 8)];
+  const posters = main.length >= 2 ? main : [...main, ...defaults.slice(0, promos.length ? 3 : 2)];
+  const mids = [...slot('MID').map(poster), ...co.slice(8, 10)];
+  const hero: HeroSlide[] = slot('HERO').map((a) => ({ id: a.id, image: a.image ? `${API_URL}${a.image}` : null, caption: a.title }));
+  const catItems = [
+    ...cats.slice(0, 12).map(([name, c]) => ({ name, n: c.n, pic: <Pic p={c.img} /> as React.ReactNode })),
+    ...(cats.length < 6 ? BASE_CATS.filter(([n]) => !cats.some(([c]) => c === n)).slice(0, 12 - cats.length).map(([name, bg, fg, d]) => ({ name, n: 0, pic: <i className="kk-emoji" style={{ background: bg, color: fg }}><CatIcon d={d} /></i> as React.ReactNode })) : []),
+  ];
+  const pickCat = (name: string) => go({ n: 'search', s: cats.some(([c]) => c === name) ? { q: '', cat: name } : { q: name } });
   return (
-    <>
-      {/* Telemóvel: o anúncio sobe por baixo do cabeçalho. Computador: carrossel + 2 laterais numa faixa branca. */}
-      <section className="kk-hero kk-hero-m"><AdCarousel ads={heroAds} /></section>
-      <section className="kk-band">
-        <div className="kk-wrap">
-          <div className="kk-herogrid"><AdCarousel ads={heroAds} className="kk-hg-main" /><div className="kk-hg-side">{sideAds.map((a) => <button key={a.id} className="kk-hg-ad" onClick={a.onClick} aria-label={a.title}><img src={a.image!} alt="" /></button>)}</div></div>
-          <div className="kk-circles">
-            {circles.map(([name, pic]) => <button key={name} className="kk-circle" onClick={() => go({ n: 'search', s: { q: '', cat: cats.some(([c]) => c === name) ? name : undefined, ...(cats.some(([c]) => c === name) ? {} : { q: name }) } })}><span>{pic}</span><small>{name}</small></button>)}
-          </div>
-        </div>
-      </section>
-      <div className="kk-wrap kk-stack">
-        <section className="kk-flash kw-reveal">
-          <header className="kk-flash-h"><h2><I d={P.bolt} size={20} /> {promos.length >= 4 ? 'OFERTA RELÂMPAGO' : 'OFERTAS DO DIA'}</h2>
-            <span className="kk-flash-r">{promos.length >= 4 ? null : <span className="kk-count"><small>Termina em</small><b>{hh}</b>:<b>{mm}</b>:<b>{ss}</b></span>}
-              <button onClick={() => go(promos.length >= 4 ? { n: 'search', s: { q: '', promo: true } } : { n: 'search', s: { q: '' } })}>Ver tudo <I d={P.next} size={14} /></button></span></header>
-          <KShelf items={shelf} render={(p) => card(p)} />
-        </section>
-        {mid.length ? <div className={`kk-mid${mid.length > 1 ? ' two' : ''}`}>{mid.map((b) => <button key={b.id} className="kk-mid-ad" onClick={() => adGo(b)} aria-label={b.title}><img src={bannerSrc(b)!} alt="" loading="lazy" /></button>)}</div> : null}
-        {cats.length > 1 ? (
-          <section className="kk-box kw-reveal"><header className="kk-box-h"><h2>CATEGORIAS</h2></header>
-            <div className="kk-catgrid">{cats.map(([name, c]) => <button key={name} className="kk-cat" onClick={() => go({ n: 'search', s: { q: '', cat: name } })}><span><Pic p={c.img} /></span><small>{name}</small></button>)}</div>
+    <div className="kk-wrap kv-page">
+      <HeroSearch slides={hero.length ? hero : PHOTOS} cats={cats.map(([n]) => n)} popular={cats.slice(0, 5).map(([n]) => n)} onSearch={(q, cat) => go({ n: 'search', s: { q, cat } })} />
+      <PromoCarousel posters={posters} />
+      <section className="kv-sec kw-reveal"><SecHead icon={P.grid} title="Categorias" sub="Por área de interesse" more={all} /><CatStrip items={catItems} onPick={pickCat} /></section>
+      {!list.length ? <div className="kk-empty">Ainda sem produtos no marketplace</div> : (
+        <>
+          <section className="kv-sec kw-reveal"><SecHead icon={P.star} title="Em destaque" sub="Os mais vendidos" more={all} /><KShelf items={top} render={(p) => card(p, true)} /></section>
+          {mids.length ? <div className="kv-mids">{mids.map((p) => <PosterCard key={p.id} p={p} />)}</div> : null}
+          <section className="kv-sec kw-reveal">
+            <SecHead icon={P.bolt} title={promos.length >= 4 ? 'Promoções' : 'Escolhas do dia'} sub={promos.length >= 4 ? 'Preços reduzidos pelas lojas' : undefined} more={() => go({ n: 'search', s: promos.length >= 4 ? { q: '', promo: true } : { q: '' } })} />
+            {promos.length >= 4 ? null : <p className="kv-count">Muda em <b>{hh}</b> : <b>{mm}</b> : <b>{ss}</b></p>}
+            <KShelf items={promos.length >= 4 ? promos : dayItems} render={(p) => card(p)} />
           </section>
-        ) : null}
-        {companies.length > 1 ? (
-          <section className="kk-box kw-reveal"><header className="kk-box-h"><h2>LOJAS</h2></header>
-            <div className="kk-catgrid">{companies.map(([code, c]) => <button key={code} className="kk-cat" onClick={() => go({ n: 'search', s: { q: c.name } })}><span><Pic p={c.img} /></span><small>{c.name}</small></button>)}</div>
+          <section className="kv-sec kw-reveal"><SecHead icon={P.bag} title="Lojas em destaque" sub="Empresas no LPS Kwanza" /><Shops items={companies.slice(0, 12)} onPick={(q) => go({ n: 'search', s: { q } })} /></section>
+          <section className="kv-sec"><SecHead icon={P.clock} title="Produtos recentes" sub="Publicados há menos tempo" more={all} />
+            <div className="kk-grid">{list.slice(0, shown).map((p) => <div key={p.code} className="kw-reveal">{card(p)}</div>)}</div>
+            {shown < list.length ? <div ref={sentinel} className="kk-more-load"><KLoader overlay={false} /></div> : null}
           </section>
-        ) : null}
-        <section className="kk-box kw-reveal"><header className="kk-box-h"><h2 className="red">DESTAQUE</h2><button className="kk-more" onClick={() => go({ n: 'search', s: { q: '' } })}>Ver Tudo <I d={P.next} size={14} /></button></header>
-          <KShelf items={top} render={(p) => card(p, true)} />
-        </section>
-        <section className="kk-disc"><header className="kk-disc-h"><h2>DESCOBERTAS DO DIA</h2></header>
-          <div className="kk-grid">{list.slice(0, shown).map((p) => <div key={p.code} className="kw-reveal">{card(p)}</div>)}</div>
-          {shown < list.length ? <div ref={sentinel} className="kk-more-load"><KLoader overlay={false} /></div> : null}
-        </section>
-      </div>
-    </>
+        </>
+      )}
+      <HowItWorks buyer={buyer} onStart={() => go(buyer ? { n: 'register' } : { n: 'market' })} />
+    </div>
   );
 }
 
@@ -621,7 +627,7 @@ function Product({ listing: l, loading, refCode, qty, sess, go, flash, card, pro
 
 /* ───────────── entrar / criar conta / recuperar ───────────── */
 function AuthCard({ title, children }: { title: string; children: React.ReactNode }) {
-  return <div className="kw-auth-card kw-pop"><div className="kw-auth-brand"><img src="/logo-mark.png" alt="LPS Vendas" width={120} height={120} /><strong>{BRAND}</strong></div><h2 className="kw-auth-t">{title}</h2>{children}</div>;
+  return <div className="kv-auth"><h1>{title}</h1><div className="kw-auth-card">{children}</div></div>;
 }
 function Login({ onDone, go }: { onDone(): void; go(r: Route): void }) {
   const [login, setLogin] = useState(() => { try { return localStorage.getItem('kw.remember_login') ?? ''; } catch { return ''; } }); const [pw, setPw] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
@@ -636,10 +642,10 @@ function Login({ onDone, go }: { onDone(): void; go(r: Route): void }) {
   };
   const submit = async (e: React.FormEvent) => { e.preventDefault(); await send(); };
   return (
-    <AuthCard title="Entra com o teu telefone ou email">
+    <AuthCard title="Entrar">
       <form className="kw-auth-form" onSubmit={(e) => void submit(e)}>
         <label className="kw-f"><span>Telefone ou email</span><input value={login} onChange={(e) => setLogin(e.target.value)} autoComplete="username" /></label>
-        <label className="kw-f"><span>Senha</span><input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" /></label>
+        <label className="kw-f"><span>Senha</span><PassField value={pw} onChange={setPw} autoComplete="current-password" /></label>
         {ask ? <CodeBox ask={ask} code={code} setCode={setCode} busy={busy} onResend={() => void send(true)} onEnter={() => void send()} /> : null}
         <label className="kw-remember"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Lembrar-me</label>
         {err ? <div className="kw-err" role="alert">{err}</div> : null}
@@ -651,17 +657,30 @@ function Login({ onDone, go }: { onDone(): void; go(r: Route): void }) {
 }
 function Register({ onDone, go }: { onDone(): void; go(r: Route): void }) {
   const [f, setF] = useState({ name: '', phone: '', email: '', password: '' }); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
+  const [step, setStep] = useState<1 | 2>(1);
+  const next = () => { setErr(null); if (f.name.trim().length < 3) { setErr('Indica o nome completo.'); return; } if (f.phone.replace(/\D/g, '').length < 9) { setErr('Indica um telefone válido.'); return; } setStep(2); };
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
-  const submit = async (e: React.FormEvent) => { e.preventDefault(); setErr(null); setBusy(true); try { session.set(await kw.register({ ...f, email: f.email || undefined })); onDone(); } catch (er) { setErr(er instanceof ApiError ? er.message : 'Não foi possível criar a conta.'); } finally { setBusy(false); } };
+  const submit = async (e: React.FormEvent) => { e.preventDefault(); if (step === 1) { next(); return; } setErr(null); setBusy(true); try { session.set(await kw.register({ ...f, email: f.email || undefined })); onDone(); } catch (er) { setErr(er instanceof ApiError ? er.message : 'Não foi possível criar a conta.'); } finally { setBusy(false); } };
   return (
-    <AuthCard title="Cria a tua conta de associado">
+    <AuthCard title="Criar conta">
       <form className="kw-auth-form" onSubmit={(e) => void submit(e)}>
-        <label className="kw-f"><span>Nome completo</span><input value={f.name} onChange={set('name')} autoComplete="name" /></label>
-        <label className="kw-f"><span>Telefone</span><input value={f.phone} onChange={set('phone')} inputMode="tel" autoComplete="tel" placeholder="9XX XXX XXX" /></label>
-        <label className="kw-f"><span>Email (para recuperar a senha)</span><input type="email" value={f.email} onChange={set('email')} autoComplete="email" /></label>
-        <label className="kw-f"><span>Senha</span><input type="password" value={f.password} onChange={set('password')} autoComplete="new-password" /></label>
+        <div className="kv-steps"><span>Passo {step} de 2</span><b>{step === 1 ? 'Quem és' : 'Acesso'}</b><i className="on" /><i className={step === 2 ? 'on' : ''} /></div>
+        {step === 1 ? (
+          <div className="kv-step" key="1">
+            <label className="kw-f"><span>Nome completo</span><input value={f.name} onChange={set('name')} autoComplete="name" autoFocus /></label>
+            <label className="kw-f"><span>Telefone</span><span className="kv-tel"><em>+244</em><input value={f.phone} onChange={set('phone')} inputMode="tel" autoComplete="tel-national" placeholder="9XX XXX XXX" /></span></label>
+          </div>
+        ) : (
+          <div className="kv-step" key="2">
+            <label className="kw-f"><span>Email (para recuperar a senha)</span><input type="email" value={f.email} onChange={set('email')} autoComplete="email" autoFocus /></label>
+            <label className="kw-f"><span>Senha</span><PassField value={f.password} onChange={(v) => setF({ ...f, password: v })} autoComplete="new-password" /></label>
+          </div>
+        )}
         {err ? <div className="kw-err" role="alert">{err}</div> : null}
-        <button className="kw-btn kw-btn-primary kw-block" disabled={busy}>{busy ? 'Um momento…' : 'Criar conta'}</button>
+        <div className="kv-auth-act">
+          {step === 2 ? <button type="button" className="kv-back" onClick={() => { setErr(null); setStep(1); }}>Voltar</button> : null}
+          <button className="kw-btn kw-btn-primary kw-block" disabled={busy}>{busy ? 'Um momento…' : step === 1 ? 'Continuar' : 'Criar conta'}</button>
+        </div>
         <div className="kw-auth-links"><span>Já tem conta? <button type="button" className="kw-link" onClick={() => go({ n: 'login' })}>Entrar</button></span></div>
       </form>
     </AuthCard>
