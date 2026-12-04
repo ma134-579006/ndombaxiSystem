@@ -19,8 +19,8 @@ const e = encodeURIComponent;
 export interface MediaRow { postId?: unknown; companyCode: unknown; productCode: unknown; imageUrl?: unknown; gallery?: unknown; postImages?: unknown }
 
 /** Troca as imagens base64 pelos endereços; os endereços https que já existam ficam como estão. */
-export function withMediaUrls<R extends MediaRow>(rows: R[], origin: string): R[] {
-  const swap = (src: unknown, path: string) => (typeof src === 'string' && DATA.test(src) ? `${origin}/kwanza/media/${path}?v=${ver(src)}` : src);
+export function withMediaUrls<R extends MediaRow>(rows: R[], origin: string, r2?: ((src: string) => string | null) | null): R[] {
+  const swap = (src: unknown, path: string) => (typeof src === 'string' && DATA.test(src) ? r2?.(src) ?? `${origin}/kwanza/media/${path}?v=${ver(src)}` : src);
   return rows.map((r) => {
     const own = Array.isArray(r.postImages) && r.postImages.length > 0;
     const base = own ? `p/${e(String(r.postId))}` : `l/${e(String(r.companyCode))}/${e(String(r.productCode))}`;

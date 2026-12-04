@@ -6,6 +6,7 @@ import { Public } from '../auth/decorators/public.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 import { Role } from '../rbac/roles.enum';
+import { MediaR2Service } from './media-r2';
 
 /**
  * Publicidade do PRÓPRIO LPS Kwanza, editável no Super Admin (as das empresas continuam no
@@ -55,11 +56,19 @@ const FIELDS = { id: true, slot: true, title: true, subtitle: true, buttonLabel:
 
 @Injectable()
 export class KwanzaAdsService {
-  constructor(private readonly prisma: PrismaService) {}
+  /** Imagens pequenas que já passaram pelo R2 (id → endereço). */
+  private readonly r2Url = new Map<string, string>();
+  constructor(private readonly prisma: PrismaService, private readonly r2: MediaR2Service) {}
 
   async list(onlyActive: boolean) {
     const rows = await this.prisma.kwanzaPlatformAd.findMany({ where: onlyActive ? { active: true } : {}, orderBy: [{ slot: 'asc' }, { sortOrder: 'asc' }, { createdAt: 'asc' }], select: FIELDS, take: 100 });
-    return rows.map(({ imageMime, updatedAt, ...r }) => ({ ...r, image: imageMime ? `/kwanza/ads/${r.id}/image?v=${updatedAt.getTime()}` : null }));
+    const res = onlyActive ? await this.r2.resolver().catch(() => null) : null;
+    if (res) {
+      const miss = rows.filter((x) => x.imageMime && !this.r2Url.has(`${x.id}:${x.updatedAt.getTime()}`)).slice(0, 10);
+      const full = miss.length ? await this.prisma.kwanzaPlatformAd.findMany({ where: { id: { in: miss.map((x) => x.id) } }, select: { id: true, imageMime: true, imageData: true, updatedAt: true } }) : [];
+      for (const f of full) { const u = f.imageData ? res(`data:${f.imageMime};base64,${Buffer.from(f.imageData).toString('base64')}`) : null; if (u) this.r2Url.set(`${f.id}:${f.updatedAt.getTime()}`, u); }
+    }
+    return rows.map(({ imageMime, updatedAt, ...r }) => ({ ...r, image: imageMime ? (res ? this.r2Url.get(`${r.id}:${updatedAt.getTime()}`) : undefined) ?? `/kwanza/ads/${r.id}/image?v=${updatedAt.getTime()}` : null }));
   }
 
   private data(d: KwanzaAdDto) {

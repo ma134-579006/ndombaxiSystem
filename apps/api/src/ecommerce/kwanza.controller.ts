@@ -11,6 +11,7 @@ import { TenantContext } from '../tenancy/tenant-context';
 import { PrismaService } from '../prisma/prisma.service';
 import { KwanzaService } from './kwanza.service';
 import { originOf, withMediaUrls } from './kwanza-media';
+import { MediaR2Service } from './media-r2';
 
 class RegisterDto { @IsString() @MaxLength(120) name!: string; @IsString() @MaxLength(20) phone!: string; @IsOptional() @IsString() @MaxLength(160) email?: string; @IsString() @MaxLength(100) password!: string; }
 class LoginDto { @IsString() @MaxLength(160) login!: string; @IsString() @MaxLength(100) password!: string; @IsOptional() @IsString() @MaxLength(10) twoFaCode?: string; @IsOptional() @IsBoolean() twoFaResend?: boolean; }
@@ -38,7 +39,7 @@ class WithdrawDto { @IsString() @MaxLength(60) companyCode!: string; @Type(() =>
 @Public()
 @Controller('kwanza')
 export class KwanzaPublicController {
-  constructor(private readonly k: KwanzaService) {}
+  constructor(private readonly k: KwanzaService, private readonly r2: MediaR2Service) {}
 
   @Post('auth/register') @ApiOperation({ summary: 'Cria conta de associado' })
   register(@Body() d: RegisterDto) { return this.k.register(d); }
@@ -55,7 +56,7 @@ export class KwanzaPublicController {
     const isAssociate = a ? await this.k.verify(a).then(() => true, () => false) : false;
     const rows = await this.k.market(isAssociate);
     const origin = originOf(host);
-    return origin ? withMediaUrls(rows as never[], origin) : rows;
+    return origin ? withMediaUrls(rows as never[], origin, await this.r2.resolver().catch(() => null)) : rows;
   }
   @Post('market/:companyCode/:productCode/view') @ApiOperation({ summary: 'Conta uma visualização' })
   view(@Param('companyCode') c: string, @Param('productCode') p: string) { return this.k.view(c, p); }

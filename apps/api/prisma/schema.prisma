@@ -1167,3 +1167,31 @@ model KwanzaPlatformAd {
   @@map("kwanza_platform_ads")
   @@schema("nexus_public")
 }
+
+// Imagens no Cloudflare R2 (Super Admin). A chave secreta fica cifrada (CONFIG_ENCRYPTION_KEY).
+model MediaStorageSettings {
+  id          String   @id @default("default")
+  enabled     Boolean  @default(false)
+  accountId   String   @default("")
+  bucket      String   @default("")
+  publicBase  String   @default("")
+  accessKeyId String   @default("")
+  secretEnc   String   @default("")
+  updatedBy   String   @default("")
+  updatedAt   DateTime @updatedAt
+
+  @@map("media_storage_settings")
+  @@schema("nexus_public")
+}
+
+// Imagens já enviadas para o R2 (id = resumo do conteúdo).
+model MediaObject {
+  id        String   @id
+  name      String
+  mime      String
+  bytes     Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@map("media_objects")
+  @@schema("nexus_public")
+}

@@ -70,6 +70,7 @@ const LIST_KEY = 'ndx:kwanza_list';
 const cachedList = (): Listing[] | null => { try { const v = JSON.parse(localStorage.getItem(LIST_KEY) ?? 'null') as { at: number; l: Listing[] } | null; return v && Array.isArray(v.l) && v.l.length && Date.now() - v.at < 86_400_000 ? v.l : null; } catch { return null; } };
 const keepList = (l: Listing[]) => { try { const j = JSON.stringify({ at: Date.now(), l }); if (j.length < 1_500_000) localStorage.setItem(LIST_KEY, j); else localStorage.removeItem(LIST_KEY); } catch { /* sem espaço */ } };
 const PRIVATE = new Set(['panel', 'sales', 'market', 'affs', 'withdraw', 'accounts', 'profile', 'msgs']);
+const adSrc = (u: string) => (/^https:\/\//.test(u) ? u : `${API_URL}${u}`);
 const bannerSrc = (b: KBanner) => (b.image ? `${API_URL}${b.image}` : null);
 
 export function KwanzaApp() {
@@ -439,7 +440,7 @@ function Home({ products, cats, own, ads, adGo, go, card, buyer }: {
   const [hh, mm, ss] = useDayLeft();
   const all = () => go({ n: 'search', s: { q: '' } });
   const follow = (a: PlatformAd) => () => { if (a.link.startsWith('#/')) go(parse(a.link)); else if (a.link) window.open(a.link, '_blank', 'noopener'); else all(); };
-  const poster = (a: PlatformAd): Poster => ({ id: a.id, image: a.image ? `${API_URL}${a.image}` : null, title: a.title, subtitle: a.subtitle, cta: a.buttonLabel, tone: a.tone, onClick: follow(a) });
+  const poster = (a: PlatformAd): Poster => ({ id: a.id, image: a.image ? adSrc(a.image) : null, title: a.title, subtitle: a.subtitle, cta: a.buttonLabel, tone: a.tone, onClick: follow(a) });
   const slot = (k: PlatformAd['slot']) => own.filter((a) => a.slot === k);
   const co: Poster[] = ads.map((b) => ({ id: b.id, image: bannerSrc(b), title: b.title, subtitle: b.subtitle, cta: b.buttonLabel, tone: 'navy', onClick: () => adGo(b) }));
   const defaults: Poster[] = [
@@ -451,7 +452,7 @@ function Home({ products, cats, own, ads, adGo, go, card, buyer }: {
   const main = [...slot('MAIN').map(poster), ...co.slice(0, 8)];
   const posters = main.length >= 2 ? main : [...main, ...defaults.slice(0, promos.length ? 3 : 2)];
   const mids = [...slot('MID').map(poster), ...co.slice(8, 10)];
-  const hero: HeroSlide[] = slot('HERO').map((a) => ({ id: a.id, image: a.image ? `${API_URL}${a.image}` : null, caption: a.title }));
+  const hero: HeroSlide[] = slot('HERO').map((a) => ({ id: a.id, image: a.image ? adSrc(a.image) : null, caption: a.title }));
   const catItems = [
     ...cats.slice(0, 12).map(([name, c]) => ({ name, n: c.n, pic: <Pic p={c.img} /> as React.ReactNode })),
     ...(cats.length < 6 ? BASE_CATS.filter(([n]) => !cats.some(([c]) => c === n)).slice(0, 12 - cats.length).map(([name, bg, fg, d]) => ({ name, n: 0, pic: <i className="kk-emoji" style={{ background: bg, color: fg }}><CatIcon d={d} /></i> as React.ReactNode })) : []),

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api, ApiError } from '../api/client';
-import type { KwanzaAdInput, KwanzaAdRow, KwanzaAdSlot } from '../api/types';
+import type { MediaStorageInput, MediaStorageView, KwanzaAdInput, KwanzaAdRow, KwanzaAdSlot } from '../api/types';
 import { confirmDialog, toast } from '../components/feedback';
 import { Switch } from '../components/ui';
 import { API_URL } from '../config';
@@ -18,6 +18,33 @@ const readImage = (f: File) => new Promise<string>((ok, bad) => {
   if (f.size > MAX) { bad(new Error('Máximo 2 MB.')); return; }
   const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => bad(new Error('Não foi possível ler a imagem.')); r.readAsDataURL(f);
 });
+
+/** Cloudflare R2: onde ficam as imagens do LPS Kwanza. */
+function MediaStorage() {
+  const [v, setV] = useState<MediaStorageView | null>(null);
+  const [d, setD] = useState<MediaStorageInput>({ enabled: false, accountId: '', bucket: '', publicBase: '', accessKeyId: '' });
+  const [secret, setSecret] = useState('');
+  const [busy, setBusy] = useState(false);
+  const fill = (x: MediaStorageView) => { setV(x); setD({ enabled: x.enabled, accountId: x.accountId, bucket: x.bucket, publicBase: x.publicBase, accessKeyId: x.accessKeyId }); };
+  useEffect(() => { api.mediaStorage.get().then(fill).catch((e) => toast.error(e instanceof ApiError ? e.message : 'Falha ao carregar.')); }, []);
+  const run = async (fn: () => Promise<void>) => { setBusy(true); try { await fn(); } catch (e) { toast.error(e instanceof ApiError ? e.message : 'Operação falhou.'); } finally { setBusy(false); } };
+  const save = (p: Partial<MediaStorageInput> = {}) => run(async () => { fill(await api.mediaStorage.save({ ...d, ...p, secret: secret || undefined })); setSecret(''); toast.success('Guardado.'); });
+  const f = (k: 'accountId' | 'bucket' | 'publicBase' | 'accessKeyId', label: string) => <div className="field"><label htmlFor={`r2-${k}`}>{label}</label><input id={`r2-${k}`} autoComplete="off" value={d[k]} onChange={(e) => setD({ ...d, [k]: e.target.value })} /></div>;
+  return (
+    <div className="fx-card">
+      <div className="fx-card-h"><h3>Armazenamento · Cloudflare R2</h3><Switch checked={d.enabled} onChange={(x) => void save({ enabled: x })} /></div>
+      {v ? <div className="fx-meta"><div><small>Imagens no R2</small><b>{v.objects}</b></div><div><small>Espaço</small><b>{(v.bytes / 1048576).toFixed(1)} MB</b></div><div><small>Por enviar</small><b>{v.pending}</b></div></div> : null}
+      <div className="fx-grid" style={{ marginTop: 12 }}>
+        {f('accountId', 'Account ID')}{f('bucket', 'Bucket')}{f('publicBase', 'Endereço público (https://…)')}{f('accessKeyId', 'Access Key ID')}
+        <div className="field"><label htmlFor="r2-secret">Secret Access Key{v?.hasSecret ? ' (definida)' : ''}</label><input id="r2-secret" type="password" autoComplete="new-password" value={secret} onChange={(e) => setSecret(e.target.value)} /></div>
+      </div>
+      <div className="fx-actions">
+        <button className="btn primary" disabled={busy} onClick={() => void save()}>Guardar</button>
+        <button className="btn ghost" disabled={busy || !v?.hasSecret} onClick={() => void run(async () => { const r = await api.mediaStorage.test(); if (r.ok) toast.success(r.message); else toast.error(r.message); })}>Testar</button>
+      </div>
+    </div>
+  );
+}
 
 export function KwanzaAdsAdmin() {
   const [rows, setRows] = useState<KwanzaAdRow[] | null>(null);
@@ -76,6 +103,7 @@ export function KwanzaAdsAdmin() {
           </div>
         </div>
       ) : null}
+      <MediaStorage />
     </div>
   );
 }

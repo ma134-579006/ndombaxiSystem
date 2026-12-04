@@ -180,7 +180,7 @@ import type {
   SecurityView,
   PayoutsView,
   KwanzaRules,
-  PlatformBackupOverview, KwanzaAdRow, KwanzaAdInput,
+  PlatformBackupOverview, KwanzaAdRow, KwanzaAdInput, MediaStorageView, MediaStorageInput,
   FiscalEngineOverview, FiscalEngineCompanyDetail, FiscalEngineCatalog, FiscalEngineDocSummary, FiscalEngineDocRow, FiscalEngineDocDetail, FiscalEngineTenantStatus, FiscalEngineBadge, FiscalEngineSyncResult, FiscalEngineSaft,
   ChatContact,
   ChatMessage,
@@ -868,6 +868,11 @@ export const api = {
     test: (to: string) => request<{ ok: boolean; message: string }>('POST', '/super-admin/mail/test', { to }),
   },
 
+  mediaStorage: {
+    get: () => request<MediaStorageView>('GET', '/super-admin/media-storage'),
+    save: (d: MediaStorageInput) => request<MediaStorageView>('PUT', '/super-admin/media-storage', d),
+    test: () => request<{ ok: boolean; message: string }>('POST', '/super-admin/media-storage/test', {}),
+  },
   kwanzaAds: {
     list: () => request<KwanzaAdRow[]>('GET', '/super-admin/kwanza/ads'),
     create: (d: KwanzaAdInput) => request<KwanzaAdRow[]>('POST', '/super-admin/kwanza/ads', d),

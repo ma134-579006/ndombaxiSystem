@@ -14,6 +14,13 @@ describe('imagens do marketplace por endereço', () => {
     expect((r.gallery as string[])[0]).toContain('/media/p/pid/1');
     expect((r.postImages as string[])[1]).toContain('/media/p/pid/1');
   });
+  it('usa o R2 quando a imagem já lá está; senão a API', () => {
+    const r2 = (x: string) => (x === IMG ? 'https://img.lps/kwanza/a.png' : null);
+    const other = 'data:image/png;base64,AAAA';
+    const [r] = withMediaUrls([{ companyCode: 'l', productCode: 'A', imageUrl: IMG, gallery: [other] }], 'https://api', r2);
+    expect(r.imageUrl).toBe('https://img.lps/kwanza/a.png');
+    expect((r.gallery as string[])[0]).toContain('https://api/kwanza/media/');
+  });
   it('só aceita um anfitrião válido', () => {
     expect(originOf('api.lps.com')).toBe('https://api.lps.com');
     expect(originOf('127.0.0.1:3901')).toBe('http://127.0.0.1:3901');
