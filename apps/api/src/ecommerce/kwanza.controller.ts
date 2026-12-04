@@ -19,9 +19,12 @@ export const KW_PROVINCES = ['Bengo', 'Benguela', 'Bié', 'Cabinda', 'Cuando', '
 
 class RegisterDto {
   @IsString() @MaxLength(120) name!: string; @IsString() @MaxLength(20) phone!: string; @IsOptional() @IsString() @MaxLength(160) email?: string; @IsString() @MaxLength(100) password!: string;
-  @IsString() @MaxLength(20) taxId!: string; @IsOptional() @IsIn(KW_PROVINCES) province?: string;
+  @IsString() @MaxLength(20) taxId!: string; @IsOptional() @IsIn(KW_PROVINCES) province?: string; @IsOptional() @IsString() @MaxLength(60) municipality?: string;
+  @IsOptional() @IsArray() @ArrayMaxSize(60) @IsString({ each: true }) @MaxLength(60, { each: true }) interests?: string[];
   /** Documento de identidade (obrigatório): fotografia JPEG/PNG/WebP ou PDF, até 5 MB. */
   @IsString() @MaxLength(7_000_000) document!: string;
+  /** Cópia reduzida da fotografia (JPEG ≤ 170 KB) para a leitura automática. */
+  @IsOptional() @IsString() @MaxLength(240_000) documentAi?: string;
 }
 class NifDto { @IsString() @MaxLength(20) nif!: string; }
 class LoginDto { @IsString() @MaxLength(160) login!: string; @IsString() @MaxLength(100) password!: string; @IsOptional() @IsString() @MaxLength(10) twoFaCode?: string; @IsOptional() @IsBoolean() twoFaResend?: boolean; }
@@ -67,10 +70,11 @@ export class KwanzaPublicController {
     if (!r.found && r.reason !== 'UNAVAILABLE') throw new BadRequestException(r.reason === 'INVALID' ? 'NIF inválido.' : 'NIF não encontrado nas Finanças. Verifique o número.');
     if (r.found) { name = r.info.name; taxId = r.info.nif; verified = true; } else taxId = cleanNif(d.taxId);
     const document = doc;
-    const idc = await this.ids.check(doc, { name, nif: taxId });
+    const small = d.documentAi && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(d.documentAi) ? d.documentAi : null;
+    const idc = await this.ids.check(small ?? doc, { name, nif: taxId });
     if (idc.status === 'MISMATCH') throw new BadRequestException('O documento enviado não corresponde ao NIF. Envie o documento de identidade do titular do NIF.');
     if (idc.status === 'UNCLEAR') throw new BadRequestException('Não conseguimos ler o documento. Envie uma fotografia nítida da frente do documento, sem reflexos e com o nome e o número visíveis.');
-    return this.k.register({ name, phone: d.phone, email: d.email, password: d.password, taxId, taxIdVerified: verified, province: d.province ?? null, document, idCheckStatus: idc.status, idCheckNote: noteOf(idc) });
+    return this.k.register({ name, phone: d.phone, email: d.email, password: d.password, taxId, taxIdVerified: verified, province: d.province ?? null, municipality: d.municipality?.trim() || null, documentAi: small, interests: [...new Set((d.interests ?? []).map((x) => x.trim()).filter(Boolean))], document, idCheckStatus: idc.status, idCheckNote: noteOf(idc) });
   }
   @Post('auth/login') @ApiOperation({ summary: 'Entrar (telefone ou email + senha)' })
   login(@Body() d: LoginDto) { return this.k.login(d); }

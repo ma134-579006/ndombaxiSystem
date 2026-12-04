@@ -28,7 +28,7 @@ export interface KOrder {
 }
 export interface Social {
   rating: number; count: number; stars: Record<number, number>; likes: number; dislikes: number; mine: number;
-  reviews: { id: string; name: string; rating: number; comment: string | null; reply: string | null; date: string }[];
+  reviews: { id: string; name: string; rating: number; comment: string | null; reply: string | null; verified: boolean; date: string }[];
   policy: { returnDays: number; text: string | null };
 }
 export interface Complaint { code: string; kind: string; body: string; status: string; reply: string | null; company: string; date: string; repliedAt: string | null }
@@ -63,7 +63,7 @@ const e = encodeURIComponent;
 export const kw = {
   market: (t?: string) => request<Listing[]>('GET', '/kwanza/market', undefined, t),
   view: (c: string, p: string) => request<{ ok: true }>('POST', `/kwanza/market/${e(c)}/${e(p)}/view`),
-  register: (b: { name: string; phone: string; email?: string; password: string; taxId?: string; province?: string; document?: string }) => request<Session>('POST', '/kwanza/auth/register', b),
+  register: (b: { name: string; phone: string; email?: string; password: string; taxId?: string; province?: string; municipality?: string; interests?: string[]; document?: string; documentAi?: string }) => request<Session>('POST', '/kwanza/auth/register', b),
   nif: (nif: string) => request<NifCheck>('POST', '/kwanza/nif', { nif }),
   login: (b: { login: string; password: string; twoFaCode?: string; twoFaResend?: boolean }) => request<Session>('POST', '/kwanza/auth/login', b),
   recover: (login: string, via?: 'EMAIL' | 'WHATSAPP') => request<{ sent: true; viaEmail: boolean; via: 'EMAIL' | 'WHATSAPP' | null; to: string | null; twoFa: boolean }>('POST', '/kwanza/auth/recover', { login, via }),
@@ -105,7 +105,7 @@ export const kw = {
   orderLocation: (token: string, b: { lat: number; lng: number; accuracy?: number }) => request<{ ok: true }>('POST', `/kwanza/orders/${e(token)}/location`, b),
   social: (c: string, p: string, device: string) => request<Social>('GET', `/kwanza/social/${e(c)}/${e(p)}?device=${e(device)}`),
   react: (c: string, p: string, device: string, value: number) => request<Social>('POST', `/kwanza/social/${e(c)}/${e(p)}/react`, { device, value }),
-  review: (c: string, p: string, b: { name: string; phone: string; rating: number; comment?: string }) => request<{ ok: true }>('POST', `/kwanza/social/${e(c)}/${e(p)}/review`, b),
+  review: (c: string, p: string, b: { name?: string; phone?: string; rating: number; comment?: string }, token?: string) => request<{ ok: true }>('POST', `/kwanza/social/${e(c)}/${e(p)}/review`, b, token),
   complain: (b: { companyCode: string; productCode?: string; associateCode?: string; orderNumber?: string; name: string; phone: string; kind: string; body: string }) => request<{ ok: true; code: string }>('POST', '/kwanza/complaints', b),
   complaint: (code: string) => request<Complaint>('GET', `/kwanza/complaints/${e(code.trim())}`),
   withdraw: (t: string, companyCode: string, amount: number, accountId: string, twoFaCode?: string, twoFaResend?: boolean) => request<{ ok: true }>('POST', '/kwanza/me/withdrawals', { companyCode, amount, accountId, twoFaCode, twoFaResend }, t),

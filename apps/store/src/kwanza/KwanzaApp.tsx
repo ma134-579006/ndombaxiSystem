@@ -146,7 +146,7 @@ export function KwanzaApp() {
   const needLogin = PRIVATE.has(route.n) && !sess;
   let body: React.ReactNode;
   if (needLogin || route.n === 'login') body = <Login onDone={() => go(route.n === 'login' ? { n: 'panel' } : route)} go={go} />;
-  else if (route.n === 'register') body = <Register onDone={() => go({ n: 'panel' })} go={go} />;
+  else if (route.n === 'register') body = <Register onDone={() => go({ n: 'panel' })} go={go} cats={cats.map(([n]) => n)} />;
   else if (route.n === 'recover') body = <Recover go={go} flash={flash} />;
   else if (route.n === 'cart') body = <Checkout go={go} flash={flash} />;
   else if (route.n === 'orders') body = <Orders go={go} />;
@@ -661,7 +661,7 @@ function Login({ onDone, go }: { onDone(): void; go(r: Route): void }) {
   return (
     <AuthCard title="Entrar">
       <form className="kw-auth-form" onSubmit={(e) => void submit(e)}>
-        <label className="kw-f"><span>Telefone ou email</span><input value={login} onChange={(e) => setLogin(e.target.value)} autoComplete="username" /></label>
+        <label className="kw-f"><span>Telefone ou email</span><input value={login} onChange={(e) => setLogin(e.target.value)} autoComplete="username" inputMode="email" placeholder="9XX XXX XXX ou email" /></label>
         <label className="kw-f"><span>Senha</span><PassField value={pw} onChange={setPw} autoComplete="current-password" /></label>
         {ask ? <CodeBox ask={ask} code={code} setCode={setCode} busy={busy} onResend={() => void send(true)} onEnter={() => void send()} /> : null}
         <label className="kw-remember"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Lembrar-me</label>
@@ -672,16 +672,35 @@ function Login({ onDone, go }: { onDone(): void; go(r: Route): void }) {
     </AuthCard>
   );
 }
-function Register({ onDone, go }: { onDone(): void; go(r: Route): void }) {
-  const [f, setF] = useState({ nif: '', name: '', phone: '', email: '', password: '', password2: '', province: '' });
+/** Cópia JPEG reduzida (lado maior ≤ max px) abaixo de `limit` bytes, para a leitura automática do documento. */
+function shrinkJpeg(img: HTMLImageElement, max: number, limit: number): string | null {
+  let side = max;
+  for (let i = 0; i < 6; i++) {
+    const k = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight));
+    const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(img.naturalWidth * k)); cv.height = Math.max(1, Math.round(img.naturalHeight * k));
+    const ctx = cv.getContext('2d'); if (!ctx) return null;
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.drawImage(img, 0, 0, cv.width, cv.height);
+    for (const q of [0.8, 0.7, 0.6]) { const u = cv.toDataURL('image/jpeg', q); if (u.length * 0.75 <= limit) return u; }
+    side = Math.round(side * 0.8);
+  }
+  return null;
+}
+/** Regra de preenchimento com estado em tempo real (cinzento → verde ✓ / vermelho). */
+function Rule({ ok, touched, children }: { ok: boolean; touched: boolean; children: React.ReactNode }) {
+  return <small className={`kv-rule${ok ? ' ok' : touched ? ' bad' : ''}`} aria-live="polite"><I d={ok ? P.check : touched ? P.close : P.info} size={13} />{children}</small>;
+}
+function Register({ onDone, go, cats }: { onDone(): void; go(r: Route): void; cats: string[] }) {
+  const [f, setF] = useState({ nif: '', name: '', phone: '', email: '', password: '', password2: '', province: '', municipality: '' });
+  const [likes, setLikes] = useState<string[]>([]);
+  const toggleLike = (c: string) => setLikes((x) => (x.includes(c) ? x.filter((y) => y !== c) : [...x, c]));
   const [nifOk, setNifOk] = useState<{ name: string } | null>(null);
   const [nifBusy, setNifBusy] = useState(false);
   const [nifErr, setNifErr] = useState<string | null>(null);
   const [nifDown, setNifDown] = useState(false);
-  const [doc, setDoc] = useState<{ url: string; name: string; pdf: boolean } | null>(null);
+  const [doc, setDoc] = useState<{ url: string; name: string; pdf: boolean; ai?: string } | null>(null);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
   const [step, setStep] = useState<1 | 2 | 3>(1);
-  const STEPS = ['Identificação', 'Contacto e senha', 'Onde está'];
+  const STEPS = ['Identificação', 'Contacto e senha', 'Onde está e o que procura'];
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF((x) => ({ ...x, [k]: e.target.value }));
   const checkNif = async () => {
     const v = f.nif.replace(/[\s.-]+/g, '');
@@ -705,17 +724,19 @@ function Register({ onDone, go }: { onDone(): void; go(r: Route): void }) {
     const rd = new FileReader();
     rd.onload = () => {
       const url = String(rd.result);
-      if (pdf || file.size <= 4 * 1024 * 1024) { setDoc({ url, name: file.name, pdf }); return; }
-      // Fotografia grande: reduz para 2400 px em JPEG (como o dabanda)
+      if (pdf) { setDoc({ url, name: file.name, pdf }); return; }
       const img = new Image();
       img.onload = () => {
+        const ai = shrinkJpeg(img, 1280, 170_000);
+        if (file.size <= 4 * 1024 * 1024) { setDoc({ url, name: file.name, pdf, ai: ai ?? undefined }); return; }
+        // Fotografia grande: reduz para 2400 px em JPEG (como o dabanda)
         const k = Math.min(1, 2400 / Math.max(img.naturalWidth, img.naturalHeight));
         const cv = document.createElement('canvas'); cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
         const ctx = cv.getContext('2d'); if (!ctx) { setErr('Não foi possível ler a fotografia.'); return; }
         ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.drawImage(img, 0, 0, cv.width, cv.height);
         const out = cv.toDataURL('image/jpeg', 0.85);
         if (out.length * 0.75 > 5 * 1024 * 1024) { setErr('A fotografia passa de 5 MB.'); return; }
-        setDoc({ url: out, name: file.name.replace(/\.[^.]+$/, '.jpg'), pdf: false });
+        setDoc({ url: out, name: file.name.replace(/\.[^.]+$/, '.jpg'), pdf: false, ai: ai ?? undefined });
       };
       img.onerror = () => setErr('Não foi possível ler a fotografia.');
       img.src = url;
@@ -739,9 +760,10 @@ function Register({ onDone, go }: { onDone(): void; go(r: Route): void }) {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (step < 3) { next(); return; }
+    if (cats.length && !likes.length) { setErr('Escolha pelo menos 1 categoria.'); return; }
     setErr(null); setBusy(true);
     try {
-      session.set(await kw.register({ name: f.name.trim(), phone: f.phone.replace(/\D/g, ''), email: f.email || undefined, password: f.password, taxId: f.nif.replace(/[\s.-]+/g, ''), province: f.province || undefined, document: doc!.url }));
+      session.set(await kw.register({ name: f.name.trim(), phone: f.phone.replace(/\D/g, ''), email: f.email || undefined, password: f.password, taxId: f.nif.replace(/[\s.-]+/g, ''), province: f.province || undefined, municipality: f.municipality.trim() || undefined, interests: likes, document: doc!.url, documentAi: doc!.ai }));
       onDone();
     } catch (er) { setErr(er instanceof ApiError ? er.message : 'Não foi possível criar a conta.'); }
     finally { setBusy(false); }
@@ -780,16 +802,29 @@ function Register({ onDone, go }: { onDone(): void; go(r: Route): void }) {
           <div className="kv-step" key="2">
             <h2 className="kv-reg-t">Contacto e senha</h2>
             <label className="kw-f"><span>Número de telemóvel</span><span className="kv-tel"><em>+244</em><input value={f.phone} onChange={set('phone')} inputMode="tel" autoComplete="tel-national" placeholder="9XX XXX XXX" autoFocus /></span></label>
+            <Rule ok={/^9\d{8}$/.test(f.phone.replace(/\D/g, ''))} touched={!!f.phone}>9 dígitos, começa por 9</Rule>
             <label className="kw-f"><span>Email</span><input type="email" value={f.email} onChange={set('email')} autoComplete="email" /></label>
             <label className="kw-f"><span>Criar senha</span><PassField value={f.password} onChange={(v) => setF({ ...f, password: v })} autoComplete="new-password" /></label>
+            <Rule ok={f.password.length >= 6} touched={!!f.password}>Pelo menos 6 caracteres</Rule>
             <label className="kw-f"><span>Repetir a senha</span><PassField value={f.password2} onChange={(v) => setF({ ...f, password2: v })} autoComplete="new-password" /></label>
+            <Rule ok={!!f.password2 && f.password === f.password2} touched={!!f.password2}>{f.password2 && f.password !== f.password2 ? 'As senhas não coincidem' : 'As duas senhas são iguais'}</Rule>
           </div>
         ) : (
           <div className="kv-step" key="3">
-            <h2 className="kv-reg-t">Onde está?</h2>
-            <label className="kw-f"><span>Província <em className="kv-opt">opcional</em></span>
-              <select value={f.province} onChange={set('province')} autoFocus><option value="">Escolher…</option>{KW_PROVINCES.map((x) => <option key={x}>{x}</option>)}</select>
-            </label>
+            <h2 className="kv-reg-t">Onde está e o que procura?</h2>
+            <div className="kv-two">
+              <label className="kw-f"><span>Província</span>
+                <select value={f.province} onChange={set('province')} autoFocus><option value="">Escolher…</option>{KW_PROVINCES.map((x) => <option key={x}>{x}</option>)}</select>
+              </label>
+              <label className="kw-f"><span>Município</span><input value={f.municipality} onChange={set('municipality')} autoComplete="address-level2" disabled={!f.province} /></label>
+            </div>
+            {cats.length ? (
+              <fieldset className="kv-likes">
+                <legend>Que produtos lhe interessam? <small>Escolha pelo menos 1</small></legend>
+                <div className="kv-likes-act"><button type="button" className="kw-link" onClick={() => setLikes(cats)}>Todas</button><button type="button" className="kw-link" onClick={() => setLikes([])}>Limpar</button></div>
+                <div className="kv-chips">{cats.map((c) => <label key={c} className={`kv-chip${likes.includes(c) ? ' on' : ''}`}><input type="checkbox" checked={likes.includes(c)} onChange={() => toggleLike(c)} /><span>{c}</span></label>)}</div>
+              </fieldset>
+            ) : null}
             <div className="kv-reg-sum">
               <span><small>Nome</small><b>{f.name}</b>{nifOk ? <em><I d={P.check} size={12} />Finanças</em> : null}</span>
               <span><small>Telemóvel</small><b>+244 {f.phone}</b></span>

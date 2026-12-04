@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ApiError } from '../api/client';
 import { I, P } from '../members/parts';
-import { kw, type Complaint, type Listing, type Social } from './api';
+import { kw, session, type Complaint, type Listing, type Social } from './api';
 
 /** Identificador anónimo deste navegador (um gosto por dispositivo e produto). */
 function deviceId(): string {
@@ -98,7 +98,7 @@ export function ComplaintTrack() {
 /** Página do produto: estrelas, gostos, devolução, reclamação e avaliações. */
 export function ProductSocial({ l, flash }: { l: Listing; flash(t: string): void }) {
   const [s, setS] = useState<Social | null>(null);
-  const [sheet, setSheet] = useState<'review' | 'claim' | null>(null);
+  const [sheet, setSheet] = useState<'claim' | null>(null);
   const [busy, setBusy] = useState(false);
   const load = useCallback(() => { kw.social(l.companyCode, l.productCode, deviceId()).then(setS).catch(() => setS(null)); }, [l.companyCode, l.productCode]);
   useEffect(() => {
@@ -136,42 +136,57 @@ export function ProductSocial({ l, flash }: { l: Listing; flash(t: string): void
       </div>
 
       <div className="kw-revs">
-        <div className="kw-revs-h"><h3>Avaliações</h3><button className="kw-btn kw-btn-primary" onClick={() => setSheet('review')}><I d={P.star} size={16} /> Avaliar</button></div>
+        <div className="kw-revs-h"><h3><I d={P.star} size={18} /> Avaliações {s.count ? <small>{s.rating.toLocaleString('pt-PT', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} / 5 ({s.count})</small> : null}</h3></div>
         {s.reviews.length ? s.reviews.map((r) => (
           <article key={r.id} className="kw-rev">
             <span className="kw-rev-av" aria-hidden="true">{r.name.slice(0, 1).toUpperCase()}</span>
             <div>
-              <div className="kw-rev-h"><b>{r.name}</b><span className="kw-pill kw-st-PAID">Compra verificada</span><small>{fmt(r.date)}</small></div>
+              <div className="kw-rev-h"><b>{r.name}</b>{r.verified ? <span className="kw-pill kw-st-PAID">Compra verificada</span> : null}<small>{fmt(r.date)}</small></div>
               <Stars value={r.rating} size={14} />
               {r.comment ? <p>{r.comment}</p> : null}
               {r.reply ? <div className="kw-claim-reply"><small>Resposta de {l.companyName}</small><p>{r.reply}</p></div> : null}
             </div>
           </article>
-        )) : <div className="kw-empty2">Sem avaliações</div>}
+        )) : <p className="kw-empty2">Sem avaliações</p>}
+        <ReviewForm l={l} onDone={() => { flash('Avaliação publicada'); load(); }} />
       </div>
 
-      {sheet === 'review' ? <Sheet title={`Avaliar ${l.name}`} onClose={() => setSheet(null)}><ReviewForm l={l} onDone={() => { setSheet(null); flash('Avaliação publicada'); load(); }} /></Sheet> : null}
       {sheet === 'claim' ? <Sheet title="Reclamação" onClose={() => setSheet(null)}><ComplaintForm companyCode={l.companyCode} productCode={l.productCode} associateCode={l.associate?.code} /></Sheet> : null}
     </section>
   );
 }
 
+const RATE = [[5, 'Excelente'], [4, 'Muito bom'], [3, 'Bom'], [2, 'Fraco'], [1, 'Mau']] as const;
+/** «Avaliar este produto» (lógica do dabanda): com sessão avalia logo; sem sessão, pelo telefone da encomenda. */
 function ReviewForm({ l, onDone }: { l: Listing; onDone(): void }) {
+  const [sess, setSess] = useState(() => session.get());
+  useEffect(() => { const on = () => setSess(session.get()); window.addEventListener('kwanza:session', on); return () => window.removeEventListener('kwanza:session', on); }, []);
   const [f, setF] = useState({ name: '', phone: '', rating: 5, comment: '' });
   const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setErr(null); setBusy(true);
-    try { await kw.review(l.companyCode, l.productCode, { ...f, comment: f.comment || undefined }); onDone(); }
-    catch (er) { setErr(er instanceof ApiError ? er.message : 'Não foi possível enviar.'); } finally { setBusy(false); }
+    try {
+      await kw.review(l.companyCode, l.productCode, sess ? { rating: f.rating, comment: f.comment.trim() || undefined } : { name: f.name, phone: f.phone, rating: f.rating, comment: f.comment.trim() || undefined }, sess?.token);
+      setF({ ...f, comment: '' }); onDone();
+    } catch (er) { setErr(er instanceof ApiError ? er.message : 'Não foi possível enviar.'); } finally { setBusy(false); }
   };
   return (
-    <form className="kw-form2" onSubmit={(e) => void submit(e)}>
-      <div className="kw-f kw-f-wide"><span>Classificação</span><Stars value={f.rating} size={30} onPick={(n) => setF({ ...f, rating: n })} /></div>
-      <label className="kw-f"><span>Nome</span><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoComplete="name" required minLength={2} maxLength={80} /></label>
-      <label className="kw-f"><span>Telefone da encomenda</span><input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} inputMode="tel" autoComplete="tel" required placeholder="9XX XXX XXX" /></label>
-      <label className="kw-f kw-f-wide"><span>Comentário</span><textarea rows={4} value={f.comment} onChange={(e) => setF({ ...f, comment: e.target.value })} maxLength={1000} /></label>
-      {err ? <div className="kw-err kw-f-wide" role="alert">{err}</div> : null}
-      <button className="kw-btn kw-btn-primary kw-f-wide" disabled={busy}>{busy ? 'A enviar…' : 'Publicar avaliação'}</button>
+    <form className="kw-rate-card" onSubmit={(e) => void submit(e)}>
+      <h4><I d={P.star} size={16} /> Avaliar este produto</h4>
+      {sess ? <small className="kw-rate-as">Como <b>{sess.associate.name}</b></small> : (
+        <div className="kw-rate-who">
+          <label className="kw-f"><span>Nome</span><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoComplete="name" required minLength={2} maxLength={80} /></label>
+          <label className="kw-f"><span>Telefone da encomenda</span><input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} inputMode="tel" autoComplete="tel" required placeholder="9XX XXX XXX" /></label>
+          <small className="kw-rate-login">Tem conta? <a href="#/entrar">Entrar</a></small>
+        </div>
+      )}
+      <label className="kw-f"><span>Classificação</span>
+        <select value={f.rating} onChange={(e) => setF({ ...f, rating: Number(e.target.value) })}>{RATE.map(([n, t]) => <option key={n} value={n}>{'★'.repeat(n)} — {t}</option>)}</select>
+      </label>
+      <label className="kw-f"><span>Comentário <em className="kv-opt">opcional</em></span><textarea rows={3} value={f.comment} onChange={(e) => setF({ ...f, comment: e.target.value })} maxLength={2000} /></label>
+      {f.comment.length > 1800 ? <small className="kw-rate-n">{f.comment.length} / 2000</small> : null}
+      {err ? <div className="kw-err" role="alert">{err}</div> : null}
+      <button className="kw-btn kw-btn-primary" disabled={busy}>{busy ? 'A enviar…' : 'Publicar avaliação'}</button>
     </form>
   );
 }

@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, Injectable, NotFoundException, Param, Patch, Post, Put, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, Headers, Injectable, NotFoundException, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
@@ -10,6 +10,7 @@ import { Role } from '../rbac/roles.enum';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantContext } from '../tenancy/tenant-context';
 import { AdminNotificationsService } from './admin-notifications';
+import { KwanzaService } from './kwanza.service';
 
 /**
  * LPS Kwanza — confiança do comprador: avaliações com estrelas (só de quem comprou),
@@ -18,7 +19,7 @@ import { AdminNotificationsService } from './admin-notifications';
  * empresas); a compra confirma-se nas encomendas da própria empresa.
  */
 const T = (name: string) => Prisma.raw(`nexus_public."${name}"`);
-const phoneNorm = (p: string) => String(p ?? '').replace(/[^\d+]/g, '').replace(/^\+?244/, '');
+const phoneNorm = (p: string) => { const d = String(p ?? '').replace(/\D/g, ''); return d.startsWith('00244') ? d.slice(5) : d.length > 9 && d.startsWith('244') ? d.slice(3) : d; };
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const genCode = () => Array.from({ length: 8 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('');
 const DEFAULT_RETURN_DAYS = 7;
@@ -64,7 +65,7 @@ export class KwanzaTrustService {
   async social(companyCode: string, productCode: string, device?: string) {
     const c = await this.company(companyCode);
     const [reviews, agg, react, mine, policy] = await Promise.all([
-      this.prisma.$queryRaw<Record<string, unknown>[]>(Prisma.sql`SELECT id, name, rating, comment, reply, "createdAt" FROM ${T('kwanza_reviews')} WHERE "companyId" = ${c.id}::uuid AND "productCode" = ${productCode} AND hidden = FALSE ORDER BY "createdAt" DESC LIMIT 100`),
+      this.prisma.$queryRaw<Record<string, unknown>[]>(Prisma.sql`SELECT id, name, rating, comment, reply, verified, "createdAt" FROM ${T('kwanza_reviews')} WHERE "companyId" = ${c.id}::uuid AND "productCode" = ${productCode} AND hidden = FALSE ORDER BY "createdAt" DESC LIMIT 100`),
       this.prisma.$queryRaw<{ rating: number; n: number }[]>(Prisma.sql`SELECT rating, COUNT(*)::int AS n FROM ${T('kwanza_reviews')} WHERE "companyId" = ${c.id}::uuid AND "productCode" = ${productCode} AND hidden = FALSE GROUP BY rating`),
       this.prisma.$queryRaw<{ value: number; n: number }[]>(Prisma.sql`SELECT value, COUNT(*)::int AS n FROM ${T('kwanza_reactions')} WHERE "companyId" = ${c.id}::uuid AND "productCode" = ${productCode} GROUP BY value`),
       device ? this.prisma.$queryRaw<{ value: number }[]>(Prisma.sql`SELECT value FROM ${T('kwanza_reactions')} WHERE "companyId" = ${c.id}::uuid AND "productCode" = ${productCode} AND device = ${device}`) : Promise.resolve([]),
@@ -76,7 +77,7 @@ export class KwanzaTrustService {
     return {
       rating: count ? Math.round((agg.reduce((s, r) => s + r.rating * r.n, 0) / count) * 10) / 10 : 0, count, stars,
       likes: react.find((r) => r.value === 1)?.n ?? 0, dislikes: react.find((r) => r.value === -1)?.n ?? 0, mine: mine[0]?.value ?? 0,
-      reviews: reviews.map((r) => ({ id: r.id, name: r.name, rating: r.rating, comment: r.comment, reply: r.reply, date: (r.createdAt as Date).toISOString() })),
+      reviews: reviews.map((r) => ({ id: r.id, name: r.name, rating: r.rating, comment: r.comment, reply: r.reply, verified: r.verified !== false, date: (r.createdAt as Date).toISOString() })),
       policy,
     };
   }
@@ -93,17 +94,23 @@ export class KwanzaTrustService {
     return this.social(companyCode, productCode, device);
   }
 
-  /** Avaliação: só de quem comprou (telefone da encomenda); uma por telefone e produto (reenviar edita). */
-  async review(companyCode: string, productCode: string, p: { name: string; phone: string; rating: number; comment?: string }) {
+  /**
+   * Avaliação (lógica do dabanda): quem tem sessão no LPS Kwanza avalia logo (nome e telefone da conta);
+   * sem sessão, só quem comprou (telefone da encomenda). Uma por telefone e produto — reenviar edita.
+   * «Compra verificada» quando o telefone tem uma encomenda deste produto.
+   */
+  async review(companyCode: string, productCode: string, p: { name?: string; phone?: string; rating: number; comment?: string }, member?: { name: string; phone: string } | null) {
     const c = await this.company(companyCode);
-    const phone = phoneNorm(p.phone);
-    const name = p.name.trim();
+    const phone = phoneNorm(member?.phone ?? p.phone ?? '');
+    const name = (member?.name ?? p.name ?? '').trim();
     if (!name) throw new BadRequestException('Indique o seu nome.');
-    if (!(await this.bought(c, productCode, phone))) throw new ForbiddenException('Só quem comprou este produto pode avaliar. Use o telefone da encomenda.');
+    if (phone.replace(/\D/g, '').length < 9) throw new BadRequestException('Indique o telefone da encomenda.');
+    const bought = await this.bought(c, productCode, phone);
+    if (!member && !bought) throw new ForbiddenException('Entre na sua conta para avaliar, ou use o telefone da encomenda.');
     await this.prisma.$executeRaw(Prisma.sql`
-      INSERT INTO ${T('kwanza_reviews')} (id, "companyId", "productCode", name, phone, rating, comment, hidden, "createdAt")
-      VALUES (gen_random_uuid(), ${c.id}::uuid, ${productCode}, ${name.slice(0, 80)}, ${phone.slice(-9)}, ${p.rating}, ${(p.comment ?? '').trim().slice(0, 1000) || null}, FALSE, now())
-      ON CONFLICT ("companyId", "productCode", phone) DO UPDATE SET name = EXCLUDED.name, rating = EXCLUDED.rating, comment = EXCLUDED.comment, "createdAt" = now()`);
+      INSERT INTO ${T('kwanza_reviews')} (id, "companyId", "productCode", name, phone, rating, comment, hidden, verified, "createdAt")
+      VALUES (gen_random_uuid(), ${c.id}::uuid, ${productCode}, ${name.slice(0, 80)}, ${phone.slice(-9)}, ${p.rating}, ${(p.comment ?? '').trim().slice(0, 2000) || null}, FALSE, ${bought}, now())
+      ON CONFLICT ("companyId", "productCode", phone) DO UPDATE SET name = EXCLUDED.name, rating = EXCLUDED.rating, comment = EXCLUDED.comment, verified = EXCLUDED.verified, "createdAt" = now()`);
     await this.notes.push(c.schemaName, { kind: 'KWANZA_REVIEW', title: `Nova avaliação: ${p.rating} estrela(s)`, body: `${name} · ${productCode}`, section: 'kwanza', ref: 'reviews' }).catch(() => undefined);
     return { ok: true as const };
   }
@@ -217,8 +224,8 @@ export class KwanzaTrustService {
 /* ── DTO ── */
 class ReactDto { @IsString() @MaxLength(64) device!: string; @Type(() => Number) @IsInt() @Min(-1) @Max(1) value!: number; }
 class ReviewDto {
-  @IsString() @MinLength(2) @MaxLength(80) name!: string; @IsString() @MaxLength(20) phone!: string;
-  @Type(() => Number) @IsInt() @Min(1) @Max(5) rating!: number; @IsOptional() @IsString() @MaxLength(1000) comment?: string;
+  @IsOptional() @IsString() @MinLength(2) @MaxLength(80) name?: string; @IsOptional() @IsString() @MaxLength(20) phone?: string;
+  @Type(() => Number) @IsInt() @Min(1) @Max(5) rating!: number; @IsOptional() @IsString() @MaxLength(2000) comment?: string;
 }
 class ComplaintDto {
   @IsString() @MaxLength(60) companyCode!: string; @IsOptional() @IsString() @MaxLength(80) productCode?: string; @IsOptional() @IsString() @MaxLength(12) associateCode?: string;
@@ -234,13 +241,16 @@ class FreezeDto { @IsString() @MinLength(3) @MaxLength(300) reason!: string; }
 @Public()
 @Controller('kwanza')
 export class KwanzaTrustPublicController {
-  constructor(private readonly t: KwanzaTrustService) {}
+  constructor(private readonly t: KwanzaTrustService, private readonly k: KwanzaService) {}
   @Get('social/:companyCode/:productCode') @ApiOperation({ summary: 'Estrelas, avaliações, gostos e política de devolução do produto' })
   social(@Param('companyCode') c: string, @Param('productCode') p: string, @Query('device') device?: string) { return this.t.social(c, p, device); }
   @Post('social/:companyCode/:productCode/react') @ApiOperation({ summary: 'Gosto / não gosto (um por dispositivo)' })
   react(@Param('companyCode') c: string, @Param('productCode') p: string, @Body() d: ReactDto) { return this.t.react(c, p, d.device, d.value); }
   @Post('social/:companyCode/:productCode/review') @ApiOperation({ summary: 'Avaliar um produto comprado' })
-  review(@Param('companyCode') c: string, @Param('productCode') p: string, @Body() d: ReviewDto) { return this.t.review(c, p, d); }
+  async review(@Param('companyCode') c: string, @Param('productCode') p: string, @Body() d: ReviewDto, @Headers('authorization') a?: string) {
+    const member = a ? await this.k.verify(a).then((x) => ({ name: x.name, phone: x.phone }), () => null) : null;
+    return this.t.review(c, p, d, member);
+  }
   @Post('complaints') @ApiOperation({ summary: 'Abrir uma reclamação' })
   complain(@Body() d: ComplaintDto) { return this.t.complain(d); }
   @Get('complaints/:code') @ApiOperation({ summary: 'Acompanhar uma reclamação pelo código' })
