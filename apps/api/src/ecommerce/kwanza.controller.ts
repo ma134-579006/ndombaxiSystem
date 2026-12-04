@@ -10,6 +10,7 @@ import { Role } from '../rbac/roles.enum';
 import { TenantContext } from '../tenancy/tenant-context';
 import { PrismaService } from '../prisma/prisma.service';
 import { KwanzaService } from './kwanza.service';
+import { originOf, withMediaUrls } from './kwanza-media';
 
 class RegisterDto { @IsString() @MaxLength(120) name!: string; @IsString() @MaxLength(20) phone!: string; @IsOptional() @IsString() @MaxLength(160) email?: string; @IsString() @MaxLength(100) password!: string; }
 class LoginDto { @IsString() @MaxLength(160) login!: string; @IsString() @MaxLength(100) password!: string; @IsOptional() @IsString() @MaxLength(10) twoFaCode?: string; @IsOptional() @IsBoolean() twoFaResend?: boolean; }
@@ -49,10 +50,12 @@ export class KwanzaPublicController {
   recoverConfirm(@Body() d: RecoverConfirmDto) { return this.k.recoverConfirm(d.login, d.code, d.password, d.twoFaCode, d.twoFaResend === true); }
 
   @Get('market') @ApiOperation({ summary: 'Produtos de todas as empresas no marketplace' })
-  async market(@Headers('authorization') a?: string) {
+  async market(@Headers('authorization') a?: string, @Headers('host') host?: string) {
     // Com sessão de associado válida → catálogo completo (para se afiliar); sem → só as publicações dos associados.
     const isAssociate = a ? await this.k.verify(a).then(() => true, () => false) : false;
-    return this.k.market(isAssociate);
+    const rows = await this.k.market(isAssociate);
+    const origin = originOf(host);
+    return origin ? withMediaUrls(rows as never[], origin) : rows;
   }
   @Post('market/:companyCode/:productCode/view') @ApiOperation({ summary: 'Conta uma visualização' })
   view(@Param('companyCode') c: string, @Param('productCode') p: string) { return this.k.view(c, p); }

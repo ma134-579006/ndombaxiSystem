@@ -30,7 +30,7 @@ export function HeroSearch({ slides, cats, popular, onSearch }: { slides: HeroSl
     <section className="kv-hero" aria-label="Pesquisar no LPS Kwanza">
       {slides.map((s, k) => (
         <div key={s.id} className={`kv-hero-bg${k === i ? ' on' : ''}${s.image ? '' : ' art'}`} aria-hidden="true">
-          {s.image ? <img src={s.image} alt="" loading={k === 0 ? 'eager' : 'lazy'} /> : null}
+          {s.image && (k === i || k === (i + 1) % slides.length || k === (i + slides.length - 1) % slides.length) ? <img src={s.image} alt="" /> : null}
         </div>
       ))}
       <svg className="kv-arcs" viewBox="0 0 260 260" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="60" cy="200" r="50" /><circle cx="60" cy="200" r="84" /><circle cx="60" cy="200" r="118" /><circle cx="60" cy="200" r="152" /></svg>
@@ -202,6 +202,14 @@ export const PHOTOS: HeroSlide[] = [
   { id: 'baia', image: '/kwanza-fotos/baia-luanda.jpg', caption: 'Baía de Luanda · Fabio Vanin, CC BY-SA 3.0', href: 'https://commons.wikimedia.org/wiki/File:Marginal_Avenida_4_de_Fevreiro_Luanda_March_2013_05_(cropped).JPG' },
   { id: 'ponte', image: '/kwanza-fotos/ponte-kwanza.jpg', caption: 'Rio Kwanza · Patyfessora, CC BY-SA 4.0', href: 'https://commons.wikimedia.org/wiki/File:Bridge_over_Kwanza_River.jpg' },
   { id: 'marginal', image: '/kwanza-fotos/marginal-luanda.jpg', caption: 'Marginal de Luanda · Fabio Vanin, CC BY-SA 3.0', href: 'https://commons.wikimedia.org/wiki/File:Marginal_Avenida_4_de_Fevreiro_Luanda_March_2013_01.JPG' },
+  { id: 'belas-shopping', image: '/kwanza-fotos/belas-shopping.jpg', caption: 'Belas Shopping, Luanda · L.Willms, CC BY-SA 3.0', href: 'https://commons.wikimedia.org/wiki/File:Luanda-Sul_Talatona_Belas-Shopping_19.JPG' },
+  { id: 'palmeiras-luanda', image: '/kwanza-fotos/palmeiras-luanda.jpg', caption: 'Marginal de Luanda · Fabio Vanin, CC BY-SA 3.0', href: 'https://commons.wikimedia.org/wiki/File:Marginal_Avenida_4_de_Fevreiro_Luanda_March_2013_(cropped).JPG' },
+  { id: 'banco-nacional', image: '/kwanza-fotos/banco-nacional.jpg', caption: 'Baixa de Luanda · Fabio Vanin, CC BY-SA 3.0', href: 'https://commons.wikimedia.org/wiki/File:Marginal_Avenida_4_de_Fevreiro_Luanda_March_2013_14.JPG' },
+  { id: 'torres-luanda', image: '/kwanza-fotos/torres-luanda.jpg', caption: 'Luanda · Fabio Vanin, CC BY-SA 3.0', href: 'https://commons.wikimedia.org/wiki/File:Marginal_Avenida_4_de_Fevreiro_Luanda_March_2013_03_(cropped).JPG' },
+  { id: 'lubango', image: '/kwanza-fotos/lubango.jpg', caption: 'Lubango · Erik Kristensen, CC BY 2.0', href: 'https://commons.wikimedia.org/wiki/File:Lubango_sight.jpg' },
+  { id: 'frescos', image: '/kwanza-fotos/frescos.jpg', caption: 'Frescos · Bdx, CC0', href: 'https://commons.wikimedia.org/wiki/File:Rimi_supermarket_at_Kaunas_Mega_mall,_2025,_produce_section.jpg' },
+  { id: 'calcado', image: '/kwanza-fotos/calcado.jpg', caption: 'Calçado · Tomascastelazo, CC BY-SA 4.0', href: 'https://commons.wikimedia.org/wiki/File:Shoes_in_a_spanish_shoe_store.jpg' },
+  { id: 'galeria', image: '/kwanza-fotos/galeria.jpg', caption: 'Galeria comercial · Andre Carrotflower, CC BY-SA 3.0', href: 'https://commons.wikimedia.org/wiki/File:MarketArcadeInterior.JPG' },
 ];
 const SAVED_KEY = 'ndx:kwanza_saved';
 const readSaved = (): string[] => { try { const v: unknown = JSON.parse(localStorage.getItem(SAVED_KEY) ?? '[]'); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, 200) : []; } catch { return []; } };
@@ -219,4 +227,9 @@ export function SaveButton({ code, name }: { code: string; name: string }) {
   const [saved, toggle] = useSaved();
   const on = saved.includes(code);
   return <button type="button" className={`kv-save${on ? ' on' : ''}`} onClick={() => toggle(code)} aria-pressed={on} aria-label={`${on ? 'Retirar dos guardados' : 'Guardar'}: ${name}`}><I d={P.heart} size={18} /></button>;
+}
+
+/** Lugar dos produtos enquanto a lista não chega. */
+export function Skeleton({ n = 6 }: { n?: number }) {
+  return <div className="kk-grid kv-skel" role="status" aria-label="A carregar">{Array.from({ length: n }, (_, i) => <div key={i}><i /><b /><b /></div>)}</div>;
 }
