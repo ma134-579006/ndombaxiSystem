@@ -35,14 +35,15 @@ async function shrink(file: File): Promise<string> {
   } finally { URL.revokeObjectURL(url); }
 }
 
-/** A câmara só aparece se o servidor tiver IA de visão configurada (pergunta uma vez por visita). */
-let lensOk: Promise<boolean> | null = null;
+/** A câmara só aparece se o servidor tiver IA de visão configurada. A resposta vale 5 min; uma falha de rede
+ *  volta a perguntar na próxima montagem (ex.: mudar de página), sem recarregar o site. */
+let lensOk: { p: Promise<boolean>; at: number } | null = null;
 function useLensAvailable() {
   const [ok, setOk] = useState(false);
   useEffect(() => {
     let on = true;
-    lensOk ??= kw.visualStatus().then((r) => r.available, () => { lensOk = null; return false; });
-    void lensOk.then((v) => { if (on) setOk(v); });
+    if (!lensOk || Date.now() - lensOk.at > 5 * 60_000) lensOk = { at: Date.now(), p: kw.visualStatus().then((r) => r.available, () => { lensOk = null; return false; }) };
+    void lensOk.p.then((v) => { if (on) setOk(v); });
     return () => { on = false; };
   }, []);
   return ok;

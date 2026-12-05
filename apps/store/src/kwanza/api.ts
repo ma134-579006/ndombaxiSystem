@@ -64,8 +64,8 @@ export const session = {
 const e = encodeURIComponent;
 export const kw = {
   market: (t?: string) => request<Listing[]>('GET', '/kwanza/market', undefined, t),
-  /** Pesquisa por imagem: a IA diz que produto é (a fotografia não é guardada). */
   visualStatus: () => request<{ available: boolean }>('GET', '/kwanza/market/visual'),
+  /** Pesquisa por imagem: a IA diz que produto é (a fotografia não é guardada). */
   visual: (image: string, categories: string[]) => request<{ query: string; keywords: string[]; category: string | null }>('POST', '/kwanza/market/visual', { image, categories }),
   view: (c: string, p: string) => request<{ ok: true }>('POST', `/kwanza/market/${e(c)}/${e(p)}/view`),
   register: (b: { name: string; phone: string; email?: string; password: string; taxId?: string; province?: string; municipality?: string; interests?: string[]; document?: string; documentAi?: string }) => request<Session>('POST', '/kwanza/auth/register', b),

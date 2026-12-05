@@ -51,8 +51,13 @@ export class KwanzaVisualService {
 
   /** Há IA com capacidade CHAT configurada? Sem ela o site esconde a câmara (nunca um botão que falha). */
   async available(): Promise<boolean> {
-    return (await this.cfg.resolveAllForCapability('CHAT').catch(() => [])).length > 0;
+    // Só lê a configuração (sem chamar a IA), com cache de 60 s: o pedido é público.
+    if (this.avail && Date.now() - this.avail.at < 60_000) return this.avail.ok;
+    const ok = (await this.cfg.resolveAllForCapability('CHAT').catch(() => [])).length > 0;
+    this.avail = { ok, at: Date.now() };
+    return ok;
   }
+  private avail: { ok: boolean; at: number } | null = null;
 
   async identify(image: string, categories: string[] = [], ip = ''): Promise<VisualResult> {
     const today = new Date(Date.now() + 3_600_000).toISOString().slice(0, 10); // Angola = UTC+1
