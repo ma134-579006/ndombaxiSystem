@@ -57,9 +57,15 @@ export class KwanzaMediaService {
   }
   async post(id: string, i: number) {
     if (!/^[0-9a-f-]{36}$/i.test(id)) throw new NotFoundException();
-    const rows = await this.prisma.$queryRaw<{ postImages: unknown; companyImages: unknown }[]>(Prisma.sql`
-      SELECT "postImages", "companyImages" FROM ${T('kwanza_affiliations')} WHERE id = ${id}::uuid AND status = 'APPROVED' LIMIT 1`);
-    const all = [...(Array.isArray(rows[0]?.postImages) ? rows[0].postImages : []), ...(Array.isArray(rows[0]?.companyImages) ? rows[0].companyImages : [])];
+    const rows = await this.prisma.$queryRaw<{ postImages: unknown; companyImages: unknown; imageUrl: string | null; gallery: unknown }[]>(Prisma.sql`
+      SELECT f."postImages", f."companyImages", l."imageUrl", l.gallery FROM ${T('kwanza_affiliations')} f
+      LEFT JOIN ${T('kwanza_listings')} l ON l."companyId" = f."companyId" AND l."productCode" = f."productCode"
+      WHERE f.id = ${id}::uuid AND f.status = 'APPROVED' LIMIT 1`);
+    const r0 = rows[0];
+    const all = [...new Set([
+      ...(Array.isArray(r0?.postImages) ? r0.postImages : []), ...(Array.isArray(r0?.companyImages) ? r0.companyImages : []),
+      ...(r0?.imageUrl ? [r0.imageUrl] : []), ...(Array.isArray(r0?.gallery) ? r0.gallery : []),
+    ].filter((x) => typeof x === 'string' && !!x))];
     return this.open(all[i] ?? null);
   }
 }

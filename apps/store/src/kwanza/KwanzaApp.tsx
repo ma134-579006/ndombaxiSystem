@@ -460,7 +460,16 @@ function Home({ products, cats, own, ads, adGo, go, card, buyer }: {
   ];
   // Primeiro os do LPS Kwanza, depois os das empresas; os de origem só quando há poucos.
   const main = [...slot('MAIN').map(poster), ...co.slice(0, 8)];
-  const posters = main.length >= 2 ? main : [...main, ...defaults.slice(0, promos.length ? 3 : 2)];
+  const base = main.length >= 2 ? main : [...main, ...defaults.slice(0, promos.length ? 3 : 2)];
+  // 2.º cartaz: MONTRA com produtos reais que têm fotografia (muda todos os dias).
+  const withPhoto = useMemo(() => dayShuffle(list.filter((p) => typeof p.imageUrl === 'string' && !!p.imageUrl)).slice(0, 4), [list]);
+  const showcase: Poster | null = withPhoto.length >= 2 ? {
+    id: 'showcase', image: null, tone: 'show', title: 'Novidades nas lojas',
+    subtitle: 'Produtos com fotografia, prontos a comprar e a partilhar.', cta: 'Ver produtos',
+    shots: withPhoto.map((p) => ({ img: p.imageUrl as string, name: p.name, price: kz(p.grossPrice) })),
+    onClick: all,
+  } : null;
+  const posters = showcase ? [base[0], showcase, ...base.slice(1)].filter(Boolean) as Poster[] : base;
   const mids = [...slot('MID').map(poster), ...co.slice(8, 10)];
   const hero: HeroSlide[] = slot('HERO').map((a) => ({ id: a.id, image: a.image ? adSrc(a.image) : null, caption: a.title }));
   const catItems = [
@@ -1107,12 +1116,13 @@ function Market({ products, go, banner, token, me, flash, mine }: { products: MP
   const toggleAll = () => setPick(allOn ? new Set() : new Set(free.map(keyOf)));
   useEffect(() => { setPick(new Set()); }, [mine, shop]);
   /** Publica as afiliações aprovadas ainda por publicar, mantendo preço, imagens e texto que já tenham. */
+  // Rápido: uma operação por cada 500 produtos (antes, um pedido por produto, 3 de cada vez).
   const publishAll = async (list: Affiliation[]) => {
     let ok = 0; let bad = 0;
-    for (let i = 0; i < list.length; i += 3) {
-      setProg(`A publicar ${Math.min(i + 3, list.length)} de ${list.length}…`);
-      const rs = await Promise.allSettled(list.slice(i, i + 3).map((a) => kw.savePost(token, { companyCode: a.companyCode, productCode: a.productCode, price: a.markupPct ? a.price : null, images: a.postImages ?? [], videoUrl: a.postVideo, caption: a.postCaption, published: true })));
-      for (const r of rs) if (r.status === 'fulfilled') ok++; else bad++;
+    for (let i = 0; i < list.length; i += 500) {
+      setProg(`A publicar ${Math.min(i + 500, list.length)} de ${list.length}…`);
+      const r = await kw.publishMany(token, list.slice(i, i + 500).map((a) => ({ companyCode: a.companyCode, productCode: a.productCode })), true);
+      ok += r.ok; bad += r.skipped;
     }
     return { ok, bad };
   };
@@ -1126,7 +1136,7 @@ function Market({ products, go, banner, token, me, flash, mine }: { products: MP
       else {
         const items = keys.map((k) => { const [companyCode, productCode] = k.split('::'); return { companyCode, productCode }; });
         const res: Awaited<ReturnType<typeof kw.affiliateMany>> = [];
-        for (let i = 0; i < items.length; i += 50) { setProg(`A associar ${Math.min(i + 50, items.length)} de ${items.length}…`); res.push(...await kw.affiliateMany(token, items.slice(i, i + 50))); }
+        for (let i = 0; i < items.length; i += 500) { setProg(`A associar ${Math.min(i + 500, items.length)} de ${items.length}…`); res.push(...await kw.affiliateMany(token, items.slice(i, i + 500))); }
         const ok = res.filter((x) => x.status === 'APPROVED').length; const pend = res.filter((x) => x.status === 'PENDING').length; const bad = res.filter((x) => x.error).length;
         if (ok) out.push(`${ok} associado${ok > 1 ? 's' : ''}`);
         if (pend) out.push(`${pend} a aguardar a empresa`);
@@ -1134,7 +1144,7 @@ function Market({ products, go, banner, token, me, flash, mine }: { products: MP
         const fresh = publish ? await kw.affiliations(token) : [];
         target = fresh.filter((a) => pick.has(`${a.companyCode}::${a.productCode}`) && a.status === 'APPROVED' && !a.published);
       }
-      if (publish || mine) { const r = await publishAll(target); if (r.ok) out.push(`${r.ok} publicado${r.ok > 1 ? 's' : ''}`); if (r.bad) out.push(`${r.bad} por publicar (sem imagem ou sem stock)`); }
+      if (publish || mine) { const r = await publishAll(target); if (r.ok) out.push(`${r.ok} publicado${r.ok > 1 ? 's' : ''}`); if (r.bad) out.push(`${r.bad} por publicar (a aguardar a empresa ou indisponíveis)`); }
       flash(out.join(' · ') || 'Feito');
       setPick(new Set());
     } catch (e) { flash(e instanceof ApiError ? e.message : 'Não foi possível'); } finally { setProg(''); setBusy(false); await loadAffs(); }

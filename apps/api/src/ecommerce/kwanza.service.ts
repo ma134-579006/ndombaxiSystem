@@ -324,8 +324,13 @@ export class KwanzaService implements OnModuleInit {
       const base = num(r.grossPrice);
       const mk = r.allowMarkup && r.markupPct != null ? Math.min(num(r.markupPct), r.maxMarkupPct == null ? 100 : num(r.maxMarkupPct)) : 0;
       // Imagens do associado + as que a empresa juntou (mesma ordem que kwanza-media serve).
-      const imgs = [...(Array.isArray(r.postImages) ? r.postImages : []), ...(Array.isArray(r.companyImages) ? r.companyImages : [])].filter((x): x is string => typeof x === 'string');
       const gallery = Array.isArray(r.gallery) ? (r.gallery as string[]) : [];
+      // Associado + imagens juntadas pela empresa + as imagens ATUAIS do produto (sempre em
+      // sincronia com o que a empresa muda). Mesma ordem que kwanza-media serve.
+      const imgs = [...new Set([
+        ...(Array.isArray(r.postImages) ? r.postImages : []), ...(Array.isArray(r.companyImages) ? r.companyImages : []),
+        ...(typeof r.imageUrl === 'string' && r.imageUrl ? [r.imageUrl] : []), ...gallery,
+      ].filter((x): x is string => typeof x === 'string' && !!x))];
       return {
         postId: r.postId, companyCode: r.companyCode, companyName: r.companyName, productCode: r.productCode, name: r.name, description: r.description,
         // Publicação do associado: as imagens dele são as fotos do produto (a primeira é a principal).
@@ -718,23 +723,106 @@ export class KwanzaService implements OnModuleInit {
       FROM products WHERE kwanza_published = TRUE AND is_active = TRUE`)).catch(() => []);
     const catalog = pubs.length ? await this.storefront.catalog(c.schemaName).catch(() => []) : [];
     const byCode = new Map(catalog.map((p) => [p.code, p]));
+    // TODOS os produtos numa só escrita (antes, uma por produto: 2000 produtos = 2000 pedidos à BD).
     const live: string[] = [];
+    const rows: Record<string, unknown>[] = [];
     for (const p of pubs) {
       const cp = byCode.get(String(p.code));
       if (!cp) continue;
       live.push(cp.code);
+      rows.push({
+        code: cp.code, name: cp.name, description: cp.description ?? null, imageUrl: cp.imageUrl ?? null, gallery: cp.gallery ?? [], category: cp.category ?? null,
+        grossPrice: cp.grossPrice, listPrice: cp.listPrice ?? null, inStock: !!(cp.inStock || cp.madeToOrder),
+        stockQty: cp.stockQty === undefined && !cp.madeToOrder ? -1 : Math.max(0, Math.floor(Number(cp.stockQty) || 0)),
+        pct: num(p.pct), mode: p.mode === 'RESTRICTED' ? 'RESTRICTED' : 'OPEN', mk: !!p.mk, maxmk: p.maxmk == null ? null : num(p.maxmk),
+        mats: Array.isArray(p.mats) ? p.mats : [], views: cp.views ?? 0, sold: cp.sold ?? 0,
+      });
+    }
+    for (let k = 0; k < rows.length; k += 500) {
+      const chunk = JSON.stringify(rows.slice(k, k + 500));
       await this.prisma.$executeRaw(Prisma.sql`
         INSERT INTO ${T('kwanza_listings')} (id, "companyId", "companyCode", "companyName", "productCode", name, description, "imageUrl", gallery, category, "grossPrice", "listPrice", "inStock", "stockQty",
           "commissionPct", affiliation, "allowMarkup", "maxMarkupPct", materials, views, sold, active, "updatedAt")
-        VALUES (gen_random_uuid(), ${c.id}::uuid, ${c.code}, ${c.name}, ${cp.code}, ${cp.name}, ${cp.description}, ${cp.imageUrl}, ${JSON.stringify(cp.gallery ?? [])}::jsonb, ${cp.category ?? null},
-          ${cp.grossPrice}, ${cp.listPrice ?? null}, ${cp.inStock || !!cp.madeToOrder}, ${cp.stockQty === undefined && !cp.madeToOrder ? -1 : Math.max(0, Math.floor(Number(cp.stockQty) || 0))}, ${num(p.pct)}, ${p.mode === 'RESTRICTED' ? 'RESTRICTED' : 'OPEN'}, ${!!p.mk},
-          ${p.maxmk == null ? null : num(p.maxmk)}, ${JSON.stringify(Array.isArray(p.mats) ? p.mats : [])}::jsonb, ${cp.views ?? 0}, ${cp.sold ?? 0}, TRUE, now())
+        SELECT gen_random_uuid(), ${c.id}::uuid, ${c.code}, ${c.name}, r.code, r.name, r.description, r."imageUrl", COALESCE(r.gallery, '[]'::jsonb), r.category,
+          r."grossPrice", r."listPrice", r."inStock", r."stockQty", r.pct, r.mode, r.mk, r.maxmk, COALESCE(r.mats, '[]'::jsonb), r.views, r.sold, TRUE, now()
+        FROM jsonb_to_recordset(${chunk}::jsonb) AS r(code text, name text, description text, "imageUrl" text, gallery jsonb, category text, "grossPrice" numeric, "listPrice" numeric,
+          "inStock" boolean, "stockQty" int, pct numeric, mode text, mk boolean, maxmk numeric, mats jsonb, views int, sold int)
         ON CONFLICT ("companyId", "productCode") DO UPDATE SET "companyName" = EXCLUDED."companyName", name = EXCLUDED.name, description = EXCLUDED.description,
           "imageUrl" = EXCLUDED."imageUrl", gallery = EXCLUDED.gallery, category = EXCLUDED.category, "grossPrice" = EXCLUDED."grossPrice", "listPrice" = EXCLUDED."listPrice",
           "inStock" = EXCLUDED."inStock", "stockQty" = EXCLUDED."stockQty", "commissionPct" = EXCLUDED."commissionPct", affiliation = EXCLUDED.affiliation, "allowMarkup" = EXCLUDED."allowMarkup",
           "maxMarkupPct" = EXCLUDED."maxMarkupPct", materials = EXCLUDED.materials, views = GREATEST(${T('kwanza_listings')}.views, EXCLUDED.views), active = TRUE, "updatedAt" = now()`);
     }
     await this.prisma.$executeRaw(Prisma.sql`UPDATE ${T('kwanza_listings')} SET active = FALSE, "updatedAt" = now() WHERE "companyId" = ${c.id}::uuid AND NOT ("productCode" = ANY(${live}::text[]))`);
+  }
+
+  /**
+   * TEMPO REAL: a empresa alterou produtos (preço, imagens, stock…) → o marketplace e as
+   * publicações dos associados são atualizados ~2 s depois. Várias alterações seguidas
+   * juntam-se numa só sincronização.
+   */
+  private readonly pendingSync = new Map<string, NodeJS.Timeout>();
+  scheduleSyncBySchema(schema: string) {
+    if (this.pendingSync.has(schema)) return;
+    const t = setTimeout(() => {
+      this.pendingSync.delete(schema);
+      void (async () => {
+        const c = await this.prisma.company.findUnique({ where: { schemaName: schema } });
+        if (c) await this.syncCompany(c.id);
+      })().catch((e) => this.log.warn(`sync em tempo real: ${(e as Error).message}`));
+    }, 2000);
+    t.unref?.();
+    this.pendingSync.set(schema, t);
+  }
+
+  /** Publica/despublica MUITAS afiliações aprovadas numa só operação (mantém imagens, texto e preço). */
+  async publishMany(a: AssociateRow, items: { companyCode: string; productCode: string }[], published: boolean) {
+    if (!items.length) return { ok: 0, skipped: 0 };
+    const keys = JSON.stringify(items.map((x) => ({ c: x.companyCode, p: x.productCode })));
+    const n = await this.prisma.$executeRaw(Prisma.sql`
+      UPDATE ${T('kwanza_affiliations')} f SET published = ${published},
+        "publishedAt" = CASE WHEN ${published} THEN COALESCE(f."publishedAt", now()) ELSE NULL END, "updatedAt" = now()
+      FROM jsonb_to_recordset(${keys}::jsonb) AS k(c text, p text), ${T('kwanza_listings')} l
+      WHERE f."associateId" = ${a.id}::uuid AND f.status = 'APPROVED' AND NOT f."companyHidden"
+        AND l."companyCode" = k.c AND l."productCode" = k.p AND l.active = TRUE
+        AND f."companyId" = l."companyId" AND f."productCode" = l."productCode"`);
+    return { ok: n, skipped: items.length - n };
+  }
+
+  /** Afilia a MUITOS produtos numa só operação (aberta = aprovada; restrita = pedido; «da casa» = aprovada). */
+  async affiliateMany(a: AssociateRow, items: { companyCode: string; productCode: string }[]) {
+    if (!items.length) return [];
+    const keys = JSON.stringify(items.map((x) => ({ c: x.companyCode, p: x.productCode })));
+    // 1) os produtos pedidos que existem no marketplace (um só pedido à BD)
+    const found = await this.prisma.$queryRaw<{ companyId: string; companyCode: string; productCode: string }[]>(Prisma.sql`
+      SELECT l."companyId"::text AS "companyId", l."companyCode", l."productCode"
+      FROM jsonb_to_recordset(${keys}::jsonb) AS k(c text, p text)
+      JOIN ${T('kwanza_listings')} l ON l."companyCode" = k.c AND l."productCode" = k.p AND l.active = TRUE`);
+    if (!found.length) return items.map((it) => ({ companyCode: it.companyCode, productCode: it.productCode, error: 'Produto indisponível no marketplace.' }));
+    const codeOf = new Map(found.map((f) => [f.companyId, f.companyCode]));
+    const pairs = JSON.stringify(found.map((f) => ({ c: f.companyId, p: f.productCode })));
+    // 2) cria/confirma todas as afiliações numa só escrita
+    const ins = await this.prisma.$queryRaw<{ companyId: string; productCode: string; status: string }[]>(Prisma.sql`
+      INSERT INTO ${T('kwanza_affiliations')} (id, "associateId", "companyId", "productCode", status, "createdAt", "updatedAt")
+      SELECT gen_random_uuid(), ${a.id}::uuid, l."companyId", l."productCode",
+             CASE WHEN l.affiliation = 'RESTRICTED' AND NOT EXISTS (SELECT 1 FROM ${T('kwanza_associates')} x WHERE x.id = ${a.id}::uuid AND x."addedByCompanyId" = l."companyId") THEN 'PENDING' ELSE 'APPROVED' END,
+             now(), now()
+      FROM jsonb_to_recordset(${pairs}::jsonb) AS k(c uuid, p text)
+      JOIN ${T('kwanza_listings')} l ON l."companyId" = k.c AND l."productCode" = k.p
+      ON CONFLICT ("associateId", "companyId", "productCode") DO UPDATE SET
+        status = CASE WHEN ${T('kwanza_affiliations')}.status = 'APPROVED' THEN 'APPROVED' ELSE EXCLUDED.status END, "updatedAt" = now()
+      RETURNING "companyId"::text AS "companyId", "productCode", status`);
+    const rows = ins.map((r) => ({ ...r, companyCode: codeOf.get(r.companyId) ?? '' }));
+    const got = new Set(rows.map((r) => `${r.companyCode}::${r.productCode}`));
+    const pend = rows.filter((r) => r.status === 'PENDING');
+    // Um aviso por empresa (não um por produto).
+    for (const cid of [...new Set(pend.map((r) => r.companyId))]) {
+      const n = pend.filter((r) => r.companyId === cid).length;
+      void this.notifyCompany(cid, { kind: 'KWANZA_REQUEST', title: `Pedidos de afiliação de ${a.name}`, body: `${n} produto${n > 1 ? 's' : ''} a aguardar aprovação`, section: 'kwanza', ref: 'requests' }).catch(() => undefined);
+    }
+    return items.map((it) => {
+      const r = rows.find((x) => x.companyCode === it.companyCode && x.productCode === it.productCode);
+      return got.has(`${it.companyCode}::${it.productCode}`) && r ? { companyCode: it.companyCode, productCode: it.productCode, status: r.status } : { companyCode: it.companyCode, productCode: it.productCode, error: 'Produto indisponível no marketplace.' };
+    });
   }
 
   async syncAll() {

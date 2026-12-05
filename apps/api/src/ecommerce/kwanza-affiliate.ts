@@ -4,7 +4,7 @@
  */
 import { Body, Controller, Delete, Headers, HttpCode, HttpStatus, NotFoundException, Param, Post } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
-import { ArrayMaxSize, IsArray, IsString, MaxLength, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsString, MaxLength, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { Prisma } from '@prisma/client';
 import { Public } from '../auth/decorators/public.decorator';
@@ -14,7 +14,8 @@ import { KwanzaService } from './kwanza.service';
 const T = (name: string) => Prisma.raw(`nexus_public."${name}"`);
 
 class BulkItem { @IsString() @MaxLength(80) companyCode!: string; @IsString() @MaxLength(80) productCode!: string; }
-class BulkDto { @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => BulkItem) items!: BulkItem[]; }
+class BulkDto { @IsArray() @ArrayMaxSize(500) @ValidateNested({ each: true }) @Type(() => BulkItem) items!: BulkItem[]; }
+class PublishManyDto extends BulkDto { @IsBoolean() published!: boolean; }
 
 @ApiTags('kwanza')
 @Public()
@@ -24,14 +25,13 @@ export class KwanzaAffiliateController {
 
   @Post('bulk') @HttpCode(HttpStatus.OK) @ApiOperation({ summary: 'Afilia a vários produtos de uma vez' })
   async bulk(@Body() d: BulkDto, @Headers('authorization') a?: string) {
-    const me = await this.k.verify(a);
-    const out: { companyCode: string; productCode: string; status?: string; error?: string }[] = [];
-    // Um a um, pela mesma regra do botão (afiliação aberta = aprovada; restrita = pedido à empresa).
-    for (const it of d.items) {
-      try { out.push({ companyCode: it.companyCode, productCode: it.productCode, status: (await this.k.affiliate(me, it.companyCode, it.productCode)).status }); }
-      catch (e) { out.push({ companyCode: it.companyCode, productCode: it.productCode, error: (e as Error).message }); }
-    }
-    return out;
+    // Numa só operação na base de dados (500 por pedido), pela mesma regra do botão.
+    return this.k.affiliateMany(await this.k.verify(a), d.items);
+  }
+
+  @Post('publish') @HttpCode(HttpStatus.OK) @ApiOperation({ summary: 'Publica/despublica vários produtos de uma vez (rápido)' })
+  async publishMany(@Body() d: PublishManyDto, @Headers('authorization') a?: string) {
+    return this.k.publishMany(await this.k.verify(a), d.items, d.published);
   }
 
   /** O associado deixa de vender o produto (a publicação sai do marketplace). As comissões já ganhas mantêm-se. */
