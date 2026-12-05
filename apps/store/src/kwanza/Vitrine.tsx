@@ -51,7 +51,9 @@ export function HeroSearch({ slides, cats, popular, onSearch }: { slides: HeroSl
   );
 }
 
-export interface Poster { id: string; image: string | null; title: string; subtitle?: string | null; cta?: string | null; tone?: string; photo?: string; onClick(): void }
+export interface Poster { id: string; image: string | null; title: string; subtitle?: string | null; cta?: string | null; tone?: string; photo?: string; onClick(): void;
+  /** Cartaz «montra»: produtos reais COM fotografia (imagem, nome e preço). */
+  shots?: { img: string; name: string; price: string }[] }
 /** Cartaz: imagem inteira, ou composto (texto + fotografia). */
 export function PosterCard({ p, tabIndex }: { p: Poster; tabIndex?: number }) {
   return (
@@ -59,7 +61,16 @@ export function PosterCard({ p, tabIndex }: { p: Poster; tabIndex?: number }) {
       {p.image ? <img src={p.image} alt="" loading="lazy" /> : (
         <>
           <span className="kv-poster-t"><strong>{p.title}</strong>{p.subtitle ? <small>{p.subtitle}</small> : null}{p.cta ? <em>{p.cta} <I d={P.next} size={14} /></em> : null}</span>
-          {p.photo ? <span className="kv-poster-p" aria-hidden="true"><img src={p.photo} alt="" loading="lazy" /></span> : null}
+          {p.shots?.length ? (
+            <span className="kv-shots" aria-hidden="true">
+              {p.shots.map((s, i) => (
+                <span key={s.img + i} className="kv-shot" style={{ '--i': i } as React.CSSProperties}>
+                  <img src={s.img} alt="" loading="lazy" />
+                  <span className="kv-shot-tx"><b>{s.name}</b><i>{s.price}</i></span>
+                </span>
+              ))}
+            </span>
+          ) : p.photo ? <span className="kv-poster-p" aria-hidden="true"><img src={p.photo} alt="" loading="lazy" /></span> : null}
         </>
       )}
     </button>

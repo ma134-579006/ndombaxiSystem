@@ -35,6 +35,8 @@ import { AffiliatesController } from './affiliates.controller';
 import { AffiliatesService } from './affiliates.service';
 import { KwanzaAdminController, KwanzaPublicController } from './kwanza.controller';
 import { KwanzaService } from './kwanza.service';
+import { KwanzaLiveSyncInterceptor } from './kwanza-live-sync.interceptor';
+import { APP_INTERCEPTOR } from '@nestjs/core';
 import { KwanzaCheckoutController, KwanzaCheckoutService } from './kwanza-checkout';
 import { KwanzaTrustAdminController, KwanzaTrustPublicController, KwanzaTrustService } from './kwanza-trust';
 import { AdminNotificationsController, AdminNotificationsService } from './admin-notifications';
@@ -57,6 +59,8 @@ import { KwanzaIdentityController } from './kwanza-identity';
     BannersService,
     AffiliatesService,
     KwanzaService,
+    // Tempo real: alterações de produtos da empresa → marketplace/publicações ~2 s depois.
+    { provide: APP_INTERCEPTOR, useClass: KwanzaLiveSyncInterceptor },
     NifLookupService,
     IdCheckService,
     KwanzaTrustService,
@@ -70,6 +74,6 @@ import { KwanzaIdentityController } from './kwanza-identity';
     KwanzaRulesService,
     AdminNotificationsService,
   ],
-  exports: [AdminNotificationsService, MediaR2Service],
+  exports: [AdminNotificationsService, MediaR2Service, KwanzaService],
 })
 export class EcommerceModule {}

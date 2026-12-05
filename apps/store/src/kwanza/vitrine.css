@@ -446,3 +446,28 @@
 .kw-rate-n { justify-self: end; font-size: 11.5px; color: #6b7690; }
 @media (max-width: 420px) { .kw-rate-card .kw-btn-primary { justify-self: stretch; } }
 .kk-dark .kw-rate-card { background: #1a1f2e; border-color: #6a5420; } .kk-dark .kw-rate-card h4 { color: #f1f4fc; }
+
+/* ── Cartaz «montra»: produtos reais com fotografia (só os que têm imagem) ── */
+.kv-poster.t-show { background:
+  radial-gradient(60% 90% at 85% 50%, rgba(240,165,0,.22), transparent 70%),
+  linear-gradient(115deg, #050a26, #0b1846 55%, #12307e); }
+.kv-shots { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 150px)); gap: 12px; padding: 18px 0; align-self: center; }
+.kv-shot { position: relative; display: block; aspect-ratio: 1; border-radius: 16px; overflow: hidden; background: #fff;
+  box-shadow: 0 18px 36px -18px rgba(0,0,0,.65), 0 0 0 1px rgba(255,255,255,.18);
+  transition: translate .25s ease-out, box-shadow .25s ease-out; }
+.kv-shot:nth-child(2), .kv-shot:nth-child(4) { translate: 0 14px; }
+.kv-shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.kv-shot-tx { position: absolute; inset: auto 0 0 0; display: grid; gap: 1px; padding: 22px 10px 8px; color: #fff;
+  background: linear-gradient(to top, rgba(5,10,38,.88), rgba(5,10,38,0)); }
+.kv-shot-tx b { font-size: 12px; font-weight: 600; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.kv-shot-tx i { font-style: normal; font-size: 12.5px; font-weight: 800; color: #ffc94d; }
+.kv-poster.t-show:hover .kv-shot { box-shadow: 0 22px 44px -18px rgba(0,0,0,.75), 0 0 0 1px rgba(255,255,255,.3); }
+@media (prefers-reduced-motion: no-preference) {
+  .kv-poster.t-show:hover .kv-shot { translate: 0 -4px; }
+  .kv-poster.t-show:hover .kv-shot:nth-child(2), .kv-poster.t-show:hover .kv-shot:nth-child(4) { translate: 0 10px; }
+}
+@media (max-width: 760px) {
+  .kv-shots { grid-template-columns: repeat(2, minmax(0, 92px)); gap: 8px; padding: 12px 0; }
+  .kv-shot-tx { display: none; }
+}
+@media (max-width: 420px) { .kv-shots { grid-template-columns: repeat(2, minmax(0, 70px)); } .kv-shot:nth-child(n+3) { display: none; } }
