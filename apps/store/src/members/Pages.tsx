@@ -8,6 +8,9 @@ import { clearSession, setSession, shownEmail } from '../store/customer';
 import { formatDateTime } from '../format';
 import { BRAND, I, P, Pic, kz } from './parts';
 import { InvoiceButton } from '../components/InvoiceButton';
+// Mesmo ecrã de entrada do LPS Kwanza novo (barra azul com o logótipo, título e cartão).
+import '../kwanza/kikolo.css';
+import { KwLogo } from '../kwanza/Vitrine';
 
 export type Membership = 'NONE' | 'PENDING' | 'APPROVED' | 'REJECTED';
 
@@ -26,13 +29,13 @@ function loadGis(): Promise<void> {
   });
 }
 
-function AuthShell({ children }: { children: React.ReactNode }) {
+function AuthShell({ children, title = 'Entrar' }: { children: React.ReactNode; title?: string }) {
   return (
-    <div className="kw-root kw-auth">
-      <div className="kw-auth-card kw-pop">
-        <div className="kw-auth-brand"><img src="/logo-mark.png" alt="LPS Vendas" width={140} height={140} /><strong>{BRAND}</strong></div>
-        {children}
-      </div>
+    <div className="kw-root kw-authscreen">
+      <header className="kv-as-head"><span aria-label={BRAND} style={{ display: 'inline-flex' }}><KwLogo /></span></header>
+      <main className="kw-as-main">
+        <div className="kv-auth"><h1>{title}</h1><div className="kw-auth-card">{children}</div></div>
+      </main>
     </div>
   );
 }
@@ -127,7 +130,7 @@ export function LoginScreen({ code }: { code: string }) {
 export function MembershipScreen({ status, busy, error, onRequest, onLogout }: { status: Membership; busy: boolean; error?: string; onRequest(note: string): void; onLogout(): void }) {
   const [note, setNote] = useState('');
   return (
-    <AuthShell>
+    <AuthShell title="Loja de associados">
       {status === 'PENDING' ? (
         <div className="kw-state"><span className="kw-pending"><i /></span><span className="kw-pill kw-st-PENDING">Pedido em análise</span></div>
       ) : (
