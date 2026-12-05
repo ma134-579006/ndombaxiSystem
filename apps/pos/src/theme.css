@@ -1930,3 +1930,11 @@ html.touch-ui .btn.sm { min-height: 40px; }
   .lock-screen.v3 .lock-time { font-size: 60px; }
   .lock-screen.v3 .lock-clock { margin-bottom: 14px; }
 }
+
+/* Ecrãs muito baixos (telemóvel na horizontal): sem foto, sem anel e cartão compacto. */
+@media (max-height: 460px) {
+  .lock-screen.v3 .lock-card::before { display: none; }
+  .lock-screen.v3 .lock-av { display: none; }
+  .lock-screen.v3 .lock-card { padding: 16px 18px 12px; }
+  .lock-screen.v3 .lock-form { margin-top: 10px; }
+}
