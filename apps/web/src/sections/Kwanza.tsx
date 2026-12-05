@@ -319,6 +319,8 @@ function NewAssociate({ onClose, onDone }: { onClose(): void; onDone(): void }) 
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [done, setDone] = useState<{ name: string; code: string; login: string; password: string } | null>(null);
+  // Um só pedido de cada vez: um duplo clique criava o associado e o 2.º pedido dizia «já existe».
+  const enviando = useRef(false);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
   const pick = async (file?: File) => {
     if (!file) return;
@@ -330,12 +332,14 @@ function NewAssociate({ onClose, onDone }: { onClose(): void; onDone(): void }) 
   const save = async (e: React.FormEvent) => {
     e.preventDefault(); setErr(null);
     if (f.password.length < 1 || f.password.length > 8) { setErr('A senha temporária tem de ter de 1 a 8 caracteres.'); return; }
+    if (enviando.current) return;
+    enviando.current = true;
     setBusy(true);
     try {
       const a = await api.kwanza.createAssociate({ name: f.name.trim(), phone: f.phone.trim(), email: f.email.trim() || undefined, document: doc?.data, password: f.password });
       setDone({ name: a.name, code: a.code, login: f.phone.trim(), password: f.password });
       toast.success('Associado criado');
-    } catch (er) { setErr(er instanceof ApiError ? er.message : 'Não foi possível criar.'); } finally { setBusy(false); }
+    } catch (er) { setErr(er instanceof ApiError ? er.message : 'Não foi possível criar.'); } finally { setBusy(false); enviando.current = false; }
   };
   if (done) {
     return (
