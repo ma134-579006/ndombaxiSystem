@@ -1818,8 +1818,9 @@ html.touch-ui .btn.sm { min-height: 40px; }
    ════════════════════════════════════════════════════════════ */
 .lock-screen.v3 {
   --lk-1: var(--nx-brand-500, #4353ff); --lk-2: #7c3aed; --lk-3: #06b6d4;
-  color: #f5f7ff; background: #050816; overflow: hidden;
-  display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: minmax(0, 1fr);
+  color: #f5f7ff; background: #050816; overflow-x: hidden; overflow-y: auto;
+  /* empilhado: topo · espaço · relógio · cartão · espaço · dica — cada um na sua linha (zero sobreposições) */
+  display: grid; grid-template-rows: auto minmax(16px, 1fr) auto auto minmax(16px, 1fr) auto; grid-template-columns: minmax(0, 1fr);
 }
 .lock-screen.v3 .lock-bg {
   background:
@@ -1844,8 +1845,8 @@ html.touch-ui .btn.sm { min-height: 40px; }
   -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 
 /* zona central: relógio + cartão */
-.lock-screen.v3 .lock-clock, .lock-screen.v3 .lock-card { grid-row: 2; z-index: 2; }
-.lock-screen.v3 .lock-clock { align-self: end; justify-self: center; margin: 0 0 22px; }
+.lock-screen.v3 .lock-clock, .lock-screen.v3 .lock-card { z-index: 2; }
+.lock-screen.v3 .lock-clock { grid-row: 3; justify-self: center; margin: 0 0 22px; }
 .lock-screen.v3 .lock-time {
   font-size: clamp(68px, 16vw, 148px); font-weight: 200; letter-spacing: -.045em; line-height: .9;
   background: linear-gradient(180deg, #ffffff 30%, rgba(214,222,255,.62)); -webkit-background-clip: text; background-clip: text; color: transparent;
@@ -1853,7 +1854,7 @@ html.touch-ui .btn.sm { min-height: 40px; }
 .lock-screen.v3 .lock-date { margin-top: 14px; font-size: clamp(14px, 2.2vw, 18px); font-weight: 500; opacity: .78; }
 
 .lock-screen.v3 .lock-card {
-  align-self: start; justify-self: center; margin: 0; width: min(380px, calc(100vw - 32px));
+  grid-row: 4; justify-self: center; margin: 0; width: min(380px, calc(100vw - 32px));
   padding: 30px 26px 20px; gap: 6px; border-radius: 26px; border: 1px solid transparent;
   background:
     linear-gradient(rgba(16,22,48,.62), rgba(10,14,34,.62)) padding-box,
@@ -1915,14 +1916,15 @@ html.touch-ui .btn.sm { min-height: 40px; }
 .lock-screen.v3 .lock-err { margin-top: 12px; text-align: center; }
 .lock-screen.v3 .lock-other { margin-top: 16px; }
 .lock-screen.v3 .lock-other:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
-.lock-screen.v3 .lock-hint { position: relative; grid-row: 3; z-index: 2; justify-self: center; bottom: auto; padding: 0 16px 18px; }
+.lock-screen.v3 .lock-hint { position: relative; grid-row: 6; z-index: 2; justify-self: center; bottom: auto; padding: 0 16px 18px; }
 
 /* ecrã largo: relógio à esquerda, cartão à direita */
 @media (min-width: 900px) and (min-height: 560px) {
-  .lock-screen.v3 { grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); }
-  .lock-screen.v3 .lock-top, .lock-screen.v3 .lock-hint { grid-column: 1 / -1; }
-  .lock-screen.v3 .lock-clock { grid-column: 1; align-self: center; justify-self: start; margin: 0 0 0 clamp(40px, 8vw, 120px); text-align: left; }
-  .lock-screen.v3 .lock-card { grid-column: 2; align-self: center; justify-self: start; }
+  .lock-screen.v3 { grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); grid-template-rows: auto minmax(0, 1fr) auto; }
+  .lock-screen.v3 .lock-top { grid-column: 1 / -1; grid-row: 1; }
+  .lock-screen.v3 .lock-hint { grid-column: 1 / -1; grid-row: 3; }
+  .lock-screen.v3 .lock-clock { grid-column: 1; grid-row: 2; align-self: center; justify-self: start; margin: 0 0 0 clamp(40px, 8vw, 120px); text-align: left; }
+  .lock-screen.v3 .lock-card { grid-column: 2; grid-row: 2; align-self: center; justify-self: start; }
 }
 @media (max-height: 620px) and (max-width: 899px) {
   .lock-screen.v3 .lock-time { font-size: 60px; }
