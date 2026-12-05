@@ -813,8 +813,16 @@ export class KwanzaService implements OnModuleInit {
     // Com o R2 ligado o documento já chega como endereço https (ver UploadOffloadInterceptor).
     const doc = p.document && (/^data:(image\/(png|jpe?g|webp)|application\/pdf);base64,/i.test(p.document) || /^https:\/\/\S+$/i.test(p.document)) && p.document.length <= 3_000_000 ? p.document : null;
     if (p.document && !doc) throw new BadRequestException('Documento inválido (imagem ou PDF até ~2 MB).');
-    const dup = await this.prisma.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT 1 AS n FROM ${T('kwanza_associates')} WHERE phone = ${phone} OR (${email}::text IS NOT NULL AND email = ${email}) LIMIT 1`);
-    if (dup.length) throw new ConflictException('Já existe um associado com este telefone ou email.');
+    // Diz QUAL campo já existe, e se o associado já é desta empresa (ex.: pedido repetido).
+    const dup = await this.prisma.$queryRaw<{ name: string; code: string; phone: string; email: string | null; own: boolean }[]>(Prisma.sql`
+      SELECT name, code, phone, email, ("addedByCompanyId" = ${companyId}::uuid) AS own FROM ${T('kwanza_associates')}
+      WHERE phone = ${phone} OR (${email}::text IS NOT NULL AND email = ${email}) LIMIT 1`);
+    if (dup.length) {
+      const d = dup[0];
+      const campo = d.phone === phone ? `o telefone ${phone}` : `o email ${email}`;
+      if (d.own) throw new ConflictException(`${d.name} (código ${d.code}) já é associado da sua empresa com ${campo}. Veja-o em «Associados».`);
+      throw new ConflictException(`Já existe uma conta de associado no LPS Kwanza com ${campo}. Use outro ${d.phone === phone ? 'telefone' : 'email'}.`);
+    }
     const hash = await argon2.hash(pw);
     for (let i = 0; i < 8; i++) {
       const code = genCode();
