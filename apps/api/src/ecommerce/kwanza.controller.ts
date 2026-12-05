@@ -2,8 +2,9 @@ import { BadRequestException, Body, Controller, Delete, Get, Headers, Param, Pat
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 const CODE_THROTTLE = { default: { limit: 12, ttl: 60_000 } };
-/** Senhas: no máximo 8 tentativas por minuto por IP (trava a adivinhação de senhas). */
-const LOGIN_THROTTLE = { default: { limit: 8, ttl: 60_000 } };
+/** Senhas: limite por IP igual ao do login das empresas (20/min) — trava a adivinhação de senhas sem
+ *  bloquear clientes atrás do mesmo IP (CGNAT das operadoras móveis, escritórios). */
+const LOGIN_THROTTLE = { default: { limit: Number(process.env.AUTH_RATE_LIMIT_PER_MIN) || 20, ttl: 60_000 } };
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsNumber, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { Public } from '../auth/decorators/public.decorator';

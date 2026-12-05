@@ -42,23 +42,39 @@ export interface LensResult { query: string; keywords: string[]; category: strin
  */
 export function LensButton({ cats, onResult, onError, className = '', paste = false }: { cats: string[]; onResult(r: LensResult): void; onError(msg: string): void; className?: string; /** Só uma instância na página escuta o Ctrl+V. */ paste?: boolean }) {
   const input = useRef<HTMLInputElement>(null);
+  const cancelBtn = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const job = useRef(0); // «Cancelar» invalida a pesquisa em curso (a resposta tardia é ignorada)
   const run = useCallback(async (file: File | undefined) => {
     if (!file || !file.type.startsWith('image/')) return;
+    const id = ++job.current;
     let thumb = '';
     try {
       thumb = await shrink(file);
+      if (id !== job.current) return;
       setBusy(thumb);
       const r = await kw.visual(thumb, cats);
-      onResult({ ...r, thumb });
+      if (id === job.current) onResult({ ...r, thumb });
     } catch (e) {
-      onError(thumb ? (e instanceof Error && e.message ? e.message : 'Não consegui pesquisar pela imagem.') : 'Esta imagem não pôde ser lida. Usa JPG ou PNG.');
-    } finally { setBusy(null); if (input.current) input.current.value = ''; }
+      if (id === job.current) onError(thumb ? (e instanceof Error && e.message ? e.message : 'Não consegui pesquisar pela imagem.') : 'Esta imagem não pôde ser lida. Usa JPG ou PNG.');
+    } finally { if (id === job.current) setBusy(null); if (input.current) input.current.value = ''; }
   }, [cats, onResult, onError]);
-  // Colar uma imagem (Ctrl+V) em qualquer parte da página também pesquisa.
+  const cancel = useCallback(() => { job.current++; setBusy(null); }, []);
+  useEffect(() => {
+    if (!busy) return undefined;
+    cancelBtn.current?.focus();
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') cancel(); };
+    window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key);
+  }, [busy, cancel]);
+  // Colar uma imagem (Ctrl+V) pesquisa — SÓ no início, na pesquisa e nas lojas, e nunca dentro de outros
+  // campos/formulários (documentos de identidade, comprovativos…): esses ficam como estão.
   useEffect(() => {
     if (!paste) return undefined;
     const onPaste = (e: ClipboardEvent) => {
+      if (!/^#?\/?(busca|loja\/|$)/.test(location.hash)) return;
+      const t = e.target as HTMLElement | null;
+      const field = t?.closest?.('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
+      if (field && !field.matches('#kk-q, .kv-find-q input')) return;
       const f = Array.from(e.clipboardData?.files ?? []).find((x) => x.type.startsWith('image/'));
       if (f) { e.preventDefault(); void run(f); }
     };
@@ -70,7 +86,8 @@ export function LensButton({ cats, onResult, onError, className = '', paste = fa
       <input ref={input} type="file" accept="image/*" hidden onChange={(e) => void run(e.target.files?.[0])} />
       {busy ? (
         <div className="kv-lens-busy" role="status" aria-live="polite">
-          <div className="kv-lens-card"><img src={busy} alt="" /><span className="kv-lens-scan" aria-hidden="true" /><b>A procurar este produto…</b></div>
+          <div className="kv-lens-card" role="dialog" aria-modal="true" aria-label="Pesquisa por imagem"><img src={busy} alt="" /><span className="kv-lens-scan" aria-hidden="true" /><b>A procurar este produto…</b>
+            <button ref={cancelBtn} type="button" className="kv-lens-cancel" onClick={cancel}>Cancelar</button></div>
         </div>
       ) : null}
     </>

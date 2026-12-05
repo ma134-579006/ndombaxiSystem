@@ -41,25 +41,35 @@ export function parseVisual(reply: string, categories: string[] = []): VisualRes
 @Injectable()
 export class KwanzaVisualService {
   private readonly log = new Logger('KwanzaVisual');
+  /** Teto diário de pedidos à IA (todas as pessoas): o custo nunca dispara, mesmo com muitos IPs. */
+  private readonly cap = Number(process.env.KWANZA_VISUAL_DAILY) || 1500;
+  private day = '';
+  private used = 0;
   constructor(private readonly cfg: AiConfigService, private readonly ai: AiProviderClient) {}
 
   async identify(image: string, categories: string[] = []): Promise<VisualResult> {
+    const today = new Date().toISOString().slice(0, 10);
+    if (today !== this.day) { this.day = today; this.used = 0; }
+    if (this.used >= this.cap) throw new ServiceUnavailableException('A pesquisa por imagem atingiu o limite de hoje. Escreve o nome do produto.');
+    this.used++;
     const system = 'És o motor de pesquisa por imagem de um marketplace de Angola (como o Google Lens). '
       + 'Identifica o PRODUTO principal da fotografia. Responde APENAS com JSON: '
       + '{"produto": "nome curto e comum do produto em português de Angola, 1 a 4 palavras", '
       + '"palavras": ["6 a 10 termos de pesquisa em português: tipo de produto, sinónimos, marca e modelo se visíveis, cor, material, uso"], '
       + '"categoria": "a categoria da lista que melhor serve, ou null"}. '
       + 'Se não for um produto, descreve o objeto principal. Não inventes marcas que não se vêem.';
-    const user = `Categorias do catálogo: ${categories.slice(0, 120).join('; ') || '(nenhuma)'}`;
+    // As categorias entram no pedido à IA: só passam as de texto simples (letras, números e pontuação básica).
+    const safe = categories.filter((c) => /^[\p{L}\p{N} &,.()'/+-]+$/u.test(c));
+    const user = `Categorias do catálogo: ${safe.slice(0, 120).join('; ') || '(nenhuma)'}`;
     let reply: string | null = null;
+    // Prazo de 25 s que CANCELA mesmo o pedido à IA (e o failover), em vez de o deixar a correr e a custar.
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 25_000);
     try {
-      reply = await Promise.race([
-        this.cfg.runWithFailover('CHAT', (p, k) => this.ai.chatVision(p, k, system, user, image, { maxTokens: 300, temperature: 0 })),
-        new Promise<null>((r) => setTimeout(() => r(null), 25_000)),
-      ]);
+      reply = await this.cfg.runWithFailover('CHAT', (p, k) => this.ai.chatVision(p, k, system, user, image, { maxTokens: 300, temperature: 0, signal: ac.signal }));
     } catch (e) {
       this.log.warn(`Pesquisa por imagem falhou: ${e instanceof Error ? e.message : 'erro'}`);
-    }
+    } finally { clearTimeout(timer); }
     if (!reply) throw new ServiceUnavailableException('A pesquisa por imagem está indisponível de momento. Tenta de novo ou escreve o nome do produto.');
     const r = parseVisual(reply, categories);
     if (!r) throw new BadRequestException('Não consegui reconhecer o produto. Tenta uma fotografia mais próxima e nítida.');

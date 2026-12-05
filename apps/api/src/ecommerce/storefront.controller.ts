@@ -57,7 +57,7 @@ class ReviewDto {
 }
 
 /** Códigos e contas de cliente: limite apertado por IP (trava adivinhar códigos e criar contas em massa). */
-const CUSTOMER_AUTH_THROTTLE = { default: { limit: 10, ttl: 60_000 } };
+const CUSTOMER_AUTH_THROTTLE = { default: { limit: Number(process.env.AUTH_RATE_LIMIT_PER_MIN) || 20, ttl: 60_000 } };
 
 /** Montra pública (sem autenticação). O tenant é resolvido pelo código da empresa. */
 @ApiTags('storefront')
