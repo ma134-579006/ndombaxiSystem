@@ -877,6 +877,7 @@ function Register({ onDone, go, cats }: { onDone(): void; go(r: Route): void; ca
       if (doc!.pdf && !ai) { fail('Não conseguimos ler este PDF. Envie uma fotografia nítida da frente do documento.'); setBusy(false); return; }
       // A conta só entra depois de o ecrã mostrar 100 % (ver onClose do VerifyProgress).
       pendingSession.current = (await kw.register({ name: f.name.trim(), phone: f.phone.replace(/\D/g, ''), email: f.email || undefined, password: f.password, taxId: f.nif.replace(/[\s.-]+/g, ''), province: f.province || undefined, municipality: f.municipality.trim() || undefined, interests: likes, document: doc!.url, documentAi: ai }));
+      session.save(pendingSession.current); // conta criada: a sessão fica já gravada (mesmo que feche a página agora)
       setVp({ kind: 'doc', state: { status: 'ok', text: 'Documento confirmado — conta criada' } });
     } catch (er) { fail(er instanceof ApiError ? er.message : 'Não foi possível criar a conta.'); }
     finally { setBusy(false); }

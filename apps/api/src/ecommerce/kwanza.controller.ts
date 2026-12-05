@@ -207,8 +207,8 @@ export class KwanzaAdminController {
   async associateDocument(@Param('id') id: string, @CurrentUser() u: JwtPayload) {
     const t = await this.tenant();
     const r = await this.k.companyAssociateDocument(t.companyId, id);
-    // Dados pessoais: cada consulta fica no registo de auditoria da empresa.
-    await this.audit.record({ actorType: 'TENANT', actorId: u.sub ?? null, tenantSchema: t.schema, action: 'KWANZA_ID_DOCUMENT_VIEWED', entity: 'kwanza_associates', entityId: id }).catch(() => undefined);
+    // Dados pessoais: cada consulta fica OBRIGATORIAMENTE no registo de auditoria (se falhar, não se mostra).
+    await this.audit.record({ actorType: 'TENANT', actorId: u.sub ?? null, tenantSchema: t.schema, action: 'KWANZA_ID_DOCUMENT_VIEWED', entity: 'kwanza_associates', entityId: id });
     return r;
   }
   @Get('posts') @Roles(Role.STORE_MANAGER) @ApiOperation({ summary: 'Publicações dos associados com os produtos da empresa' })

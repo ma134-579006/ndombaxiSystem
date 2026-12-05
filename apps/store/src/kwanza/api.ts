@@ -58,6 +58,8 @@ export const session = {
     } catch { /* */ }
     window.dispatchEvent(new Event('kwanza:session'));
   },
+  /** Grava a sessão SEM avisar a app (a app só muda de ecrã no `set`): sobrevive a recarregar a página. */
+  save(s: Session) { try { localStorage.setItem(KEY, JSON.stringify(s)); sessionStorage.removeItem(KEY); } catch { /* */ } },
   clear() { try { localStorage.removeItem(KEY); sessionStorage.removeItem(KEY); } catch { /* */ } window.dispatchEvent(new Event('kwanza:session')); },
 };
 
