@@ -43,13 +43,15 @@ function MediaStorage() {
         <button className="btn ghost" disabled={busy || !v?.hasSecret} onClick={() => void run(async () => { const r = await api.mediaStorage.test(); if (r.ok) toast.success(r.message); else toast.error(r.message); })}>Testar</button>
         <button className="btn ghost" disabled={busy || !v?.enabled} title="Passa para o R2 as imagens e ficheiros antigos guardados na base de dados (de todas as apps)"
           onClick={() => void run(async () => {
-            let total = 0;
+            let total = 0, recusados = 0, acabou = false;
             for (let i = 0; i < 200; i++) {
               const r = await api.mediaStorage.migrate();
-              total += r.moved;
-              if (r.done) break;
+              total += r.moved; recusados += r.skipped;
+              if (r.done) { acabou = true; break; }
             }
-            toast.success(`Ficheiros antigos movidos para o R2: ${total}.`);
+            if (acabou) toast.success(`Ficheiros antigos movidos para o R2: ${total}.`);
+            else toast.warning(`Movidos ${total} ficheiros; ainda há mais — carregue de novo.`);
+            if (recusados > 0) toast.warning(`${recusados} ficheiros ficaram na base de dados (tipo não aceite, mais de 10 MB ou falha do R2).`);
             fill(await api.mediaStorage.get());
           })}>Mover ficheiros antigos</button>
       </div>

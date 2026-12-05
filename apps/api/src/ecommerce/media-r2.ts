@@ -242,7 +242,7 @@ export class MediaMigrationService {
     );
     let moved = 0, skipped = 0, scanned = 0, cut = false;
     for (const { s, t, c } of cols) {
-      if (moved + skipped >= 100 || Date.now() - t0 > 25_000) { cut = true; break; }
+      if (moved >= 100 || Date.now() - t0 > 25_000) { cut = true; break; } // recusados não contam: nunca prende
       scanned++;
       const tbl = `${ident(s)}.${ident(t)}`, col = ident(c);
       let rows: { id: string; v: string }[] = [];
