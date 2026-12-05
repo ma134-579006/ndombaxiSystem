@@ -4359,3 +4359,122 @@ dialog.pdfv::backdrop { background: rgb(0 0 0 / .55); overflow: hidden; overscro
     .lock-screen.v3 .lock-top { opacity: 0; }
   }
 }
+
+/* ════════════════════════════════════════════════════════════
+   ECRÃ DE BLOQUEIO v4 — moderno (pedido do dono do produto).
+   Ecrã largo: relógio à esquerda, cartão de desbloqueio à direita.
+   Telemóvel: empilhado. Vidro fosco, anel colorido na foto, campo e botão
+   com resposta a rato/toque/teclado; movimento só para quem não pediu menos.
+   ════════════════════════════════════════════════════════════ */
+.lock-screen.v3 {
+  --lk-1: var(--nx-brand-500, #4353ff); --lk-2: #7c3aed; --lk-3: #06b6d4;
+  color: #f5f7ff; background: #050816; overflow: hidden;
+  display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: minmax(0, 1fr);
+}
+.lock-screen.v3 .lock-bg {
+  background:
+    radial-gradient(42% 38% at 18% 22%, color-mix(in srgb, var(--lk-1) 55%, transparent), transparent 70%),
+    radial-gradient(38% 34% at 82% 78%, color-mix(in srgb, var(--lk-2) 45%, transparent), transparent 70%),
+    radial-gradient(30% 28% at 70% 18%, color-mix(in srgb, var(--lk-3) 28%, transparent), transparent 70%),
+    linear-gradient(160deg, #0a0f2a 0%, #050816 60%, #070a1c 100%);
+  @media (prefers-reduced-motion: no-preference) { animation: lk-drift 26s ease-in-out infinite alternate; }
+}
+/* grelha discreta que desvanece nas bordas */
+.lock-screen.v3 .lock-bg::after {
+  content: ""; position: absolute; inset: 0; opacity: .35;
+  background-image: linear-gradient(rgba(255,255,255,.05) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.05) 1px, transparent 1px);
+  background-size: 44px 44px;
+  -webkit-mask-image: radial-gradient(70% 60% at 50% 45%, #000 30%, transparent 80%); mask-image: radial-gradient(70% 60% at 50% 45%, #000 30%, transparent 80%);
+}
+@keyframes lk-drift { from { scale: 1; translate: 0 0; } to { scale: 1.12; translate: -2% 1.5%; } }
+
+.lock-screen.v3 .lock-top { position: relative; grid-row: 1; z-index: 2; }
+.lock-screen.v3 .lock-logo { height: 30px; filter: drop-shadow(0 4px 14px rgba(0,0,0,.45)); }
+.lock-screen.v3 .lock-state { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.14);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+
+/* zona central: relógio + cartão */
+.lock-screen.v3 .lock-clock, .lock-screen.v3 .lock-card { grid-row: 2; z-index: 2; }
+.lock-screen.v3 .lock-clock { align-self: end; justify-self: center; margin: 0 0 22px; }
+.lock-screen.v3 .lock-time {
+  font-size: clamp(68px, 16vw, 148px); font-weight: 200; letter-spacing: -.045em; line-height: .9;
+  background: linear-gradient(180deg, #ffffff 30%, rgba(214,222,255,.62)); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.lock-screen.v3 .lock-date { margin-top: 14px; font-size: clamp(14px, 2.2vw, 18px); font-weight: 500; opacity: .78; }
+
+.lock-screen.v3 .lock-card {
+  align-self: start; justify-self: center; margin: 0; width: min(380px, calc(100vw - 32px));
+  padding: 30px 26px 20px; gap: 6px; border-radius: 26px; border: 1px solid transparent;
+  background:
+    linear-gradient(rgba(16,22,48,.62), rgba(10,14,34,.62)) padding-box,
+    linear-gradient(135deg, rgba(255,255,255,.34), rgba(255,255,255,.05) 40%, color-mix(in srgb, var(--lk-1) 60%, transparent)) border-box;
+  -webkit-backdrop-filter: blur(24px) saturate(140%); backdrop-filter: blur(24px) saturate(140%);
+  box-shadow: 0 40px 90px -30px rgba(0,0,0,.85), inset 0 1px 0 rgba(255,255,255,.08);
+  @media (prefers-reduced-motion: no-preference) { animation: lk-in .7s linear(0, .45 15%, 1.06 35%, .98 55%, 1.01 75%, 1) both, lk-fade .45s ease-out both; }
+}
+@keyframes lk-in { from { translate: 0 26px; scale: .97; } }
+@keyframes lk-fade { from { opacity: 0; } }
+
+/* foto com anel em gradiente */
+.lock-screen.v3 .lock-av {
+  width: 76px !important; height: 76px !important; font-size: 26px !important; margin-bottom: 10px;
+  box-shadow: 0 0 0 3px #0b1030, 0 0 0 6px transparent, 0 14px 30px -10px rgba(0,0,0,.7) !important;
+  outline: 3px solid transparent; outline-offset: 3px;
+  background-clip: padding-box;
+  position: relative;
+}
+.lock-screen.v3 .lock-card::before {
+  content: ""; position: absolute; top: 24px; left: 50%; width: 88px; height: 88px; translate: -50% 0; border-radius: 50%;
+  background: conic-gradient(from 210deg, var(--lk-1), var(--lk-3), var(--lk-2), var(--lk-1));
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px)); mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px));
+  @media (prefers-reduced-motion: no-preference) { animation: lk-spin 8s linear infinite; }
+}
+@keyframes lk-spin { to { rotate: 1turn; } }
+.lock-screen.v3 .lock-name { font-size: 19px; font-weight: 700; }
+.lock-screen.v3 .lock-role { font-size: 13px; opacity: .7; }
+
+/* campo + botão */
+.lock-screen.v3 .lock-form { margin-top: 20px; }
+.lock-screen.v3 .lock-field {
+  height: 54px; padding: 5px 5px 5px 14px; border-radius: 16px;
+  background: rgba(3,6,20,.55); border: 1px solid rgba(255,255,255,.14);
+  transition: border-color .15s ease-out, box-shadow .15s ease-out, background-color .15s ease-out;
+}
+.lock-screen.v3 .lock-field::before {
+  content: ""; flex: none; width: 18px; height: 18px; opacity: .6;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M17 8h-1V6.11a4 4 0 1 0-8 0V8H7a3 3 0 0 0-3 3v8a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-8a3 3 0 0 0-3-3zm-7-1.89A2.06 2.06 0 0 1 12 4a2.06 2.06 0 0 1 2 2.11V8h-4z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M17 8h-1V6.11a4 4 0 1 0-8 0V8H7a3 3 0 0 0-3 3v8a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-8a3 3 0 0 0-3-3zm-7-1.89A2.06 2.06 0 0 1 12 4a2.06 2.06 0 0 1 2 2.11V8h-4z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.lock-screen.v3 .lock-field:hover { border-color: rgba(255,255,255,.26); }
+.lock-screen.v3 .lock-field:focus-within { border-color: #a5b4ff; background: rgba(3,6,20,.7); box-shadow: 0 0 0 4px color-mix(in srgb, var(--lk-1) 35%, transparent); }
+.lock-screen.v3 .lock-field.bad { border-color: #f87171; box-shadow: 0 0 0 4px rgba(248,113,113,.18);
+  @media (prefers-reduced-motion: no-preference) { animation: lk-shake .35s ease-out; }
+}
+@keyframes lk-shake { 25% { translate: -5px 0; } 50% { translate: 4px 0; } 75% { translate: -2px 0; } }
+.lock-screen.v3 .lock-pin { font-size: 16px; padding: 0 10px; letter-spacing: .02em; }
+.lock-screen.v3 .lock-go {
+  width: 44px; height: 44px; border-radius: 12px;
+  background: linear-gradient(135deg, var(--lk-1), var(--lk-2));
+  box-shadow: 0 8px 22px -8px color-mix(in srgb, var(--lk-1) 80%, transparent);
+  transition: box-shadow .15s ease-out, scale .15s ease-out, filter .15s ease-out;
+}
+.lock-screen.v3 .lock-go:hover { filter: brightness(1.12); box-shadow: 0 10px 28px -8px color-mix(in srgb, var(--lk-1) 95%, transparent); }
+.lock-screen.v3 .lock-go:active { scale: .95; transform: none; }
+.lock-screen.v3 .lock-go:focus-visible { outline: 2px solid #ffffff; outline-offset: 3px; }
+.lock-screen.v3 .lock-err { margin-top: 12px; text-align: center; }
+.lock-screen.v3 .lock-other { margin-top: 16px; }
+.lock-screen.v3 .lock-other:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
+.lock-screen.v3 .lock-hint { position: relative; grid-row: 3; z-index: 2; justify-self: center; bottom: auto; padding: 0 16px 18px; }
+
+/* ecrã largo: relógio à esquerda, cartão à direita */
+@media (min-width: 900px) and (min-height: 560px) {
+  .lock-screen.v3 { grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); }
+  .lock-screen.v3 .lock-top, .lock-screen.v3 .lock-hint { grid-column: 1 / -1; }
+  .lock-screen.v3 .lock-clock { grid-column: 1; align-self: center; justify-self: start; margin: 0 0 0 clamp(40px, 8vw, 120px); text-align: left; }
+  .lock-screen.v3 .lock-card { grid-column: 2; align-self: center; justify-self: start; }
+}
+@media (max-height: 620px) and (max-width: 899px) {
+  .lock-screen.v3 .lock-time { font-size: 60px; }
+  .lock-screen.v3 .lock-clock { margin-bottom: 14px; }
+}
