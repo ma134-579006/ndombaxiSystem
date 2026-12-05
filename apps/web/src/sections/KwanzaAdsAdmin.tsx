@@ -133,7 +133,7 @@ function tamanho(n: number): string {
 function EspacoR2({ v }: { v: MediaStorageView }) {
   const livre = v.freeBytes ?? 10 * 1024 ** 3;
   const pct = Math.min(100, (v.bytes / livre) * 100);
-  const cor = pct >= 100 ? '#dc2626' : pct >= 80 ? '#d97706' : '#16a34a';
+  const cor = pct >= 100 ? 'var(--nx-danger, #dc2626)' : pct >= 80 ? 'var(--nx-warning, #b45309)' : 'var(--nx-success, #15803d)';
   const k = v.byKind;
   return (
     <div style={{ display: 'grid', gap: 12 }}>
@@ -143,13 +143,13 @@ function EspacoR2({ v }: { v: MediaStorageView }) {
         <div><small>Por enviar</small><b>{v.pending}</b></div>
       </div>
       <div role="progressbar" aria-label="Espaço usado no R2" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}
-        style={{ height: 10, borderRadius: 999, background: 'color-mix(in srgb, var(--muted) 20%, transparent)', overflow: 'hidden' }}>
+        style={{ height: 10, borderRadius: 999, background: 'color-mix(in srgb, var(--nx-text-muted, #64748b) 20%, transparent)', overflow: 'hidden' }}>
         <div style={{ width: `${Math.max(pct, v.bytes > 0 ? 1 : 0)}%`, height: '100%', background: cor, borderRadius: 999 }} />
       </div>
       {pct >= 80 ? (
         // Espaço grátis quase/totalmente cheio: leva direto à faturação do Cloudflare
         // (o R2 continua a guardar; o excedente é cobrado por GB).
-        <a className="btn" style={{ justifySelf: 'start', background: cor, color: '#fff' }} target="_blank" rel="noreferrer"
+        <a className="btn primary" style={{ justifySelf: 'start' }} target="_blank" rel="noreferrer"
           href={`https://dash.cloudflare.com/${encodeURIComponent(v.accountId || '')}/billing`}>Atualizar plano</a>
       ) : null}
       <small style={{ color: cor, fontWeight: 600 }}>

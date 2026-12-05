@@ -6,7 +6,7 @@ import { useAuth } from '../auth/AuthContext';
 import { isNativeApp } from '../config';
 import { verifyOffline } from '../offline/session';
 
-const IDLE_MS = 2 * 60 * 1000; // 2 min sem atividade → bloqueia (não faz logout)
+const IDLE_MS = 5 * 60 * 1000; // 5 min sem atividade → bloqueia (não faz logout)
 const WEEKDAYS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
 const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 
