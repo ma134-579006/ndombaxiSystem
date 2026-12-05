@@ -7,6 +7,18 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common';
  * com o nome escrito pela pessoa.
  */
 const AGT_TAXPAYER_URL = 'https://invoice.minfin.gov.ao/commonServer/common/taxpayer/get/';
+/** Reserva: «Consultar NIF do Contribuinte» do Portal do Contribuinte (quando o serviço acima está em baixo). */
+const PORTAL = 'https://portaldocontribuinte.minfin.gov.ao';
+
+const unhtml = (t: string) => t.replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim();
+/** Lê a resposta (PrimeFaces partial-response) do Portal do Contribuinte. Exportado para testes. */
+export function parsePortal(nif: string, xml: string): NifResult {
+  if (/NIF n[ãa]o encontrado/i.test(xml)) return { found: false, reason: 'NOT_FOUND' };
+  const field = (label: string) => unhtml(xml.match(new RegExp(`>\\s*${label}:\\s*</label>\\s*<div[^>]*>\\s*<label[^>]*>([\\s\\S]*?)</label>`, 'i'))?.[1] ?? '');
+  const name = field('Nome').slice(0, 120);
+  if (!name) return { found: false, reason: 'UNAVAILABLE' };
+  return { found: true, info: { nif, name, email: null, active: /^activo|^ativo/i.test(field('Estado')) } };
+}
 
 export const NIF_RE = /^[A-Za-z0-9]{6,15}$/;
 export const cleanNif = (v: string) => (v ?? '').replace(/[\s.-]+/g, '').toUpperCase();
@@ -29,25 +41,57 @@ export function parseAgt(nif: string, body: unknown): NifResult {
 export class NifLookupService {
   private readonly log = new Logger(NifLookupService.name);
   private readonly cache = new Map<string, { at: number; r: NifResult }>();
+  /** Serviço principal em baixo há pouco → nos 5 min seguintes vai direto à reserva (resposta rápida). */
+  private primaryDown = 0;
 
   async lookup(raw: string): Promise<NifResult> {
     const nif = cleanNif(raw);
     if (!NIF_RE.test(nif)) return { found: false, reason: 'INVALID' };
     const hit = this.cache.get(nif);
     if (hit && Date.now() - hit.at < 6 * 3600_000) return hit.r;
-    let r: NifResult;
-    try {
-      const res = await fetch(AGT_TAXPAYER_URL + encodeURIComponent(nif), { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(10_000), redirect: 'error' });
-      r = res.ok ? parseAgt(nif, await res.json()) : { found: false, reason: 'UNAVAILABLE' };
-    } catch (e) {
-      this.log.warn(`Consulta de NIF indisponível: ${e instanceof Error ? e.message : 'erro'}`);
-      r = { found: false, reason: 'UNAVAILABLE' };
+    let r: NifResult = { found: false, reason: 'UNAVAILABLE' };
+    // Serviço principal em baixo há pouco → não espera por ele (vai direto à reserva); volta a tentar 5 min depois.
+    const skip = this.primaryDown > Date.now();
+    if (!skip) {
+      try {
+        const res = await fetch(AGT_TAXPAYER_URL + encodeURIComponent(nif), { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(4_000), redirect: 'error' });
+        r = res.ok ? parseAgt(nif, await res.json()) : { found: false, reason: 'UNAVAILABLE' };
+      } catch (e) {
+        this.log.warn(`Consulta de NIF indisponível: ${e instanceof Error ? e.message : 'erro'}`);
+      }
+      this.primaryDown = !r.found && r.reason === 'UNAVAILABLE' ? Date.now() + 5 * 60_000 : 0;
     }
+    // Sem o serviço principal → confirma pelo Portal do Contribuinte (mesmos dados oficiais da AGT).
+    if (!r.found && r.reason === 'UNAVAILABLE') r = await this.viaPortal(nif);
     if (r.found || r.reason === 'NOT_FOUND') {
       if (this.cache.size > 2000) this.cache.clear();
       this.cache.set(nif, { at: Date.now(), r });
     }
     return r;
+  }
+
+  private async viaPortal(nif: string): Promise<NifResult> {
+    try {
+      const page = await fetch(`${PORTAL}/consultar-nif-do-contribuinte`, { signal: AbortSignal.timeout(10_000) });
+      const html = await page.text();
+      const vs = html.match(/javax\.faces\.ViewState:2" value="([^"]+)"/)?.[1] ?? html.match(/name="javax\.faces\.ViewState"[^>]*value="([^"]+)"/)?.[1];
+      const form = html.match(/id="([^"]+):txtNIFNumber"/)?.[1];
+      const btn = form ? html.match(new RegExp(`<button id="(${form}:[^"]+)"`))?.[1] : null;
+      if (!vs || !form || !btn) return { found: false, reason: 'UNAVAILABLE' };
+      const cookie = page.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+      const body = new URLSearchParams({
+        'javax.faces.partial.ajax': 'true', 'javax.faces.source': btn, 'javax.faces.partial.execute': form,
+        'javax.faces.partial.render': 'showpanelNIF', [btn]: btn, [`${form}:txtNIFNumber`]: nif, [`${form}_SUBMIT`]: '1', 'javax.faces.ViewState': vs,
+      });
+      const res = await fetch(`${PORTAL}/consultar-headNifId-do-contribuinte`, {
+        method: 'POST', body, signal: AbortSignal.timeout(12_000),
+        headers: { 'content-type': 'application/x-www-form-urlencoded; charset=UTF-8', 'faces-request': 'partial/ajax', 'x-requested-with': 'XMLHttpRequest', ...(cookie ? { cookie } : {}) },
+      });
+      return res.ok ? parsePortal(nif, await res.text()) : { found: false, reason: 'UNAVAILABLE' };
+    } catch (e) {
+      this.log.warn(`Portal do Contribuinte indisponível: ${e instanceof Error ? e.message : 'erro'}`);
+      return { found: false, reason: 'UNAVAILABLE' };
+    }
   }
 }
 

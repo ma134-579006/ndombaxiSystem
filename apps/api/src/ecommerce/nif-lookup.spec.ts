@@ -36,3 +36,17 @@ describe('documento de identidade', () => {
     expect(() => parseIdDocument(url('application/pdf', Buffer.from([0xff, 0xd8, 0xff])))).toThrow();
   });
 });
+
+describe('parsePortal (Portal do Contribuinte, reserva)', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { parsePortal } = require('./nif-lookup') as typeof import('./nif-lookup');
+  it('lê Nome e Estado do painel de resultado', () => {
+    const xml = '<label class="x"> Nome: </label>\n<div class="col-sm-6">\n<label class="control-label text-left">EMPRESA &amp; FILHOS, LDA</label></div>'
+      + '<label class="x"> Estado: </label><div class="col-sm-6"><label class="control-label">Activo</label></div>';
+    expect(parsePortal('5000000000', xml)).toEqual({ found: true, info: { nif: '5000000000', name: 'EMPRESA & FILHOS, LDA', email: null, active: true } });
+  });
+  it('«NIF não encontrado» → NOT_FOUND; resposta estranha → UNAVAILABLE', () => {
+    expect(parsePortal('1', 'detail:"NIF não encontrado"')).toEqual({ found: false, reason: 'NOT_FOUND' });
+    expect(parsePortal('1', '<html>erro</html>')).toEqual({ found: false, reason: 'UNAVAILABLE' });
+  });
+});
