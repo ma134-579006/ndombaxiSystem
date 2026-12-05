@@ -116,6 +116,9 @@ export const kw = {
   /** Publica/despublica muitos de uma vez (uma operação por 500). */
   publishMany: (t: string, items: { companyCode: string; productCode: string }[], published: boolean) =>
     request<{ ok: number; skipped: number }>('POST', '/kwanza/me/affiliations/publish', { items, published }, t),
+  /** Margem (%) do associado em muitos produtos de uma vez (respeita o limite de cada empresa). */
+  markupMany: (t: string, items: { companyCode: string; productCode: string }[], markupPct: number) =>
+    request<{ ok: number; capped: number; blocked: number; skipped: number }>('POST', '/kwanza/me/affiliations/markup', { items, markupPct }, t),
   unaffiliate: (t: string, companyCode: string, productCode: string) => request<{ ok: true }>('DELETE', `/kwanza/me/affiliations/${e(companyCode)}/${e(productCode)}`, undefined, t),
 };
 

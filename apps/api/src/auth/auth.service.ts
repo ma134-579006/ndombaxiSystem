@@ -109,7 +109,10 @@ export class AuthService {
    * houver, a da ficha de funcionário ligada a este login. Nunca falha o pedido.
    */
   async getMyPhoto(user: JwtPayload): Promise<{ photoUrl: string | null }> {
-    if (user.subjectType === 'PLATFORM' || !user.tenantSchema) return { photoUrl: null };
+    if (user.subjectType === 'PLATFORM' || !user.tenantSchema) {
+      const p = await this.prisma.platformUser.findUnique({ where: { id: user.sub }, select: { photoUrl: true } }).catch(() => null);
+      return { photoUrl: p?.photoUrl || null };
+    }
     try {
       const rows = await this.prisma.runInTenant(user.tenantSchema, (tx) =>
         tx.$queryRaw<{ photo_url: string | null }[]>(Prisma.sql`
@@ -125,6 +128,29 @@ export class AuthService {
     } catch {
       return { photoUrl: null };
     }
+  }
+
+  /**
+   * O próprio perfil (nome/foto). Antes a página usava a rota de gestão de funcionários,
+   * que exige sessão de empresa e papel de administrador: o Super Admin e os gerentes
+   * recebiam «Esta operação exige uma sessão de empresa».
+   */
+  async setMyProfile(user: JwtPayload, p: { name?: string; photoUrl?: string | null }): Promise<{ name: string | null; photoUrl: string | null }> {
+    const name = p.name?.trim() || undefined;
+    const photo = p.photoUrl === undefined ? undefined : p.photoUrl || null;
+    if (user.subjectType === 'PLATFORM' || !user.tenantSchema) {
+      const r = await this.prisma.platformUser.update({ where: { id: user.sub }, data: { ...(name ? { name } : {}), ...(photo !== undefined ? { photoUrl: photo } : {}) }, select: { name: true, photoUrl: true } });
+      return { name: r.name, photoUrl: r.photoUrl ?? null };
+    }
+    const sets: Prisma.Sql[] = [];
+    if (name) sets.push(Prisma.sql`name = ${name}`);
+    if (photo !== undefined) sets.push(Prisma.sql`photo_url = ${photo}`);
+    if (!sets.length) return { name: null, photoUrl: (await this.getMyPhoto(user)).photoUrl };
+    const rows = await this.prisma.runInTenant(user.tenantSchema, (tx) =>
+      tx.$queryRaw<{ name: string; photo_url: string | null }[]>(Prisma.sql`
+        UPDATE users SET ${Prisma.join(sets, ', ')}, updated_at = now() WHERE id = ${user.sub}::uuid RETURNING name, photo_url`));
+    if (!rows[0]) throw new NotFoundException('Utilizador não encontrado.');
+    return { name: rows[0].name, photoUrl: rows[0].photo_url ?? null };
   }
 
   /** Grava o tema do utilizador (ignora valores fora da lista). */

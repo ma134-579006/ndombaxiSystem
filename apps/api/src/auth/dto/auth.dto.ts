@@ -154,6 +154,15 @@ export class FacebookLoginDto {
   accessToken!: string;
 }
 
+/** O próprio perfil: nome e/ou foto (data URL ou https). Serve a empresa E o Super Admin. */
+export class UpdateMyProfileDto {
+  @IsOptional() @IsString() @Length(1, 120)
+  name?: string;
+  /** null/"" = remover a foto. */
+  @IsOptional() @IsString() @Matches(/^(|data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+|https:\/\/\S+)$/) @Length(0, 3_000_000)
+  photoUrl?: string | null;
+}
+
 export class UpdateThemeDto {
   /** Id do tema (vazio = padrão). Validado/whitelisted no serviço. */
   @IsString()

@@ -128,7 +128,7 @@ export function Search({ products, state, card, onState, popularity, group }: {
             </div>
           </header>
           {list.length ? (
-            <div className="kw-grid4">{list.slice(0, shown).map((p) => <div key={p.code} className="kw-reveal">{card(p)}</div>)}</div>
+            <div className="kw-grid4">{list.slice(0, shown).map((p) => <div key={p.code}>{card(p)}</div>)}</div>
           ) : <div className="kw-empty">Sem resultados</div>}
           {shown < list.length ? <div ref={sentinel} className="kw-loader" aria-busy="true"><i /><i /><i /></div> : null}
         </section>

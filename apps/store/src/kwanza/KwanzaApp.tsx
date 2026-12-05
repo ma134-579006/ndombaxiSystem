@@ -454,13 +454,15 @@ function Home({ products, cats, own, ads, adGo, go, card, buyer }: {
   const slot = (k: PlatformAd['slot']) => own.filter((a) => a.slot === k);
   const co: Poster[] = ads.map((b) => ({ id: b.id, image: bannerSrc(b), title: b.title, subtitle: b.subtitle, cta: b.buttonLabel, tone: 'navy', onClick: () => adGo(b) }));
   const defaults: Poster[] = [
-    { id: 'd1', image: null, tone: 'navy', photo: '/kwanza-fotos/belas-shopping.jpg', title: 'As lojas de Angola num só sítio', subtitle: 'Compra a várias empresas e acompanha cada encomenda.', cta: 'Ver produtos', onClick: all },
-    { id: 'd2', image: null, tone: 'blue', photo: '/kwanza-fotos/palmeiras-luanda.jpg', title: 'Vende sem stock', subtitle: 'Partilha a tua ligação e recebe comissão por cada venda.', cta: buyer ? 'Ser associado' : 'Ir para o mercado', onClick: () => go(buyer ? { n: 'register' } : { n: 'market' }) },
+    { id: 'd2', image: null, tone: 'blue', photo: '/kwanza-fotos/namibe-marginal.jpg', title: 'Vende sem stock', subtitle: 'Partilha a tua ligação e recebe comissão por cada venda.', cta: buyer ? 'Ser associado' : 'Ir para o mercado', onClick: () => go(buyer ? { n: 'register' } : { n: 'market' }) },
     { id: 'd3', image: null, tone: 'wine', photo: '/kwanza-fotos/calcado.jpg', title: 'Promoções das lojas', subtitle: 'Produtos com desconto.', cta: 'Ver promoções', onClick: () => go({ n: 'search', s: { q: '', promo: true } }) },
   ];
   // Primeiro os do LPS Kwanza, depois os das empresas; os de origem só quando há poucos.
   const main = [...slot('MAIN').map(poster), ...co.slice(0, 8)];
-  const base = main.length >= 2 ? main : [...main, ...defaults.slice(0, promos.length ? 3 : 2)];
+  // 1.º cartaz: SEMPRE Moçâmedes (porto comercial) — fotografia real, a toda a largura.
+  const namibe: Poster = { id: 'namibe', image: null, tone: 'photo', photo: '/kwanza-fotos/namibe-porto.jpg', title: 'O comércio de Moçâmedes, agora à distância de um clique',
+    subtitle: 'Lojas do Namibe e de todo o país num só lugar. Compre com confiança e receba em casa.', cta: 'Ver produtos', onClick: all };
+  const base = [namibe, ...(main.length >= 2 ? main : [...main, ...defaults.slice(0, promos.length ? 2 : 1)])];
   // 2.º cartaz: MONTRA com produtos reais que têm fotografia (muda todos os dias).
   const withPhoto = useMemo(() => dayShuffle(list.filter((p) => typeof p.imageUrl === 'string' && !!p.imageUrl)).slice(0, 4), [list]);
   const showcase: Poster | null = withPhoto.length >= 2 ? {
@@ -470,6 +472,12 @@ function Home({ products, cats, own, ads, adGo, go, card, buyer }: {
     onClick: all,
   } : null;
   const posters = showcase ? [base[0], showcase, ...base.slice(1)].filter(Boolean) as Poster[] : base;
+  // OFERTA DO DIA: o maior desconto com fotografia (sem descontos → um destaque do dia com foto).
+  const deal = useMemo(() => {
+    const pics = list.filter((p) => typeof p.imageUrl === 'string' && !!p.imageUrl && p.inStock);
+    const best = [...pics].filter((p) => off(p.listing) > 0).sort((a, b) => off(b.listing) - off(a.listing))[0];
+    return best ?? dayShuffle(pics)[0] ?? null;
+  }, [list]);
   const mids = [...slot('MID').map(poster), ...co.slice(8, 10)];
   const hero: HeroSlide[] = slot('HERO').map((a) => ({ id: a.id, image: a.image ? adSrc(a.image) : null, caption: a.title }));
   const catItems = [
@@ -481,6 +489,7 @@ function Home({ products, cats, own, ads, adGo, go, card, buyer }: {
     <div className="kk-wrap kv-page">
       <HeroSearch slides={hero.length ? hero : PHOTOS} cats={cats.map(([n]) => n)} popular={cats.slice(0, 5).map(([n]) => n)} onSearch={(q, cat) => go({ n: 'search', s: { q, cat } })} />
       <PromoCarousel posters={posters} />
+      {deal ? <DealOfDay p={deal} left={[hh, mm, ss]} onOpen={() => { const [c, pc, a] = deal.code.split('::'); go({ n: 'product', c, p: pc, a }); }} onMore={() => go({ n: 'search', s: { q: '', promo: true } })} /> : null}
       <section className="kv-sec kw-reveal"><SecHead icon={P.grid} title="Categorias" sub="Por área de interesse" more={all} /><CatStrip items={catItems} onPick={pickCat} /></section>
       {products === null ? <Skeleton /> : !list.length ? <div className="kk-empty">Ainda sem produtos no marketplace</div> : (
         <>
@@ -493,7 +502,7 @@ function Home({ products, cats, own, ads, adGo, go, card, buyer }: {
           </section>
           <section className="kv-sec kw-reveal"><SecHead icon={P.bag} title="Lojas em destaque" sub="Empresas no LPS Kwanza" /><Shops items={companies.slice(0, 12)} onPick={(q) => go({ n: 'search', s: { q } })} /></section>
           <section className="kv-sec"><SecHead icon={P.clock} title="Produtos recentes" sub="Publicados há menos tempo" more={all} />
-            <div className="kk-grid">{list.slice(0, shown).map((p) => <div key={p.code} className="kw-reveal">{card(p)}</div>)}</div>
+            <div className="kk-grid">{list.slice(0, shown).map((p) => <div key={p.code}>{card(p)}</div>)}</div>
             {shown < list.length ? <div ref={sentinel} className="kk-more-load"><KLoader overlay={false} /></div> : null}
           </section>
         </>
@@ -634,7 +643,7 @@ function Product({ listing: l, loading, refCode, qty, sess, go, flash, card, pro
           {(l.description?.length ?? 0) > 280 || pics.length > 1 ? <div className="kk-desc-more"><button onClick={() => setMore((m) => !m)}>{more ? 'Ver menos' : 'Ver mais'}</button></div> : null}
         </section>
         <section className="kk-box"><header className="kk-box-h"><h2>Loja</h2></header>
-          <div className="kk-store"><span className="kk-store-ic"><I d={P.bag} size={22} /></span><div><b>{l.companyName}</b><small>{products.filter((p) => p.listing.companyCode === l.companyCode).length} produtos no LPS Kwanza</small></div>
+          <div className="kk-store"><CompanyLogo code={l.companyCode} /><div><b>{l.companyName}</b><small>{products.filter((p) => p.listing.companyCode === l.companyCode).length} produtos no LPS Kwanza</small></div>
             <button className="kk-more" onClick={() => go({ n: 'search', s: { q: l.companyCode } })}>Ver todos desta loja <I d={P.next} size={14} /></button></div>
         </section>
         <ProductSocial l={l} flash={flash} />
@@ -1111,7 +1120,8 @@ function Market({ products, go, banner, token, me, flash, mine }: { products: MP
   const keyOf = (p: MP) => `${p.listing.companyCode}::${p.listing.productCode}`;
   const toggle = (p: MP) => setPick((s0) => { const s1 = new Set(s0); const k = keyOf(p); if (s1.has(k)) s1.delete(k); else s1.add(k); return s1; });
   // Os que ainda se podem escolher: sem afiliação (Associar-me) ou aprovados por publicar (Sou associado).
-  const free = rows.filter((p) => { const a = affOf(p); return mine ? a?.status === 'APPROVED' && !a.published : !a; });
+  // «Sou associado»: todos os aprovados (publicados ou não) — para publicar e mudar a margem em lote.
+  const free = rows.filter((p) => { const a = affOf(p); return mine ? a?.status === 'APPROVED' : !a; });
   const allOn = free.length > 0 && free.every((p) => pick.has(keyOf(p)));
   const toggleAll = () => setPick(allOn ? new Set() : new Set(free.map(keyOf)));
   useEffect(() => { setPick(new Set()); }, [mine, shop]);
@@ -1126,6 +1136,25 @@ function Market({ products, go, banner, token, me, flash, mine }: { products: MP
     }
     return { ok, bad };
   };
+  const [margin, setMargin] = useState('');
+  /** Margem (%) nos selecionados: o preço de venda = preço da empresa + margem (limite de cada empresa). */
+  const applyMargin = async () => {
+    const pctV = Number(margin.replace(',', '.'));
+    if (!pick.size || busy || !Number.isFinite(pctV) || pctV < 0 || pctV > 100) { flash('Indique uma margem entre 0 e 100%'); return; }
+    const items = [...pick].map((k) => { const [companyCode, productCode] = k.split('::'); return { companyCode, productCode }; });
+    setBusy(true);
+    try {
+      let ok = 0; let capped = 0; let blocked = 0;
+      for (let i = 0; i < items.length; i += 500) {
+        setProg(`A aplicar margem ${Math.min(i + 500, items.length)} de ${items.length}…`);
+        const r = await kw.markupMany(token, items.slice(i, i + 500), pctV);
+        ok += r.ok; capped += r.capped; blocked += r.blocked;
+      }
+      flash([`Margem de ${pctV}% em ${ok} produto${ok === 1 ? '' : 's'}`, capped ? `${capped} no limite da empresa` : '', blocked ? `${blocked} sem margem permitida` : ''].filter(Boolean).join(' · '));
+      setPick(new Set()); setMargin('');
+    } catch (e) { flash(e instanceof ApiError ? e.message : 'Não foi possível'); } finally { setProg(''); setBusy(false); await loadAffs(); }
+  };
+  const pickUnpub = (affs ?? []).filter((a) => pick.has(`${a.companyCode}::${a.productCode}`) && a.status === 'APPROVED' && !a.published).length;
   const joinMany = async (publish: boolean) => {
     const keys = [...pick]; if (!keys.length || busy) return;
     setBusy(true);
@@ -1168,7 +1197,7 @@ function Market({ products, go, banner, token, me, flash, mine }: { products: MP
         const a = affOf(p); const k = keyOf(p);
         return (
           <div key={p.code} className={`kk-pickw${pick.has(k) ? ' on' : ''}`}>
-            {(mine ? a?.status === 'APPROVED' && !a.published : !a) ? <label className="kk-pick" title="Selecionar"><input type="checkbox" checked={pick.has(k)} onChange={() => toggle(p)} aria-label={`Selecionar ${p.name}`} /><span /></label> : null}
+            {(mine ? a?.status === 'APPROVED' : !a) ? <label className="kk-pick" title="Selecionar"><input type="checkbox" checked={pick.has(k)} onChange={() => toggle(p)} aria-label={`Selecionar ${p.name}`} /><span /></label> : null}
             {a ? <span className={`kk-pick-st ${a.status}`}>{a.status === 'APPROVED' ? 'Associado' : a.status === 'PENDING' ? 'Pendente' : 'Recusado'}</span> : null}
             <KCard p={p} aff onOpen={() => setOpen(p)} />
           </div>
@@ -1181,7 +1210,13 @@ function Market({ products, go, banner, token, me, flash, mine }: { products: MP
           <button className="kk-ghost" onClick={() => setPick(new Set())}>Limpar</button>
           {busy ? <span role="status">{prog || 'Um momento…'}</span> : null}
           {!mine ? <button className="kk-ghost" disabled={busy} onClick={() => void joinMany(false)}>Só associar</button> : null}
-          <button className="kk-btn-aff" disabled={busy} onClick={() => void joinMany(true)}>{mine ? `Publicar ${pick.size}` : `Associar e publicar ${pick.size}`}</button>
+          {mine ? (
+            <span className="kk-pick-mk">
+              <label><span>Margem</span><input type="number" inputMode="decimal" min={0} max={100} step="0.5" value={margin} onChange={(e) => setMargin(e.target.value)} placeholder="0" aria-label="Margem em percentagem" /><i>%</i></label>
+              <button className="kk-ghost" disabled={busy || margin === ''} onClick={() => void applyMargin()}>Aplicar margem</button>
+            </span>
+          ) : null}
+          {!mine || pickUnpub ? <button className="kk-btn-aff" disabled={busy} onClick={() => void joinMany(true)}>{mine ? `Publicar ${pickUnpub}` : `Associar e publicar ${pick.size}`}</button> : null}
         </div>
       ) : null}
       {open ? <AffModal l={open.listing} token={token} aff={affOf(open)} assocCode={me.code} flash={flash}
@@ -1513,5 +1548,39 @@ function FirstPassword({ token, onDone }: { token: string; onDone(token: string)
         <button className="kw-btn kw-btn-primary" disabled={busy}>{busy ? 'A guardar…' : 'Guardar e continuar'}</button>
       </form>
     </div></div>
+  );
+}
+
+/** Logótipo ATUAL da empresa (o mesmo do painel da empresa); sem logótipo → ícone de loja. */
+function CompanyLogo({ code }: { code: string }) {
+  const [bad, setBad] = useState(false);
+  useEffect(() => { setBad(false); }, [code]);
+  return <span className="kk-store-ic">{bad ? <I d={P.bag} size={22} /> : <img src={`${API_URL}/kwanza/media/c/${encodeURIComponent(code)}`} alt="" loading="lazy" decoding="async" onError={() => setBad(true)} />}</span>;
+}
+
+/** Oferta do dia: grande, com preço antigo, poupança e contagem até à meia-noite. */
+function DealOfDay({ p, left, onOpen, onMore }: { p: MP; left: [string, string, string]; onOpen(): void; onMore(): void }) {
+  const l = p.listing; const d = off(l); const save = d > 0 && l.listPrice ? l.listPrice - l.grossPrice : 0;
+  return (
+    <section className="kv-deal kw-reveal" aria-label="Oferta do dia">
+      <button className="kv-deal-img" onClick={onOpen} tabIndex={-1} aria-hidden="true"><img src={p.imageUrl as string} alt="" loading="lazy" decoding="async" /></button>
+      <div className="kv-deal-tx">
+        <span className="kv-deal-tag"><I d={P.bolt} size={13} />{d > 0 ? 'Oferta do dia' : 'Destaque do dia'}</span>
+        <h2>{p.name}</h2>
+        <p className="kv-deal-shop">{l.companyName}</p>
+        <div className="kv-deal-price">
+          <b>{kz(l.grossPrice)}</b>
+          {d > 0 && l.listPrice ? <><s>{kz(l.listPrice)}</s><span className="kv-deal-off">-{d}%</span></> : null}
+        </div>
+        {save > 0 ? <p className="kv-deal-save">Poupa {kz(save)}</p> : null}
+        <div className="kv-deal-clock" aria-label={`Termina em ${left[0]} horas e ${left[1]} minutos`}>
+          <small>Termina em</small>{left.map((v, i) => <span key={i}><b>{v}</b><i>{['h', 'min', 's'][i]}</i></span>)}
+        </div>
+        <div className="kv-deal-cta">
+          <button className="kv-deal-go" onClick={onOpen}>Comprar agora</button>
+          {d > 0 ? <button className="kv-deal-more" onClick={onMore}>Ver todas as promoções</button> : null}
+        </div>
+      </div>
+    </section>
   );
 }

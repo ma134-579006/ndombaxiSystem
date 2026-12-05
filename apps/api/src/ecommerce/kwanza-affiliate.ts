@@ -4,7 +4,7 @@
  */
 import { Body, Controller, Delete, Headers, HttpCode, HttpStatus, NotFoundException, Param, Post } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
-import { ArrayMaxSize, IsArray, IsBoolean, IsString, MaxLength, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsNumber, IsString, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { Prisma } from '@prisma/client';
 import { Public } from '../auth/decorators/public.decorator';
@@ -16,6 +16,7 @@ const T = (name: string) => Prisma.raw(`nexus_public."${name}"`);
 class BulkItem { @IsString() @MaxLength(80) companyCode!: string; @IsString() @MaxLength(80) productCode!: string; }
 class BulkDto { @IsArray() @ArrayMaxSize(500) @ValidateNested({ each: true }) @Type(() => BulkItem) items!: BulkItem[]; }
 class PublishManyDto extends BulkDto { @IsBoolean() published!: boolean; }
+class MarkupManyDto extends BulkDto { @IsNumber() @Min(0) @Max(100) markupPct!: number; }
 
 @ApiTags('kwanza')
 @Public()
@@ -32,6 +33,11 @@ export class KwanzaAffiliateController {
   @Post('publish') @HttpCode(HttpStatus.OK) @ApiOperation({ summary: 'Publica/despublica vários produtos de uma vez (rápido)' })
   async publishMany(@Body() d: PublishManyDto, @Headers('authorization') a?: string) {
     return this.k.publishMany(await this.k.verify(a), d.items, d.published);
+  }
+
+  @Post('markup') @HttpCode(HttpStatus.OK) @ApiOperation({ summary: 'Define a margem (o preço de venda) em vários produtos de uma vez' })
+  async markupMany(@Body() d: MarkupManyDto, @Headers('authorization') a?: string) {
+    return this.k.markupMany(await this.k.verify(a), d.items, d.markupPct);
   }
 
   /** O associado deixa de vender o produto (a publicação sai do marketplace). As comissões já ganhas mantêm-se. */

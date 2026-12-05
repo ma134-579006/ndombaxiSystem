@@ -8,6 +8,7 @@ import { IconCheck, IconImage } from '../components/Icons';
 import { openCaixaTerminal } from '../config';
 import { UiIcon } from '../components/UiIcon';
 import { UserAvatar } from '../components/UserAvatar';
+import { rememberPhoto } from '../photoCache';
 import { OwnPasswordForm, TwoFactorCard } from '../components/TwoFactorCard';
 
 /** Nível de cada papel (0 = mais poder), igual ao backend. */
@@ -41,9 +42,10 @@ export function Profile() {
 
   useEffect(() => {
     api.branding().then(setBrand).catch(() => undefined);
+    api.preferences.myPhoto().then((r) => { if (r.photoUrl) setPhoto(r.photoUrl); }).catch(() => undefined);
     api.staff.listUsers().then((list) => {
       const me = list.find((u) => u.id === uid);
-      if (me) { setName(me.name); setPhoto(me.photo_url ?? null); }
+      if (me) { setName(me.name); setPhoto((p) => me.photo_url ?? p); }
     }).catch(() => undefined);
   }, [uid]);
 
@@ -59,8 +61,11 @@ export function Profile() {
   const saveProfile = async () => {
     setErr(null); setBusy(true);
     try {
-      await api.staff.updateUser(uid, { name: name.trim() || undefined, photoUrl: photo ?? undefined });
-      flash('Perfil guardado. Atualize a página para ver a nova foto no topo.');
+      const r = await api.preferences.setProfile({ name: name.trim() || undefined, photoUrl: photo ?? undefined });
+      if (r.photoUrl) setPhoto(r.photoUrl);
+      rememberPhoto(user?.email, r.photoUrl ?? photo);
+      window.dispatchEvent(new CustomEvent('lps:photo', { detail: r.photoUrl ?? photo }));
+      flash('Perfil guardado.');
     } catch (e) { fail(e); } finally { setBusy(false); }
   };
 

@@ -288,7 +288,7 @@ export class KwanzaService implements OnModuleInit {
              (SELECT COUNT(*) FROM ${T('kwanza_affiliations')} f WHERE f."companyId" = l."companyId" AND f."productCode" = l."productCode" AND f.status = 'APPROVED') AS associates
       FROM ${T('kwanza_listings')} l
       WHERE active = TRUE AND EXISTS (SELECT 1 FROM nexus_public.companies c WHERE c.id = l."companyId" AND c.status = 'ACTIVE')
-      ORDER BY sold DESC, views DESC LIMIT 2000`);
+      ORDER BY sold DESC, views DESC LIMIT 20000`);
     return rows.map((r) => ({
       companyCode: r.companyCode, companyName: r.companyName, productCode: r.productCode, name: r.name, description: r.description,
       imageUrl: r.imageUrl, gallery: Array.isArray(r.gallery) ? r.gallery : [], category: r.category, grossPrice: num(r.grossPrice),
@@ -336,7 +336,9 @@ export class KwanzaService implements OnModuleInit {
         // Publicação do associado: as imagens dele são as fotos do produto (a primeira é a principal).
         // As fotos da empresa só aparecem quando o associado publicou sem nenhuma imagem.
         imageUrl: imgs.length ? imgs[0] : (r.imageUrl as string | null) ?? null, gallery: imgs.length ? imgs.slice(1) : gallery, postImages: imgs,
-        category: r.category, grossPrice: r2(base * (1 + mk / 100)), basePrice: base, listPrice: null, inStock: !!r.inStock, stockQty: shownQty(r.stockQty),
+        category: r.category, grossPrice: r2(base * (1 + mk / 100)), basePrice: base,
+        // Promoção da empresa continua visível ao cliente (preço antigo só se for maior que o do associado).
+        listPrice: r.listPrice != null && num(r.listPrice) > r2(base * (1 + mk / 100)) ? num(r.listPrice) : null, inStock: !!r.inStock, stockQty: shownQty(r.stockQty),
         commissionPct: num(r.commissionPct), affiliation: r.affiliation, allowMarkup: !!r.allowMarkup, maxMarkupPct: r.maxMarkupPct == null ? null : num(r.maxMarkupPct),
         materials: [], views: num(r.views), sold: num(r.sold), associates: 1,
         associate: { code: r.aCode, name: r.aName, photoUrl: r.aPhoto ?? null },
@@ -792,6 +794,28 @@ export class KwanzaService implements OnModuleInit {
         AND l."companyCode" = k.c AND l."productCode" = k.p AND l.active = TRUE
         AND f."companyId" = l."companyId" AND f."productCode" = l."productCode"`);
     return { ok: n, skipped: items.length - n };
+  }
+
+  /**
+   * Margem do associado em MUITOS produtos de uma vez (numa só escrita). Cada produto respeita
+   * a regra da empresa: sem margem permitida → 0; acima do limite → o limite.
+   */
+  async markupMany(a: AssociateRow, raw: { companyCode: string; productCode: string }[], pct: number) {
+    const items = [...new Map(raw.map((x) => [`${x.companyCode}::${x.productCode}`, x])).values()];
+    if (!items.length) return { ok: 0, capped: 0, blocked: 0 };
+    const want = r2(Math.max(0, Math.min(100, pct)));
+    const keys = JSON.stringify(items.map((x) => ({ c: x.companyCode, p: x.productCode })));
+    const rows = await this.prisma.$queryRaw<{ applied: number | null }[]>(Prisma.sql`
+      UPDATE ${T('kwanza_affiliations')} f SET
+        "markupPct" = CASE WHEN NOT l."allowMarkup" THEN NULL ELSE NULLIF(LEAST(${want}::numeric, COALESCE(l."maxMarkupPct", 100)), 0) END,
+        "updatedAt" = now()
+      FROM jsonb_to_recordset(${keys}::jsonb) AS k(c text, p text), ${T('kwanza_listings')} l
+      WHERE f."associateId" = ${a.id}::uuid AND l."companyCode" = k.c AND l."productCode" = k.p
+        AND f."companyId" = l."companyId" AND f."productCode" = l."productCode"
+      RETURNING f."markupPct" AS applied`);
+    const capped = rows.filter((r) => r.applied != null && num(r.applied) < want).length;
+    const blocked = want > 0 ? rows.filter((r) => r.applied == null).length : 0;
+    return { ok: rows.length, capped, blocked, skipped: items.length - rows.length };
   }
 
   /** Afilia a MUITOS produtos numa só operação (aberta = aprovada; restrita = pedido; «da casa» = aprovada). */

@@ -148,7 +148,7 @@ export function Home({ products, banners, methods, card, openSearch, openProduct
         {/* Descobertas do dia (carregamento infinito) */}
         <section className="kw-disc">
           <header className="kw-disc-head"><h2>DESCOBERTAS DO DIA</h2></header>
-          <div className="kw-grid6">{discover.slice(0, shown).map((p) => <div key={p.code} className="kw-reveal">{card(p)}</div>)}</div>
+          <div className="kw-grid6">{discover.slice(0, shown).map((p) => <div key={p.code}>{card(p)}</div>)}</div>
           {shown < discover.length ? <div ref={sentinel} className="kw-loader" aria-busy="true"><i /><i /><i /></div> : null}
         </section>
 

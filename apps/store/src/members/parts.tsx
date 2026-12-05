@@ -88,7 +88,7 @@ export const canBuy = (p: CatalogProduct) => p.inStock || !!p.madeToOrder;
 export function Pic({ p, className = '' }: { p: CatalogProduct; className?: string }) {
   const [broken, setBroken] = useState(false);
   return p.imageUrl && !broken
-    ? <img className={`kw-pic ${className}`} src={p.imageUrl} alt={p.name} loading="lazy" onError={() => setBroken(true)} />
+    ? <img className={`kw-pic ${className}`} src={p.imageUrl} alt={p.name} loading="lazy" decoding="async" onError={() => setBroken(true)} />
     : <div className={`kw-pic kw-pic-ph ${className}`} aria-hidden="true">{p.name.slice(0, 1).toUpperCase()}</div>;
 }
 
