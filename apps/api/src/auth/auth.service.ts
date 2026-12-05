@@ -121,7 +121,7 @@ export class AuthService {
                       THEN ef.photo_url ELSE NULLIF(u.photo_url, '') END AS photo_url
             FROM users u
             LEFT JOIN LATERAL (SELECT e.photo_url, e.updated_at FROM employees e
-                                WHERE (e.user_id = u.id OR lower(btrim(e.full_name)) = lower(btrim(u.name)))
+                                WHERE (e.user_id = u.id OR (e.user_id IS NULL AND lower(btrim(e.full_name)) = lower(btrim(u.name))))
                                   AND e.photo_url IS NOT NULL AND e.photo_url <> ''
                                 ORDER BY e.updated_at DESC LIMIT 1) ef ON TRUE
            WHERE u.id = ${user.sub}::uuid LIMIT 1`),

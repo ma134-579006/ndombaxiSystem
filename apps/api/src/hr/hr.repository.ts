@@ -125,11 +125,11 @@ export class HrRepository {
     );
     if (!rows[0]) throw new NotFoundException(`Trabalhador não encontrado: ${id}`);
     // Foto nova na ficha → também no login do funcionário (caixa, menu da conta, bloqueio).
-    if (input.photoUrl !== undefined) {
-      const e = rows[0] as EmployeeRow & { user_id?: string | null };
+    // Só com login LIGADO à ficha (user_id) e só foto nova (nunca apaga a do login).
+    const e = rows[0] as EmployeeRow & { user_id?: string | null };
+    if (input.photoUrl && e.user_id) {
       await this.prisma.runInTenant(schema, (tx) => tx.$executeRaw(Prisma.sql`
-        UPDATE users SET photo_url = ${input.photoUrl ?? null}, updated_at = now()
-         WHERE id = ${e.user_id ?? null}::uuid OR (${e.user_id ?? null}::uuid IS NULL AND lower(btrim(name)) = lower(btrim(${e.full_name})))`)).catch(() => undefined);
+        UPDATE users SET photo_url = ${input.photoUrl}, updated_at = now() WHERE id = ${e.user_id}::uuid`));
     }
     return rows[0];
   }
