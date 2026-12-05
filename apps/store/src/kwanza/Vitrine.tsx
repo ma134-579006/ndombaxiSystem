@@ -35,6 +35,19 @@ async function shrink(file: File): Promise<string> {
   } finally { URL.revokeObjectURL(url); }
 }
 
+/** A câmara só aparece se o servidor tiver IA de visão configurada (pergunta uma vez por visita). */
+let lensOk: Promise<boolean> | null = null;
+function useLensAvailable() {
+  const [ok, setOk] = useState(false);
+  useEffect(() => {
+    let on = true;
+    lensOk ??= kw.visualStatus().then((r) => r.available, () => { lensOk = null; return false; });
+    void lensOk.then((v) => { if (on) setOk(v); });
+    return () => { on = false; };
+  }, []);
+  return ok;
+}
+
 export interface LensResult { query: string; keywords: string[]; category: string | null; thumb: string }
 /**
  * Pesquisa por imagem (como o Google Lens): no telemóvel abre a câmara ou a galeria; no computador, escolher
@@ -60,6 +73,7 @@ export function LensButton({ cats, onResult, onError, className = '', paste = fa
     } finally { if (id === job.current) setBusy(null); if (input.current) input.current.value = ''; }
   }, [cats, onResult, onError]);
   const cancel = useCallback(() => { job.current++; setBusy(null); }, []);
+  const ready = useLensAvailable();
   useEffect(() => {
     if (!busy) return undefined;
     cancelBtn.current?.focus();
@@ -70,7 +84,7 @@ export function LensButton({ cats, onResult, onError, className = '', paste = fa
   // Colar uma imagem (Ctrl+V) pesquisa — SÓ no início, na pesquisa e nas lojas, e nunca dentro de outros
   // campos/formulários (documentos de identidade, comprovativos…): esses ficam como estão.
   useEffect(() => {
-    if (!paste) return undefined;
+    if (!paste || !ready) return undefined;
     const onPaste = (e: ClipboardEvent) => {
       if (!/^#?\/?(busca|loja\/|$)/.test(location.hash)) return;
       const t = e.target as HTMLElement | null;
@@ -80,7 +94,8 @@ export function LensButton({ cats, onResult, onError, className = '', paste = fa
       if (f) { e.preventDefault(); void run(f); }
     };
     window.addEventListener('paste', onPaste); return () => window.removeEventListener('paste', onPaste);
-  }, [run, paste]);
+  }, [run, paste, ready]);
+  if (!ready) return null;
   return (
     <>
       <button type="button" className={`kv-lens ${className}`} onClick={() => input.current?.click()} aria-label="Pesquisar por imagem" title="Pesquisar por imagem (tirar foto ou escolher)" disabled={!!busy}><I d={P.camera} size={19} /></button>
