@@ -92,7 +92,7 @@ export class KwanzaBannersController {
   @Get(':companyCode/:id/image') @ApiOperation({ summary: 'Imagem de um anúncio' })
   async image(@Param('companyCode') companyCode: string, @Param('id') id: string, @Res() res: Response) {
     const r = await this.banners.image(companyCode, id);
-    if ('url' in r) { res.redirect(302, r.url); return; }
+    if ('url' in r) { res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin'); res.redirect(302, r.url); return; } // sem isto o navegador bloqueava o anúncio noutro domínio
     res.setHeader('Content-Type', /^image\//.test(r.mime) ? r.mime : 'application/octet-stream');
     res.setHeader('Cache-Control', 'public, max-age=600');
     res.setHeader('X-Content-Type-Options', 'nosniff');

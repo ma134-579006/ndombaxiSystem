@@ -108,7 +108,9 @@ export class KwanzaMediaController {
   async c(@Param('code') code: string, @Res() res: Response) {
     const r = await this.media.company(code);
     // Cache curto: o logótipo novo aparece em minutos, sem reenviar o catálogo.
-    if ('redirect' in r) { res.setHeader('Cache-Control', 'public, max-age=300'); res.redirect(302, r.redirect); return; }
+    // O redirecionamento também precisa de CORP cross-origin: com o «same-origin» global
+    // (helmet) o navegador bloqueava o logótipo na loja (outro domínio).
+    if ('redirect' in r) { res.setHeader('Cache-Control', 'public, max-age=300'); res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin'); res.redirect(302, r.redirect); return; }
     this.send(res, r, 'public, max-age=300');
   }
   @Get('a/:code') @ApiOperation({ summary: 'Foto de perfil de um associado' })
