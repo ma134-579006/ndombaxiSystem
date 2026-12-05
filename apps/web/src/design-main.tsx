@@ -94,7 +94,7 @@ function DesignShowcase() {
       {/* Sidebar de demonstração (navegação REAL do painel escolhido) */}
       <aside className="sidebar" style={{ display: undefined }}>
         <div className="brand">
-          <img src="/logo.png" alt="LPS Vendas" />
+          <img src="/logo.png?v=6" alt="LPS Vendas" />
           <div>
             <div className="nm">LPS Vendas</div>
             <div className="tg">{panel === 'gestor' ? 'Painel do Gestor' : 'Super Admin'}</div>

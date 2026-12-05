@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import './vitrine.css';
 import { I, P, Pic } from '../members/parts';
 import type { CatalogProduct } from '../api/types';
+import { kw } from './api';
 
 /* Montra do LPS Kwanza: topo com pesquisa, cartazes, faixa de categorias, lojas e «como funciona».
    Desenho, cores, textos e cartazes do LPS Kwanza. */
@@ -21,10 +22,82 @@ function useRotate(n: number, ms: number) {
   return { i: n ? i % n : 0, setI, hold: setHold };
 }
 
+/** Reduz a fotografia (máx. 1024 px, JPEG) antes de enviar: rápido em dados móveis. */
+async function shrink(file: File): Promise<string> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image(); img.decoding = 'async'; img.src = url; await img.decode();
+    const k = Math.min(1, 1024 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    const g = c.getContext('2d'); if (!g) throw new Error('canvas');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.82);
+  } finally { URL.revokeObjectURL(url); }
+}
+
+export interface LensResult { query: string; keywords: string[]; category: string | null; thumb: string }
+/**
+ * Pesquisa por imagem (como o Google Lens): no telemóvel abre a câmara ou a galeria; no computador, escolher
+ * ficheiro (ou colar/arrastar para o campo). A IA identifica o produto e a pesquisa corre sozinha.
+ */
+export function LensButton({ cats, onResult, onError, className = '', paste = false }: { cats: string[]; onResult(r: LensResult): void; onError(msg: string): void; className?: string; /** Só uma instância na página escuta o Ctrl+V. */ paste?: boolean }) {
+  const input = useRef<HTMLInputElement>(null);
+  const cancelBtn = useRef<HTMLButtonElement>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const job = useRef(0); // «Cancelar» invalida a pesquisa em curso (a resposta tardia é ignorada)
+  const run = useCallback(async (file: File | undefined) => {
+    if (!file || !file.type.startsWith('image/')) return;
+    const id = ++job.current;
+    let thumb = '';
+    try {
+      thumb = await shrink(file);
+      if (id !== job.current) return;
+      setBusy(thumb);
+      const r = await kw.visual(thumb, cats.filter((c) => c.length <= 60).slice(0, 120));
+      if (id === job.current) onResult({ ...r, thumb });
+    } catch (e) {
+      if (id === job.current) onError(thumb ? (e instanceof Error && e.message ? e.message : 'Não consegui pesquisar pela imagem.') : 'Esta imagem não pôde ser lida. Usa JPG ou PNG.');
+    } finally { if (id === job.current) setBusy(null); if (input.current) input.current.value = ''; }
+  }, [cats, onResult, onError]);
+  const cancel = useCallback(() => { job.current++; setBusy(null); }, []);
+  useEffect(() => {
+    if (!busy) return undefined;
+    cancelBtn.current?.focus();
+    // Janela modal: Esc cancela e o Tab não sai dela (o único controlo é «Cancelar»).
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') cancel(); else if (e.key === 'Tab') { e.preventDefault(); cancelBtn.current?.focus(); } };
+    window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key);
+  }, [busy, cancel]);
+  // Colar uma imagem (Ctrl+V) pesquisa — SÓ no início, na pesquisa e nas lojas, e nunca dentro de outros
+  // campos/formulários (documentos de identidade, comprovativos…): esses ficam como estão.
+  useEffect(() => {
+    if (!paste) return undefined;
+    const onPaste = (e: ClipboardEvent) => {
+      if (!/^#?\/?(busca|loja\/|$)/.test(location.hash)) return;
+      const t = e.target as HTMLElement | null;
+      const field = t?.closest?.('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
+      if (field && !field.matches('#kk-q, .kv-find-q input')) return;
+      const f = Array.from(e.clipboardData?.files ?? []).find((x) => x.type.startsWith('image/'));
+      if (f) { e.preventDefault(); void run(f); }
+    };
+    window.addEventListener('paste', onPaste); return () => window.removeEventListener('paste', onPaste);
+  }, [run, paste]);
+  return (
+    <>
+      <button type="button" className={`kv-lens ${className}`} onClick={() => input.current?.click()} aria-label="Pesquisar por imagem" title="Pesquisar por imagem (tirar foto ou escolher)" disabled={!!busy}><I d={P.camera} size={19} /></button>
+      <input ref={input} type="file" accept="image/*" hidden onChange={(e) => void run(e.target.files?.[0])} />
+      {busy ? (
+        <div className="kv-lens-busy" role="status" aria-live="polite">
+          <div className="kv-lens-card" role="dialog" aria-modal="true" aria-label="Pesquisa por imagem"><img src={busy} alt="" /><span className="kv-lens-scan" aria-hidden="true" /><b>A procurar este produto…</b>
+            <button ref={cancelBtn} type="button" className="kv-lens-cancel" onClick={cancel}>Cancelar</button></div>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 export interface HeroSlide { id: string; image: string | null; caption: string; href?: string }
-export function HeroSearch({ slides, cats, popular, onSearch }: { slides: HeroSlide[]; cats: string[]; popular: string[]; onSearch(q: string, cat?: string): void }) {
+export function HeroSearch({ slides, cats, popular, onSearch, onType, lens }: { slides: HeroSlide[]; cats: string[]; popular: string[]; onSearch(q: string, cat?: string): void; onType(q: string): void; lens: React.ReactNode }) {
   const [q, setQ] = useState('');
-  const [cat, setCat] = useState('');
   const { i, setI } = useRotate(slides.length, 6000);
   return (
     <section className="kv-hero" aria-label="Pesquisar no LPS Kwanza">
@@ -35,12 +108,12 @@ export function HeroSearch({ slides, cats, popular, onSearch }: { slides: HeroSl
       ))}
       <div className="kv-hero-in">
         <h1>Compra às lojas de Angola, <em>num só sítio</em>.</h1>
-        <form className="kv-find" role="search" onSubmit={(e) => { e.preventDefault(); onSearch(q.trim(), cat || undefined); }}>
-          <label className="kv-find-q"><I d={P.search} size={18} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Que produto procuras?" aria-label="Produto" /></label>
+        {/* Sem botão «Pesquisar»: os resultados aparecem enquanto se escreve (ou ao escolher a categoria). */}
+        <form className="kv-find" role="search" onSubmit={(e) => { e.preventDefault(); onSearch(q.trim()); }}>
+          <label className="kv-find-q"><I d={P.search} size={18} /><input type="search" value={q} onChange={(e) => { setQ(e.target.value); onType(e.target.value); }} placeholder="Que produto procuras?" aria-label="Produto" enterKeyHint="search" />{lens}</label>
           <label className="kv-find-c"><I d={P.grid} size={17} />
-            <select value={cat} onChange={(e) => setCat(e.target.value)} aria-label="Categoria"><option value="">Todas</option>{cats.map((c) => <option key={c} value={c}>{c}</option>)}</select>
+            <select value="" onChange={(e) => { if (e.target.value) onSearch(q.trim(), e.target.value); }} aria-label="Categoria"><option value="">Todas as categorias</option>{cats.map((c) => <option key={c} value={c}>{c}</option>)}</select>
           </label>
-          <button><I d={P.search} size={17} /> Pesquisar</button>
         </form>
         {popular.length ? <div className="kv-pop"><span>Populares:</span>{popular.map((c) => <button key={c} onClick={() => onSearch('', c)}>{c}</button>)}</div> : null}
       </div>
@@ -130,8 +203,8 @@ function ShopLogo({ logo, img }: { logo?: string; img: CatalogProduct }) {
   const [bad, setBad] = useState(false);
   return logo && !bad ? <img className="kv-shop-logo" src={logo} alt="" loading="lazy" decoding="async" onError={() => setBad(true)} /> : <Pic p={img} />;
 }
-export function Shops({ items, onPick }: { items: Array<{ code: string; name: string; n: number; img: CatalogProduct; logo?: string }>; onPick(name: string): void }) {
-  return <div className="kv-shops">{items.map((s) => <button key={s.code} className="kv-shop" onClick={() => onPick(s.name)}><span><ShopLogo key={s.logo} logo={s.logo} img={s.img} /></span><b>{s.name}</b><i>Empresa</i><small>{s.n} {s.n === 1 ? 'produto' : 'produtos'}</small><em>Ver loja</em></button>)}</div>;
+export function Shops({ items, onPick }: { items: Array<{ code: string; name: string; n: number; img: CatalogProduct; logo?: string }>; onPick(code: string): void }) {
+  return <div className="kv-shops">{items.map((s) => <button key={s.code} className="kv-shop" onClick={() => onPick(s.code)}><span><ShopLogo key={s.logo} logo={s.logo} img={s.img} /></span><b>{s.name}</b><i>Empresa</i><small>{s.n} {s.n === 1 ? 'produto' : 'produtos'}</small><em>Ver loja</em></button>)}</div>;
 }
 
 export function HowItWorks({ buyer, onStart }: { buyer: boolean; onStart(): void }) {

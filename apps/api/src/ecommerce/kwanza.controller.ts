@@ -1,7 +1,11 @@
-import { BadRequestException, Body, Controller, Delete, Get, Headers, Param, Patch, Post, Put, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Headers, Param, Patch, Post, Put, Query, UnauthorizedException } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 const CODE_THROTTLE = { default: { limit: 12, ttl: 60_000 } };
+/** Senhas: limite por IP igual ao do login das empresas (20/min) — trava a adivinhação de senhas sem
+ *  bloquear clientes atrás do mesmo IP (CGNAT das operadoras móveis, escritórios). */
+const LOGIN_THROTTLE = { default: { limit: Number(process.env.AUTH_RATE_LIMIT_PER_MIN) || 20, ttl: 60_000 } };
+
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsNumber, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { Public } from '../auth/decorators/public.decorator';
@@ -10,6 +14,7 @@ import { Role } from '../rbac/roles.enum';
 import { TenantContext } from '../tenancy/tenant-context';
 import { PrismaService } from '../prisma/prisma.service';
 import { KwanzaService } from './kwanza.service';
+import { LoginLock, loginKey } from './kwanza-login-lock';
 import { originOf, withMediaUrls } from './kwanza-media';
 import { MediaR2Service } from './media-r2';
 import { NifLookupService, cleanNif, parseIdDocument } from './nif-lookup';
@@ -52,6 +57,7 @@ class WithdrawDto { @IsString() @MaxLength(60) companyCode!: string; @Type(() =>
 @Public()
 @Controller('kwanza')
 export class KwanzaPublicController {
+  private readonly lock = new LoginLock();
   constructor(private readonly k: KwanzaService, private readonly r2: MediaR2Service, private readonly nifs: NifLookupService, private readonly ids: IdCheckService) {}
 
   @Throttle({ default: { limit: 10, ttl: 60_000 } }) @Post('nif') @ApiOperation({ summary: 'Confirma o NIF nas Finanças (AGT) e devolve o nome oficial' })
@@ -76,11 +82,17 @@ export class KwanzaPublicController {
     if (idc.status === 'UNCLEAR') throw new BadRequestException('Não conseguimos ler o documento. Envie uma fotografia nítida da frente do documento, sem reflexos e com o nome e o número visíveis.');
     return this.k.register({ name, phone: d.phone, email: d.email, password: d.password, taxId, taxIdVerified: verified, province: d.province ?? null, municipality: d.municipality?.trim() || null, documentAi: small, interests: [...new Set((d.interests ?? []).map((x) => x.trim()).filter(Boolean))], document, idCheckStatus: idc.status, idCheckNote: noteOf(idc) });
   }
-  @Post('auth/login') @ApiOperation({ summary: 'Entrar (telefone ou email + senha)' })
-  login(@Body() d: LoginDto) { return this.k.login(d); }
-  @Post('auth/recover') @ApiOperation({ summary: 'Pede o código para recuperar a senha (email)' })
+  @Throttle(LOGIN_THROTTLE) @Post('auth/login') @ApiOperation({ summary: 'Entrar (telefone ou email + senha)' })
+  async login(@Body() d: LoginDto) {
+    const key = loginKey(d.login);
+    this.lock.check(key);
+    try { const r = await this.k.login(d); this.lock.ok(key); return r; }
+    // Só conta SENHAS ERRADAS (não conta bloqueada, senha temporária expirada, 2FA…).
+    catch (e) { if (e instanceof UnauthorizedException && /senha errad/i.test(e.message)) this.lock.fail(key); throw e; }
+  }
+  @Throttle(LOGIN_THROTTLE) @Post('auth/recover') @ApiOperation({ summary: 'Pede o código para recuperar a senha (email)' })
   recover(@Body() d: RecoverDto) { return this.k.recoverRequest(d.login, d.via); }
-  @Post('auth/recover/confirm') @ApiOperation({ summary: 'Define a nova senha com o código' })
+  @Throttle(LOGIN_THROTTLE) @Post('auth/recover/confirm') @ApiOperation({ summary: 'Define a nova senha com o código' })
   recoverConfirm(@Body() d: RecoverConfirmDto) { return this.k.recoverConfirm(d.login, d.code, d.password, d.twoFaCode, d.twoFaResend === true); }
 
   @Get('market') @ApiOperation({ summary: 'Produtos de todas as empresas no marketplace' })

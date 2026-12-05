@@ -105,7 +105,7 @@ export class AiProviderClient {
     systemPrompt: string,
     userText: string,
     imageDataUrl: string,
-    opts?: { maxTokens?: number; temperature?: number },
+    opts?: { maxTokens?: number; temperature?: number; signal?: AbortSignal },
   ): Promise<string> {
     const settings = (provider.settings ?? {}) as Record<string, unknown>;
     const path = this.path(provider, 'chatPath', '/chat/completions');
@@ -124,7 +124,7 @@ export class AiProviderClient {
       temperature: opts?.temperature ?? 0.1,
       max_tokens: opts?.maxTokens ?? (settings.maxTokens as number) ?? 300,
     };
-    const json = await this.post(provider, apiKey, path, body);
+    const json = await this.post(provider, apiKey, path, body, {}, opts?.signal);
     const responsePath = (settings.responsePath as string) ?? 'choices.0.message.content';
     return String(this.dig(json, responsePath.split('.')) ?? '');
   }
@@ -265,8 +265,9 @@ export class AiProviderClient {
     path: string,
     body: unknown,
     extraHeaders: Record<string, string> = {},
+    signal?: AbortSignal,
   ): Promise<Record<string, unknown>> {
-    const res = await this.rawPost(provider, apiKey, path, body, extraHeaders);
+    const res = await this.rawPost(provider, apiKey, path, body, extraHeaders, signal);
     return (await res.json()) as Record<string, unknown>;
   }
 
@@ -276,12 +277,14 @@ export class AiProviderClient {
     path: string,
     body: unknown,
     extraHeaders: Record<string, string> = {},
+    signal?: AbortSignal,
   ): Promise<Response> {
     return this.fetchOrThrow(this.url(provider, path), {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...this.authHeaders(provider, apiKey, true), ...extraHeaders },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(60_000),
+      // Quem chama pode cancelar antes (ex.: pesquisa por imagem com prazo curto).
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(60_000)]) : AbortSignal.timeout(60_000),
     });
   }
 

@@ -14,7 +14,7 @@ import { AffModal, ShareBar } from './Affiliate';
 import { Claims, ProductSocial } from './Trust';
 import { CodeBox, TwoFaCard, codeAsk, leftText, useNow, type CodeAsk } from './Security';
 import { CartDrawer, Checkout, ORDER_LABEL, Orders, cart, useCart } from './Shop';
-import { CatStrip, HeroSearch, HowItWorks, KwLogo, PHOTOS, PassField, SaveButton, Skeleton, useSaved, PageTools, PosterCard, PromoCarousel, SecHead, Shops, ThemeButton, useTheme, type HeroSlide, type Poster } from './Vitrine';
+import { CatStrip, HeroSearch, HowItWorks, KwLogo, LensButton, type LensResult, PHOTOS, PassField, SaveButton, Skeleton, useSaved, PageTools, PosterCard, PromoCarousel, SecHead, Shops, ThemeButton, useTheme, type HeroSlide, type Poster } from './Vitrine';
 import { banners as loadBanners, platformAds as loadPlatformAds, KW_PROVINCES, kw, type PlatformAd, session, shareLink, type Affiliation, type Associate, type Dashboard, type KBanner, type Listing, type PayoutAccount } from './api';
 
 /* LPS Kwanza — marketplace de associados com a estrutura do Kikolo Online (cabeçalho por cima
@@ -34,14 +34,15 @@ const com = (l: Listing, pct?: number) => Math.round(l.grossPrice * (pct ?? l.co
 const off = (l: Listing) => (l.listPrice && l.listPrice > l.grossPrice ? Math.round((1 - l.grossPrice / l.listPrice) * 100) : 0);
 
 type Route =
-  | { n: 'home' } | { n: 'search'; s: SearchState } | { n: 'product'; c: string; p: string; a?: string; q?: number }
+  | { n: 'home' } | { n: 'search'; s: SearchState } | { n: 'shop'; c: string } | { n: 'product'; c: string; p: string; a?: string; q?: number }
   | { n: 'login' } | { n: 'register' } | { n: 'recover' } | { n: 'claims' } | { n: 'cart' } | { n: 'orders' } | { n: 'saved' }
   | { n: 'panel' } | { n: 'sales' } | { n: 'market'; t?: 'mine' } | { n: 'affs' } | { n: 'withdraw' } | { n: 'accounts' } | { n: 'profile' } | { n: 'msgs'; c?: string };
 const parse = (h: string): Route => {
   const [path, qs] = h.replace(/^#\/?/, '').split('?'); const s = path.split('/').filter(Boolean).map(decodeURIComponent); const q = new URLSearchParams(qs ?? '');
   switch (s[0]) {
-    case 'busca': return { n: 'search', s: { q: q.get('q') ?? '', cat: q.get('cat') ?? undefined, promo: q.get('promo') === '1' } };
+    case 'busca': return { n: 'search', s: { q: q.get('q') ?? '', cat: q.get('cat') ?? undefined, promo: q.get('promo') === '1', any: q.get('kw')?.split(',').filter(Boolean) } };
     case 'p': return s[1] && s[2] ? { n: 'product', c: s[1], p: s[2], a: s[3] || undefined, q: Math.min(99, Math.max(0, Number(q.get('q')) || 0)) || undefined } : { n: 'home' };
+    case 'loja': return s[1] ? { n: 'shop', c: s[1] } : { n: 'home' };
     case 'reclamacoes': return { n: 'claims' };
     case 'carrinho': return { n: 'cart' }; case 'compras': return { n: 'orders' };
     case 'guardados': return { n: 'saved' };
@@ -54,8 +55,9 @@ const parse = (h: string): Route => {
 };
 const hashOf = (r: Route): string => {
   switch (r.n) {
-    case 'search': { const q = new URLSearchParams(); if (r.s.q) q.set('q', r.s.q); if (r.s.cat) q.set('cat', r.s.cat); if (r.s.promo) q.set('promo', '1'); const x = q.toString(); return `#/busca${x ? `?${x}` : ''}`; }
+    case 'search': { const q = new URLSearchParams(); if (r.s.q) q.set('q', r.s.q); if (r.s.cat) q.set('cat', r.s.cat); if (r.s.promo) q.set('promo', '1'); if (r.s.any?.length) q.set('kw', r.s.any.join(',')); const x = q.toString(); return `#/busca${x ? `?${x}` : ''}`; }
     case 'product': return `#/p/${encodeURIComponent(r.c)}/${encodeURIComponent(r.p)}${r.a ? `/${encodeURIComponent(r.a)}` : ''}`;
+    case 'shop': return `#/loja/${encodeURIComponent(r.c)}`;
     case 'claims': return '#/reclamacoes';
     case 'cart': return '#/carrinho'; case 'orders': return '#/compras';
     case 'saved': return '#/guardados';
@@ -70,6 +72,9 @@ const LIST_KEY = 'ndx:kwanza_list';
 const cachedList = (): Listing[] | null => { try { const v = JSON.parse(localStorage.getItem(LIST_KEY) ?? 'null') as { at: number; l: Listing[] } | null; return v && Array.isArray(v.l) && v.l.length && Date.now() - v.at < 86_400_000 ? v.l : null; } catch { return null; } };
 const keepList = (l: Listing[]) => { try { const j = JSON.stringify({ at: Date.now(), l }); if (j.length < 1_500_000) localStorage.setItem(LIST_KEY, j); else localStorage.removeItem(LIST_KEY); } catch { /* sem espaço */ } };
 const PRIVATE = new Set(['panel', 'sales', 'market', 'affs', 'withdraw', 'accounts', 'profile', 'msgs']);
+// Fora do componente: a mesma referência em cada render (o índice de pesquisa não é refeito).
+const POP = (x: CatalogProduct) => (x as MP).listing?.views ?? 0;
+const BY_SHOP = { label: 'Loja', of: (x: CatalogProduct) => (x as MP).listing?.companyName ?? '' };
 const adSrc = (u: string) => (/^https:\/\//.test(u) ? u : `${API_URL}${u}`);
 const bannerSrc = (b: KBanner) => (b.image ? `${API_URL}${b.image}` : null);
 
@@ -128,9 +133,42 @@ export function KwanzaApp() {
     document.title = l ? `${l.name} — LPS Kwanza` : 'LPS Kwanza — Marketplace de associados';
   }, [route, list]);
   const go = useCallback((r: Route) => { const h = hashOf(r); setDrawer(false); if (location.hash === h) setRoute(r); else location.hash = h; window.scrollTo({ top: 0 }); }, []);
+  // Pesquisa automática: os resultados aparecem enquanto se escreve (sem botão). Na página de pesquisa a
+  // ligação é substituída (não enche o histórico a cada letra) e a página não volta a montar.
+  const typed = useRef(false);
+  const live = useCallback((s: SearchState) => {
+    const r: Route = { n: 'search', s }; const h = hashOf(r);
+    if (location.hash.startsWith('#/busca')) { history.replaceState(history.state, '', h); setRoute(r); }
+    else { location.hash = h; window.scrollTo({ top: 0 }); }
+  }, []);
+  const type = useCallback((v: string) => { typed.current = true; setQ(v); }, []);
+  useEffect(() => {
+    if (!typed.current) return undefined;
+    const t = window.setTimeout(() => {
+      typed.current = false;
+      const v = q.trim();
+      if (route.n === 'search') { if (v !== route.s.q || route.s.any) live({ q: v, cat: route.s.cat, promo: route.s.promo }); return; }
+      if (!v) return;
+      live({ q: v });
+      // Quem escreveu no campo grande do início continua a escrever no campo do topo.
+      requestAnimationFrame(() => { const el = document.getElementById('kk-q') as HTMLInputElement | null; if (el && document.activeElement !== el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } });
+    }, 220);
+    return () => window.clearTimeout(t);
+  }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (typed.current) return;
+    // Mantém o que está a ser escrito (ex.: espaço no fim) se já corresponde à pesquisa.
+    if (route.n === 'search') setQ((cur) => (cur.trim() === route.s.q ? cur : route.s.q)); else if (route.n === 'home') setQ('');
+  }, [route]);
+  const [lensThumb, setLensThumb] = useState<string | null>(null);
+  const onLens = useCallback((r: LensResult) => {
+    typed.current = false; setLensThumb(r.thumb); setQ(r.query);
+    go({ n: 'search', s: { q: r.query, any: [...r.keywords, ...(r.category ? [r.category] : [])] } });
+  }, [go]);
   const flash = useCallback((t: string) => { const id = Date.now(); setToast({ id, t }); window.setTimeout(() => setToast((x) => (x?.id === id ? null : x)), 2600); }, []);
   const products = useMemo(() => (list ?? []).map(toMP), [list]);
   const cats = useMemo(() => { const m = new Map<string, { n: number; img: MP }>(); for (const p of products) if (p.category) { const c = m.get(p.category); if (c) c.n++; else m.set(p.category, { n: 1, img: p }); } return [...m.entries()].sort((a, b) => b[1].n - a[1].n); }, [products]);
+  const catNames = useMemo(() => cats.map(([n]) => n), [cats]);
   const open = useCallback((p: CatalogProduct) => { const [c, pc, a] = p.code.split('::'); go({ n: 'product', c, p: pc, a }); }, [go]);
   const [saved] = useSaved();
   const card = (p: CatalogProduct, hot?: boolean) => <KCard p={p as MP} hot={hot} onOpen={() => open(p)} />;
@@ -155,11 +193,12 @@ export function KwanzaApp() {
     body = list === null ? <KLoader overlay={false} /> : <div className="kk-wrap kv-page"><section className="kv-sec"><SecHead icon={P.heart} title="Guardados" sub={`${mine.length} ${mine.length === 1 ? 'produto' : 'produtos'}`} />{mine.length ? <div className="kk-grid">{mine.map((p) => <div key={p.code}>{card(p)}</div>)}</div> : <div className="kk-empty">Ainda não guardou produtos</div>}</section></div>;
   }
   else if (route.n === 'claims') body = <div className="kk-page"><div className="kk-wrap"><Claims companies={[...new Map((list ?? []).map((l) => [l.companyCode, { code: l.companyCode, name: l.companyName }])).values()]} /></div></div>;
-  else if (route.n === 'search') body = list === null ? <KLoader overlay={false} /> : <div className="kk-page"><div className="kk-wrap"><Search products={products} state={route.s} card={card} onState={(s) => go({ n: 'search', s })} popularity={(x) => (x as MP).listing?.views ?? 0} group={{ label: 'Loja', of: (x) => (x as MP).listing?.companyName ?? '' }} /></div></div>;
+  else if (route.n === 'search') body = list === null ? <KLoader overlay={false} /> : <div className="kk-page"><div className="kk-wrap"><>{route.s.any?.length && lensThumb ? <div className="kv-lens-head"><img src={lensThumb} alt="Imagem pesquisada" /><span><b>Pesquisa pela imagem</b><small>Produtos parecidos com a tua fotografia</small></span><button type="button" className="kw-btn" onClick={() => { setLensThumb(null); go({ n: 'search', s: { q: '' } }); }}>Limpar</button></div> : null}<Search products={products} state={route.s} card={card} onState={(s) => go({ n: 'search', s })} popularity={POP} group={BY_SHOP} /></></div></div>;
+  else if (route.n === 'shop') body = list === null ? <KLoader overlay={false} /> : <ShopRoute key={route.c} code={route.c} products={products} card={card} go={go} flash={flash} />;
   else if (route.n === 'product') body = <ProductRoute key={`${route.c}/${route.p}/${route.a ?? ''}/${route.q ?? ''}`} route={route} list={list} sess={sess} go={go} flash={flash} card={card} products={products} />;
   else if (PRIVATE.has(route.n) && sess && sess.associate.mustChangePassword) body = <FirstPassword token={sess.token} onDone={(token) => { const s = session.get(); if (s) { const n = { ...s, token, associate: { ...s.associate, mustChangePassword: false } }; session.set(n, !!localStorage.getItem('ndombaxi.kwanza.session')); setSess(n); } flash('Senha definida. Bem-vindo ao LPS Kwanza!'); }} />;
   else if (PRIVATE.has(route.n) && sess) body = <Area route={route.n as AreaTab} mine={route.n === 'market' && route.t === 'mine'} chat={route.n === 'msgs' ? route.c : undefined} go={go} token={sess.token} me={sess.associate} flash={flash} products={products} ads={ads} />;
-  else body = <Home products={list === null ? null : products} cats={cats} own={own} ads={ads} adGo={adGo} go={go} card={card} buyer={!sess} />;
+  else body = <Home products={list === null ? null : products} cats={cats} own={own} ads={ads} adGo={adGo} go={go} card={card} buyer={!sess} onType={type} lens={<LensButton cats={catNames} onResult={onLens} onError={flash} className="on-hero" />} />;
 
   // Entrar / criar conta / recuperar: UM ecrã só, sem barra nem rodapé e sem scroll da página.
   if (needLogin || route.n === 'login' || route.n === 'register' || route.n === 'recover') {
@@ -176,12 +215,12 @@ export function KwanzaApp() {
   }
 
   // Modo escuro nas páginas públicas da montra (início, pesquisa e produto).
-  const canDark = route.n === 'home' || route.n === 'search' || route.n === 'product' || route.n === 'saved';
+  const canDark = route.n === 'home' || route.n === 'search' || route.n === 'shop' || route.n === 'product' || route.n === 'saved';
   const dark = canDark && theme === 'dark';
   return (
     <div className={`kw-root kk${dark ? ' kk-dark' : ''}${route.n === 'home' ? ' kk-home' : ''}`}>
-      <Header sess={sess} go={go} q={q} setQ={setQ} route={route.n === 'search' ? (route.s.promo ? 'promo' : 'search') : route.n} cats={cats} showCats={route.n !== 'home'} onCart={() => setDrawer(true)} unread={unread} theme={canDark ? <ThemeButton theme={theme} onChange={setTheme} /> : null} />
-      <main className="kk-main" key={hashOf(route)}>{body}</main>
+      <Header sess={sess} go={go} q={q} setQ={type} lens={<LensButton cats={catNames} onResult={onLens} onError={flash} paste />} route={route.n === 'search' ? (route.s.promo ? 'promo' : 'search') : route.n} cats={cats} showCats={route.n !== 'home'} onCart={() => setDrawer(true)} unread={unread} theme={canDark ? <ThemeButton theme={theme} onChange={setTheme} /> : null} />
+      <main className="kk-main" key={route.n === 'search' ? 'search' : hashOf(route)}>{body}</main>
       {toast ? <div key={toast.id} className="kw-toast" role="status"><span className="kw-toast-ic"><I d={P.check} size={16} /></span>{toast.t}<i className="kw-toast-bar" /></div> : null}
       {drawer ? <CartDrawer onClose={() => setDrawer(false)} onCart={() => go({ n: 'cart' })} /> : null}
       {route.n !== 'msgs' ? <MsgFab sess={!!sess} unread={unread} go={go} lifted={route.n === 'product'} /> : null}
@@ -215,8 +254,8 @@ function Drop({ label, icon, children, align = 'right', className = '' }: { labe
   );
 }
 
-function Header({ sess, go, q, setQ, route, cats, showCats, onCart, unread, theme }: {
-  sess: ReturnType<typeof session.get>; go(r: Route): void; q: string; setQ(v: string): void; route: string;
+function Header({ sess, go, q, setQ, lens, route, cats, showCats, onCart, unread, theme }: {
+  sess: ReturnType<typeof session.get>; go(r: Route): void; q: string; setQ(v: string): void; lens: React.ReactNode; route: string;
   cats: Array<[string, { n: number; img: MP }]>; showCats: boolean; onCart(): void; unread: number; theme: React.ReactNode;
 }) {
   const n = useCart().reduce((s, i) => s + i.qty, 0);
@@ -258,9 +297,11 @@ function Header({ sess, go, q, setQ, route, cats, showCats, onCart, unread, them
           <button className={route === 'search' ? 'on' : ''} aria-current={route === 'search' ? 'page' : undefined} onClick={() => go({ n: 'search', s: { q: '' } })}>Explorar</button>
           <button className={route === 'promo' ? 'on' : ''} aria-current={route === 'promo' ? 'page' : undefined} onClick={() => go({ n: 'search', s: { q: '', promo: true } })}>Promoções</button>
         </nav>
-        <form className="kk-search" role="search" onSubmit={(e) => { e.preventDefault(); go({ n: 'search', s: { q: q.trim() } }); }}>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar produtos, marcas e muito mais…" aria-label="Pesquisar" />
-          <button aria-label="Pesquisar"><I d={P.search} size={18} /></button>
+        {/* Pesquisa automática ao escrever; a câmara pesquisa por imagem (tirar foto, escolher ou colar). */}
+        <form className="kk-search" role="search" onSubmit={(e) => { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur(); }}>
+          <I d={P.search} size={18} />
+          <input id="kk-q" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar produtos, marcas e muito mais…" aria-label="Pesquisar" enterKeyHint="search" autoComplete="off" />
+          {lens}
         </form>
         {!sess ? <><button type="button" className="kv-enter" onClick={() => go({ n: 'login' })}><I d={P.user} size={16} /> Entrar</button><button type="button" className="kv-join" onClick={() => go({ n: 'register' })}>Criar conta</button></> : null}
         {sess ? <button type="button" className="kk-cart" onClick={() => go({ n: 'msgs' })} aria-label={`Mensagens${unread ? ` (${unread} por ler)` : ''}`}><I d={P.chat} size={26} />{unread ? <em>{unread > 99 ? '99+' : unread}</em> : null}</button> : null}
@@ -436,9 +477,9 @@ function dayShuffle<T>(arr: T[]): T[] {
   return a;
 }
 /** Cartazes de origem (até haver publicidade no Super Admin): texto próprio e fotos reais dos produtos. */
-function Home({ products, cats, own, ads, adGo, go, card, buyer }: {
+function Home({ products, cats, own, ads, adGo, go, card, buyer, onType, lens }: {
   products: MP[] | null; cats: Array<[string, { n: number; img: MP }]>; own: PlatformAd[]; ads: KBanner[]; adGo(b: KBanner): void; go(r: Route): void;
-  card(p: CatalogProduct, hot?: boolean): React.ReactNode; buyer: boolean;
+  card(p: CatalogProduct, hot?: boolean): React.ReactNode; buyer: boolean; onType(q: string): void; lens: React.ReactNode;
 }) {
   const list = products ?? [];
   const promos = useMemo(() => list.filter((p) => off(p.listing) > 0).sort((a, b) => Number(!!b.imageUrl) - Number(!!a.imageUrl)).slice(0, 18), [list]);
@@ -488,7 +529,7 @@ function Home({ products, cats, own, ads, adGo, go, card, buyer }: {
   const pickCat = (name: string) => go({ n: 'search', s: cats.some(([c]) => c === name) ? { q: '', cat: name } : { q: name } });
   return (
     <div className="kk-wrap kv-page">
-      <HeroSearch slides={hero.length ? hero : PHOTOS} cats={cats.map(([n]) => n)} popular={cats.slice(0, 5).map(([n]) => n)} onSearch={(q, cat) => go({ n: 'search', s: { q, cat } })} />
+      <HeroSearch slides={hero.length ? hero : PHOTOS} cats={cats.map(([n]) => n)} popular={cats.slice(0, 5).map(([n]) => n)} onSearch={(q, cat) => go({ n: 'search', s: { q, cat } })} onType={onType} lens={lens} />
       <PromoCarousel posters={posters} />
       {deal ? <DealOfDay p={deal} left={[hh, mm, ss]} onOpen={() => { const [c, pc, a] = deal.code.split('::'); go({ n: 'product', c, p: pc, a }); }} onMore={() => go({ n: 'search', s: { q: '', promo: true } })} /> : null}
       <section className="kv-sec kw-reveal"><SecHead icon={P.grid} title="Categorias" sub="Por área de interesse" more={all} /><CatStrip items={catItems} onPick={pickCat} /></section>
@@ -501,7 +542,7 @@ function Home({ products, cats, own, ads, adGo, go, card, buyer }: {
             {promos.length >= 4 ? null : <p className="kv-count">Muda em <b>{hh}</b> : <b>{mm}</b> : <b>{ss}</b></p>}
             <KShelf items={promos.length >= 4 ? promos : dayItems} render={(p) => card(p)} />
           </section>
-          <section className="kv-sec kw-reveal"><SecHead icon={P.bag} title="Lojas em destaque" sub="Empresas no LPS Kwanza" /><Shops items={companies.slice(0, 12).map((c) => ({ ...c, logo: `${API_URL}/kwanza/media/c/${encodeURIComponent(c.code)}` }))} onPick={(q) => go({ n: 'search', s: { q } })} /></section>
+          <section className="kv-sec kw-reveal"><SecHead icon={P.bag} title="Lojas em destaque" sub="Empresas no LPS Kwanza" /><Shops items={companies.slice(0, 12).map((c) => ({ ...c, logo: `${API_URL}/kwanza/media/c/${encodeURIComponent(c.code)}` }))} onPick={(c) => go({ n: 'shop', c })} /></section>
           <section className="kv-sec"><SecHead icon={P.clock} title="Produtos recentes" sub="Publicados há menos tempo" more={all} />
             <div className="kk-grid">{list.slice(0, shown).map((p) => <div key={p.code}>{card(p)}</div>)}</div>
             {shown < list.length ? <div ref={sentinel} className="kk-more-load"><KLoader overlay={false} /></div> : null}
@@ -645,11 +686,11 @@ function Product({ listing: l, loading, refCode, qty, sess, go, flash, card, pro
         </section>
         <section className="kk-box"><header className="kk-box-h"><h2>Loja</h2></header>
           <div className="kk-store"><CompanyLogo code={l.companyCode} /><div><b>{l.companyName}</b><small>{products.filter((p) => p.listing.companyCode === l.companyCode).length} produtos no LPS Kwanza</small></div>
-            <button className="kk-more" onClick={() => go({ n: 'search', s: { q: l.companyCode } })}>Ver todos desta loja <I d={P.next} size={14} /></button></div>
+            <button className="kk-more" onClick={() => go({ n: 'shop', c: l.companyCode })}>Ver todos desta loja <I d={P.next} size={14} /></button></div>
         </section>
         <ProductSocial l={l} flash={flash} />
         {similar.length ? <section className="kk-box"><header className="kk-box-h"><h2>Produtos similares</h2>{l.category ? <button className="kk-more" onClick={() => go({ n: 'search', s: { q: '', cat: l.category! } })}>Ver todos em {l.category} <I d={P.next} size={14} /></button> : null}</header><div className="kk-grid">{similar.map((p) => <div key={p.code}>{card(p)}</div>)}</div></section> : null}
-        {fromStore.length ? <section className="kk-box"><header className="kk-box-h"><h2>Mais de {l.companyName}</h2><button className="kk-more" onClick={() => go({ n: 'search', s: { q: l.companyCode } })}>Ver todos desta loja <I d={P.next} size={14} /></button></header><div className="kk-grid">{fromStore.map((p) => <div key={p.code}>{card(p)}</div>)}</div></section> : null}
+        {fromStore.length ? <section className="kk-box"><header className="kk-box-h"><h2>Mais de {l.companyName}</h2><button className="kk-more" onClick={() => go({ n: 'shop', c: l.companyCode })}>Ver todos desta loja <I d={P.next} size={14} /></button></header><div className="kk-grid">{fromStore.map((p) => <div key={p.code}>{card(p)}</div>)}</div></section> : null}
       </div>
       {l.inStock ? (
         <div className="kk-buybar"><div className="kk-wrap kk-buybar-in">
@@ -1548,6 +1589,34 @@ function FirstPassword({ token, onDone }: { token: string; onDone(token: string)
         {err ? <div className="kw-err kw-f-wide">{err}</div> : null}
         <button className="kw-btn kw-btn-primary" disabled={busy}>{busy ? 'A guardar…' : 'Guardar e continuar'}</button>
       </form>
+    </div></div>
+  );
+}
+
+/** Página da loja: logótipo e dados da empresa + todos os produtos dela, com pesquisa e filtros. */
+function ShopRoute({ code, products, card, go, flash }: { code: string; products: MP[]; card(p: CatalogProduct): React.ReactNode; go(r: Route): void; flash(t: string): void }) {
+  const mine = useMemo(() => products.filter((p) => p.listing.companyCode === code), [products, code]);
+  const [st, setSt] = useState<SearchState>({ q: '' });
+  const name = mine[0]?.listing.companyName ?? code;
+  const cats = useMemo(() => new Set(mine.map((p) => p.category).filter(Boolean)).size, [mine]);
+  const off = useMemo(() => mine.filter((p) => (p.listPrice ?? 0) > p.grossPrice).length, [mine]);
+  const assoc = useMemo(() => new Set(mine.map((p) => p.listing.associate?.code).filter(Boolean)).size, [mine]);
+  useEffect(() => { document.title = `${name} — LPS Kwanza`; }, [name]);
+  const share = () => { const url = `${location.origin}${location.pathname}#/loja/${encodeURIComponent(code)}`; void navigator.clipboard?.writeText(url).then(() => flash('Ligação da loja copiada'), () => undefined); };
+  return (
+    <div className="kk-page"><div className="kk-wrap">
+      <section className="kv-shop-hero">
+        <CompanyLogo code={code} />
+        <div className="kv-shop-id"><h1>{name}</h1><p>Empresa no LPS Kwanza</p>
+          <ul className="kv-shop-stats"><li><b>{mine.length}</b> {mine.length === 1 ? 'produto' : 'produtos'}</li><li><b>{cats}</b> {cats === 1 ? 'categoria' : 'categorias'}</li>{off ? <li><b>{off}</b> com desconto</li> : null}{assoc ? <li><b>{assoc}</b> {assoc === 1 ? 'associado' : 'associados'}</li> : null}</ul>
+        </div>
+        <div className="kv-shop-act">
+          <label className="kv-shop-q"><I d={P.search} size={16} /><input type="search" value={st.q} onChange={(e) => setSt({ ...st, q: e.target.value, any: undefined })} placeholder={`Pesquisar em ${name}`} aria-label="Pesquisar nesta loja" /></label>
+          <button type="button" className="kw-btn" onClick={share}><I d={P.share} size={16} /> Partilhar</button>
+        </div>
+      </section>
+      {mine.length ? <Search products={mine} state={st} card={card} onState={setSt} popularity={POP} />
+        : <div className="kw-empty"><p>Esta loja ainda não tem produtos publicados.</p><button className="kw-btn kw-btn-primary" onClick={() => go({ n: 'search', s: { q: '' } })}>Ver todos os produtos</button></div>}
     </div></div>
   );
 }

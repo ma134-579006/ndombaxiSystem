@@ -2,6 +2,7 @@ import { BadRequestException, Body, Controller, ForbiddenException, Get, Headers
 import type { Response } from 'express';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { Public } from '../auth/decorators/public.decorator';
 import { CustomerProfileDto } from './dto/customer-profile.dto';
 import { UploadProofDto } from '../payments/dto/payment.dto';
@@ -55,6 +56,9 @@ class ReviewDto {
   @IsOptional() @IsString() @MaxLength(1000) comment?: string;
 }
 
+/** Códigos e contas de cliente: limite apertado por IP (trava adivinhar códigos e criar contas em massa). */
+const CUSTOMER_AUTH_THROTTLE = { default: { limit: Number(process.env.AUTH_RATE_LIMIT_PER_MIN) || 20, ttl: 60_000 } };
+
 /** Montra pública (sem autenticação). O tenant é resolvido pelo código da empresa. */
 @ApiTags('storefront')
 @Public()
@@ -107,6 +111,7 @@ export class StorefrontController {
     return this.customers.loginMethods();
   }
 
+  @Throttle(CUSTOMER_AUTH_THROTTLE)
   @Post('auth/quick')
   @ApiOperation({ summary: 'Conta rápida do cliente (sem código; nome/telefone/email opcionais)' })
   async authQuick(@Param('code') code: string, @Body() dto: CustomerQuickSignupDto) {
@@ -114,6 +119,7 @@ export class StorefrontController {
     return this.customers.quickSignup(tenant.schema, dto);
   }
 
+  @Throttle(CUSTOMER_AUTH_THROTTLE)
   @Post('auth/email/code')
   @ApiOperation({ summary: 'Envia um código de verificação para o email do cliente (passo 1)' })
   async authEmailCode(@Param('code') code: string, @Body() dto: CustomerEmailLoginDto) {
@@ -121,6 +127,7 @@ export class StorefrontController {
     return this.customers.sendEmailCode(tenant.schema, dto.email, dto.existing);
   }
 
+  @Throttle(CUSTOMER_AUTH_THROTTLE)
   @Post('auth/email')
   @ApiOperation({ summary: 'Login/registo do cliente por email, com o código recebido (passo 2)' })
   async authEmail(@Param('code') code: string, @Body() dto: CustomerEmailLoginDto) {
@@ -128,6 +135,7 @@ export class StorefrontController {
     return this.customers.emailLogin(tenant.schema, dto.email, dto.name, dto.existing, dto.code);
   }
 
+  @Throttle(CUSTOMER_AUTH_THROTTLE)
   @Post('auth/google')
   @ApiOperation({ summary: 'Login do cliente com Google (valida o ID token)' })
   async authGoogle(@Param('code') code: string, @Body() dto: CustomerGoogleLoginDto) {

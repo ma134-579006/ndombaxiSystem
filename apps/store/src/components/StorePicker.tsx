@@ -8,7 +8,7 @@ import { BarcodeScanner } from './BarcodeScanner';
 import { IconChevronRight, IconClose, IconKeyboard, IconPin, IconReceipt, IconShield, IconStore } from './Icons';
 
 const VERSION = (import.meta.env.VITE_APP_VERSION as string | undefined) ?? '';
-const LOGO = `${import.meta.env.BASE_URL}logo.png`;
+const LOGO = `${import.meta.env.BASE_URL}logo.png?v=6`;
 
 /** Iniciais para o avatar de uma loja recente ("Kero Hipermercados" → "KH"). */
 function initials(name: string): string {

@@ -2,8 +2,10 @@ import React, { useEffect, useMemo, useState } from 'react';
 import type { CatalogProduct } from '../api/types';
 import { useCategories } from './Home';
 import { I, P, canBuy, pct, useInfinite, useReveal } from './parts';
+import { prepare, rank } from './match';
 
-export interface SearchState { q: string; cat?: string; promo?: boolean }
+/** `any`: palavras vindas da pesquisa por imagem (basta uma bater). */
+export interface SearchState { q: string; cat?: string; promo?: boolean; any?: string[] }
 
 export function Search({ products, state, card, onState, popularity, group }: {
   products: CatalogProduct[]; state: SearchState; card(p: CatalogProduct): React.ReactNode; onState(s: SearchState): void;
@@ -22,13 +24,15 @@ export function Search({ products, state, card, onState, popularity, group }: {
   const [sort, setSort] = useState<'rel' | 'asc' | 'desc' | 'sold' | 'off' | 'pop'>('rel');
   const [drawer, setDrawer] = useState(false);
   const [catMenu, setCatMenu] = useState(false);
-  useEffect(() => { setCats(state.cat ? [state.cat] : []); setPromo(!!state.promo); }, [state.cat, state.promo, state.q]);
+  // Os filtros escolhidos mantêm-se enquanto se escreve; só mudam se a categoria/promoção da ligação mudar.
+  useEffect(() => { setCats(state.cat ? [state.cat] : []); setPromo(!!state.promo); }, [state.cat, state.promo]);
 
   const term = state.q.trim().toLowerCase();
-  // Base: produtos que batem com o termo — as contagens dos filtros vêm daqui.
-  const base = useMemo(() => products.filter((p) => !term || p.name.toLowerCase().includes(term)
-    || (p.description ?? '').toLowerCase().includes(term) || p.code.toLowerCase().includes(term)
-    || (p.category ?? '').toLowerCase().includes(term)), [products, term]);
+  const anyKey = (state.any ?? []).join('|');
+  // Índice de pesquisa (sem acentos, raízes das palavras) — refeito só quando o catálogo muda.
+  const docs = useMemo(() => products.map((p) => prepare({ name: p.name, cat: p.category ?? '', group: group?.of(p) ?? '', desc: p.description ?? '', code: p.code })), [products, group]);
+  // Base: produtos que batem com o termo, por relevância — as contagens dos filtros vêm daqui.
+  const base = useMemo(() => rank(docs, state.q, state.any).map((i) => products[i]), [docs, products, state.q, anyKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const counts = useMemo(() => {
     const m = new Map<string, number>();
     for (const p of base) if (p.category) m.set(p.category, (m.get(p.category) ?? 0) + 1);
@@ -50,7 +54,7 @@ export function Search({ products, state, card, onState, popularity, group }: {
     else if (sort === 'pop' && popularity) r = [...r].sort((a, b) => popularity(b) - popularity(a));
     return r;
   }, [base, cats, min, max, promo, stock, sort, groups, group, popularity]);
-  const [shown, sentinel] = useInfinite(list.length, 24, `${term}|${cats.join()}|${min}|${max}|${promo}|${stock}|${sort}|${groups.join()}`);
+  const [shown, sentinel] = useInfinite(list.length, 24, `${term}|${anyKey}|${cats.join()}|${min}|${max}|${promo}|${stock}|${sort}|${groups.join()}`);
   useReveal(shown);
 
   const toggleCat = (c: string) => setCats((x) => (x.includes(c) ? x.filter((y) => y !== c) : [...x, c]));
@@ -129,7 +133,7 @@ export function Search({ products, state, card, onState, popularity, group }: {
           </header>
           {list.length ? (
             <div className="kw-grid4">{list.slice(0, shown).map((p) => <div key={p.code}>{card(p)}</div>)}</div>
-          ) : <div className="kw-empty">Sem resultados</div>}
+          ) : <div className="kw-empty">{active && base.length ? <><p>Sem resultados com os filtros escolhidos ({base.length} sem filtros).</p><button className="kw-btn kw-btn-primary" onClick={clear}>Limpar filtros</button></> : 'Sem resultados'}</div>}
           {shown < list.length ? <div ref={sentinel} className="kw-loader" aria-busy="true"><i /><i /><i /></div> : null}
         </section>
       </div>
