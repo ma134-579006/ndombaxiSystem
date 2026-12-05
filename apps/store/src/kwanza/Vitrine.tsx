@@ -57,7 +57,8 @@ export interface Poster { id: string; image: string | null; title: string; subti
 /** Cartaz: imagem inteira, ou composto (texto + fotografia). */
 export function PosterCard({ p, tabIndex }: { p: Poster; tabIndex?: number }) {
   return (
-    <button className={`kv-poster t-${p.tone || 'blue'}${p.image ? ' img' : ''}`} onClick={p.onClick} tabIndex={tabIndex} aria-label={p.title}>
+    // Cartazes com fotografia: foto real a toda a largura (sem molduras inclinadas — aspeto profissional).
+    <button className={`kv-poster t-${p.photo && !p.shots?.length && !p.image ? 'photo' : p.tone || 'blue'}${p.image ? ' img' : ''}`} onClick={p.onClick} tabIndex={tabIndex} aria-label={p.title}>
       {p.image ? <img src={p.image} alt="" loading="lazy" /> : (
         <>
           <span className="kv-poster-t"><strong>{p.title}</strong>{p.subtitle ? <small>{p.subtitle}</small> : null}{p.cta ? <em>{p.cta} <I d={P.next} size={14} /></em> : null}</span>
@@ -70,7 +71,7 @@ export function PosterCard({ p, tabIndex }: { p: Poster; tabIndex?: number }) {
                 </span>
               ))}
             </span>
-          ) : p.photo ? <span className="kv-poster-p" aria-hidden="true"><img src={p.photo} alt="" loading="lazy" /></span> : null}
+          ) : p.photo ? <span className="kv-poster-bg" aria-hidden="true"><img src={p.photo} alt="" loading={p.id === 'namibe' ? 'eager' : 'lazy'} /></span> : null}
         </>
       )}
     </button>
@@ -210,6 +211,8 @@ export function PassField({ value, onChange, autoComplete }: { value: string; on
 
 /* ───────────── guardados (neste aparelho) ───────────── */
 export const PHOTOS: HeroSlide[] = [
+  { id: 'namibe-baia', image: '/kwanza-fotos/namibe-baia.jpg', caption: 'Baía de Moçâmedes · David Stanley, CC BY 2.0', href: 'https://commons.wikimedia.org/wiki/File:Namibe_Waterfront_(19432713306).jpg' },
+  { id: 'namibe-cinema', image: '/kwanza-fotos/namibe-cinema.jpg', caption: 'Cine Moçâmedes · Anatoly Tkachuk, CC BY-SA 4.0', href: 'https://commons.wikimedia.org/wiki/File:Cinema_in_Namibe,_Angola.jpg' },
   { id: 'baia', image: '/kwanza-fotos/baia-luanda.jpg', caption: 'Baía de Luanda · Fabio Vanin, CC BY-SA 3.0', href: 'https://commons.wikimedia.org/wiki/File:Marginal_Avenida_4_de_Fevreiro_Luanda_March_2013_05_(cropped).JPG' },
   { id: 'ponte', image: '/kwanza-fotos/ponte-kwanza.jpg', caption: 'Rio Kwanza · Patyfessora, CC BY-SA 4.0', href: 'https://commons.wikimedia.org/wiki/File:Bridge_over_Kwanza_River.jpg' },
   { id: 'marginal', image: '/kwanza-fotos/marginal-luanda.jpg', caption: 'Marginal de Luanda · Fabio Vanin, CC BY-SA 3.0', href: 'https://commons.wikimedia.org/wiki/File:Marginal_Avenida_4_de_Fevreiro_Luanda_March_2013_01.JPG' },

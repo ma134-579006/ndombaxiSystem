@@ -739,6 +739,9 @@ export const api = {
     get: () => request<{ theme: string }>('GET', '/auth/me/preferences'),
     /** Foto do utilizador autenticado (utilizador ou ficha de funcionário ligada). */
     myPhoto: () => request<{ photoUrl: string | null }>('GET', '/auth/me/photo'),
+    /** Grava o próprio nome/foto (empresa ou Super Admin, qualquer papel). */
+    setProfile: (dto: { name?: string; photoUrl?: string | null }) =>
+      request<{ name: string | null; photoUrl: string | null }>('PATCH', '/auth/me/profile', dto),
     setTheme: (theme: string) =>
       request<{ theme: string }>('PATCH', '/auth/me/preferences', { theme }),
   },

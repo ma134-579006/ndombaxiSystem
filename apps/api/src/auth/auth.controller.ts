@@ -36,6 +36,7 @@ import {
   StaffPinLoginDto,
   TenantLoginDto,
   UpdateThemeDto,
+  UpdateMyProfileDto,
   VerifyPasswordDto,
   VerifyPinDto,
   SwitchStoreDto,
@@ -198,6 +199,14 @@ export class AuthController {
   @ApiOperation({ summary: 'Foto do utilizador autenticado (utilizador ou ficha de funcionário)' })
   getMyPhoto(@CurrentUser() user: JwtPayload) {
     return this.auth.getMyPhoto(user);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @Patch('me/profile')
+  @ApiOperation({ summary: 'Grava o próprio nome/foto (qualquer utilizador, também o Super Admin)' })
+  setMyProfile(@CurrentUser() user: JwtPayload, @Body() dto: UpdateMyProfileDto) {
+    return this.auth.setMyProfile(user, dto);
   }
 
   @UseGuards(JwtAuthGuard)

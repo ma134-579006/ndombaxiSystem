@@ -15,3 +15,8 @@
 | galeria.jpg | Andre Carrotflower | CC BY-SA 3.0 | https://commons.wikimedia.org/wiki/File:MarketArcadeInterior.JPG |
 
 A licença exige o crédito visível (está na legenda do topo). As versões recortadas ficam com a mesma licença.
+
+| namibe-porto.jpg | Paulo César Santos | CC0 | https://commons.wikimedia.org/wiki/File:Commercial_port_of_Namibe,_2009.JPG |
+| namibe-marginal.jpg | Paulo César Santos | CC0 | https://commons.wikimedia.org/wiki/File:Marginal_of_Namibe.JPG |
+| namibe-baia.jpg | David Stanley | CC BY 2.0 | https://commons.wikimedia.org/wiki/File:Namibe_Waterfront_(19432713306).jpg |
+| namibe-cinema.jpg | Anatoly Tkachuk | CC BY-SA 4.0 | https://commons.wikimedia.org/wiki/File:Cinema_in_Namibe,_Angola.jpg |

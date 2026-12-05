@@ -16,7 +16,7 @@ const T = (name: string) => Prisma.raw(`nexus_public."${name}"`);
 const ver = (src: string) => createHash('sha1').update(src).digest('hex').slice(0, 10);
 const e = encodeURIComponent;
 
-export interface MediaRow { postId?: unknown; companyCode: unknown; productCode: unknown; imageUrl?: unknown; gallery?: unknown; postImages?: unknown }
+export interface MediaRow { postId?: unknown; companyCode: unknown; productCode: unknown; imageUrl?: unknown; gallery?: unknown; postImages?: unknown; associate?: unknown }
 
 /** Troca as imagens base64 pelos endereços; os endereços https que já existam ficam como estão. */
 export function withMediaUrls<R extends MediaRow>(rows: R[], origin: string, r2?: ((src: string) => string | null) | null): R[] {
@@ -29,6 +29,10 @@ export function withMediaUrls<R extends MediaRow>(rows: R[], origin: string, r2?
       imageUrl: swap(r.imageUrl, `${base}/0`),
       gallery: Array.isArray(r.gallery) ? r.gallery.map((g, i) => swap(g, `${base}/${i + 1}`)) : r.gallery,
       ...(own ? { postImages: (r.postImages as unknown[]).map((g, i) => swap(g, `p/${e(String(r.postId))}/${i}`)) } : {}),
+      // A foto do associado ia em base64 em CADA publicação (~20 KB × 2000 = 40 MB): a loja congelava.
+      ...(r.associate && typeof r.associate === 'object' && 'code' in r.associate
+        ? { associate: { ...(r.associate as Record<string, unknown>), photoUrl: swap((r.associate as Record<string, unknown>).photoUrl, `a/${e(String((r.associate as Record<string, unknown>).code))}`) } }
+        : {}),
     };
   });
 }
@@ -68,6 +72,20 @@ export class KwanzaMediaService {
     ].filter((x) => typeof x === 'string' && !!x))];
     return this.open(all[i] ?? null);
   }
+  /** Logótipo ATUAL da empresa (o do painel): muda lá → muda no marketplace. */
+  async company(code: string): Promise<{ mime: string; data: Buffer } | { redirect: string }> {
+    const c = await this.prisma.company.findUnique({ where: { code }, select: { schemaName: true, status: true } });
+    if (!c || c.status !== 'ACTIVE') throw new NotFoundException();
+    const rows = await this.prisma.runInTenant(c.schemaName, (tx) => tx.$queryRaw<{ logo_url: string | null }[]>(Prisma.sql`SELECT logo_url FROM site_settings LIMIT 1`)).catch(() => []);
+    const logo = rows[0]?.logo_url ?? null;
+    if (logo && /^https:\/\//.test(logo)) return { redirect: logo };
+    return this.open(logo);
+  }
+  async associate(code: string) {
+    const rows = await this.prisma.$queryRaw<{ photoUrl: string | null }[]>(Prisma.sql`
+      SELECT "photoUrl" FROM ${T('kwanza_associates')} WHERE code = ${code.toUpperCase()} AND status = 'ACTIVE' LIMIT 1`);
+    return this.open(rows[0]?.photoUrl ?? null);
+  }
 }
 
 @ApiTags('kwanza')
@@ -75,9 +93,9 @@ export class KwanzaMediaService {
 @Controller('kwanza/media')
 export class KwanzaMediaController {
   constructor(private readonly media: KwanzaMediaService) {}
-  private send(res: Response, r: { mime: string; data: Buffer }) {
+  private send(res: Response, r: { mime: string; data: Buffer }, cache = 'public, max-age=604800, immutable') {
     res.setHeader('Content-Type', r.mime);
-    res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
+    res.setHeader('Cache-Control', cache);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     res.end(r.data);
@@ -86,4 +104,13 @@ export class KwanzaMediaController {
   async l(@Param('company') c: string, @Param('product') p: string, @Param('i', ParseIntPipe) i: number, @Res() res: Response) { this.send(res, await this.media.listing(c, p, i)); }
   @Get('p/:id/:i') @ApiOperation({ summary: 'Imagem de uma publicação de associado' })
   async p(@Param('id') id: string, @Param('i', ParseIntPipe) i: number, @Res() res: Response) { this.send(res, await this.media.post(id, i)); }
+  @Get('c/:code') @ApiOperation({ summary: 'Logótipo atual de uma empresa do marketplace' })
+  async c(@Param('code') code: string, @Res() res: Response) {
+    const r = await this.media.company(code);
+    // Cache curto: o logótipo novo aparece em minutos, sem reenviar o catálogo.
+    if ('redirect' in r) { res.setHeader('Cache-Control', 'public, max-age=300'); res.redirect(302, r.redirect); return; }
+    this.send(res, r, 'public, max-age=300');
+  }
+  @Get('a/:code') @ApiOperation({ summary: 'Foto de perfil de um associado' })
+  async a(@Param('code') code: string, @Res() res: Response) { this.send(res, await this.media.associate(code)); }
 }

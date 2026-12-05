@@ -403,7 +403,10 @@ export function Shell({
         : null))
       .then(done)
       .catch(() => undefined);
-    return () => { alive = false; };
+    // A página «Configurações da conta» avisa quando a foto muda → topo atualiza já.
+    const onPhoto = (e: Event) => done(((e as CustomEvent).detail as string | null) ?? null);
+    window.addEventListener('lps:photo', onPhoto);
+    return () => { alive = false; window.removeEventListener('lps:photo', onPhoto); };
   }, [isTenant, user?.sub, user?.email]);
   const brandName = brand?.name || SYSTEM_NAME;
   const brandLogo = brand?.logo || LOGO_SRC;

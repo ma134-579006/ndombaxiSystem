@@ -471,3 +471,55 @@
   .kv-shot-tx { display: none; }
 }
 @media (max-width: 420px) { .kv-shots { grid-template-columns: repeat(2, minmax(0, 70px)); } .kv-shot:nth-child(n+3) { display: none; } }
+
+/* Listas com milhares de produtos: o browser só desenha os cartões perto do ecrã
+   (os outros guardam o tamanho real já medido → rolar para cima/baixo sem saltos nem falhas). */
+.kk .kk-card.kc { content-visibility: auto; contain-intrinsic-size: auto 340px; }
+
+/* ───────── Oferta do dia (promoção em destaque) ───────── */
+.kk .kv-deal { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 0; margin: 18px 0 8px; border-radius: 18px; overflow: hidden;
+  background: linear-gradient(120deg, #0b1d4d 0%, #1424b8 55%, #3b5bff 100%); color: #fff; box-shadow: 0 18px 40px -18px rgba(20, 36, 184, .55); }
+.kk .kv-deal-img { position: relative; display: block; padding: 0; border: 0; background: #fff; aspect-ratio: 4 / 3; overflow: hidden; cursor: pointer; }
+.kk .kv-deal-img img { width: 100%; height: 100%; object-fit: contain; display: block; transition: scale .5s cubic-bezier(.22, .61, .36, 1); }
+@media (hover: hover) { .kk .kv-deal:hover .kv-deal-img img { scale: 1.05; } }
+.kk .kv-deal-tx { display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: clamp(18px, 3vw, 34px); min-width: 0; }
+.kk .kv-deal-tag { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; background: #f0a500; color: #1a1200; font-size: 12px; font-weight: 800; letter-spacing: .02em; text-transform: uppercase; }
+.kk .kv-deal h2 { margin: 2px 0 0; font-size: clamp(18px, 2.4vw, 28px); line-height: 1.2; font-weight: 800; color: #fff; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.kk .kv-deal-shop { margin: 0; opacity: .78; font-size: 13.5px; }
+.kk .kv-deal-price { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
+.kk .kv-deal-price b { font-size: clamp(24px, 3.2vw, 38px); font-weight: 800; letter-spacing: -.01em; }
+.kk .kv-deal-price s { opacity: .65; font-size: 15px; }
+.kk .kv-deal-off { padding: 3px 9px; border-radius: 8px; background: #ff3b5c; color: #fff; font-weight: 800; font-size: 14px; }
+.kk .kv-deal-save { margin: 0; color: #9dffc4; font-weight: 700; font-size: 14px; }
+.kk .kv-deal-clock { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.kk .kv-deal-clock small { opacity: .8; margin-right: 4px; font-size: 12.5px; }
+.kk .kv-deal-clock span { display: inline-flex; align-items: baseline; gap: 2px; min-width: 52px; justify-content: center; padding: 6px 8px; border-radius: 10px; background: rgba(255, 255, 255, .12); border: 1px solid rgba(255, 255, 255, .18); }
+.kk .kv-deal-clock b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.kk .kv-deal-clock i { font-style: normal; font-size: 11px; opacity: .75; }
+.kk .kv-deal-cta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+.kk .kv-deal-go { min-height: 44px; padding: 0 22px; border: 0; border-radius: 12px; background: #f0a500; color: #1a1200; font-weight: 800; font-size: 15px; cursor: pointer; transition: filter .15s ease-out, scale .15s ease-out; }
+.kk .kv-deal-go:hover { filter: brightness(1.08); }
+.kk .kv-deal-go:active { scale: .97; }
+.kk .kv-deal-more { min-height: 44px; padding: 0 18px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, .45); background: transparent; color: #fff; font-weight: 700; cursor: pointer; }
+.kk .kv-deal-more:hover { background: rgba(255, 255, 255, .1); }
+.kk .kv-deal-go:focus-visible, .kk .kv-deal-more:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+@media (max-width: 720px) { .kk .kv-deal { grid-template-columns: minmax(0, 1fr); } .kk .kv-deal-img { aspect-ratio: 16 / 10; } }
+@media (prefers-reduced-motion: reduce) { .kk .kv-deal-img img, .kk .kv-deal-go { transition: none; } }
+
+/* ───────── Cartaz fotográfico (1.º cartaz: Moçâmedes) — foto real a toda a largura ───────── */
+.kk .kv-poster.t-photo { background: #0b1220; }
+.kk .kv-poster.t-photo .kv-poster-bg { position: absolute; inset: 0; z-index: 0; }
+.kk .kv-poster.t-photo .kv-poster-bg img { width: 100%; height: 100%; object-fit: cover; object-position: center 60%; display: block; }
+.kk .kv-poster.t-photo .kv-poster-bg::after { content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, rgba(6, 12, 28, .86) 0%, rgba(6, 12, 28, .62) 38%, rgba(6, 12, 28, .12) 72%, rgba(6, 12, 28, 0) 100%); }
+.kk .kv-poster.t-photo .kv-poster-t { position: relative; z-index: 1; max-width: 520px; }
+.kk .kv-poster.t-photo .kv-poster-t strong { font-weight: 800; letter-spacing: -.02em; text-shadow: 0 2px 18px rgba(0, 0, 0, .35); }
+.kk .kv-poster.t-photo .kv-poster-t small { opacity: .9; }
+@media (prefers-reduced-motion: no-preference) {
+  .kk .kv-poster.t-photo .kv-poster-bg img { transition: scale 6s ease-out; }
+  .kk .kv-promo-it[aria-hidden="false"] .kv-poster.t-photo .kv-poster-bg img { scale: 1.06; }
+}
+@media (max-width: 640px) {
+  .kk .kv-poster.t-photo .kv-poster-bg::after { background: linear-gradient(0deg, rgba(6, 12, 28, .88) 0%, rgba(6, 12, 28, .55) 55%, rgba(6, 12, 28, .15) 100%); }
+  .kk .kv-poster.t-photo { align-items: flex-end; }
+}

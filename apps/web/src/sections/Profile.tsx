@@ -8,6 +8,7 @@ import { IconCheck, IconImage } from '../components/Icons';
 import { openCaixaTerminal } from '../config';
 import { UiIcon } from '../components/UiIcon';
 import { UserAvatar } from '../components/UserAvatar';
+import { rememberPhoto } from '../photoCache';
 import { OwnPasswordForm, TwoFactorCard } from '../components/TwoFactorCard';
 
 /** Nível de cada papel (0 = mais poder), igual ao backend. */
@@ -38,12 +39,15 @@ export function Profile() {
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  // Só envia a foto quando o utilizador a mudou (uma foto que não carregou nunca apaga a guardada).
+  const photoChanged = useRef(false);
 
   useEffect(() => {
     api.branding().then(setBrand).catch(() => undefined);
+    api.preferences.myPhoto().then((r) => { if (r.photoUrl) setPhoto(r.photoUrl); }).catch(() => undefined);
     api.staff.listUsers().then((list) => {
       const me = list.find((u) => u.id === uid);
-      if (me) { setName(me.name); setPhoto(me.photo_url ?? null); }
+      if (me) { setName(me.name); setPhoto((p) => me.photo_url ?? p); }
     }).catch(() => undefined);
   }, [uid]);
 
@@ -53,14 +57,18 @@ export function Profile() {
   const onPhoto = (f?: File) => {
     if (!f) return;
     if (f.size > 1_800_000) { setErr('Imagem demasiado grande (máx. ~1,8 MB).'); return; }
-    void readFileProgress(f).then((data) => setPhoto(data));
+    void readFileProgress(f).then((data) => { photoChanged.current = true; setPhoto(data); });
   };
 
   const saveProfile = async () => {
     setErr(null); setBusy(true);
     try {
-      await api.staff.updateUser(uid, { name: name.trim() || undefined, photoUrl: photo ?? undefined });
-      flash('Perfil guardado. Atualize a página para ver a nova foto no topo.');
+      const r = await api.preferences.setProfile({ name: name.trim() || undefined, photoUrl: photoChanged.current ? photo : undefined });
+      photoChanged.current = false;
+      if (r.photoUrl) setPhoto(r.photoUrl);
+      rememberPhoto(user?.email, r.photoUrl ?? photo);
+      window.dispatchEvent(new CustomEvent('lps:photo', { detail: r.photoUrl ?? photo }));
+      flash('Perfil guardado.');
     } catch (e) { fail(e); } finally { setBusy(false); }
   };
 
