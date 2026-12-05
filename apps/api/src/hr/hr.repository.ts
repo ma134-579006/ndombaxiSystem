@@ -117,20 +117,19 @@ export class HrRepository {
     if (sets.length === 0) return this.get(schema, id);
     sets.push(Prisma.sql`updated_at = now()`);
 
-    const rows = await this.prisma.runInTenant(schema, (tx) =>
-      tx.$queryRaw<EmployeeRow[]>(
+    // Foto nova na ficha → também no login LIGADO (caixa, menu da conta, bloqueio), na mesma
+    // transação. Só foto nova: nunca apaga a do login.
+    const rows = await this.prisma.runInTenant(schema, async (tx) => {
+      const r = await tx.$queryRaw<(EmployeeRow & { user_id?: string | null })[]>(
         Prisma.sql`UPDATE employees SET ${Prisma.join(sets, ', ')}
                    WHERE id = ${id}::uuid RETURNING *`,
-      ),
-    );
+      );
+      if (input.photoUrl && r[0]?.user_id) {
+        await tx.$executeRaw(Prisma.sql`UPDATE users SET photo_url = ${input.photoUrl}, updated_at = now() WHERE id = ${r[0].user_id}::uuid`);
+      }
+      return r;
+    });
     if (!rows[0]) throw new NotFoundException(`Trabalhador não encontrado: ${id}`);
-    // Foto nova na ficha → também no login do funcionário (caixa, menu da conta, bloqueio).
-    // Só com login LIGADO à ficha (user_id) e só foto nova (nunca apaga a do login).
-    const e = rows[0] as EmployeeRow & { user_id?: string | null };
-    if (input.photoUrl && e.user_id) {
-      await this.prisma.runInTenant(schema, (tx) => tx.$executeRaw(Prisma.sql`
-        UPDATE users SET photo_url = ${input.photoUrl}, updated_at = now() WHERE id = ${e.user_id}::uuid`));
-    }
     return rows[0];
   }
 

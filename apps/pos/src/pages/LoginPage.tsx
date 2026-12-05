@@ -175,7 +175,7 @@ function OpenCashHandoff({ email, name }: { email: string; name: string }) {
     const local = email.split('@')[0].toLowerCase();
     api.operators(company).then((r) => {
       const op = r.operators.find((o) => o.name.trim().toLowerCase() === nm) ?? r.operators.find((o) => o.name.trim().toLowerCase() === local);
-      if (alive && op) { setPhoto(op.photo_url || null); rememberPhoto(email, op.photo_url || null); }
+      if (alive && op?.photo_url) { setPhoto(op.photo_url); rememberPhoto(email, op.photo_url); }
     }).catch(() => undefined);
     return () => { alive = false; };
   }, [email, name]); // eslint-disable-line react-hooks/exhaustive-deps
