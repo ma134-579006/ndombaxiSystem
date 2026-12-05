@@ -1957,6 +1957,11 @@ html.touch-ui .btn.sm { min-height: 40px; }
   .lock-screen.v3 .lock-date { display: none; }
   .lock-screen.v3 .lock-clock { margin-bottom: 10px; }
 }
+@media (max-height: 520px) {
+  .lock-screen.v3 { grid-template-rows: auto minmax(0, 1fr) auto auto minmax(0, 1fr) auto; }
+  .lock-screen.v3 .lock-card::before, .lock-screen.v3 .lock-av { display: none; }
+  .lock-screen.v3 .lock-card { padding: 14px 18px 10px; }
+}
 @media (max-height: 400px) {
   .lock-screen.v3 .lock-top, .lock-screen.v3 .lock-clock { display: none; }
   .lock-screen.v3 .lock-card { padding: 12px 16px 10px; }
