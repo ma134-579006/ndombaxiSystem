@@ -160,8 +160,30 @@ export class AiConfigService {
     if (!out.length && unreadable.length) {
       throw new UnprocessableEntityException(this.unreadableMessage(unreadable));
     }
-    return out;
+    // Provedores com a quota esgotada há pouco vão para o FIM da fila (não saem: se todos estiverem
+    // em pausa, ainda se tenta). Quando a pausa acaba, voltam ao seu lugar — volta-se ao preferido sozinho.
+    const now = Date.now();
+    return [...out].sort((a, b) => Number((this.pausedUntil.get(a.provider.id) ?? 0) > now) - Number((this.pausedUntil.get(b.provider.id) ?? 0) > now));
   }
+
+  /** Pausa por provedor (quota/limite gratuito esgotado), em memória. */
+  private readonly pausedUntil = new Map<string, number>();
+  /**
+   * Regista uma falha de um provedor. Quota/limite (429, RESOURCE_EXHAUSTED, «rate limit», «free limit»,
+   * 402) → pausa: 1 min se for limite por minuto, 30 min nos restantes (quota diária). Chave inválida
+   * (401/403) → 6 h. Outros erros (rede, 5xx) não pausam.
+   */
+  notePaused(providerId: string, err: unknown): void {
+    const m = err instanceof Error ? err.message : String(err ?? '');
+    let ms = 0;
+    if (/\b(429|402)\b|quota|resource.?exhausted|rate.?limit|free.?limit|too many requests/i.test(m)) ms = /per.?minute|por minuto|rpm|retry in \d+(\.\d+)?s|retry after \d+s/i.test(m) ? 60_000 : 30 * 60_000;
+    else if (/\b(401|403)\b|invalid.?api.?key|unauthori[sz]ed|permission/i.test(m)) ms = 6 * 3_600_000;
+    if (!ms) return;
+    this.pausedUntil.set(providerId, Date.now() + ms);
+    this.logger.warn(`Provedor de IA ${providerId} em pausa ${Math.round(ms / 60_000)} min (${m.slice(0, 120)})`);
+  }
+  /** Sucesso → o provedor deixa de estar em pausa. */
+  noteOk(providerId: string): void { this.pausedUntil.delete(providerId); }
 
   /**
    * Executa `fn` no primeiro provedor da capacidade que tiver SUCESSO. Se um
@@ -177,9 +199,12 @@ export class AiConfigService {
     let lastErr: unknown = null;
     for (const { provider, apiKey } of providers) {
       try {
-        return await fn(provider, apiKey);
+        const r = await fn(provider, apiKey);
+        this.noteOk(provider.id);
+        return r;
       } catch (e) {
         lastErr = e;
+        this.notePaused(provider.id, e); // quota esgotada → fica em pausa e vai para o fim da fila
         // tenta o próximo provedor (failover)
       }
     }

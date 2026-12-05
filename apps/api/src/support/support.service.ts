@@ -239,8 +239,6 @@ export class SupportService implements OnModuleInit {
       // O histórico vem do NAVEGADOR (o servidor não guarda conversas do bot):
       // máx. 10 turnos, cada um cortado a 600 caracteres, sem SVG embebido.
       try {
-        const resolved = this.envOpenClaw() ?? (await this.aiCfg.resolveForCapability('CHAT'));
-        if (!resolved) throw new Error('sem provedor');
         const turns: ChatTurn[] = (clientHistory ?? [])
           .filter((t) => t && (t.role === 'user' || t.role === 'assistant') && typeof t.content === 'string')
           .slice(-10)
@@ -250,7 +248,12 @@ export class SupportService implements OnModuleInit {
           }))
           .filter((t) => t.content.length > 0);
         turns.push({ role: 'user', content: text });
-        const r = await this.ai.chat(resolved.provider, resolved.apiKey, turns, KNOWLEDGE);
+        // Cadeia de provedores: OpenClaw (env) ou os do painel por ordem; quota esgotada → passa ao seguinte.
+        const env = this.envOpenClaw();
+        const r = env
+          ? await this.ai.chat(env.provider, env.apiKey, turns, KNOWLEDGE)
+          : await this.aiCfg.runWithFailover('CHAT', (p, k) => this.ai.chat(p, k, turns, KNOWLEDGE));
+        if (!r) throw new Error('sem provedor');
         let aiText = (r.text || '').trim().replace('[CHAMAR_ADMIN]', '').trim();
         // a IA pode anexar um guia visual: [GUIA:x] → screenshot real anotado
         const g = aiText.match(/\[GUIA:([a-z_]+)\]/i);
