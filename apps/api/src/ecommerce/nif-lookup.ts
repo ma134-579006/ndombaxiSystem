@@ -56,16 +56,21 @@ export class NifLookupService {
       try {
         const res = await fetch(AGT_TAXPAYER_URL + encodeURIComponent(nif), { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(4_000), redirect: 'error' });
         r = res.ok ? parseAgt(nif, await res.json()) : { found: false, reason: 'UNAVAILABLE' };
+        // Só um erro do SERVIDOR (5xx) conta como «em baixo»; um 4xx/JSON estranho afeta só este NIF.
+        this.primaryDown = res.status >= 500 ? Date.now() + 5 * 60_000 : 0;
       } catch (e) {
+        // Sem resposta (rede/timeout): em baixo — os próximos NIFs vão direto à reserva durante 5 min.
+        this.primaryDown = Date.now() + 5 * 60_000;
         this.log.warn(`Consulta de NIF indisponível: ${e instanceof Error ? e.message : 'erro'}`);
       }
-      this.primaryDown = !r.found && r.reason === 'UNAVAILABLE' ? Date.now() + 5 * 60_000 : 0;
     }
     // Sem o serviço principal → confirma pelo Portal do Contribuinte (mesmos dados oficiais da AGT).
-    if (!r.found && r.reason === 'UNAVAILABLE') r = await this.viaPortal(nif);
+    let fromPortal = false;
+    if (!r.found && r.reason === 'UNAVAILABLE') { r = await this.viaPortal(nif); fromPortal = true; }
     if (r.found || r.reason === 'NOT_FOUND') {
       if (this.cache.size > 2000) this.cache.clear();
-      this.cache.set(nif, { at: Date.now(), r });
+      // Do portal (sem email): 30 min, para voltar aos dados completos quando o serviço principal regressar.
+      this.cache.set(nif, { at: fromPortal ? Date.now() - 6 * 3600_000 + 30 * 60_000 : Date.now(), r });
     }
     return r;
   }
@@ -73,10 +78,12 @@ export class NifLookupService {
   private async viaPortal(nif: string): Promise<NifResult> {
     try {
       const page = await fetch(`${PORTAL}/consultar-nif-do-contribuinte`, { signal: AbortSignal.timeout(10_000) });
+      if (!page.ok) return { found: false, reason: 'UNAVAILABLE' };
       const html = await page.text();
       const vs = html.match(/javax\.faces\.ViewState:2" value="([^"]+)"/)?.[1] ?? html.match(/name="javax\.faces\.ViewState"[^>]*value="([^"]+)"/)?.[1];
       const form = html.match(/id="([^"]+):txtNIFNumber"/)?.[1];
-      const btn = form ? html.match(new RegExp(`<button id="(${form}:[^"]+)"`))?.[1] : null;
+      const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const btn = form && /^[\w:-]+$/.test(form) ? html.match(new RegExp(`<button id="(${esc(form)}:[^"]+)"`))?.[1] : null;
       if (!vs || !form || !btn) return { found: false, reason: 'UNAVAILABLE' };
       const cookie = page.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
       const body = new URLSearchParams({
