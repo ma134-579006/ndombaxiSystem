@@ -378,9 +378,41 @@ function NewAssociate({ onClose, onDone }: { onClose(): void; onDone(): void }) 
   );
 }
 
+/* ── documento de identidade do associado (a empresa controla os seus associados) ── */
+const ID_LABEL: Record<string, [string, string]> = {
+  MATCH: ['Documento confere com as Finanças', 'ok'], MISMATCH: ['Documento NÃO confere', 'bad'],
+  UNCLEAR: ['Documento ilegível', 'warn'], PENDING: ['Em verificação automática', 'warn'],
+};
+function IdDocument({ a }: { a: { id: string; name: string; code: string; taxId: string | null; taxIdVerified: boolean; idCheckStatus: string; idCheckNote?: string | null; hasDocument: boolean } }) {
+  const [doc, setDoc] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [label, tone] = ID_LABEL[a.idCheckStatus] ?? [a.idCheckStatus, ''];
+  const show = async () => {
+    setBusy(true); setErr(null);
+    try { setDoc((await api.kwanza.associateDocument(a.id)).document); } catch (e) { setErr(e instanceof ApiError ? e.message : 'Não foi possível abrir o documento.'); }
+    finally { setBusy(false); }
+  };
+  return (
+    <section className="vd-card kz-iddoc" aria-label="Documento de identidade">
+      <header><strong>Documento de identidade</strong><span className={`vd-badge ${tone}`}>{label}</span></header>
+      <dl>
+        <div><dt>NIF / BI</dt><dd>{a.taxId ?? '—'}{a.taxIdVerified ? ' · confirmado nas Finanças' : ''}</dd></div>
+        <div><dt>Leitura automática (IA)</dt><dd>{a.idCheckNote || '—'}</dd></div>
+      </dl>
+      {!a.hasDocument ? <p className="sub" style={{ margin: 0 }}>Este associado não enviou documento.</p>
+        : !doc ? <button className="vd-btn outline" onClick={() => void show()} disabled={busy}>{busy ? 'A abrir…' : 'Ver documento'}</button>
+        : doc.startsWith('data:application/pdf') ? <a className="vd-btn" href={doc} download={`documento-${a.code}.pdf`}>Descarregar PDF do documento</a>
+        : <img src={doc} alt={`Documento de identidade de ${a.name}`} className="kz-iddoc-img" />}
+      {err ? <div className="vd-err">{err}</div> : null}
+      <p className="sub" style={{ margin: 0 }}>Dados pessoais: use só para controlar o associado. Cada consulta fica registada.</p>
+    </section>
+  );
+}
+
 /* ── ficha do associado ── */
 interface KAssocDetail {
-  id: string; name: string; phone: string; email: string | null; code: string; photoUrl: string | null; taxId: string | null; taxIdVerified: boolean; idCheckStatus: string; hasDocument: boolean;
+  id: string; name: string; phone: string; email: string | null; code: string; photoUrl: string | null; taxId: string | null; taxIdVerified: boolean; idCheckStatus: string; idCheckNote?: string | null; hasDocument: boolean;
   province: string | null; municipality: string | null; address: string | null; bio: string | null; status: string; interests: string[]; since: string; addedByCompany: boolean; mustChangePassword: boolean;
   avgCommissionPct: number | null;
   products: { id: string; product: string; productCode: string; published: boolean; companyHidden: boolean; commissionPct: number; markupPct: number; basePrice: number; price: number; profitPerUnit: number }[];
@@ -405,6 +437,7 @@ function AssociateCard({ id, onClose, onChat }: { id: string; onClose(): void; o
             <div><small className="sub">Localização</small><b>{[a.municipality, a.province].filter(Boolean).join(', ') || '—'}</b></div>
           </div>
           {a.bio ? <p style={{ margin: 0 }}>{a.bio}</p> : null}
+          <IdDocument a={a} />
           <div className="vd-tablewrap"><table className="vd-table">
             <thead><tr><th>Produto</th><th className="ctr">Estado</th><th className="num">Preço da empresa</th><th className="num">Preço do associado</th><th className="ctr">Comissão</th><th className="num">Lucro por unidade</th></tr></thead>
             <tbody>{a.products.length ? a.products.map((p) => (

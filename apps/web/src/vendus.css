@@ -2157,3 +2157,12 @@ html.touch-ui .admin.nav-rail .topbar::before { display: none !important; }
 @media (min-width: 901px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: reduce) {
   .admin.nav-rail:not(.menu-fixo) .main { transition: none !important; }
 }
+
+/* ── Kwanza: documento de identidade do associado (ficha do associado no painel da empresa) ── */
+.kz-iddoc { display: grid; gap: var(--nx-space-3, 12px); }
+.kz-iddoc > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.kz-iddoc dl { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px 16px; }
+.kz-iddoc dt { font-size: 12px; color: var(--nx-gray-500, #6b7385); }
+.kz-iddoc dd { margin: 2px 0 0; font-weight: 600; color: var(--nx-gray-900, #141a33); overflow-wrap: anywhere; }
+.kz-iddoc-img { display: block; width: 100%; max-width: 560px; max-height: 420px; object-fit: contain; border: 1px solid var(--nx-gray-200, #e3e7f2); border-radius: var(--nx-radius-md, 10px); background: #fff; }
+.kz-iddoc .vd-badge.bad { background: #fde8e7; color: #9f1c13; }

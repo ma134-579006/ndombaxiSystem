@@ -14,6 +14,9 @@ import { Role } from '../rbac/roles.enum';
 import { TenantContext } from '../tenancy/tenant-context';
 import { PrismaService } from '../prisma/prisma.service';
 import { KwanzaService } from './kwanza.service';
+import { AuditService } from '../audit/audit.service';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import type { JwtPayload } from '@nexus/types';
 import { LoginLock, loginKey } from './kwanza-login-lock';
 import { originOf, withMediaUrls } from './kwanza-media';
 import { MediaR2Service } from './media-r2';
@@ -175,7 +178,7 @@ class PayDto { @IsOptional() @IsString() @MaxLength(300) note?: string; @IsOptio
 @ApiTags('kwanza')
 @Controller('ecommerce/kwanza')
 export class KwanzaAdminController {
-  constructor(private readonly k: KwanzaService, private readonly ctx: TenantContext, private readonly prisma: PrismaService) {}
+  constructor(private readonly k: KwanzaService, private readonly ctx: TenantContext, private readonly prisma: PrismaService, private readonly audit: AuditService) {}
   private async tenant() {
     const schema = this.ctx.requireTenantSchema();
     const c = await this.prisma.company.findUnique({ where: { schemaName: schema } });
@@ -200,6 +203,14 @@ export class KwanzaAdminController {
   async createAssociate(@Body() d: NewAssociateDto) { return this.k.companyCreateAssociate((await this.tenant()).companyId, d); }
   @Get('associates/:id') @Roles(Role.STORE_MANAGER) @ApiOperation({ summary: 'Ficha do associado: dados, taxa de lucro e totais' })
   async associate(@Param('id') id: string) { const t = await this.tenant(); return this.k.companyAssociateDetail(t.companyId, t.schema, id); }
+  @Get('associates/:id/document') @Roles(Role.STORE_MANAGER) @ApiOperation({ summary: 'Documento de identidade do associado (só associados da empresa; fica registado)' })
+  async associateDocument(@Param('id') id: string, @CurrentUser() u: JwtPayload) {
+    const t = await this.tenant();
+    const r = await this.k.companyAssociateDocument(t.companyId, id);
+    // Dados pessoais: cada consulta fica OBRIGATORIAMENTE no registo de auditoria (se falhar, não se mostra).
+    await this.audit.record({ actorType: 'TENANT', actorId: u.sub ?? null, tenantSchema: t.schema, action: 'KWANZA_ID_DOCUMENT_VIEWED', entity: 'kwanza_associates', entityId: id });
+    return r;
+  }
   @Get('posts') @Roles(Role.STORE_MANAGER) @ApiOperation({ summary: 'Publicações dos associados com os produtos da empresa' })
   async posts() { return this.k.companyPosts((await this.tenant()).companyId); }
   @Patch('posts/:id') @Roles(Role.STORE_MANAGER) @ApiOperation({ summary: 'Tira/repõe a publicação no marketplace ou junta imagens' })
