@@ -274,22 +274,28 @@ export class MediaMigrationService implements OnModuleInit, OnModuleDestroy {
   private running: Promise<{ moved: number; skipped: number; scannedColumns: number; done: boolean }> | null = null;
   onModuleInit() {
     if (process.env.NODE_ENV === 'test') return;
+    // Ritmo adaptativo: 2 min enquanto houver ficheiros a mover; 30 min quando já não há
+    // (não varre a BD inteira a toda a hora). Os novos uploads já vão direto ao R2.
     const tick = async () => {
+      let moved = 0;
       try {
-        if (!(await this.r2.enabled())) return;
-        // Vários lotes seguidos enquanto houver o que mover (máx. ~5 min por ronda).
-        for (let i = 0; i < 12; i++) {
-          const r = await this.run();
-          if (r.moved) this.log.log(`R2 automático: ${r.moved} ficheiro(s) movido(s)`);
-          if (r.done || r.moved === 0) break;
+        if (await this.r2.enabled()) {
+          // Vários lotes seguidos enquanto houver o que mover (máx. 12 por ronda).
+          for (let i = 0; i < 12; i++) {
+            const r = await this.run();
+            moved += r.moved;
+            if (r.done || r.moved === 0) break;
+          }
+          if (moved) this.log.log(`R2 automático: ${moved} ficheiro(s) movido(s)`);
         }
       } catch (e) { this.log.warn(`R2 automático: ${e instanceof Error ? e.message : e}`); }
+      this.timer = setTimeout(() => { void tick(); }, moved > 0 ? 2 * 60_000 : 30 * 60_000);
+      this.timer.unref?.();
     };
-    this.timer = setInterval(() => { void tick(); }, 2 * 60_000);
+    this.timer = setTimeout(() => { void tick(); }, 30_000);
     this.timer.unref?.();
-    setTimeout(() => { void tick(); }, 30_000).unref?.();
   }
-  onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
+  onModuleDestroy() { if (this.timer) clearTimeout(this.timer); }
 
   /** Um lote. Se já houver um a correr (automático ou botão), espera por ele em vez de duplicar. */
   async run() {

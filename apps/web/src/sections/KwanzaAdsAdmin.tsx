@@ -38,7 +38,7 @@ function MediaStorage() {
         {f('accountId', 'Account ID')}{f('bucket', 'Bucket')}{f('publicBase', 'Endereço público (https://…)')}{f('accessKeyId', 'Access Key ID')}
         <div className="field"><label htmlFor="r2-secret">Secret Access Key{v?.hasSecret ? ' (definida)' : ''}</label><input id="r2-secret" type="password" autoComplete="new-password" value={secret} onChange={(e) => setSecret(e.target.value)} /></div>
       </div>
-      {v?.enabled ? <p className="muted" style={{ marginTop: 10 }}>Automático: todas as imagens, vídeos e documentos passam sozinhos para o R2 (os novos logo ao gravar; os antigos a cada 2 minutos), sem ser preciso carregar em nada.</p> : null}
+      {v?.enabled ? <p className="muted" style={{ marginTop: 10 }}>Automático: todas as imagens, vídeos e documentos passam sozinhos para o R2 (os novos logo ao gravar; os antigos em segundo plano, automaticamente), sem ser preciso carregar em nada.</p> : null}
       <div className="fx-actions">
         <button className="btn primary" disabled={busy} onClick={() => void save()}>Guardar</button>
         <button className="btn ghost" disabled={busy || !v?.hasSecret} onClick={() => void run(async () => { const r = await api.mediaStorage.test(); if (r.ok) toast.success(r.message); else toast.error(r.message); })}>Testar</button>
