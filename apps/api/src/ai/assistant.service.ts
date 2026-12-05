@@ -126,7 +126,7 @@ export class AssistantService {
    */
   private geminiList: { key: string; at: number; names: string[] } | null = null;
   private async geminiModels(key: string, want: RegExp, prefer: string[] = []): Promise<string[]> {
-    if (!this.geminiList || this.geminiList.key !== key || Date.now() - this.geminiList.at > 3_600_000) {
+    if (!this.geminiList || this.geminiList.key !== key || Date.now() - this.geminiList.at > (this.geminiList.names.length ? 3_600_000 : 60_000)) {
       const names: string[] = [];
       try {
         const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': key }, signal: AbortSignal.timeout(10_000) });
