@@ -1612,7 +1612,7 @@ function ShopRoute({ code, products, card, go, flash }: { code: string; products
           <ul className="kv-shop-stats"><li><b>{mine.length}</b> {mine.length === 1 ? 'produto' : 'produtos'}</li><li><b>{cats}</b> {cats === 1 ? 'categoria' : 'categorias'}</li>{off ? <li><b>{off}</b> com desconto</li> : null}{assoc ? <li><b>{assoc}</b> {assoc === 1 ? 'associado' : 'associados'}</li> : null}</ul>
         </div>
         <div className="kv-shop-act">
-          <label className="kv-shop-q"><I d={P.search} size={16} /><input type="search" value={st.q} onChange={(e) => setSt({ ...st, q: e.target.value, any: undefined })} placeholder={`Pesquisar em ${name}`} aria-label="Pesquisar nesta loja" /></label>
+          <label className="kv-shop-q"><I d={P.search} size={16} /><input type="search" value={st.q} onChange={(e) => setSt({ ...st, q: e.target.value, any: undefined })} placeholder={`Pesquisar em ${name}`} aria-label="Pesquisar nesta loja" onKeyDown={(e) => { if (e.key === 'Escape' && st.q) { e.preventDefault(); setSt({ q: '' }); } }} />{st.q ? <button type="button" className="kv-q-clear" onClick={() => setSt({ q: '' })} aria-label="Limpar pesquisa"><I d={P.close} size={16} /></button> : null}</label>
           <button type="button" className="kw-btn" onClick={share}><I d={P.share} size={16} /> Partilhar</button>
         </div>
       </section>
