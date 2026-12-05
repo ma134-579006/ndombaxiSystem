@@ -3,7 +3,7 @@ export const AUTHOR = 'Manuel Mbala Tomás Ndombaxi';
 /** Simbolo (carrinho + LPS), transparente — para espacos quadrados pequenos. */
 /** Base do build: `/` no site, `./` nas apps (módulo servido de subpasta). */
 const BASE = import.meta.env.BASE_URL || '/';
-export const LOGO_SRC = `${BASE}logo-mark.png`;
+export const LOGO_SRC = `${BASE}favicon.svg`; // símbolo (o nome aparece ao lado onde é usado)
 /** Logo completa (com "Vendas"), transparente — para cabecalhos e ecras onde cabe. */
 export const LOGO_WIDE = `${BASE}logo-horizontal.png`;
 /** Logótipo de fundo branco (512px) — para o círculo de processamento. */
