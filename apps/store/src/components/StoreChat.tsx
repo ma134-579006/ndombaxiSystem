@@ -45,7 +45,7 @@ export function StoreChat({ code }: { code: string }) {
   const scroller = useRef<HTMLDivElement | null>(null);
   const token = session?.token;
   const storeName = data?.settings.brand_name || data?.storeName || 'Loja';
-  const logo = data?.settings.logo_url || '/logo-mark.png';
+  const logo = data?.settings.logo_url || '/logo-mark.png?v=6';
   const phone = data?.settings.contact_phone || null;
   const email = data?.settings.contact_email || null;
 

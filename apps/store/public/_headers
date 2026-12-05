@@ -18,3 +18,16 @@
 
 /fonts/*
   Cache-Control: public, max-age=86400
+
+# Logótipos e ícones: o nome não muda quando o desenho muda → revalidar sempre
+# (antes ficavam 4 h na cache do browser e o logótipo novo não aparecia).
+/logo*
+  Cache-Control: public, max-age=0, must-revalidate
+/favicon*
+  Cache-Control: public, max-age=0, must-revalidate
+/apple-touch-icon*
+  Cache-Control: public, max-age=0, must-revalidate
+/app-icon*
+  Cache-Control: public, max-age=0, must-revalidate
+/kwanza-icon*
+  Cache-Control: public, max-age=0, must-revalidate
