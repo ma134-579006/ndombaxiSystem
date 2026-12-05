@@ -18,7 +18,7 @@ const IMAGE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 
 class VisualDto {
   @IsString() @MaxLength(2_000_000) @Matches(IMAGE, { message: 'Imagem inválida (JPEG, PNG ou WebP).' }) image!: string;
-  @IsOptional() @IsArray() @ArrayMaxSize(120) @IsString({ each: true }) @MaxLength(60, { each: true }) categories?: string[];
+  @IsOptional() @IsArray() @ArrayMaxSize(1000) @IsString({ each: true }) @MaxLength(200, { each: true }) categories?: string[];
 }
 
 const clean = (s: unknown, max = 60) => (typeof s === 'string' ? s.replace(/<[^>]*>/g, '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '');
@@ -55,7 +55,7 @@ export class KwanzaVisualService {
     const mine = this.byIp.get(ip) ?? 0;
     if (mine >= this.capIp) throw new HttpException('Atingiste o limite de pesquisas por imagem de hoje. Escreve o nome do produto.', HttpStatus.TOO_MANY_REQUESTS);
     if (this.used >= this.cap) throw new ServiceUnavailableException('A pesquisa por imagem atingiu o limite de hoje. Escreve o nome do produto.');
-    this.used++; this.byIp.set(ip, mine + 1);
+    this.used++; if (this.byIp.size > 100_000) this.byIp.clear(); this.byIp.set(ip, mine + 1);
     const system = 'És o motor de pesquisa por imagem de um marketplace de Angola (como o Google Lens). '
       + 'Identifica o PRODUTO principal da fotografia. Responde APENAS com JSON: '
       + '{"produto": "nome curto e comum do produto em português de Angola, 1 a 4 palavras", '
@@ -63,7 +63,7 @@ export class KwanzaVisualService {
       + '"categoria": "a categoria da lista que melhor serve, ou null"}. '
       + 'Se não for um produto, descreve o objeto principal. Não inventes marcas que não se vêem.';
     // As categorias entram no pedido à IA: só passam as de texto simples (letras, números e pontuação básica).
-    const safe = categories.filter((c) => /^[\p{L}\p{N} &,.()'/+-]+$/u.test(c));
+    const safe = categories.filter((c) => c.length <= 60 && /^[\p{L}\p{N} &,.()'/+-]+$/u.test(c));
     const user = `Categorias do catálogo: ${safe.slice(0, 120).join('; ') || '(nenhuma)'}`;
     let reply: string | null = null;
     // Prazo de 25 s que CANCELA mesmo o pedido à IA (e o failover), em vez de o deixar a correr e a custar.

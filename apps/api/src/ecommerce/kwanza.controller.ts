@@ -87,7 +87,8 @@ export class KwanzaPublicController {
     const key = loginKey(d.login);
     this.lock.check(key);
     try { const r = await this.k.login(d); this.lock.ok(key); return r; }
-    catch (e) { if (e instanceof UnauthorizedException) this.lock.fail(key); throw e; }
+    // Só conta SENHAS ERRADAS (não conta bloqueada, senha temporária expirada, 2FA…).
+    catch (e) { if (e instanceof UnauthorizedException && /senha errad/i.test(e.message)) this.lock.fail(key); throw e; }
   }
   @Throttle(LOGIN_THROTTLE) @Post('auth/recover') @ApiOperation({ summary: 'Pede o código para recuperar a senha (email)' })
   recover(@Body() d: RecoverDto) { return this.k.recoverRequest(d.login, d.via); }

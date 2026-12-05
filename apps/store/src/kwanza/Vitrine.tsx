@@ -53,7 +53,7 @@ export function LensButton({ cats, onResult, onError, className = '', paste = fa
       thumb = await shrink(file);
       if (id !== job.current) return;
       setBusy(thumb);
-      const r = await kw.visual(thumb, cats);
+      const r = await kw.visual(thumb, cats.filter((c) => c.length <= 60).slice(0, 120));
       if (id === job.current) onResult({ ...r, thumb });
     } catch (e) {
       if (id === job.current) onError(thumb ? (e instanceof Error && e.message ? e.message : 'Não consegui pesquisar pela imagem.') : 'Esta imagem não pôde ser lida. Usa JPG ou PNG.');
