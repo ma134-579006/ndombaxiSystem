@@ -563,3 +563,19 @@
 .kk-dark .kv-shop-id p, .kk-dark .kv-shop-stats { color: var(--kk-mut); }
 .kv-lens-cancel { margin-top: 12px; width: 100%; height: 40px; border: 1px solid #d5dbe9; border-radius: 10px; background: #fff; color: #141a33; font: inherit; font-weight: 600; cursor: pointer; }
 .kv-lens-cancel:hover, .kv-lens-cancel:focus-visible { background: #eef1ff; border-color: var(--kk-p, #1a24c4); }
+
+/* ── Campos de pesquisa do LPS Kwanza: sem o anel azul global da loja nem o «×» nativo do browser.
+      O foco vê-se na caixa inteira, com um contorno discreto na cor da marca. ── */
+.kk :is(.kk-search, .kv-find-q, .kv-shop-q) input:is(:focus, :focus-visible) { outline: 0; box-shadow: none; border: 0; }
+.kk :is(.kk-search, .kv-find-q, .kv-shop-q) input::-webkit-search-cancel-button,
+.kk :is(.kk-search, .kv-find-q, .kv-shop-q) input::-webkit-search-decoration { -webkit-appearance: none; appearance: none; display: none; }
+.kk .kk-search { transition: box-shadow .18s ease; }
+.kk .kk-search:focus-within { box-shadow: 0 0 0 3px rgba(240, 165, 0, .45); }
+.kk .kv-find label.kv-find-q:focus-within { box-shadow: 0 0 0 3px rgba(240, 165, 0, .55); }
+.kk .kv-shop-q:focus-within { border-color: #f0a500; box-shadow: 0 0 0 3px rgba(240, 165, 0, .2); }
+.kk .kk-head .kk-search .kv-q-clear { flex: none; width: 32px; height: 32px; margin: 0 2px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #8a93a6; display: grid; place-items: center; cursor: pointer; align-self: center; }
+.kk .kk-head .kk-search .kv-q-clear:hover { background: #f1f3f8; color: #2b3445; }
+.kk .kk-head .kk-search .kv-q-clear:focus-visible { outline: 2px solid #f0a500; outline-offset: 0; }
+.kk .kv-shop-q .kv-q-clear { flex: none; width: 28px; height: 28px; margin-right: -6px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #8a93a6; display: grid; place-items: center; cursor: pointer; }
+.kk .kv-shop-q .kv-q-clear:hover { background: #f1f3f8; color: #2b3445; }
+.kk .kv-shop-q .kv-q-clear:focus-visible { outline: 2px solid #f0a500; outline-offset: 0; }

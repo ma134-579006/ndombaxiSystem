@@ -7,12 +7,14 @@ import { prepare, rank } from './match';
 /** `any`: palavras vindas da pesquisa por imagem (basta uma bater). */
 export interface SearchState { q: string; cat?: string; promo?: boolean; any?: string[] }
 
-export function Search({ products, state, card, onState, popularity, group }: {
+export function Search({ products, state, card, onState, popularity, group, catMenu: showCatMenu = true }: {
   products: CatalogProduct[]; state: SearchState; card(p: CatalogProduct): React.ReactNode; onState(s: SearchState): void;
   /** Ordenação «Mais populares» (ex.: visualizações). */
   popularity?(p: CatalogProduct): number;
   /** Filtro extra por grupo (ex.: loja). */
   group?: { label: string; of(p: CatalogProduct): string };
+  /** Barra «Categorias» própria (falso quando o cabeçalho da página já a tem). */
+  catMenu?: boolean;
 }) {
   const allCats = useCategories(products);
   const [cats, setCats] = useState<string[]>(state.cat ? [state.cat] : []);
@@ -102,7 +104,7 @@ export function Search({ products, state, card, onState, popularity, group }: {
 
   return (
     <>
-      <div className="kw-subbar">
+      {showCatMenu ? <div className="kw-subbar">
         <div className="kw-container kw-subbar-in">
           <button className={`kw-catbtn${catMenu ? ' on' : ''}`} onClick={() => setCatMenu((v) => !v)} aria-expanded={catMenu}><I d={P.grid} size={16} /> Categorias <I d={P.next} size={14} /></button>
           {catMenu ? (
@@ -111,7 +113,7 @@ export function Search({ products, state, card, onState, popularity, group }: {
             </div>
           ) : null}
         </div>
-      </div>
+      </div> : null}
       <div className="kw-container kw-searchpage">
         <aside className={`kw-filters${drawer ? ' open' : ''}`} aria-label="Filtros">
           <div className="kw-filters-head"><b>Filtros</b><button className="kw-x" onClick={() => setDrawer(false)} aria-label="Fechar"><I d={P.close} size={18} /></button></div>
