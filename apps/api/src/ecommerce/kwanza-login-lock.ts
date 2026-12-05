@@ -21,3 +21,14 @@ export class LoginLock {
   }
   ok(login: string) { this.fails.delete(login); }
 }
+
+/**
+ * Chave da conta igual à do serviço (email em minúsculas; telefone só com dígitos e sem o 244/00244),
+ * para «923…», «+244 923…» e «00244923…» contarem como a MESMA conta.
+ */
+export function loginKey(login: string): string {
+  const l = (login ?? '').trim().toLowerCase();
+  if (l.includes('@')) return l;
+  const d = l.replace(/\D/g, '');
+  return `tel:${d.startsWith('00244') ? d.slice(5) : d.length > 9 && d.startsWith('244') ? d.slice(3) : d}`;
+}

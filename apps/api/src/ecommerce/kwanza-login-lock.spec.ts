@@ -1,4 +1,4 @@
-import { LoginLock } from './kwanza-login-lock';
+import { LoginLock, loginKey } from './kwanza-login-lock';
 
 describe('LoginLock (bloqueio por conta no LPS Kwanza)', () => {
   it('8 senhas erradas bloqueiam a conta 15 min; depois volta a aceitar', () => {
@@ -13,5 +13,10 @@ describe('LoginLock (bloqueio por conta no LPS Kwanza)', () => {
   it('entrada certa limpa a contagem', () => {
     const l = new LoginLock(3); for (let i = 0; i < 2; i++) l.fail('b'); l.ok('b'); l.fail('b'); l.fail('b');
     expect(() => l.check('b')).not.toThrow();
+  });
+  it('formatos diferentes do mesmo telefone contam como a mesma conta', () => {
+    expect(loginKey('923 456 789')).toBe(loginKey('+244923456789'));
+    expect(loginKey('00244923456789')).toBe(loginKey('923456789'));
+    expect(loginKey(' A@X.AO ')).toBe('a@x.ao');
   });
 });

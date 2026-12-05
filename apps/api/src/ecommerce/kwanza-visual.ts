@@ -74,6 +74,8 @@ export class KwanzaVisualService {
     } catch (e) {
       this.log.warn(`Pesquisa por imagem falhou: ${e instanceof Error ? e.message : 'erro'}`);
     } finally { clearTimeout(timer); }
+    // IA indisponível: a pessoa não perde a sua quota (o teto global mantém-se — o pedido pode ter custado).
+    if (!reply) this.byIp.set(ip, Math.max(0, (this.byIp.get(ip) ?? 1) - 1));
     if (!reply) throw new ServiceUnavailableException('A pesquisa por imagem está indisponível de momento. Tenta de novo ou escreve o nome do produto.');
     const r = parseVisual(reply, categories);
     if (!r) throw new BadRequestException('Não consegui reconhecer o produto. Tenta uma fotografia mais próxima e nítida.');
