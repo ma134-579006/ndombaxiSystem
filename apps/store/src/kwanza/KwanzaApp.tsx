@@ -193,7 +193,7 @@ export function KwanzaApp() {
     body = list === null ? <KLoader overlay={false} /> : <div className="kk-wrap kv-page"><section className="kv-sec"><SecHead icon={P.heart} title="Guardados" sub={`${mine.length} ${mine.length === 1 ? 'produto' : 'produtos'}`} />{mine.length ? <div className="kk-grid">{mine.map((p) => <div key={p.code}>{card(p)}</div>)}</div> : <div className="kk-empty">Ainda não guardou produtos</div>}</section></div>;
   }
   else if (route.n === 'claims') body = <div className="kk-page"><div className="kk-wrap"><Claims companies={[...new Map((list ?? []).map((l) => [l.companyCode, { code: l.companyCode, name: l.companyName }])).values()]} /></div></div>;
-  else if (route.n === 'search') body = list === null ? <KLoader overlay={false} /> : <div className="kk-page"><div className="kk-wrap"><>{route.s.any?.length && lensThumb ? <div className="kv-lens-head"><img src={lensThumb} alt="Imagem pesquisada" /><span><b>Pesquisa pela imagem</b><small>Produtos parecidos com a tua fotografia</small></span><button type="button" className="kw-btn" onClick={() => { setLensThumb(null); go({ n: 'search', s: { q: '' } }); }}>Limpar</button></div> : null}<Search products={products} state={route.s} card={card} onState={(s) => go({ n: 'search', s })} popularity={POP} group={BY_SHOP} /></></div></div>;
+  else if (route.n === 'search') body = list === null ? <KLoader overlay={false} /> : <div className="kk-page"><div className="kk-wrap"><>{route.s.any?.length && lensThumb ? <div className="kv-lens-head"><img src={lensThumb} alt="Imagem pesquisada" /><span><b>Pesquisa pela imagem</b><small>Produtos parecidos com a tua fotografia</small></span><button type="button" className="kw-btn" onClick={() => { setLensThumb(null); go({ n: 'search', s: { q: '' } }); }}>Limpar</button></div> : null}<Search products={products} state={route.s} card={card} onState={(s) => go({ n: 'search', s })} popularity={POP} group={BY_SHOP} catMenu={false} /></></div></div>;
   else if (route.n === 'shop') body = list === null ? <KLoader overlay={false} /> : <ShopRoute key={route.c} code={route.c} products={products} card={card} go={go} flash={flash} />;
   else if (route.n === 'product') body = <ProductRoute key={`${route.c}/${route.p}/${route.a ?? ''}/${route.q ?? ''}`} route={route} list={list} sess={sess} go={go} flash={flash} card={card} products={products} />;
   else if (PRIVATE.has(route.n) && sess && sess.associate.mustChangePassword) body = <FirstPassword token={sess.token} onDone={(token) => { const s = session.get(); if (s) { const n = { ...s, token, associate: { ...s.associate, mustChangePassword: false } }; session.set(n, !!localStorage.getItem('ndombaxi.kwanza.session')); setSess(n); } flash('Senha definida. Bem-vindo ao LPS Kwanza!'); }} />;
@@ -300,7 +300,8 @@ function Header({ sess, go, q, setQ, lens, route, cats, showCats, onCart, unread
         {/* Pesquisa automática ao escrever; a câmara pesquisa por imagem (tirar foto, escolher ou colar). */}
         <form className="kk-search" role="search" onSubmit={(e) => { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur(); }}>
           <I d={P.search} size={18} />
-          <input id="kk-q" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar produtos, marcas e muito mais…" aria-label="Pesquisar" enterKeyHint="search" autoComplete="off" />
+          <input id="kk-q" type="search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && q) { e.preventDefault(); setQ(''); } }} placeholder="Buscar produtos, marcas e muito mais…" aria-label="Pesquisar" enterKeyHint="search" autoComplete="off" />
+          {q ? <button type="button" className="kv-q-clear" onClick={() => { setQ(''); document.getElementById('kk-q')?.focus(); }} aria-label="Limpar pesquisa"><I d={P.close} size={16} /></button> : null}
           {lens}
         </form>
         {!sess ? <><button type="button" className="kv-enter" onClick={() => go({ n: 'login' })}><I d={P.user} size={16} /> Entrar</button><button type="button" className="kv-join" onClick={() => go({ n: 'register' })}>Criar conta</button></> : null}
@@ -1615,7 +1616,7 @@ function ShopRoute({ code, products, card, go, flash }: { code: string; products
           <button type="button" className="kw-btn" onClick={share}><I d={P.share} size={16} /> Partilhar</button>
         </div>
       </section>
-      {mine.length ? <Search products={mine} state={st} card={card} onState={setSt} popularity={POP} />
+      {mine.length ? <Search products={mine} state={st} card={card} onState={setSt} popularity={POP} catMenu={false} />
         : <div className="kw-empty"><p>Esta loja ainda não tem produtos publicados.</p><button className="kw-btn kw-btn-primary" onClick={() => go({ n: 'search', s: { q: '' } })}>Ver todos os produtos</button></div>}
     </div></div>
   );
