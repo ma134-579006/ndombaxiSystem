@@ -19,6 +19,24 @@ import { Role } from '../rbac/roles.enum';
  * do R2; enquanto não estiver lá, a loja usa o endereço da API.
  */
 const DATA = /^data:(image\/(png|jpe?g|webp|gif));base64,([A-Za-z0-9+/=\s]+)$/;
+/** Uploads de TODAS as apps: imagens comuns e PDF (nunca SVG/HTML — executariam no domínio público). */
+const UPLOAD = /^data:(image\/(?:png|jpe?g|webp|gif)|application\/pdf);base64,([A-Za-z0-9+/=\s]+)$/;
+/** Até 10 MB por ficheiro. */
+export const UPLOAD_MAX_BYTES = 10 * 1024 * 1024;
+
+/** Os primeiros bytes têm de bater certo com o tipo declarado (não se confia no cliente). */
+export function magicOk(mime: string, b: Buffer): boolean {
+  const s = (i: number, txt: string) => b.subarray(i, i + txt.length).toString('latin1') === txt;
+  switch (mime) {
+    case 'image/png': return b.length > 8 && b[0] === 0x89 && s(1, 'PNG');
+    case 'image/jpeg': case 'image/jpg': return b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+    case 'image/gif': return s(0, 'GIF8');
+    case 'image/webp': return s(0, 'RIFF') && s(8, 'WEBP');
+    case 'application/pdf': return s(0, '%PDF');
+    default: return false;
+  }
+}
+const EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'application/pdf': 'pdf' };
 export const mediaId = (src: string) => createHash('sha1').update(src).digest('hex');
 const sha256 = (d: string | Buffer) => createHash('sha256').update(d).digest('hex');
 const hmac = (k: string | Buffer, d: string) => createHmac('sha256', k).update(d).digest();
@@ -119,6 +137,42 @@ export class MediaR2Service {
     }
   }
 
+  /** Está ligado e configurado? (rápido: a configuração fica 60 s em memória) */
+  async enabled(): Promise<boolean> { return !!(await this.conf().catch(() => null)); }
+
+  /**
+   * Envia JÁ um upload (data URL) para o R2 e devolve o endereço público; `null` se o
+   * R2 estiver desligado, o ficheiro não for de um tipo aceite, ou o envio falhar
+   * (quem chama mantém então o original — nenhum upload se perde).
+   * O nome é o resumo do conteúdo: o mesmo ficheiro nunca é enviado duas vezes.
+   */
+  async upload(src: string): Promise<string | null> {
+    const m = UPLOAD.exec(src);
+    if (!m) return null;
+    const c = await this.conf().catch(() => null);
+    if (!c) return null;
+    const mime = m[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : m[1].toLowerCase();
+    const body = Buffer.from(m[2], 'base64');
+    if (body.length === 0 || body.length > UPLOAD_MAX_BYTES || !magicOk(mime, body)) return null;
+    const id = mediaId(src);
+    if (!this.loaded) {
+      for (const o of await this.prisma.mediaObject.findMany({ select: { id: true, name: true } })) this.known.set(o.id, o.name);
+      this.loaded = true;
+    }
+    const known = this.known.get(id);
+    if (known) return `${c.publicBase}/${known}`;
+    const name = `ficheiros/${id}.${EXT[mime] ?? 'bin'}`;
+    try {
+      await this.call(c, 'PUT', name, body, mime);
+      await this.prisma.mediaObject.upsert({ where: { id }, update: { name }, create: { id, name, mime, bytes: body.length } });
+      this.known.set(id, name);
+      return `${c.publicBase}/${name}`;
+    } catch (e) {
+      this.log.warn(`R2 (upload): ${e instanceof Error ? e.message : 'falhou'}`);
+      return null;
+    }
+  }
+
   /** Prepara a consulta: carrega os que já estão no R2. Devolve null quando está desligado. */
   async resolver(): Promise<((src: string) => string | null) | null> {
     const c = await this.conf().catch(() => null);
@@ -164,16 +218,70 @@ export class MediaR2Service {
   }
 }
 
+const ident = (s: string) => `"${s.replace(/"/g, '""')}"`;
+
+/**
+ * Passa para o R2 os ficheiros que JÁ estão embutidos na base de dados (data URL)
+ * e deixa lá só o endereço. Trabalha por lotes curtos (no máximo ~25 s ou 100
+ * ficheiros por chamada) — repetir até `done`. Só toca em colunas de texto.
+ */
+@Injectable()
+export class MediaMigrationService {
+  private readonly log = new Logger(MediaMigrationService.name);
+  constructor(private readonly prisma: PrismaService, private readonly r2: MediaR2Service) {}
+
+  async run() {
+    if (!(await this.r2.enabled())) throw new BadRequestException('Ligue primeiro o Cloudflare R2 (e teste).');
+    const t0 = Date.now();
+    const cols = await this.prisma.$queryRawUnsafe<{ s: string; t: string; c: string }[]>(
+      `SELECT c.table_schema AS s, c.table_name AS t, c.column_name AS c
+         FROM information_schema.columns c
+         JOIN information_schema.tables tb ON tb.table_schema = c.table_schema AND tb.table_name = c.table_name AND tb.table_type = 'BASE TABLE'
+        WHERE c.data_type = 'text' AND c.table_schema NOT IN ('pg_catalog', 'information_schema')
+          AND c.table_name NOT IN ('_prisma_migrations', 'sync_operations', 'audit_logs')`,
+    );
+    let moved = 0, skipped = 0, scanned = 0, cut = false;
+    for (const { s, t, c } of cols) {
+      if (moved >= 100 || Date.now() - t0 > 25_000) { cut = true; break; } // recusados não contam: nunca prende
+      scanned++;
+      const tbl = `${ident(s)}.${ident(t)}`, col = ident(c);
+      let rows: { id: string; v: string }[] = [];
+      try {
+        rows = await this.prisma.$queryRawUnsafe<{ id: string; v: string }[]>(
+          `SELECT ctid::text AS id, ${col} AS v FROM ${tbl} WHERE ${col} ~ '^data:(image/(png|jpe?g|webp|gif)|application/pdf);base64,' AND length(${col}) >= 4096 LIMIT 25`,
+        );
+      } catch (e) {
+        this.log.warn(`migração: ${s}.${t}.${c}: ${e instanceof Error ? e.message : e}`);
+        continue;
+      }
+      let movedHere = 0;
+      for (const r of rows) {
+        const url = await this.r2.upload(r.v);
+        if (!url) { skipped++; continue; }
+        await this.prisma.$executeRawUnsafe(`UPDATE ${tbl} SET ${col} = $1 WHERE ctid = $2::tid AND ${col} = $3`, url, r.id, r.v);
+        moved++; movedHere++;
+      }
+      // Há mais nesta coluna e alguma passou: a próxima chamada continua aqui. Se nenhuma
+      // passou (ficheiros recusados), segue para a coluna seguinte — nunca fica presa.
+      if (rows.length === 25 && movedHere > 0) { cut = true; break; }
+    }
+    // `skipped` = tipos não aceites (ex.: SVG) ou falha do R2: ficam como estão.
+    return { moved, skipped, scannedColumns: scanned, done: !cut && moved === 0 };
+  }
+}
+
 @ApiTags('super-admin')
 @ApiBearerAuth()
 @Roles(Role.SUPER_ADMIN)
 @Controller('super-admin/media-storage')
 export class MediaR2Controller {
-  constructor(private readonly r2: MediaR2Service) {}
+  constructor(private readonly r2: MediaR2Service, private readonly migration: MediaMigrationService) {}
   @Get() @ApiOperation({ summary: 'Armazenamento de imagens (Cloudflare R2)' })
   view() { return this.r2.view(); }
   @Put() @ApiOperation({ summary: 'Guarda a configuração (a chave secreta fica cifrada)' })
   save(@Body() d: R2SettingsDto, @CurrentUser() u: JwtPayload) { return this.r2.save(d, { id: u.sub, name: u.name ?? u.email }); }
   @Post('test') @ApiOperation({ summary: 'Testa a gravação e a leitura pública' })
   test() { return this.r2.test(); }
+  @Post('migrate') @ApiOperation({ summary: 'Move para o R2 os ficheiros antigos guardados na base de dados (um lote; repetir até done)' })
+  migrate() { return this.migration.run(); }
 }
