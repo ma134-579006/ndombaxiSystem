@@ -747,6 +747,31 @@ function shrinkJpeg(img: HTMLImageElement, max: number, limit: number): string |
   }
   return null;
 }
+/**
+ * PDF do documento → fotografia da 1.ª página (JPEG): os modelos de visão da IA leem imagens, não PDF.
+ * O PDF original continua a ser guardado; esta imagem serve só para a IA comparar com as Finanças.
+ */
+type PdfJs = typeof import('pdfjs-dist');
+let pdfjsP: Promise<PdfJs> | null = null;
+const loadPdfJs = (): Promise<PdfJs> => (pdfjsP ??= Promise.all([
+  import('pdfjs-dist/legacy/build/pdf') as unknown as Promise<PdfJs>,
+  import('pdfjs-dist/legacy/build/pdf.worker.min.js?url'),
+]).then(([lib, w]) => { lib.GlobalWorkerOptions.workerSrc = (w as { default: string }).default; return lib; })
+  .catch((e) => { pdfjsP = null; throw e; }));
+async function pdfFirstPage(file: File): Promise<HTMLImageElement> {
+  const lib = await loadPdfJs();
+  const doc = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  const page = await doc.getPage(1);
+  const v0 = page.getViewport({ scale: 1 });
+  const vp = page.getViewport({ scale: Math.min(4, 1800 / Math.max(v0.width, v0.height)) });
+  const cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+  const ctx = cv.getContext('2d'); if (!ctx) throw new Error('canvas');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+  await page.render({ canvasContext: ctx, viewport: vp }).promise;
+  void doc.destroy();
+  const img = new Image(); img.src = cv.toDataURL('image/jpeg', 0.92); await img.decode();
+  return img;
+}
 /** Regra de preenchimento com estado em tempo real (cinzento → verde ✓ / vermelho). */
 function Rule({ ok, touched, children }: { ok: boolean; touched: boolean; children: React.ReactNode }) {
   return <small className={`kv-rule${ok ? ' ok' : touched ? ' bad' : ''}`} aria-live="polite"><I d={ok ? P.check : touched ? P.close : P.info} size={13} />{children}</small>;
@@ -777,6 +802,7 @@ function Register({ onDone, go, cats }: { onDone(): void; go(r: Route): void; ca
     finally { setNifBusy(false); }
   };
   const undoNif = () => { setNifOk(null); setF((x) => ({ ...x, name: '' })); setNifErr(null); };
+  const pdfAi = useRef<Promise<string | undefined> | null>(null);
   const pickDoc = (file: File | undefined) => {
     setErr(null);
     if (!file) return;
@@ -786,7 +812,16 @@ function Register({ onDone, go, cats }: { onDone(): void; go(r: Route): void; ca
     const rd = new FileReader();
     rd.onload = () => {
       const url = String(rd.result);
-      if (pdf) { setDoc({ url, name: file.name, pdf }); return; }
+      if (pdf) {
+        setDoc({ url, name: file.name, pdf });
+        // A IA lê a 1.ª página como fotografia (sem isto o PDF não podia ser comparado com as Finanças).
+        pdfAi.current = pdfFirstPage(file).then((img) => {
+          const ai = shrinkJpeg(img, 1280, 170_000) ?? undefined;
+          if (ai) setDoc((d) => (d && d.url === url ? { ...d, ai } : d));
+          return ai;
+        }).catch(() => undefined);
+        return;
+      }
       const img = new Image();
       img.onload = () => {
         const ai = shrinkJpeg(img, 1280, 170_000);
@@ -825,7 +860,9 @@ function Register({ onDone, go, cats }: { onDone(): void; go(r: Route): void; ca
     if (cats.length && !likes.length) { setErr('Escolha pelo menos 1 categoria.'); return; }
     setErr(null); setBusy(true);
     try {
-      session.set(await kw.register({ name: f.name.trim(), phone: f.phone.replace(/\D/g, ''), email: f.email || undefined, password: f.password, taxId: f.nif.replace(/[\s.-]+/g, ''), province: f.province || undefined, municipality: f.municipality.trim() || undefined, interests: likes, document: doc!.url, documentAi: doc!.ai }));
+      // PDF: espera pela fotografia da 1.ª página (a IA compara-a com os dados das Finanças).
+      const ai = doc!.ai ?? (doc!.pdf && pdfAi.current ? await pdfAi.current : undefined);
+      session.set(await kw.register({ name: f.name.trim(), phone: f.phone.replace(/\D/g, ''), email: f.email || undefined, password: f.password, taxId: f.nif.replace(/[\s.-]+/g, ''), province: f.province || undefined, municipality: f.municipality.trim() || undefined, interests: likes, document: doc!.url, documentAi: ai }));
       onDone();
     } catch (er) { setErr(er instanceof ApiError ? er.message : 'Não foi possível criar a conta.'); }
     finally { setBusy(false); }
