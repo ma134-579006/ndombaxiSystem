@@ -39,6 +39,8 @@ export function Profile() {
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  // Só envia a foto quando o utilizador a mudou (uma foto que não carregou nunca apaga a guardada).
+  const photoChanged = useRef(false);
 
   useEffect(() => {
     api.branding().then(setBrand).catch(() => undefined);
@@ -55,13 +57,14 @@ export function Profile() {
   const onPhoto = (f?: File) => {
     if (!f) return;
     if (f.size > 1_800_000) { setErr('Imagem demasiado grande (máx. ~1,8 MB).'); return; }
-    void readFileProgress(f).then((data) => setPhoto(data));
+    void readFileProgress(f).then((data) => { photoChanged.current = true; setPhoto(data); });
   };
 
   const saveProfile = async () => {
     setErr(null); setBusy(true);
     try {
-      const r = await api.preferences.setProfile({ name: name.trim() || undefined, photoUrl: photo ?? undefined });
+      const r = await api.preferences.setProfile({ name: name.trim() || undefined, photoUrl: photoChanged.current ? photo : undefined });
+      photoChanged.current = false;
       if (r.photoUrl) setPhoto(r.photoUrl);
       rememberPhoto(user?.email, r.photoUrl ?? photo);
       window.dispatchEvent(new CustomEvent('lps:photo', { detail: r.photoUrl ?? photo }));

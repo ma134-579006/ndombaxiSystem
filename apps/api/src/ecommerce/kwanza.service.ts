@@ -810,7 +810,7 @@ export class KwanzaService implements OnModuleInit {
         "markupPct" = CASE WHEN NOT l."allowMarkup" THEN NULL ELSE NULLIF(LEAST(${want}::numeric, COALESCE(l."maxMarkupPct", 100)), 0) END,
         "updatedAt" = now()
       FROM jsonb_to_recordset(${keys}::jsonb) AS k(c text, p text), ${T('kwanza_listings')} l
-      WHERE f."associateId" = ${a.id}::uuid AND l."companyCode" = k.c AND l."productCode" = k.p
+      WHERE f."associateId" = ${a.id}::uuid AND f.status = 'APPROVED' AND l."companyCode" = k.c AND l."productCode" = k.p
         AND f."companyId" = l."companyId" AND f."productCode" = l."productCode"
       RETURNING f."markupPct" AS applied`);
     const capped = rows.filter((r) => r.applied != null && num(r.applied) < want).length;
