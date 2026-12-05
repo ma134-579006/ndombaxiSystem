@@ -120,6 +120,29 @@ export class AssistantService {
 
   /** Chave Gemini (quando o provedor CHAT é o endpoint Google) — permite voz
    *  e transcrição SEM provedores TTS/STT dedicados. */
+  /**
+   * Modelos Gemini que ESTA chave pode usar (o Google retira modelos às contas novas, ex.: gemini-2.5-flash).
+   * Lista em cache 1 h; `want` filtra (ex.: /tts/), `prefer` põe estes primeiro se existirem.
+   */
+  private geminiList: { key: string; at: number; names: string[] } | null = null;
+  private async geminiModels(key: string, want: RegExp, prefer: string[] = []): Promise<string[]> {
+    if (!this.geminiList || this.geminiList.key !== key || Date.now() - this.geminiList.at > (this.geminiList.names.length ? 3_600_000 : 60_000)) {
+      const names: string[] = [];
+      try {
+        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': key }, signal: AbortSignal.timeout(10_000) });
+        if (r.ok) for (const m of ((await r.json()) as { models?: { name?: string; supportedGenerationMethods?: string[] }[] }).models ?? []) {
+          if (m.name && (m.supportedGenerationMethods ?? ['generateContent']).includes('generateContent')) names.push(m.name.replace(/^models\//, ''));
+        }
+      } catch { /* sem lista: usa os nomes conhecidos */ }
+      this.geminiList = { key, at: Date.now(), names };
+    }
+    const avail = this.geminiList.names.filter((n) => want.test(n));
+    const first = prefer.filter((n) => !this.geminiList!.names.length || avail.includes(n));
+    // Mais recentes primeiro (3.5 antes de 2.5…), sem os «preview» antigos à frente.
+    const rest = avail.filter((n) => !first.includes(n)).sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+    return [...new Set([...first, ...rest])];
+  }
+
   private async geminiKey(): Promise<string | null> {
     const r = await this.cfg.resolveForCapability('CHAT');
     return r?.apiKey && r.provider.baseUrl.includes('googleapis') ? r.apiKey : null;
@@ -148,7 +171,8 @@ export class AssistantService {
     // Gemini (googleapis) NÃO tem /audio/speech (dava 404) → TTS nativo do Gemini.
     const key = (resolved?.provider.baseUrl.includes('googleapis') ? resolved.apiKey : null) ?? await this.geminiKey();
     if (!key) throw new BadRequestException('Nenhum provedor de IA com capacidade TTS está configurado.');
-    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent', {
+    const ttsModel = (await this.geminiModels(key, /tts/i, ['gemini-2.5-flash-preview-tts']))[0] ?? 'gemini-2.5-flash-preview-tts';
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${ttsModel}:generateContent`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({
@@ -180,7 +204,9 @@ export class AssistantService {
     if (!key) throw new BadRequestException('Nenhum provedor de IA com capacidade STT está configurado.');
     const mt = (mimeType ?? 'audio/webm').split(';')[0];
     let lastStatus = 0;
-    for (const model of ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash']) {
+    const chatModel = resolved?.provider.baseUrl.includes('googleapis') ? resolved.provider.model : (await this.cfg.resolveForCapability('CHAT'))?.provider.model;
+    const sttModels = (await this.geminiModels(key, /^gemini-[\d.]+-flash(-lite)?$/i, [chatModel ?? '', 'gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-2.5-flash'].filter(Boolean))).slice(0, 4);
+    for (const model of sttModels.length ? sttModels : ['gemini-3.5-flash-lite', 'gemini-2.5-flash']) {
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-goog-api-key': key },

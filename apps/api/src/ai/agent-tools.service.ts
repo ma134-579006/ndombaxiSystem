@@ -431,7 +431,7 @@ export class AgentToolsService {
       return { result: 'Geração de imagens precisa do provedor Gemini configurado no painel de IA.' };
     }
     // descobre os modelos de imagem REALMENTE disponíveis nesta chave
-    let candidates = ['gemini-2.5-flash-image', 'gemini-2.5-flash-image-preview', 'gemini-2.0-flash-preview-image-generation'];
+    let candidates = ['gemini-3.5-flash-image', 'gemini-2.5-flash-image', 'gemini-2.5-flash-image-preview', 'gemini-2.0-flash-preview-image-generation'];
     try {
       const ml = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', {
         headers: { 'x-goog-api-key': resolved.apiKey }, signal: AbortSignal.timeout(15_000),
