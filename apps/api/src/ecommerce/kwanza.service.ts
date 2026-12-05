@@ -761,21 +761,27 @@ export class KwanzaService implements OnModuleInit {
    * juntam-se numa só sincronização.
    */
   private readonly pendingSync = new Map<string, NodeJS.Timeout>();
+  private readonly lastSync = new Map<string, number>();
   scheduleSyncBySchema(schema: string) {
     if (this.pendingSync.has(schema)) return;
+    // ~2 s depois da alteração, mas no máximo uma sincronização por empresa a cada 30 s
+    // (o caixa a sincronizar sem parar não pode recarregar o catálogo a toda a hora).
+    const wait = Math.max(2000, (this.lastSync.get(schema) ?? 0) + 30_000 - Date.now());
     const t = setTimeout(() => {
       this.pendingSync.delete(schema);
+      this.lastSync.set(schema, Date.now());
       void (async () => {
         const c = await this.prisma.company.findUnique({ where: { schemaName: schema } });
         if (c) await this.syncCompany(c.id);
       })().catch((e) => this.log.warn(`sync em tempo real: ${(e as Error).message}`));
-    }, 2000);
+    }, wait);
     t.unref?.();
     this.pendingSync.set(schema, t);
   }
 
   /** Publica/despublica MUITAS afiliações aprovadas numa só operação (mantém imagens, texto e preço). */
-  async publishMany(a: AssociateRow, items: { companyCode: string; productCode: string }[], published: boolean) {
+  async publishMany(a: AssociateRow, raw: { companyCode: string; productCode: string }[], published: boolean) {
+    const items = [...new Map(raw.map((x) => [`${x.companyCode}::${x.productCode}`, x])).values()]; // sem repetidos
     if (!items.length) return { ok: 0, skipped: 0 };
     const keys = JSON.stringify(items.map((x) => ({ c: x.companyCode, p: x.productCode })));
     const n = await this.prisma.$executeRaw(Prisma.sql`
@@ -789,12 +795,14 @@ export class KwanzaService implements OnModuleInit {
   }
 
   /** Afilia a MUITOS produtos numa só operação (aberta = aprovada; restrita = pedido; «da casa» = aprovada). */
-  async affiliateMany(a: AssociateRow, items: { companyCode: string; productCode: string }[]) {
+  async affiliateMany(a: AssociateRow, raw: { companyCode: string; productCode: string }[]) {
+    // Sem repetidos: o mesmo produto duas vezes no lote fazia falhar o pedido inteiro (ON CONFLICT).
+    const items = [...new Map(raw.map((x) => [`${x.companyCode}::${x.productCode}`, x])).values()];
     if (!items.length) return [];
     const keys = JSON.stringify(items.map((x) => ({ c: x.companyCode, p: x.productCode })));
     // 1) os produtos pedidos que existem no marketplace (um só pedido à BD)
     const found = await this.prisma.$queryRaw<{ companyId: string; companyCode: string; productCode: string }[]>(Prisma.sql`
-      SELECT l."companyId"::text AS "companyId", l."companyCode", l."productCode"
+      SELECT DISTINCT l."companyId"::text AS "companyId", l."companyCode", l."productCode"
       FROM jsonb_to_recordset(${keys}::jsonb) AS k(c text, p text)
       JOIN ${T('kwanza_listings')} l ON l."companyCode" = k.c AND l."productCode" = k.p AND l.active = TRUE`);
     if (!found.length) return items.map((it) => ({ companyCode: it.companyCode, productCode: it.productCode, error: 'Produto indisponível no marketplace.' }));

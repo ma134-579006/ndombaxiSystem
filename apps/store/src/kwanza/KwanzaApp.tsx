@@ -1144,7 +1144,7 @@ function Market({ products, go, banner, token, me, flash, mine }: { products: MP
         const fresh = publish ? await kw.affiliations(token) : [];
         target = fresh.filter((a) => pick.has(`${a.companyCode}::${a.productCode}`) && a.status === 'APPROVED' && !a.published);
       }
-      if (publish || mine) { const r = await publishAll(target); if (r.ok) out.push(`${r.ok} publicado${r.ok > 1 ? 's' : ''}`); if (r.bad) out.push(`${r.bad} por publicar (a aguardar a empresa ou indisponíveis)`); }
+      if (publish || mine) { const r = await publishAll(target); if (r.ok) out.push(`${r.ok} publicado${r.ok > 1 ? 's' : ''}`); if (r.bad) out.push(`${r.bad} por publicar (a aguardar a empresa, tirados pela empresa ou indisponíveis)`); }
       flash(out.join(' · ') || 'Feito');
       setPick(new Set());
     } catch (e) { flash(e instanceof ApiError ? e.message : 'Não foi possível'); } finally { setProg(''); setBusy(false); await loadAffs(); }
