@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, HttpException, HttpStatus, Injectable, Ip, Logger, Post, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpException, HttpStatus, Injectable, Ip, Logger, Post, ServiceUnavailableException } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { ArrayMaxSize, IsArray, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
@@ -49,6 +49,16 @@ export class KwanzaVisualService {
   private byIp = new Map<string, number>();
   constructor(private readonly cfg: AiConfigService, private readonly ai: AiProviderClient) {}
 
+  /** Há IA com capacidade CHAT configurada? Sem ela o site esconde a câmara (nunca um botão que falha). */
+  async available(): Promise<boolean> {
+    // Só lê a configuração (sem chamar a IA), com cache de 60 s: o pedido é público.
+    if (this.avail && Date.now() - this.avail.at < 60_000) return this.avail.ok;
+    const ok = (await this.cfg.resolveAllForCapability('CHAT').catch(() => [])).length > 0;
+    this.avail = { ok, at: Date.now() };
+    return ok;
+  }
+  private avail: { ok: boolean; at: number } | null = null;
+
   async identify(image: string, categories: string[] = [], ip = ''): Promise<VisualResult> {
     const today = new Date(Date.now() + 3_600_000).toISOString().slice(0, 10); // Angola = UTC+1
     if (today !== this.day) { this.day = today; this.used = 0; this.byIp = new Map(); }
@@ -88,6 +98,9 @@ export class KwanzaVisualService {
 @Controller('kwanza')
 export class KwanzaVisualController {
   constructor(private readonly v: KwanzaVisualService) {}
+
+  @Get('market/visual') @ApiOperation({ summary: 'A pesquisa por imagem está disponível?' })
+  async status() { return { available: await this.v.available() }; }
 
   // Aberto a clientes sem conta, por isso com limite por IP (cada pedido custa uma chamada à IA).
   @Throttle({ default: { limit: 8, ttl: 60_000 } })

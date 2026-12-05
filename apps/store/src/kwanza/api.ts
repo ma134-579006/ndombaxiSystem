@@ -64,6 +64,7 @@ export const session = {
 const e = encodeURIComponent;
 export const kw = {
   market: (t?: string) => request<Listing[]>('GET', '/kwanza/market', undefined, t),
+  visualStatus: () => request<{ available: boolean }>('GET', '/kwanza/market/visual'),
   /** Pesquisa por imagem: a IA diz que produto é (a fotografia não é guardada). */
   visual: (image: string, categories: string[]) => request<{ query: string; keywords: string[]; category: string | null }>('POST', '/kwanza/market/visual', { image, categories }),
   view: (c: string, p: string) => request<{ ok: true }>('POST', `/kwanza/market/${e(c)}/${e(p)}/view`),
