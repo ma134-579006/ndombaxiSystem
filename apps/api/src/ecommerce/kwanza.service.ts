@@ -815,7 +815,7 @@ export class KwanzaService implements OnModuleInit {
       RETURNING f."markupPct" AS applied`);
     const capped = rows.filter((r) => r.applied != null && num(r.applied) < want).length;
     const blocked = want > 0 ? rows.filter((r) => r.applied == null).length : 0;
-    return { ok: rows.length, capped, blocked, skipped: items.length - rows.length };
+    return { ok: rows.length - blocked, capped, blocked, skipped: items.length - rows.length };
   }
 
   /** Afilia a MUITOS produtos numa só operação (aberta = aprovada; restrita = pedido; «da casa» = aprovada). */
