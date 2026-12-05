@@ -211,7 +211,6 @@
 .kv-hero-bg.art { background: #0a2458; }
 .kv-hero-bg.art img.side { position: absolute; right: 0; top: 0; width: 52%; height: 100%; object-fit: cover; opacity: .5; }
 .kv-hero::before { background: linear-gradient(90deg, #04133a 0%, rgba(4, 19, 58, .94) 34%, rgba(4, 19, 58, .34) 78%, rgba(4, 19, 58, .2) 100%); }
-.kv-arcs { position: absolute; left: -40px; bottom: -40px; width: 260px; height: 260px; color: rgba(255, 255, 255, .07); stroke-width: 7; z-index: -1; }
 .kv-hero-in { max-width: 730px; gap: 14px; }
 .kv-hero h1 { font-size: 24px; font-size: clamp(20px, 2.3vw, 28px); font-weight: 700; letter-spacing: -.4px; }
 .kv-find { background: rgba(255, 255, 255, .62); padding: 14px; box-shadow: 0 8px 16px rgba(0, 0, 0, .16); }

@@ -210,7 +210,8 @@
 .kw-card-imgbtn { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; padding: 0; background: none; display: block; }
 .kw-card-img .kw-pic { width: 100%; height: 100%; object-fit: cover; transition: transform .5s ease; }
 .kw-card:hover .kw-card-img .kw-pic { transform: scale(1.05); }
-.kw-pic-ph { display: grid; place-items: center; font-size: 42px; font-weight: 900; color: #fff; background: linear-gradient(135deg, #6c7cff, #1a24c4); width: 100%; height: 100%; }
+.kw-pic-ph { display: grid; place-items: center; color: #a3acbb; background: linear-gradient(180deg, #f6f7f9, #eceef2); width: 100%; height: 100%; }
+.kw-pic-ph svg { width: 34%; max-width: 72px; height: auto; }
 .kw-card-cart { position: absolute; top: 8px; left: 8px; width: 32px; height: 32px; border-radius: 50%; border: 0; background: rgba(51,51,51,.8); color: #fff; display: grid; place-items: center; z-index: 2; transition: background .2s, transform .2s; }
 .kw-card-cart:hover:not(:disabled) { background: var(--kw-p); transform: scale(1.1); }
 .kw-card-cart:active:not(:disabled) { transform: scale(.92); }

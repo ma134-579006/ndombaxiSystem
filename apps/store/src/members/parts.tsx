@@ -89,7 +89,7 @@ export function Pic({ p, className = '' }: { p: CatalogProduct; className?: stri
   const [broken, setBroken] = useState(false);
   return p.imageUrl && !broken
     ? <img className={`kw-pic ${className}`} src={p.imageUrl} alt={p.name} loading="lazy" decoding="async" onError={() => setBroken(true)} />
-    : <div className={`kw-pic kw-pic-ph ${className}`} aria-hidden="true">{p.name.slice(0, 1).toUpperCase()}</div>;
+    : <div className={`kw-pic kw-pic-ph ${className}`} aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"><path d="M6 7h12l-1 13H7L6 7z" /><path d="M9 7V6a3 3 0 0 1 6 0v1" /></svg></div>;
 }
 
 /* ───────────── cartão de produto (desenho do Kikolo, cor da marca azul) ───────────── */

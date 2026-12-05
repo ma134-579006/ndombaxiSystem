@@ -441,12 +441,13 @@ function Home({ products, cats, own, ads, adGo, go, card, buyer }: {
   card(p: CatalogProduct, hot?: boolean): React.ReactNode; buyer: boolean;
 }) {
   const list = products ?? [];
-  const promos = useMemo(() => list.filter((p) => off(p.listing) > 0).slice(0, 18), [list]);
-  const top = useMemo(() => [...list].sort((a, b) => (b.sold ?? 0) - (a.sold ?? 0)).slice(0, 18), [list]);
+  const promos = useMemo(() => list.filter((p) => off(p.listing) > 0).sort((a, b) => Number(!!b.imageUrl) - Number(!!a.imageUrl)).slice(0, 18), [list]);
+  // Montra: primeiro os que têm fotografia (aspeto profissional), depois os mais vendidos.
+  const top = useMemo(() => [...list].sort((a, b) => Number(!!b.imageUrl) - Number(!!a.imageUrl) || (b.sold ?? 0) - (a.sold ?? 0)).slice(0, 18), [list]);
   const companies = useMemo(() => { const m = new Map<string, { name: string; n: number; img: MP }>(); for (const p of list) { const c = m.get(p.listing.companyCode); if (c) c.n++; else m.set(p.listing.companyCode, { name: p.listing.companyName, n: 1, img: p }); } return [...m.entries()].map(([code, c]) => ({ code, ...c })).sort((a, b) => b.n - a.n); }, [list]);
   const [shown, sentinel] = useInfinite(list.length, 24, list.length);
   useReveal(`${list.length}-${shown}`);
-  const dayItems = useMemo(() => dayShuffle(list).slice(0, 18), [list]);
+  const dayItems = useMemo(() => { const d = dayShuffle(list); return [...d.filter((p) => !!p.imageUrl), ...d.filter((p) => !p.imageUrl)].slice(0, 18); }, [list]);
   const [hh, mm, ss] = useDayLeft();
   const all = () => go({ n: 'search', s: { q: '' } });
   const follow = (a: PlatformAd) => () => { if (a.link.startsWith('#/')) go(parse(a.link)); else if (a.link) window.open(a.link, '_blank', 'noopener'); else all(); };

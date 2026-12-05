@@ -33,7 +33,6 @@ export function HeroSearch({ slides, cats, popular, onSearch }: { slides: HeroSl
           {s.image && (k === i || k === (i + 1) % slides.length || k === (i + slides.length - 1) % slides.length) ? <img src={s.image} alt="" /> : null}
         </div>
       ))}
-      <svg className="kv-arcs" viewBox="0 0 260 260" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="60" cy="200" r="50" /><circle cx="60" cy="200" r="84" /><circle cx="60" cy="200" r="118" /><circle cx="60" cy="200" r="152" /></svg>
       <div className="kv-hero-in">
         <h1>Compra às lojas de Angola, <em>num só sítio</em>.</h1>
         <form className="kv-find" role="search" onSubmit={(e) => { e.preventDefault(); onSearch(q.trim(), cat || undefined); }}>
@@ -211,6 +210,8 @@ export function PassField({ value, onChange, autoComplete }: { value: string; on
 
 /* ───────────── guardados (neste aparelho) ───────────── */
 export const PHOTOS: HeroSlide[] = [
+  { id: 'namibe-porto', image: '/kwanza-fotos/namibe-porto.jpg', caption: 'Porto comercial de Moçâmedes · Paulo César Santos, CC0', href: 'https://commons.wikimedia.org/wiki/File:Commercial_port_of_Namibe,_2009.JPG' },
+  { id: 'namibe-marginal', image: '/kwanza-fotos/namibe-marginal.jpg', caption: 'Marginal de Moçâmedes · Paulo César Santos, CC0', href: 'https://commons.wikimedia.org/wiki/File:Marginal_of_Namibe.JPG' },
   { id: 'namibe-baia', image: '/kwanza-fotos/namibe-baia.jpg', caption: 'Baía de Moçâmedes · David Stanley, CC BY 2.0', href: 'https://commons.wikimedia.org/wiki/File:Namibe_Waterfront_(19432713306).jpg' },
   { id: 'namibe-cinema', image: '/kwanza-fotos/namibe-cinema.jpg', caption: 'Cine Moçâmedes · Anatoly Tkachuk, CC BY-SA 4.0', href: 'https://commons.wikimedia.org/wiki/File:Cinema_in_Namibe,_Angola.jpg' },
   { id: 'baia', image: '/kwanza-fotos/baia-luanda.jpg', caption: 'Baía de Luanda · Fabio Vanin, CC BY-SA 3.0', href: 'https://commons.wikimedia.org/wiki/File:Marginal_Avenida_4_de_Fevreiro_Luanda_March_2013_05_(cropped).JPG' },
