@@ -92,6 +92,7 @@ export class AiConfigService {
 
   async updateProvider(id: string, dto: UpdateAiProviderDto): Promise<SafeAiProvider> {
     await this.requireProvider(id);
+    this.pausedUntil.delete(id); // provedor corrigido no painel → sai da pausa já
     const updated = await this.prisma.aiProvider.update({
       where: { id },
       data: {
@@ -171,13 +172,16 @@ export class AiConfigService {
   /**
    * Regista uma falha de um provedor. Quota/limite (429, RESOURCE_EXHAUSTED, «rate limit», «free limit»,
    * 402) → pausa: 1 min se for limite por minuto, 30 min nos restantes (quota diária). Chave inválida
-   * (401/403) → 6 h. Outros erros (rede, 5xx) não pausam.
+   * (401/403) → 1 h. Outros erros (rede, 5xx) não pausam.
    */
   notePaused(providerId: string, err: unknown): void {
     const m = err instanceof Error ? err.message : String(err ?? '');
     let ms = 0;
-    if (/\b(429|402)\b|quota|resource.?exhausted|rate.?limit|free.?limit|too many requests/i.test(m)) ms = /per.?minute|por minuto|rpm|retry in \d+(\.\d+)?s|retry after \d+s/i.test(m) ? 60_000 : 30 * 60_000;
-    else if (/\b(401|403)\b|invalid.?api.?key|unauthori[sz]ed|permission/i.test(m)) ms = 6 * 3_600_000;
+    // Só o código HTTP que o provedor devolveu («Provedor de IA respondeu 429…») ou mensagens claras de quota.
+    const status = Number(m.match(/respondeu (\d{3})/)?.[1] ?? 0);
+    if (status === 429 || status === 402 || /resource.?exhausted|exceeded your current quota|quota (exceeded|esgotad)|free.?limit|rate.?limit(ed| exceeded| reached)/i.test(m)) {
+      ms = /per.?minute|por minuto|retry in \d+(\.\d+)?s|retry after \d+s/i.test(m) ? 60_000 : 30 * 60_000;
+    } else if (status === 401 || status === 403) ms = 3_600_000; // chave inválida: 1 h (limpa-se ao corrigir o provedor no painel)
     if (!ms) return;
     this.pausedUntil.set(providerId, Date.now() + ms);
     this.logger.warn(`Provedor de IA ${providerId} em pausa ${Math.round(ms / 60_000)} min (${m.slice(0, 120)})`);
