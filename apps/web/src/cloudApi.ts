@@ -108,9 +108,10 @@ export function watchCloudApi(current: () => string, onChange: (next: string) =>
       if (a?.ok && a.project && a.project !== known) { try { localStorage.setItem(FP_KEY, a.project); } catch { /* sem armazenamento */ } }
       const next = pickCloudApi(h, a?.ok && a.project ? a.project : known);
       if (!next || next === current()) { streak = null; return; }
-      // Sair de um servidor em baixo: já. Voltar ao preferido (Render): só após 2 verificações seguidas boas.
-      const curOk = h[current()]?.ok === true;
-      if (curOk && CLOUD_APIS.indexOf(next) < CLOUD_APIS.indexOf(current())) {
+      // Trocar só após 2 verificações seguidas a pedir a MESMA troca: voltar ao preferido (Render) e também
+      // sair de um servidor que falhou uma vez (ex.: arranque a frio do Render > 8 s) — sem oscilações.
+      // Exceção: o servidor atual não está na lista (endereço antigo) → troca já.
+      if (CLOUD_APIS.includes(current())) {
         streak = streak?.to === next ? { to: next, n: streak.n + 1 } : { to: next, n: 1 };
         if (streak.n < 2) return;
       }
