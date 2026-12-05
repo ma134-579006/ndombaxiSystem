@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Injectable, Logger, Post, Put } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Injectable, Logger, OnModuleDestroy, OnModuleInit, Post, Put } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { IsBoolean, IsOptional, IsString, MaxLength } from 'class-validator';
@@ -261,11 +261,44 @@ const ident = (s: string) => `"${s.replace(/"/g, '""')}"`;
  * ficheiros por chamada) — repetir até `done`. Só toca em colunas de texto.
  */
 @Injectable()
-export class MediaMigrationService {
+export class MediaMigrationService implements OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger(MediaMigrationService.name);
   constructor(private readonly prisma: PrismaService, private readonly r2: MediaR2Service) {}
 
+  /**
+   * REGRA PERMANENTE: sem intervenção humana. Com o R2 ligado, o servidor procura sozinho
+   * (a cada 2 min) ficheiros que ainda estejam na base de dados — de qualquer origem — e
+   * move-os para o R2, lote a lote, até não sobrar nenhum. O botão é só para forçar já.
+   */
+  private timer: NodeJS.Timeout | null = null;
+  private running: Promise<{ moved: number; skipped: number; scannedColumns: number; done: boolean }> | null = null;
+  onModuleInit() {
+    if (process.env.NODE_ENV === 'test') return;
+    const tick = async () => {
+      try {
+        if (!(await this.r2.enabled())) return;
+        // Vários lotes seguidos enquanto houver o que mover (máx. ~5 min por ronda).
+        for (let i = 0; i < 12; i++) {
+          const r = await this.run();
+          if (r.moved) this.log.log(`R2 automático: ${r.moved} ficheiro(s) movido(s)`);
+          if (r.done || r.moved === 0) break;
+        }
+      } catch (e) { this.log.warn(`R2 automático: ${e instanceof Error ? e.message : e}`); }
+    };
+    this.timer = setInterval(() => { void tick(); }, 2 * 60_000);
+    this.timer.unref?.();
+    setTimeout(() => { void tick(); }, 30_000).unref?.();
+  }
+  onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
+
+  /** Um lote. Se já houver um a correr (automático ou botão), espera por ele em vez de duplicar. */
   async run() {
+    if (this.running) return this.running;
+    this.running = this.batch().finally(() => { this.running = null; });
+    return this.running;
+  }
+
+  private async batch() {
     if (!(await this.r2.enabled())) throw new BadRequestException('Ligue primeiro o Cloudflare R2 (e teste).');
     const t0 = Date.now();
     const cols = await this.prisma.$queryRawUnsafe<{ s: string; t: string; c: string }[]>(

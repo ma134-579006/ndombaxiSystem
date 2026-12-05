@@ -501,7 +501,7 @@ function Home({ products, cats, own, ads, adGo, go, card, buyer }: {
             {promos.length >= 4 ? null : <p className="kv-count">Muda em <b>{hh}</b> : <b>{mm}</b> : <b>{ss}</b></p>}
             <KShelf items={promos.length >= 4 ? promos : dayItems} render={(p) => card(p)} />
           </section>
-          <section className="kv-sec kw-reveal"><SecHead icon={P.bag} title="Lojas em destaque" sub="Empresas no LPS Kwanza" /><Shops items={companies.slice(0, 12)} onPick={(q) => go({ n: 'search', s: { q } })} /></section>
+          <section className="kv-sec kw-reveal"><SecHead icon={P.bag} title="Lojas em destaque" sub="Empresas no LPS Kwanza" /><Shops items={companies.slice(0, 12).map((c) => ({ ...c, logo: `${API_URL}/kwanza/media/c/${encodeURIComponent(c.code)}` }))} onPick={(q) => go({ n: 'search', s: { q } })} /></section>
           <section className="kv-sec"><SecHead icon={P.clock} title="Produtos recentes" sub="Publicados há menos tempo" more={all} />
             <div className="kk-grid">{list.slice(0, shown).map((p) => <div key={p.code}>{card(p)}</div>)}</div>
             {shown < list.length ? <div ref={sentinel} className="kk-more-load"><KLoader overlay={false} /></div> : null}
