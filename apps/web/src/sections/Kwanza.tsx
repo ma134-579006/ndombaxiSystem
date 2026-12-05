@@ -434,7 +434,8 @@ function Posts({ onChat }: { onChat(id: string): void }) {
   const toggle = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const setPub = async (ids: string[], published: boolean) => {
     if (!published && !(await confirmDialog({ message: `Tirar ${ids.length === 1 ? 'esta publicação' : `${ids.length} publicações`} do marketplace? O associado não a pode voltar a publicar sem a sua autorização.` }))) return;
-    try { for (const id of ids) await api.kwanza.updatePost(id, { published }); toast.success(published ? 'Publicação reposta no marketplace' : 'Publicação tirada do marketplace'); setSel(new Set()); await load(); }
+    if (!ids.length) { toast.warning('Nada para repor: só se repõe o que a empresa tirou.'); return; }
+    try { for (const id of ids) await api.kwanza.updatePost(id, { published }); toast.success(published ? 'Reposto (fica no marketplace se o associado o tinha publicado)' : 'Publicação tirada do marketplace'); setSel(new Set()); await load(); }
     catch (e) { setError(e instanceof ApiError ? e.message : 'Falhou.'); }
   };
   const addImages = async (p: KPost, files: FileList | null) => {
@@ -458,7 +459,7 @@ function Posts({ onChat }: { onChat(id: string): void }) {
         <input className="vd-in" placeholder="Procurar produto ou associado…" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: '1 1 220px', minWidth: 0 }} />
         {sel.size ? <span style={{ display: 'flex', gap: 8 }}>
           <button className="vd-btn danger sm" onClick={() => void setPub([...sel], false)}>Tirar do marketplace ({sel.size})</button>
-          <button className="vd-btn outline sm" onClick={() => void setPub([...sel], true)}>Repor ({sel.size})</button>
+          <button className="vd-btn outline sm" onClick={() => void setPub([...sel].filter((id) => rows.find((r) => r.id === id)?.companyHidden), true)}>Repor ({[...sel].filter((id) => rows.find((r) => r.id === id)?.companyHidden).length})</button>
         </span> : null}
       </div>
       {error ? <div className="vd-err">{error}</div> : null}
@@ -493,7 +494,7 @@ function Posts({ onChat }: { onChat(id: string): void }) {
                 <div className="kz-acts" style={{ flexWrap: 'wrap' }}>
                   {p.published
                     ? <button className="vd-btn danger sm" onClick={() => void setPub([p.id], false)}>Tirar do marketplace</button>
-                    : <button className="vd-btn sm" onClick={() => void setPub([p.id], true)}>Pôr no marketplace</button>}
+                    : p.companyHidden ? <button className="vd-btn sm" onClick={() => void setPub([p.id], true)}>Repor no marketplace</button> : null}
                   <label className="vd-btn outline sm" style={{ cursor: 'pointer' }}>Juntar imagens<input type="file" accept="image/*" multiple hidden onChange={(e) => { void addImages(p, e.target.files); e.target.value = ''; }} /></label>
                   <button className="vd-btn plain sm" onClick={() => onChat(p.associate.id)}>Mensagem</button>
                 </div>

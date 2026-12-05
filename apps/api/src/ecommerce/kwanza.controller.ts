@@ -94,9 +94,9 @@ export class KwanzaPublicController {
   @Post('market/:companyCode/:productCode/view') @ApiOperation({ summary: 'Conta uma visualização' })
   view(@Param('companyCode') c: string, @Param('productCode') p: string) { return this.k.view(c, p); }
 
-  @Get('me') async me(@Headers('authorization') a?: string) { return this.k.me(await this.k.verify(a)); }
+  @Get('me') async me(@Headers('authorization') a?: string) { return this.k.me(await this.k.verify(a, true)); }
   @Put('me') async profile(@Body() d: ProfileDto, @Headers('authorization') a?: string) { return this.k.updateProfile(await this.k.verify(a), d); }
-  @Post('me/password') async password(@Body() d: PasswordDto, @Headers('authorization') a?: string) { return this.k.changePassword(await this.k.verify(a), d.current, d.next, d.twoFaCode); }
+  @Post('me/password') async password(@Body() d: PasswordDto, @Headers('authorization') a?: string) { return this.k.changePassword(await this.k.verify(a, true), d.current, d.next, d.twoFaCode); }
   @Get('me/two-factor') async tfStatus(@Headers('authorization') a?: string) { return this.k.twoFaStatus(await this.k.verify(a)); }
   @Throttle(CODE_THROTTLE) @Post('me/two-factor/setup') async tfSetup(@Body() d: TwoFaSetupDto, @Headers('authorization') a?: string) { return this.k.twoFaSetup(await this.k.verify(a), d.method, d.target); }
   @Throttle(CODE_THROTTLE) @Post('me/two-factor/confirm') async tfConfirm(@Body() d: TwoFaCodeDto, @Headers('authorization') a?: string) { return this.k.twoFaConfirm(await this.k.verify(a), d.code); }

@@ -1,5 +1,5 @@
 import { sellWithoutStock } from '../common/stock-policy';
-import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, OnModuleInit, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, OnModuleInit, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Prisma } from '@prisma/client';
@@ -113,7 +113,12 @@ export class KwanzaService implements OnModuleInit {
     return { token: await this.sign(a), associate: this.publicAssociate(a) };
   }
 
-  async verify(auth?: string): Promise<AssociateRow> {
+  /**
+   * Sessão do associado. Com a senha TEMPORÁRIA (conta criada pela empresa) a sessão só
+   * serve para ver o perfil e trocar a senha (`allowTemp`): tudo o resto é recusado no
+   * servidor até à troca — não depende da app.
+   */
+  async verify(auth?: string, allowTemp = false): Promise<AssociateRow> {
     const token = (auth ?? '').replace(/^Bearer\s+/i, '');
     if (!token) throw new UnauthorizedException('Sessão em falta.');
     let c: KwanzaClaims;
@@ -128,6 +133,7 @@ export class KwanzaService implements OnModuleInit {
     // Sessões emitidas antes desta funcionalidade não têm `sv` → contam como 0.
     if ((c.sv ?? 0) !== Number(rows[0].sessionVersion ?? 0)) throw new UnauthorizedException('Sessão expirada. Entre de novo.');
     const { sessionVersion: _sv, ...row } = rows[0];
+    if (row.mustChangePassword && !allowTemp) throw new ForbiddenException('Defina primeiro a sua senha (a senha temporária só serve para isso).');
     return row;
   }
 
@@ -854,7 +860,9 @@ export class KwanzaService implements OnModuleInit {
   async companyUpdatePost(companyId: string, id: string, d: { published?: boolean; companyImages?: string[] }) {
     const set: Prisma.Sql[] = [];
     if (d.published === false) set.push(Prisma.sql`published = FALSE, "companyHidden" = TRUE`);
-    if (d.published === true) set.push(Prisma.sql`published = TRUE, "companyHidden" = FALSE, "publishedAt" = COALESCE("publishedAt", now())`);
+    // Repor: devolve só o que a EMPRESA tinha tirado, e só fica no marketplace se o
+    // associado o tinha publicado (publishedAt guardado) — nunca publica por ele.
+    if (d.published === true) set.push(Prisma.sql`"companyHidden" = FALSE, published = ("publishedAt" IS NOT NULL)`);
     if (d.companyImages) {
       const imgs = d.companyImages.filter((x) => typeof x === 'string' && (/^https:\/\//i.test(x) || /^data:image\/(png|jpe?g|webp|gif);base64,/i.test(x)));
       if (imgs.length > 6) throw new BadRequestException('Máximo de 6 imagens da empresa.');
@@ -862,7 +870,8 @@ export class KwanzaService implements OnModuleInit {
       set.push(Prisma.sql`"companyImages" = ${JSON.stringify(imgs)}::jsonb`);
     }
     if (!set.length) return { ok: true as const };
-    const n = await this.prisma.$executeRaw(Prisma.sql`UPDATE ${T('kwanza_affiliations')} SET ${Prisma.join(set, ', ')}, "updatedAt" = now() WHERE id = ${id}::uuid AND "companyId" = ${companyId}::uuid AND status = 'APPROVED'`);
+    const onlyHidden = d.published === true ? Prisma.sql`AND "companyHidden" = TRUE` : Prisma.empty;
+    const n = await this.prisma.$executeRaw(Prisma.sql`UPDATE ${T('kwanza_affiliations')} SET ${Prisma.join(set, ', ')}, "updatedAt" = now() WHERE id = ${id}::uuid AND "companyId" = ${companyId}::uuid AND status = 'APPROVED' ${onlyHidden}`);
     if (!n) throw new NotFoundException('Publicação não encontrada.');
     return { ok: true as const };
   }
