@@ -32,7 +32,7 @@ function loadGis(): Promise<void> {
 function AuthShell({ children, title = 'Entrar' }: { children: React.ReactNode; title?: string }) {
   return (
     <div className="kw-root kw-authscreen">
-      <header className="kv-as-head"><a href="/kwanza" aria-label={BRAND} style={{ display: 'inline-flex' }}><KwLogo /></a></header>
+      <header className="kv-as-head"><span aria-label={BRAND} style={{ display: 'inline-flex' }}><KwLogo /></span></header>
       <main className="kw-as-main">
         <div className="kv-auth"><h1>{title}</h1><div className="kw-auth-card">{children}</div></div>
       </main>
