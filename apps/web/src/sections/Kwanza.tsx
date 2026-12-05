@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError } from '../api/client';
-import { confirmDialog, readFileProgress, runTransfer, toast } from '../components/feedback';
+import { confirmDialog, readFileProgress, runTransfer, shrinkImage, toast } from '../components/feedback';
 import { Modal, Switch } from '../components/ui';
 import { STORE_URL } from '../config';
 import { useAuth } from '../auth/AuthContext';
@@ -20,8 +20,8 @@ const left = (iso: string | null | undefined, now: number) => { if (!iso) return
 interface KChat { associateId: string; name: string; phone: string; photoUrl: string | null; last: string; at: string; unread: number }
 interface KMsg { id: string; sender: 'ASSOCIATE' | 'COMPANY'; senderName: string; body: string; createdAt: string }
 
-type Tab = 'products' | 'requests' | 'associates' | 'sales' | 'withdrawals' | 'banks' | 'complaints' | 'reviews' | 'policy' | 'chat' | 'own';
-const TABS: Array<[Tab, string]> = [['products', 'Produtos'], ['requests', 'Pedidos'], ['associates', 'Associados'], ['sales', 'Vendas'], ['withdrawals', 'Saques'], ['banks', 'Bancos'], ['complaints', 'Reclamações'], ['reviews', 'Avaliações'], ['policy', 'Devoluções'], ['chat', 'Mensagens'], ['own', 'Loja de associados']];
+type Tab = 'products' | 'requests' | 'posts' | 'associates' | 'sales' | 'withdrawals' | 'banks' | 'complaints' | 'reviews' | 'policy' | 'chat' | 'own';
+const TABS: Array<[Tab, string]> = [['products', 'Produtos'], ['requests', 'Pedidos'], ['posts', 'Publicações'], ['associates', 'Associados'], ['sales', 'Vendas'], ['withdrawals', 'Saques'], ['banks', 'Bancos'], ['complaints', 'Reclamações'], ['reviews', 'Avaliações'], ['policy', 'Devoluções'], ['chat', 'Mensagens'], ['own', 'Loja de associados']];
 const ST: Record<string, [string, string]> = { PENDING: ['Pendente', 'warn'], APPROVED: ['Aprovada', ''], REJECTED: ['Recusada', 'mute'], REQUESTED: ['Por pagar', 'warn'], PAID: ['Pago', ''], REFUNDED: ['Reembolsado', 'mute'] };
 
 /** LPS Kwanza — página própria no painel de cada empresa (marketplace central + loja de associados). */
@@ -87,7 +87,7 @@ export function Kwanza({ onGo }: { onGo?(section: string): void } = {}) {
           {TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => go(k)}>{l}{k === 'requests' && stats?.req ? <i className="kz-dot">{stats.req}</i> : null}{k === 'chat' && stats?.unread ? <i className="kz-dot">{stats.unread}</i> : null}</button>)}
         </div>
       </div>
-      {tab === 'products' ? <Products onChange={loadStats} onGo={onGo} /> : tab === 'requests' ? <Requests onChange={loadStats} /> : tab === 'associates' ? <Associates key={freezeCode ?? ''} freezeCode={freezeCode} onChat={(id) => { setChatWith(id); go('chat'); }} />
+      {tab === 'products' ? <Products onChange={loadStats} onGo={onGo} /> : tab === 'requests' ? <Requests onChange={loadStats} /> : tab === 'posts' ? <Posts onChat={(id) => { setChatWith(id); go('chat'); }} /> : tab === 'associates' ? <Associates key={freezeCode ?? ''} freezeCode={freezeCode} onChat={(id) => { setChatWith(id); go('chat'); }} />
         : tab === 'complaints' ? <Complaints onChange={loadStats} onFreeze={(code) => { setFreezeCode(code); go('associates'); }} /> : tab === 'reviews' ? <Reviews /> : tab === 'policy' ? <ReturnPolicy />
         : tab === 'sales' ? <Sales /> : tab === 'withdrawals' ? <Withdrawals onChange={loadStats} /> : tab === 'banks' ? <Banks /> : tab === 'chat' ? <Chats key={chatWith ?? ''} initial={chatWith} onChange={loadStats} />
         : <div className="kz-own"><MembersCard /><BannersCard /><AffiliatesCard /></div>}
@@ -275,7 +275,7 @@ function Requests({ onChange }: { onChange(): void }) {
 
 /* ── associados ── */
 function Associates({ onChat, freezeCode }: { onChat(id: string): void; freezeCode?: string | null }) {
-  const { data, error, setError } = useLoad(() => api.kwanza.associates() as Promise<KAssociate[]>);
+  const { data, error, setError, load: reload } = useLoad(() => api.kwanza.associates() as Promise<KAssociate[]>);
   const [frozen, setFrozen] = useState<Map<string, KFreeze>>(new Map());
   const [freezing, setFreezing] = useState<KAssociate | null>(null);
   const [asked, setAsked] = useState(false);
@@ -287,18 +287,222 @@ function Associates({ onChat, freezeCode }: { onChat(id: string): void; freezeCo
     if (!(await confirmDialog({ message: `Descongelar o saldo de ${a.name}?` }))) return;
     try { await api.kwanza.unfreeze(a.id); toast.success('Saldo descongelado'); loadFrozen(); } catch (e) { setError(e instanceof ApiError ? e.message : 'Falhou.'); }
   };
+  const [adding, setAdding] = useState(false);
+  const [viewing, setViewing] = useState<string | null>(null);
   return (
     <>
       {error ? <div className="vd-err">{error}</div> : null}
+      <div className="vd-card vd-filters" style={{ justifyContent: 'space-between' }}>
+        <span className="sub">Associados que vendem os seus produtos no LPS Kwanza.</span>
+        <button className="vd-btn sm" onClick={() => setAdding(true)}>+ Adicionar associado</button>
+      </div>
       <div className="vd-card vd-tablecard">
-        {!data ? <div className="vd-empty">A carregar…</div> : !data.length ? <Empty t="Ainda sem associados a vender os seus produtos." /> : (
+        {!data ? <div className="vd-empty">A carregar…</div> : !data.length ? <Empty t="Ainda sem associados. Use «Adicionar associado» para criar um sem passar pelo registo do site." /> : (
           <div className="vd-tablewrap"><table className="vd-table">
             <thead><tr><th>Associado</th><th className="ctr">Código</th><th className="ctr">Vendas</th><th className="num">Em processo</th><th className="num">A pagar</th><th className="num">Por pagar (pedido)</th><th className="num">Pago</th><th /></tr></thead>
-            <tbody>{data.map((a) => <tr key={a.id}><td><div className="kz-prod">{a.photoUrl ? <img src={a.photoUrl} alt="" className="round" /> : <span className="kz-av">{a.name.slice(0, 1)}</span>}<div><strong>{a.name}</strong><span className="sub">{a.phone}</span></div></div></td><td className="ctr">{a.code}</td><td className="ctr">{a.sales}</td><td className="num">{kz(a.pending)}</td><td className="num"><strong>{kz(a.balance)}</strong></td><td className="num">{kz(a.requested)}</td><td className="num">{kz(a.paid)}</td><td className="ctr" style={{ whiteSpace: 'nowrap' }}>{frozen.has(a.id) ? <span className="vd-badge warn" title={frozen.get(a.id)!.reason}>Congelado</span> : null} <button className="vd-btn outline sm" onClick={() => onChat(a.id)}>Mensagem</button> {frozen.has(a.id) ? <button className="vd-btn plain sm" onClick={() => void unfreeze(a)}>Descongelar</button> : <button className="vd-btn danger sm" onClick={() => setFreezing(a)}>Congelar saldo</button>}</td></tr>)}</tbody>
+            <tbody>{data.map((a) => <tr key={a.id}><td><div className="kz-prod">{a.photoUrl ? <img src={a.photoUrl} alt="" className="round" /> : <span className="kz-av">{a.name.slice(0, 1)}</span>}<div><strong>{a.name}</strong><span className="sub">{a.phone}</span></div></div></td><td className="ctr">{a.code}</td><td className="ctr">{a.sales}</td><td className="num">{kz(a.pending)}</td><td className="num"><strong>{kz(a.balance)}</strong></td><td className="num">{kz(a.requested)}</td><td className="num">{kz(a.paid)}</td><td className="ctr" style={{ whiteSpace: 'nowrap' }}>{frozen.has(a.id) ? <span className="vd-badge warn" title={frozen.get(a.id)!.reason}>Congelado</span> : null} <button className="vd-btn outline sm" onClick={() => setViewing(a.id)}>Ver ficha</button> <button className="vd-btn outline sm" onClick={() => onChat(a.id)}>Mensagem</button> {frozen.has(a.id) ? <button className="vd-btn plain sm" onClick={() => void unfreeze(a)}>Descongelar</button> : <button className="vd-btn danger sm" onClick={() => setFreezing(a)}>Congelar saldo</button>}</td></tr>)}</tbody>
           </table></div>
         )}
       </div>
       {freezing ? <FreezeDialog associateId={freezing.id} name={freezing.name} onClose={() => setFreezing(null)} onDone={() => { setFreezing(null); loadFrozen(); }} /> : null}
+      {adding ? <NewAssociate onClose={() => setAdding(false)} onDone={() => { setAdding(false); void reload(); }} /> : null}
+      {viewing ? <AssociateCard id={viewing} onClose={() => setViewing(null)} onChat={(id) => { setViewing(null); onChat(id); }} /> : null}
+    </>
+  );
+}
+
+/* ── novo associado (sem passar pelo registo do site) ── */
+const novaSenha = () => { const c = 'abcdefghjkmnpqrstuvwxyz23456789'; const a = new Uint32Array(8); crypto.getRandomValues(a); return Array.from(a, (x) => c[x % c.length]).join(''); };
+function NewAssociate({ onClose, onDone }: { onClose(): void; onDone(): void }) {
+  const [f, setF] = useState({ name: '', phone: '', email: '', password: novaSenha() });
+  const [doc, setDoc] = useState<{ name: string; data: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [done, setDone] = useState<{ name: string; code: string; login: string; password: string } | null>(null);
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
+  const pick = async (file?: File) => {
+    if (!file) return;
+    if (file.size > 2_000_000) { setErr('Documento até 2 MB (imagem ou PDF).'); return; }
+    let data = await readFileProgress(file);
+    if (data.startsWith('data:image/')) data = await shrinkImage(data, 1600, 0.85);
+    setDoc({ name: file.name, data }); setErr(null);
+  };
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault(); setErr(null);
+    if (f.password.length < 1 || f.password.length > 8) { setErr('A senha temporária tem de ter de 1 a 8 caracteres.'); return; }
+    setBusy(true);
+    try {
+      const a = await api.kwanza.createAssociate({ name: f.name.trim(), phone: f.phone.trim(), email: f.email.trim() || undefined, document: doc?.data, password: f.password });
+      setDone({ name: a.name, code: a.code, login: f.phone.trim(), password: f.password });
+      toast.success('Associado criado');
+    } catch (er) { setErr(er instanceof ApiError ? er.message : 'Não foi possível criar.'); } finally { setBusy(false); }
+  };
+  if (done) {
+    return (
+      <Modal title="Associado criado" onClose={onDone} footer={<button className="vd-btn" onClick={onDone}>Concluir</button>}>
+        <p>Entregue estes dados a <strong>{done.name}</strong>. No primeiro acesso ao LPS Kwanza vai ter de trocar a senha.</p>
+        <div className="vd-card" style={{ display: 'grid', gap: 6 }}>
+          <div>Entrar com: <strong>{done.login}</strong></div>
+          <div>Senha temporária: <strong style={{ letterSpacing: 1 }}>{done.password}</strong></div>
+          <div>Código do associado: <strong>{done.code}</strong></div>
+        </div>
+        <button className="vd-btn outline sm" style={{ marginTop: 10 }} onClick={() => { void navigator.clipboard?.writeText(`LPS Kwanza — entrar com ${done.login} e a senha temporária ${done.password} (troque-a no 1.º acesso).`).then(() => toast.success('Copiado')); }}>Copiar dados</button>
+      </Modal>
+    );
+  }
+  return (
+    <Modal title="Adicionar associado" onClose={onClose} footer={<><button className="vd-btn outline" type="button" onClick={onClose}>Cancelar</button><button className="vd-btn" form="kz-new-assoc" disabled={busy}>{busy ? 'A criar…' : 'Criar associado'}</button></>}>
+      <form id="kz-new-assoc" className="kz-form" onSubmit={(e) => void save(e)}>
+        <label className="vd-f"><span>Nome completo *</span><input className="vd-in" required minLength={3} maxLength={120} value={f.name} onChange={set('name')} autoComplete="off" /></label>
+        <label className="vd-f"><span>Telefone *</span><input className="vd-in" required inputMode="tel" placeholder="9XX XXX XXX" value={f.phone} onChange={set('phone')} autoComplete="off" /></label>
+        <label className="vd-f"><span>Email</span><input className="vd-in" type="email" value={f.email} onChange={set('email')} autoComplete="off" /></label>
+        <label className="vd-f"><span>Documento (opcional)</span>
+          <span className="vd-btn outline sm" style={{ cursor: 'pointer', justifySelf: 'start' }}>{doc ? 'Trocar documento' : 'Anexar documento'}</span>
+          <input type="file" accept="image/*,application/pdf" hidden onChange={(e) => void pick(e.target.files?.[0])} />
+          {doc ? <small className="sub">{doc.name}</small> : null}
+        </label>
+        <label className="vd-f"><span>Senha temporária * (1 a 8 caracteres)</span>
+          <span style={{ display: 'flex', gap: 8 }}>
+            <input className="vd-in" required minLength={1} maxLength={8} value={f.password} onChange={set('password')} autoComplete="off" style={{ flex: 1 }} />
+            <button type="button" className="vd-btn outline sm" onClick={() => setF({ ...f, password: novaSenha() })}>Gerar</button>
+          </span>
+          <small className="sub">O associado é obrigado a trocá-la no primeiro acesso.</small>
+        </label>
+        {err ? <div className="vd-err">{err}</div> : null}
+      </form>
+    </Modal>
+  );
+}
+
+/* ── ficha do associado ── */
+interface KAssocDetail {
+  id: string; name: string; phone: string; email: string | null; code: string; photoUrl: string | null; taxId: string | null; taxIdVerified: boolean; idCheckStatus: string; hasDocument: boolean;
+  province: string | null; municipality: string | null; address: string | null; bio: string | null; status: string; interests: string[]; since: string; addedByCompany: boolean; mustChangePassword: boolean;
+  avgCommissionPct: number | null;
+  products: { id: string; product: string; productCode: string; published: boolean; companyHidden: boolean; commissionPct: number; markupPct: number; basePrice: number; price: number; profitPerUnit: number }[];
+  totals: KAssociate | null;
+}
+function AssociateCard({ id, onClose, onChat }: { id: string; onClose(): void; onChat(id: string): void }) {
+  const { data, error } = useLoad(() => api.kwanza.associate(id) as Promise<KAssocDetail>, [id]);
+  const a = data;
+  return (
+    <Modal title="Ficha do associado" wide onClose={onClose} footer={a ? <button className="vd-btn outline" onClick={() => onChat(a.id)}>Enviar mensagem</button> : undefined}>
+      {error ? <div className="vd-err">{error}</div> : !a ? <div className="vd-empty">A carregar…</div> : (
+        <div style={{ display: 'grid', gap: 14 }}>
+          <div className="kz-prod">{a.photoUrl ? <img src={a.photoUrl} alt="" className="round" style={{ width: 56, height: 56 }} /> : <span className="kz-av">{a.name.slice(0, 1)}</span>}
+            <div><strong>{a.name}</strong><span className="sub">Código {a.code} · {a.phone}{a.email ? ` · ${a.email}` : ''}</span>
+              <span className="sub">Desde {dt(a.since)}{a.addedByCompany ? ' · criado pela sua empresa' : ''}{a.mustChangePassword ? ' · ainda não trocou a senha temporária' : ''}</span></div></div>
+          <div className="vd-card" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 10 }}>
+            <div><small className="sub">Taxa de lucro média</small><b>{a.avgCommissionPct == null ? '—' : `${a.avgCommissionPct}%`}</b></div>
+            <div><small className="sub">Vendas</small><b>{a.totals?.sales ?? 0}</b></div>
+            <div><small className="sub">Ganho (a pagar)</small><b>{kz(a.totals?.balance ?? 0)}</b></div>
+            <div><small className="sub">Pago</small><b>{kz(a.totals?.paid ?? 0)}</b></div>
+            <div><small className="sub">NIF / BI</small><b>{a.taxId ?? '—'}{a.taxIdVerified ? ' ✓' : ''}</b></div>
+            <div><small className="sub">Localização</small><b>{[a.municipality, a.province].filter(Boolean).join(', ') || '—'}</b></div>
+          </div>
+          {a.bio ? <p style={{ margin: 0 }}>{a.bio}</p> : null}
+          <div className="vd-tablewrap"><table className="vd-table">
+            <thead><tr><th>Produto</th><th className="ctr">Estado</th><th className="num">Preço da empresa</th><th className="num">Preço do associado</th><th className="ctr">Comissão</th><th className="num">Lucro por unidade</th></tr></thead>
+            <tbody>{a.products.length ? a.products.map((p) => (
+              <tr key={p.id}><td>{p.product}<span className="sub">{p.productCode}</span></td>
+                <td className="ctr"><span className={`vd-badge ${p.published ? 'ok' : p.companyHidden ? 'warn' : ''}`}>{p.published ? 'Publicado' : p.companyHidden ? 'Tirado pela empresa' : 'Não publicado'}</span></td>
+                <td className="num">{kz(p.basePrice)}</td><td className="num">{kz(p.price)}{p.markupPct ? <span className="sub">+{p.markupPct}%</span> : null}</td>
+                <td className="ctr">{p.commissionPct}%</td><td className="num"><strong>{kz(p.profitPerUnit)}</strong></td></tr>
+            )) : <tr><td colSpan={6}><Empty t="Ainda sem produtos seus aprovados." /></td></tr>}</tbody>
+          </table></div>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+/* ── publicações dos associados ── */
+interface KPost {
+  id: string; productCode: string; product: string; productImage: string | null; published: boolean; companyHidden: boolean; publishedAt: string | null;
+  postImages: string[]; companyImages: string[]; videoUrl: string | null; caption: string | null;
+  associate: { id: string; name: string; phone: string; code: string; photoUrl: string | null };
+  basePrice: number; price: number; commissionPct: number; markupPct: number; profitPerUnit: number; sales: number; earned: number;
+}
+function Posts({ onChat }: { onChat(id: string): void }) {
+  const { data, error, load, setError } = useLoad(() => api.kwanza.posts() as Promise<KPost[]>);
+  const [filter, setFilter] = useState<'ALL' | 'ON' | 'OFF'>('ALL');
+  const [q, setQ] = useState('');
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [viewing, setViewing] = useState<string | null>(null);
+  const rows = (data ?? []).filter((p) => (filter === 'ALL' || (filter === 'ON' ? p.published : !p.published))
+    && (!q.trim() || `${p.product} ${p.productCode} ${p.associate.name} ${p.associate.code}`.toLowerCase().includes(q.trim().toLowerCase())));
+  const toggle = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const setPub = async (ids: string[], published: boolean) => {
+    if (!published && !(await confirmDialog({ message: `Tirar ${ids.length === 1 ? 'esta publicação' : `${ids.length} publicações`} do marketplace? O associado não a pode voltar a publicar sem a sua autorização.` }))) return;
+    try { for (const id of ids) await api.kwanza.updatePost(id, { published }); toast.success(published ? 'Publicação reposta no marketplace' : 'Publicação tirada do marketplace'); setSel(new Set()); await load(); }
+    catch (e) { setError(e instanceof ApiError ? e.message : 'Falhou.'); }
+  };
+  const addImages = async (p: KPost, files: FileList | null) => {
+    if (!files?.length) return;
+    const room = 6 - p.companyImages.length;
+    if (room <= 0) { toast.warning('Já tem 6 imagens da empresa nesta publicação.'); return; }
+    try {
+      const out: string[] = [];
+      for (const f of Array.from(files).slice(0, room)) { const d = await readFileProgress(f); out.push(await shrinkImage(d, 1400, 0.85)); }
+      await api.kwanza.updatePost(p.id, { companyImages: [...p.companyImages, ...out] });
+      toast.success('Imagens juntadas à publicação'); await load();
+    } catch (e) { setError(e instanceof ApiError ? e.message : 'Falhou.'); }
+  };
+  const removeImage = async (p: KPost, i: number) => {
+    try { await api.kwanza.updatePost(p.id, { companyImages: p.companyImages.filter((_, k) => k !== i) }); await load(); } catch (e) { setError(e instanceof ApiError ? e.message : 'Falhou.'); }
+  };
+  return (
+    <>
+      <div className="vd-card vd-filters" style={{ flexWrap: 'wrap', gap: 10 }}>
+        <div className="vd-seg">{([['ALL', 'Todas'], ['ON', 'No marketplace'], ['OFF', 'Fora do marketplace']] as const).map(([k, l]) => <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{l}</button>)}</div>
+        <input className="vd-in" placeholder="Procurar produto ou associado…" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: '1 1 220px', minWidth: 0 }} />
+        {sel.size ? <span style={{ display: 'flex', gap: 8 }}>
+          <button className="vd-btn danger sm" onClick={() => void setPub([...sel], false)}>Tirar do marketplace ({sel.size})</button>
+          <button className="vd-btn outline sm" onClick={() => void setPub([...sel], true)}>Repor ({sel.size})</button>
+        </span> : null}
+      </div>
+      {error ? <div className="vd-err">{error}</div> : null}
+      {!data ? <div className="vd-card"><div className="vd-empty">A carregar…</div></div> : !rows.length ? <div className="vd-card"><Empty t="Ainda sem publicações dos associados." /></div> : (
+        <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 320px), 1fr))' }}>
+          {rows.map((p) => {
+            const imgs = [...p.postImages, ...p.companyImages];
+            const cover = imgs[0] ?? p.productImage;
+            return (
+              <div key={p.id} className="vd-card" style={{ display: 'grid', gap: 10, alignContent: 'start', outline: sel.has(p.id) ? '2px solid var(--nx-primary, #2430e8)' : undefined }}>
+                <label style={{ display: 'flex', gap: 8, alignItems: 'center', cursor: 'pointer' }}>
+                  <input type="checkbox" checked={sel.has(p.id)} onChange={() => toggle(p.id)} aria-label={`Selecionar ${p.product}`} />
+                  <span className={`vd-badge ${p.published ? 'ok' : p.companyHidden ? 'warn' : ''}`}>{p.published ? 'No marketplace' : p.companyHidden ? 'Tirado pela empresa' : 'Não publicado'}</span>
+                </label>
+                {cover ? <img src={cover} alt="" style={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: 10 }} loading="lazy" /> : null}
+                <div><strong>{p.product}</strong><span className="sub">{p.productCode} · {kz(p.price)}{p.markupPct ? ` (preço próprio +${p.markupPct}%)` : ''}</span></div>
+                {p.caption ? <p className="sub" style={{ margin: 0 }}>{p.caption}</p> : null}
+                <button className="kz-prod" style={{ background: 'none', border: 0, padding: 0, textAlign: 'left', cursor: 'pointer' }} onClick={() => setViewing(p.associate.id)}>
+                  {p.associate.photoUrl ? <img src={p.associate.photoUrl} alt="" className="round" /> : <span className="kz-av">{p.associate.name.slice(0, 1)}</span>}
+                  <div><strong>{p.associate.name}</strong><span className="sub">Comissão {p.commissionPct}% · lucro {kz(p.profitPerUnit)}/un. · {p.sales} vendas</span></div>
+                </button>
+                {p.companyImages.length ? (
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    {p.companyImages.map((src, i) => (
+                      <span key={src.slice(-40) + i} style={{ position: 'relative' }}>
+                        <img src={src} alt="" style={{ width: 52, height: 52, objectFit: 'cover', borderRadius: 8 }} />
+                        <button aria-label="Tirar imagem" title="Tirar imagem" className="vd-btn plain sm" style={{ position: 'absolute', top: -8, right: -8, minWidth: 0, padding: '0 6px' }} onClick={() => void removeImage(p, i)}>×</button>
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
+                <div className="kz-acts" style={{ flexWrap: 'wrap' }}>
+                  {p.published
+                    ? <button className="vd-btn danger sm" onClick={() => void setPub([p.id], false)}>Tirar do marketplace</button>
+                    : <button className="vd-btn sm" onClick={() => void setPub([p.id], true)}>Pôr no marketplace</button>}
+                  <label className="vd-btn outline sm" style={{ cursor: 'pointer' }}>Juntar imagens<input type="file" accept="image/*" multiple hidden onChange={(e) => { void addImages(p, e.target.files); e.target.value = ''; }} /></label>
+                  <button className="vd-btn plain sm" onClick={() => onChat(p.associate.id)}>Mensagem</button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {viewing ? <AssociateCard id={viewing} onClose={() => setViewing(null)} onChat={(id) => { setViewing(null); onChat(id); }} /> : null}
     </>
   );
 }

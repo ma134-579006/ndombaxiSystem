@@ -12,6 +12,8 @@ export interface Listing {
 export interface Associate {
   id: string; name: string; phone: string; email: string | null; code: string; photoUrl: string | null; taxId: string | null;
   province: string | null; municipality: string | null; address: string | null; bio: string | null; createdAt: string;
+  /** Conta criada pela empresa com senha temporária: tem de a trocar antes de continuar. */
+  mustChangePassword?: boolean;
 }
 export interface Affiliation {
   id: string; status: 'PENDING' | 'APPROVED' | 'REJECTED'; companyCode: string; companyName: string; productCode: string; name: string; imageUrl: string | null;

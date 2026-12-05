@@ -3,7 +3,7 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 const CODE_THROTTLE = { default: { limit: 12, ttl: 60_000 } };
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsNumber, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { Public } from '../auth/decorators/public.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../rbac/roles.enum';
@@ -143,6 +143,19 @@ class BulkListingDto {
 }
 class DecideDto { @IsOptional() @IsIn(['APPROVED', 'REJECTED']) status?: 'APPROVED' | 'REJECTED'; @IsOptional() @Type(() => Number) @IsNumber() @Min(0) @Max(90) commissionPct?: number | null; }
 class MsgAdminDto { @IsString() @MaxLength(2000) body!: string; }
+class NewAssociateDto {
+  @IsString() @MaxLength(120) name!: string;
+  @IsString() @MaxLength(20) phone!: string;
+  @IsOptional() @IsString() @MaxLength(160) email?: string;
+  /** Fotografia/PDF do documento (opcional). */
+  @IsOptional() @IsString() @MaxLength(3_000_000) document?: string;
+  /** Senha temporária: de 1 a 8 caracteres (o associado troca-a no 1.º acesso). */
+  @IsString() @MinLength(1) @MaxLength(8) password!: string;
+}
+class CompanyPostDto {
+  @IsOptional() @IsBoolean() published?: boolean;
+  @IsOptional() @IsArray() @ArrayMaxSize(6) @IsString({ each: true }) @MaxLength(3_000_000, { each: true }) companyImages?: string[];
+}
 class PostponeDto { @IsString() @MaxLength(300) note!: string; @IsString() @MaxLength(40) until!: string; }
 class PayDto { @IsOptional() @IsString() @MaxLength(300) note?: string; @IsOptional() @IsString() @MaxLength(3_000_000) proofUrl?: string; }
 
@@ -171,6 +184,14 @@ export class KwanzaAdminController {
   async decide(@Param('id') id: string, @Body() d: DecideDto) { return this.k.decideRequest((await this.tenant()).companyId, id, d); }
   @Get('associates') @Roles(Role.STORE_MANAGER) @ApiOperation({ summary: 'Associados que vendem os produtos da empresa' })
   async associates() { const t = await this.tenant(); return this.k.companyAssociates(t.companyId, t.schema); }
+  @Post('associates') @Roles(Role.STORE_MANAGER) @ApiOperation({ summary: 'Cria um associado da empresa (senha temporária 1–8)' })
+  async createAssociate(@Body() d: NewAssociateDto) { return this.k.companyCreateAssociate((await this.tenant()).companyId, d); }
+  @Get('associates/:id') @Roles(Role.STORE_MANAGER) @ApiOperation({ summary: 'Ficha do associado: dados, taxa de lucro e totais' })
+  async associate(@Param('id') id: string) { const t = await this.tenant(); return this.k.companyAssociateDetail(t.companyId, t.schema, id); }
+  @Get('posts') @Roles(Role.STORE_MANAGER) @ApiOperation({ summary: 'Publicações dos associados com os produtos da empresa' })
+  async posts() { return this.k.companyPosts((await this.tenant()).companyId); }
+  @Patch('posts/:id') @Roles(Role.STORE_MANAGER) @ApiOperation({ summary: 'Tira/repõe a publicação no marketplace ou junta imagens' })
+  async updatePost(@Param('id') id: string, @Body() d: CompanyPostDto) { return this.k.companyUpdatePost((await this.tenant()).companyId, id, d); }
   @Get('sales') @Roles(Role.STORE_MANAGER) @ApiOperation({ summary: 'Vendas feitas por associados' })
   async sales() { return this.k.companySales((await this.tenant()).companyId); }
   @Get('chats') @Roles(Role.STORE_MANAGER) @ApiOperation({ summary: 'Conversas com associados' })

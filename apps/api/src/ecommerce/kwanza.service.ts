@@ -34,6 +34,7 @@ export interface KwanzaClaims { sub: string; typ: 'kwanza'; name: string; sv?: n
 export interface AssociateRow {
   id: string; name: string; phone: string; email: string | null; code: string; photoUrl: string | null; taxId: string | null;
   province: string | null; municipality: string | null; address: string | null; bio: string | null; status: string; createdAt: Date;
+  mustChangePassword?: boolean;
 }
 /** Stock total do produto (todas as lojas); sem saldos por loja, o stock da ficha. */
 /** Quantidade a mostrar no marketplace: -1 no retrato = a empresa vende sem stock (o número não aparece). */
@@ -70,7 +71,7 @@ export class KwanzaService implements OnModuleInit {
     return this.jwt.signAsync({ sub: a.id, typ: 'kwanza', name: a.name, sv: a.sessionVersion ?? 0 }, { secret: this.secret, expiresIn: '30d' });
   }
   private publicAssociate(a: AssociateRow) {
-    return { id: a.id, name: a.name, phone: a.phone, email: a.email, code: a.code, photoUrl: a.photoUrl, taxId: a.taxId, province: a.province, municipality: a.municipality, address: a.address, bio: a.bio, createdAt: a.createdAt };
+    return { id: a.id, name: a.name, phone: a.phone, email: a.email, code: a.code, photoUrl: a.photoUrl, taxId: a.taxId, province: a.province, municipality: a.municipality, address: a.address, bio: a.bio, createdAt: a.createdAt, mustChangePassword: !!a.mustChangePassword };
   }
 
   /* ═══════════════ contas de associado ═══════════════ */
@@ -102,7 +103,7 @@ export class KwanzaService implements OnModuleInit {
     const l = (p.login ?? '').trim().toLowerCase();
     const phone = phoneNorm(l);
     const rows = await this.prisma.$queryRaw<(AssociateRow & { passwordHash: string; sessionVersion: number })[]>(Prisma.sql`
-      SELECT id, name, phone, email, code, "photoUrl", "taxId", province, municipality, address, bio, status, "createdAt", "passwordHash", "sessionVersion"
+      SELECT id, name, phone, email, code, "photoUrl", "taxId", province, municipality, address, bio, status, "createdAt", "passwordHash", "sessionVersion", "mustChangePassword"
       FROM ${T('kwanza_associates')} WHERE phone = ${phone} OR email = ${l} LIMIT 1`);
     const a = rows[0];
     if (!a || !(await argon2.verify(a.passwordHash, p.password ?? '').catch(() => false))) throw new UnauthorizedException('Telefone/email ou senha errados.');
@@ -119,7 +120,7 @@ export class KwanzaService implements OnModuleInit {
     try { c = await this.jwt.verifyAsync<KwanzaClaims>(token, { secret: this.secret }); } catch { throw new UnauthorizedException('Sessão expirada. Entre de novo.'); }
     if (c.typ !== 'kwanza') throw new UnauthorizedException('Sessão inválida.');
     const rows = await this.prisma.$queryRaw<(AssociateRow & { sessionVersion: number })[]>(Prisma.sql`
-      SELECT id, name, phone, email, code, "photoUrl", "taxId", province, municipality, address, bio, status, "createdAt", "sessionVersion" FROM ${T('kwanza_associates')} WHERE id = ${c.sub}::uuid`);
+      SELECT id, name, phone, email, code, "photoUrl", "taxId", province, municipality, address, bio, status, "createdAt", "sessionVersion", "mustChangePassword" FROM ${T('kwanza_associates')} WHERE id = ${c.sub}::uuid`);
     if (!rows[0] || rows[0].status !== 'ACTIVE') throw new UnauthorizedException('Conta indisponível.');
     // Senha mudada/recuperada depois desta sessão ser emitida → a sessão deixa de valer
     // (um telemóvel roubado ou uma sessão copiada não sobrevivem à troca de senha).
@@ -165,7 +166,7 @@ export class KwanzaService implements OnModuleInit {
     if ((next ?? '').length < 6) throw new BadRequestException('A nova senha tem de ter pelo menos 6 caracteres.');
     // Com a 2FA ligada, mudar a senha pede o código (enviado por "pedir código" ou na 1.ª tentativa).
     await this.twoFactor.gate(TwoFactorService.kwanza(a.id), 'CHANGE_PW', twoFaCode);
-    const upd = await this.prisma.$queryRaw<{ v: number }[]>(Prisma.sql`UPDATE ${T('kwanza_associates')} SET "passwordHash" = ${await argon2.hash(next)}, "sessionVersion" = "sessionVersion" + 1, "updatedAt" = now() WHERE id = ${a.id}::uuid RETURNING "sessionVersion" AS v`);
+    const upd = await this.prisma.$queryRaw<{ v: number }[]>(Prisma.sql`UPDATE ${T('kwanza_associates')} SET "passwordHash" = ${await argon2.hash(next)}, "sessionVersion" = "sessionVersion" + 1, "mustChangePassword" = FALSE, "updatedAt" = now() WHERE id = ${a.id}::uuid RETURNING "sessionVersion" AS v`);
     // Todas as sessões antigas caem; quem mudou a senha recebe já uma sessão nova.
     return { ok: true as const, token: await this.sign({ ...a, sessionVersion: Number(upd[0]?.v ?? 0) }) };
   }
@@ -297,9 +298,9 @@ export class KwanzaService implements OnModuleInit {
     // que a abre vê o produto ao preço desse associado e a compra fica atribuída.
     const filter = only
       ? Prisma.sql`f.status = 'APPROVED' AND l."companyCode" = ${only.companyCode} AND l."productCode" = ${only.productCode} AND a.code = ${only.associateCode.toUpperCase()}`
-      : Prisma.sql`f.status = 'APPROVED' AND f.published = TRUE`;
+      : Prisma.sql`f.status = 'APPROVED' AND f.published = TRUE AND NOT f."companyHidden"`;
     const rows = await this.prisma.$queryRaw<Record<string, unknown>[]>(Prisma.sql`
-      SELECT f.id AS "postId", f."markupPct", f."postImages", f."postVideo", f."postCaption", f."publishedAt",
+      SELECT f.id AS "postId", f."markupPct", f."postImages", f."companyImages", f."postVideo", f."postCaption", f."publishedAt",
              a.code AS "aCode", a.name AS "aName", a."photoUrl" AS "aPhoto",
              l."companyCode", l."companyName", l."productCode", l.name, l.description, l."imageUrl", l.gallery, l.category, l."grossPrice", l."listPrice", l."inStock", l."stockQty",
              COALESCE(f."commissionPct", l."commissionPct") AS "commissionPct", l.affiliation, l."allowMarkup", l."maxMarkupPct", l.materials, l.views, l.sold
@@ -312,7 +313,8 @@ export class KwanzaService implements OnModuleInit {
     return rows.map((r) => {
       const base = num(r.grossPrice);
       const mk = r.allowMarkup && r.markupPct != null ? Math.min(num(r.markupPct), r.maxMarkupPct == null ? 100 : num(r.maxMarkupPct)) : 0;
-      const imgs = (Array.isArray(r.postImages) ? r.postImages : []).filter((x): x is string => typeof x === 'string');
+      // Imagens do associado + as que a empresa juntou (mesma ordem que kwanza-media serve).
+      const imgs = [...(Array.isArray(r.postImages) ? r.postImages : []), ...(Array.isArray(r.companyImages) ? r.companyImages : [])].filter((x): x is string => typeof x === 'string');
       const gallery = Array.isArray(r.gallery) ? (r.gallery as string[]) : [];
       return {
         postId: r.postId, companyCode: r.companyCode, companyName: r.companyName, productCode: r.productCode, name: r.name, description: r.description,
@@ -361,9 +363,13 @@ export class KwanzaService implements OnModuleInit {
     const caption = (d.caption ?? '').trim().slice(0, 600) || null;
     const n = await this.prisma.$executeRaw(Prisma.sql`
       UPDATE ${T('kwanza_affiliations')} SET "markupPct" = ${mk}, "postImages" = ${JSON.stringify(images)}::jsonb, "postVideo" = ${video || null}, "postCaption" = ${caption},
-        published = ${!!d.published}, "publishedAt" = CASE WHEN ${!!d.published} THEN COALESCE("publishedAt", now()) ELSE NULL END, "updatedAt" = now()
+        published = ${!!d.published} AND NOT "companyHidden", "publishedAt" = CASE WHEN ${!!d.published} AND NOT "companyHidden" THEN COALESCE("publishedAt", now()) ELSE NULL END, "updatedAt" = now()
       WHERE "associateId" = ${a.id}::uuid AND "companyId" = ${l[0].companyId}::uuid AND "productCode" = ${productCode} AND status = 'APPROVED'`);
     if (!n) throw new BadRequestException('A afiliação a este produto ainda não foi aprovada.');
+    if (d.published) {
+      const h = await this.prisma.$queryRaw<{ h: boolean }[]>(Prisma.sql`SELECT "companyHidden" AS h FROM ${T('kwanza_affiliations')} WHERE "associateId" = ${a.id}::uuid AND "companyId" = ${l[0].companyId}::uuid AND "productCode" = ${productCode}`);
+      if (h[0]?.h) throw new BadRequestException('A empresa tirou esta publicação do marketplace. Fale com a empresa para a voltar a mostrar.');
+    }
     return { ok: true as const, price: r2(base * (1 + (mk ?? 0) / 100)), published: !!d.published };
   }
 
@@ -385,7 +391,9 @@ export class KwanzaService implements OnModuleInit {
   /* ═══════════════ afiliações (associar-me / pedidos) ═══════════════ */
   async affiliate(a: AssociateRow, companyCode: string, productCode: string, note?: string) {
     const l = await this.listingOf(companyCode, productCode);
-    const status = l.affiliation === 'RESTRICTED' ? 'PENDING' : 'APPROVED';
+    // Associado criado pela própria empresa: já é «da casa», aprovado sem esperar.
+    const own = await this.prisma.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT 1 AS n FROM ${T('kwanza_associates')} WHERE id = ${a.id}::uuid AND "addedByCompanyId" = ${l.companyId}::uuid`);
+    const status = l.affiliation === 'RESTRICTED' && !own.length ? 'PENDING' : 'APPROVED';
     await this.prisma.$executeRaw(Prisma.sql`
       INSERT INTO ${T('kwanza_affiliations')} (id, "associateId", "companyId", "productCode", status, note, "createdAt", "updatedAt")
       VALUES (gen_random_uuid(), ${a.id}::uuid, ${l.companyId}::uuid, ${productCode}, ${status}, ${(note ?? '').slice(0, 300) || null}, now(), now())
@@ -768,8 +776,121 @@ export class KwanzaService implements OnModuleInit {
       if (s !== 'CANCELLED') m.orders.add(String(r.orderId));
       if (SOLD_STATUSES.includes(s)) m.available += num(r.amount); else if (s !== 'CANCELLED') m.pending += num(r.amount);
     }
+    // Também os que a empresa criou ou que têm afiliação aprovada (ainda sem vendas).
+    const extra = await this.prisma.$queryRaw<{ id: string; name: string; phone: string; code: string; photoUrl: string | null }[]>(Prisma.sql`
+      SELECT a.id::text, a.name, a.phone, a.code, a."photoUrl" FROM ${T('kwanza_associates')} a
+      WHERE a."addedByCompanyId" = ${companyId}::uuid
+         OR EXISTS (SELECT 1 FROM ${T('kwanza_affiliations')} f WHERE f."associateId" = a.id AND f."companyId" = ${companyId}::uuid AND f.status = 'APPROVED')`);
+    for (const e of extra) if (!map.has(e.id)) map.set(e.id, { id: e.id, name: e.name, phone: e.phone, code: e.code, photoUrl: e.photoUrl ?? null, orders: new Set(), pending: 0, available: 0, paid: 0, requested: 0 });
     for (const w of wds) { const m = map.get(w.a); if (!m) continue; if (w.s === 'PAID') m.paid += num(w.v); if (w.s === 'REQUESTED') m.requested += num(w.v); }
     return [...map.values()].map((m) => ({ id: m.id, name: m.name, phone: m.phone, code: m.code, photoUrl: m.photoUrl, sales: m.orders.size, pending: r2(m.pending), available: r2(m.available), paid: r2(m.paid), requested: r2(m.requested), balance: r2(Math.max(0, m.available - m.paid - m.requested)) }));
+  }
+
+  /**
+   * A empresa cria um associado sem passar pelo registo do site: nome, telefone, email e
+   * documento opcionais e uma SENHA TEMPORÁRIA (1 a 8 caracteres). No primeiro acesso o
+   * associado é obrigado a trocá-la; fica «da casa» (afiliações aprovadas logo).
+   */
+  async companyCreateAssociate(companyId: string, p: { name: string; phone: string; email?: string | null; document?: string | null; password: string }) {
+    const name = (p.name ?? '').trim().slice(0, 120);
+    const phone = phoneNorm(p.phone ?? '');
+    const email = (p.email ?? '').trim().toLowerCase() || null;
+    const pw = p.password ?? '';
+    if (name.length < 3) throw new BadRequestException('Indique o nome do associado.');
+    if (!/^9\d{8}$/.test(phone)) throw new BadRequestException('Telefone inválido (9 dígitos, começa por 9).');
+    if (email && !/^\S+@\S+\.\S+$/.test(email)) throw new BadRequestException('Email inválido.');
+    if (pw.length < 1 || pw.length > 8) throw new BadRequestException('A senha temporária tem de ter de 1 a 8 caracteres.');
+    // Com o R2 ligado o documento já chega como endereço https (ver UploadOffloadInterceptor).
+    const doc = p.document && (/^data:(image\/(png|jpe?g|webp)|application\/pdf);base64,/i.test(p.document) || /^https:\/\/\S+$/i.test(p.document)) && p.document.length <= 3_000_000 ? p.document : null;
+    if (p.document && !doc) throw new BadRequestException('Documento inválido (imagem ou PDF até ~2 MB).');
+    const dup = await this.prisma.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT 1 AS n FROM ${T('kwanza_associates')} WHERE phone = ${phone} OR (${email}::text IS NOT NULL AND email = ${email}) LIMIT 1`);
+    if (dup.length) throw new ConflictException('Já existe um associado com este telefone ou email.');
+    const hash = await argon2.hash(pw);
+    for (let i = 0; i < 8; i++) {
+      const code = genCode();
+      try {
+        const rows = await this.prisma.$queryRaw<AssociateRow[]>(Prisma.sql`
+          INSERT INTO ${T('kwanza_associates')} (id, name, phone, email, "passwordHash", code, status, "documentUrl", "mustChangePassword", "addedByCompanyId", "createdAt", "updatedAt")
+          VALUES (gen_random_uuid(), ${name}, ${phone}, ${email}, ${hash}, ${code}, 'ACTIVE', ${doc}, TRUE, ${companyId}::uuid, now(), now())
+          RETURNING id, name, phone, email, code, "photoUrl", "taxId", province, municipality, address, bio, status, "createdAt"`);
+        return { ...this.publicAssociate(rows[0]), mustChangePassword: true };
+      } catch (e) { if (!String((e as Error).message).includes('code')) throw e; }
+    }
+    throw new BadRequestException('Não foi possível criar o associado. Tente de novo.');
+  }
+
+  /** Tudo o que os associados publicaram com os produtos da empresa (para ver, escolher, tirar e juntar imagens). */
+  async companyPosts(companyId: string) {
+    const rows = await this.prisma.$queryRaw<Record<string, unknown>[]>(Prisma.sql`
+      SELECT f.id, f."productCode", f.published, f."companyHidden", f."postImages", f."companyImages", f."postVideo", f."postCaption", f."publishedAt",
+             f."commissionPct" AS "ownPct", f."markupPct", a.id AS "aId", a.name AS "aName", a.phone AS "aPhone", a.code AS "aCode", a."photoUrl" AS "aPhoto",
+             l.name AS product, l."imageUrl", l."grossPrice", l."commissionPct" AS "basePct", l."allowMarkup", l."maxMarkupPct",
+             (SELECT COUNT(DISTINCT k."orderId")::int FROM ${T('kwanza_commissions')} k WHERE k."associateId" = a.id AND k."companyId" = f."companyId") AS sales,
+             (SELECT COALESCE(SUM(k.amount), 0) FROM ${T('kwanza_commissions')} k WHERE k."associateId" = a.id AND k."companyId" = f."companyId") AS earned
+      FROM ${T('kwanza_affiliations')} f
+      JOIN ${T('kwanza_associates')} a ON a.id = f."associateId"
+      JOIN ${T('kwanza_listings')} l ON l."companyId" = f."companyId" AND l."productCode" = f."productCode"
+      WHERE f."companyId" = ${companyId}::uuid AND f.status = 'APPROVED'
+      ORDER BY f.published DESC, f."publishedAt" DESC NULLS LAST, f."updatedAt" DESC LIMIT 1000`);
+    return rows.map((r) => {
+      const base = num(r.grossPrice);
+      const pct = r.ownPct == null ? num(r.basePct) : num(r.ownPct);
+      const mk = r.allowMarkup && r.markupPct != null ? Math.min(num(r.markupPct), r.maxMarkupPct == null ? 100 : num(r.maxMarkupPct)) : 0;
+      const price = r2(base * (1 + mk / 100));
+      return {
+        id: r.id, productCode: r.productCode, product: r.product, productImage: r.imageUrl ?? null,
+        published: !!r.published && !r.companyHidden, companyHidden: !!r.companyHidden, publishedAt: r.publishedAt ? (r.publishedAt as Date).toISOString() : null,
+        postImages: Array.isArray(r.postImages) ? r.postImages : [], companyImages: Array.isArray(r.companyImages) ? r.companyImages : [],
+        videoUrl: r.postVideo ?? null, caption: r.postCaption ?? null,
+        associate: { id: r.aId, name: r.aName, phone: r.aPhone, code: r.aCode, photoUrl: r.aPhoto ?? null },
+        // Lucro do associado por unidade: comissão (% do preço da empresa) + a diferença do preço próprio.
+        basePrice: base, price, commissionPct: pct, markupPct: mk, profitPerUnit: r2(base * pct / 100 + (price - base)),
+        sales: num(r.sales), earned: r2(num(r.earned)),
+      };
+    });
+  }
+
+  /** A empresa tira/repõe a publicação no marketplace e junta-lhe imagens suas. */
+  async companyUpdatePost(companyId: string, id: string, d: { published?: boolean; companyImages?: string[] }) {
+    const set: Prisma.Sql[] = [];
+    if (d.published === false) set.push(Prisma.sql`published = FALSE, "companyHidden" = TRUE`);
+    if (d.published === true) set.push(Prisma.sql`published = TRUE, "companyHidden" = FALSE, "publishedAt" = COALESCE("publishedAt", now())`);
+    if (d.companyImages) {
+      const imgs = d.companyImages.filter((x) => typeof x === 'string' && (/^https:\/\//i.test(x) || /^data:image\/(png|jpe?g|webp|gif);base64,/i.test(x)));
+      if (imgs.length > 6) throw new BadRequestException('Máximo de 6 imagens da empresa.');
+      if (imgs.some((x) => x.length > 3_000_000)) throw new BadRequestException('Cada imagem pode ter até ~2 MB.');
+      set.push(Prisma.sql`"companyImages" = ${JSON.stringify(imgs)}::jsonb`);
+    }
+    if (!set.length) return { ok: true as const };
+    const n = await this.prisma.$executeRaw(Prisma.sql`UPDATE ${T('kwanza_affiliations')} SET ${Prisma.join(set, ', ')}, "updatedAt" = now() WHERE id = ${id}::uuid AND "companyId" = ${companyId}::uuid AND status = 'APPROVED'`);
+    if (!n) throw new NotFoundException('Publicação não encontrada.');
+    return { ok: true as const };
+  }
+
+  /** Ficha de um associado para a empresa: dados, a taxa de lucro em cada produto e os totais. */
+  async companyAssociateDetail(companyId: string, schema: string, associateId: string) {
+    if (!/^[0-9a-f-]{36}$/i.test(associateId)) throw new NotFoundException();
+    const a = await this.prisma.$queryRaw<Record<string, unknown>[]>(Prisma.sql`
+      SELECT id, name, phone, email, code, "photoUrl", "taxId", "taxIdVerified", "idCheckStatus", province, municipality, address, bio, status, interests, "createdAt",
+             "mustChangePassword", ("addedByCompanyId" = ${companyId}::uuid) AS own, ("documentUrl" IS NOT NULL) AS "hasDocument"
+      FROM ${T('kwanza_associates')} WHERE id = ${associateId}::uuid`);
+    if (!a[0]) throw new NotFoundException('Associado não encontrado.');
+    const linked = await this.prisma.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT 1 AS n FROM ${T('kwanza_affiliations')} WHERE "associateId" = ${associateId}::uuid AND "companyId" = ${companyId}::uuid LIMIT 1`);
+    if (!linked.length && !a[0].own) throw new NotFoundException('Este associado não trabalha com a sua empresa.');
+    const posts = (await this.companyPosts(companyId)).filter((p) => p.associate.id === associateId);
+    const totals = (await this.companyAssociates(companyId, schema)).find((x) => x.id === associateId) ?? null;
+    const r = a[0];
+    return {
+      id: r.id, name: r.name, phone: r.phone, email: r.email ?? null, code: r.code, photoUrl: r.photoUrl ?? null,
+      taxId: r.taxId ?? null, taxIdVerified: !!r.taxIdVerified, idCheckStatus: r.idCheckStatus, hasDocument: !!r.hasDocument,
+      province: r.province ?? null, municipality: r.municipality ?? null, address: r.address ?? null, bio: r.bio ?? null,
+      status: r.status, interests: Array.isArray(r.interests) ? r.interests : [], since: (r.createdAt as Date).toISOString(),
+      addedByCompany: !!r.own, mustChangePassword: !!r.mustChangePassword,
+      // Taxa de lucro média (comissão + preço próprio) nos produtos desta empresa.
+      avgCommissionPct: posts.length ? r2(posts.reduce((s, p) => s + p.commissionPct, 0) / posts.length) : null,
+      products: posts.map((p) => ({ id: p.id, product: p.product, productCode: p.productCode, published: p.published, companyHidden: p.companyHidden, commissionPct: p.commissionPct, markupPct: p.markupPct, basePrice: p.basePrice, price: p.price, profitPerUnit: p.profitPerUnit })),
+      totals,
+    };
   }
 
   async companySales(companyId: string) {

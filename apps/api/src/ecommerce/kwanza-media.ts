@@ -57,9 +57,10 @@ export class KwanzaMediaService {
   }
   async post(id: string, i: number) {
     if (!/^[0-9a-f-]{36}$/i.test(id)) throw new NotFoundException();
-    const rows = await this.prisma.$queryRaw<{ postImages: unknown }[]>(Prisma.sql`
-      SELECT "postImages" FROM ${T('kwanza_affiliations')} WHERE id = ${id}::uuid AND status = 'APPROVED' LIMIT 1`);
-    return this.open(Array.isArray(rows[0]?.postImages) ? rows[0].postImages[i] : null);
+    const rows = await this.prisma.$queryRaw<{ postImages: unknown; companyImages: unknown }[]>(Prisma.sql`
+      SELECT "postImages", "companyImages" FROM ${T('kwanza_affiliations')} WHERE id = ${id}::uuid AND status = 'APPROVED' LIMIT 1`);
+    const all = [...(Array.isArray(rows[0]?.postImages) ? rows[0].postImages : []), ...(Array.isArray(rows[0]?.companyImages) ? rows[0].companyImages : [])];
+    return this.open(all[i] ?? null);
   }
 }
 
