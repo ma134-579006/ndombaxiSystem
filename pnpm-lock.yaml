@@ -389,6 +389,9 @@ importers:
       jspdf:
         specifier: 4.2.1
         version: 4.2.1
+      pdfjs-dist:
+        specifier: 3.11.174
+        version: 3.11.174(encoding@0.1.13)
       react:
         specifier: 18.2.0
         version: 18.2.0

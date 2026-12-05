@@ -12,6 +12,12 @@ export interface ChatReply {
   raw?: unknown;
 }
 
+
+/** Fornecedor NVIDIA (integrate.api.nvidia.com / ai.api.nvidia.com). */
+export const isNvidia = (p: { baseUrl: string }) => /(^|\.)nvidia\.com(\/|$|:)/.test(new URL(p.baseUrl, 'https://x').host + '/');
+/** Tira o raciocínio interno («<think>…</think>») que alguns modelos devolvem junto com a resposta. */
+export const stripThink = (t: string) => t.replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/^[\s\S]*?<\/think>/i, '').trim();
+
 /** Mensagem do loop de AGENTE (function-calling, formato OpenAI-compatível). */
 export interface AgentToolCall { id: string; name: string; argsJson: string }
 export interface AgentMessage {
@@ -61,7 +67,7 @@ export class AiProviderClient {
         'anthropic-version': (settings.anthropicVersion as string) ?? '2023-06-01',
       });
       const text = this.dig(json, ['content', '0', 'text']) ?? '';
-      return { text: String(text), model: body.model, raw: json };
+      return { text: this.clean(provider, String(text)), model: body.model, raw: json };
     }
 
     if (adapter === 'openclaw') {
@@ -77,7 +83,7 @@ export class AiProviderClient {
       };
       const json = await this.post(provider, apiKey, this.path(provider, 'chatPath', '/v1/chat/completions'), body);
       const text = this.dig(json, ['choices', '0', 'message', 'content']) ?? '';
-      return { text: String(text), model: body.model, raw: json };
+      return { text: this.clean(provider, String(text)), model: body.model, raw: json };
     }
 
     // openai / openmanus / generic (assume OpenAI-compatible por omissão)
@@ -91,7 +97,7 @@ export class AiProviderClient {
     const json = await this.post(provider, apiKey, path, body);
     const responsePath = (settings.responsePath as string) ?? 'choices.0.message.content';
     const text = this.dig(json, responsePath.split('.')) ?? '';
-    return { text: String(text), model: body.model, raw: json };
+    return { text: this.clean(provider, String(text)), model: body.model, raw: json };
   }
 
   /**
@@ -126,7 +132,7 @@ export class AiProviderClient {
     };
     const json = await this.post(provider, apiKey, path, body, {}, opts?.signal);
     const responsePath = (settings.responsePath as string) ?? 'choices.0.message.content';
-    return String(this.dig(json, responsePath.split('.')) ?? '');
+    return this.clean(provider, String(this.dig(json, responsePath.split('.')) ?? ''));
   }
 
   /**
@@ -174,7 +180,7 @@ export class AiProviderClient {
     const toolCalls = (msg?.tool_calls ?? [])
       .filter((t) => t.function?.name)
       .map((t, i) => ({ id: t.id ?? `call_${i}`, name: String(t.function!.name), argsJson: t.function?.arguments ?? '{}' }));
-    return { text: msg?.content ?? null, toolCalls, model: String(body.model ?? '') || null };
+    return { text: msg?.content != null ? this.clean(provider, msg.content) : null, toolCalls, model: String(body.model ?? '') || null };
   }
 
   /** Texto → áudio (base64). */
@@ -267,6 +273,21 @@ export class AiProviderClient {
     extraHeaders: Record<string, string> = {},
     signal?: AbortSignal,
   ): Promise<Record<string, unknown>> {
+    // NVIDIA (build.nvidia.com): os modelos «reasoning» pensam antes de responder e o pensamento gasta os
+    // tokens da resposta. Desliga-se o pensamento (respostas rápidas e diretas) e dá-se margem de tokens;
+    // se o modelo não aceitar o parâmetro, repete sem ele.
+    if (isNvidia(provider) && body && typeof body === 'object' && 'messages' in (body as object)) {
+      const b = body as Record<string, unknown>;
+      const fast = { ...b, chat_template_kwargs: { enable_thinking: false } };
+      try {
+        const res = await this.rawPost(provider, apiKey, path, fast, extraHeaders, signal);
+        return (await res.json()) as Record<string, unknown>;
+      } catch (e) {
+        if (!(e instanceof Error) || !/respondeu (400|422)/.test(e.message)) throw e;
+        // Sem poder desligar o raciocínio, ele gasta tokens antes da resposta: dá-se margem só neste caso.
+        body = { ...b, max_tokens: Math.max(Number(b.max_tokens) || 0, 2048) };
+      }
+    }
     const res = await this.rawPost(provider, apiKey, path, body, extraHeaders, signal);
     return (await res.json()) as Record<string, unknown>;
   }
@@ -336,6 +357,9 @@ export class AiProviderClient {
     const v = settings[settingKey];
     return typeof v === 'string' && v ? v : fallback;
   }
+
+  /** Só nas respostas NVIDIA: tira o raciocínio interno. Outros fornecedores ficam intactos. */
+  private clean(provider: AiProvider, text: string): string { return isNvidia(provider) ? stripThink(text) : text; }
 
   /** Acede a um valor aninhado por caminho (array de chaves), tolerante a arrays. */
   private dig(obj: unknown, keys: string[]): unknown {
