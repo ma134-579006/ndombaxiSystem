@@ -819,8 +819,14 @@ function Register({ onDone, go, cats }: { onDone(): void; go(r: Route): void; ca
         pdfAi.current = pdfFirstPage(file).then((img) => {
           const ai = shrinkJpeg(img, 1280, 170_000) ?? undefined;
           if (ai) setDoc((d) => (d && d.url === url ? { ...d, ai } : d));
+          else throw new Error('pdf');
           return ai;
-        }).catch(() => undefined);
+        }).catch(() => {
+          // PDF protegido/corrompido: avisa já e pede uma fotografia (a IA precisa de ver o documento).
+          setDoc((d) => (d && d.url === url ? null : d));
+          setErr('Não conseguimos ler este PDF. Envie uma fotografia nítida da frente do documento.');
+          return undefined;
+        });
         return;
       }
       const img = new Image();

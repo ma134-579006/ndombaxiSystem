@@ -278,13 +278,14 @@ export class AiProviderClient {
     // se o modelo não aceitar o parâmetro, repete sem ele.
     if (isNvidia(provider) && body && typeof body === 'object' && 'messages' in (body as object)) {
       const b = body as Record<string, unknown>;
-      const fast = { ...b, chat_template_kwargs: { enable_thinking: false }, max_tokens: Math.max(Number(b.max_tokens) || 0, 1024) };
+      const fast = { ...b, chat_template_kwargs: { enable_thinking: false } };
       try {
         const res = await this.rawPost(provider, apiKey, path, fast, extraHeaders, signal);
         return (await res.json()) as Record<string, unknown>;
       } catch (e) {
         if (!(e instanceof Error) || !/respondeu (400|422)/.test(e.message)) throw e;
-        body = { ...b, max_tokens: fast.max_tokens };
+        // Sem poder desligar o raciocínio, ele gasta tokens antes da resposta: dá-se margem só neste caso.
+        body = { ...b, max_tokens: Math.max(Number(b.max_tokens) || 0, 2048) };
       }
     }
     const res = await this.rawPost(provider, apiKey, path, body, extraHeaders, signal);
@@ -357,10 +358,10 @@ export class AiProviderClient {
     return typeof v === 'string' && v ? v : fallback;
   }
 
-  /** Acede a um valor aninhado por caminho (array de chaves), tolerante a arrays. */
   /** Só nas respostas NVIDIA: tira o raciocínio interno. Outros fornecedores ficam intactos. */
   private clean(provider: AiProvider, text: string): string { return isNvidia(provider) ? stripThink(text) : text; }
 
+  /** Acede a um valor aninhado por caminho (array de chaves), tolerante a arrays. */
   private dig(obj: unknown, keys: string[]): unknown {
     let cur: unknown = obj;
     for (const k of keys) {
