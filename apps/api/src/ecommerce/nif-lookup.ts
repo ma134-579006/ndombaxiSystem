@@ -19,6 +19,9 @@ export function minfinFetch(url: string, opts: { method?: 'GET' | 'POST'; header
       res.on('error', reject);
     });
     req.on('timeout', () => req.destroy(new Error('tempo esgotado')));
+    // Prazo ABSOLUTO (o `timeout` acima é só de inatividade): corta mesmo um servidor que responde gota a gota.
+    const hard = setTimeout(() => req.destroy(new Error('tempo esgotado')), opts.timeoutMs);
+    req.on('close', () => clearTimeout(hard));
     req.on('error', reject);
     if (opts.body) req.write(opts.body);
     req.end();
