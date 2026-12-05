@@ -67,7 +67,7 @@ export class AiProviderClient {
         'anthropic-version': (settings.anthropicVersion as string) ?? '2023-06-01',
       });
       const text = this.dig(json, ['content', '0', 'text']) ?? '';
-      return { text: stripThink(String(text)), model: body.model, raw: json };
+      return { text: this.clean(provider, String(text)), model: body.model, raw: json };
     }
 
     if (adapter === 'openclaw') {
@@ -83,7 +83,7 @@ export class AiProviderClient {
       };
       const json = await this.post(provider, apiKey, this.path(provider, 'chatPath', '/v1/chat/completions'), body);
       const text = this.dig(json, ['choices', '0', 'message', 'content']) ?? '';
-      return { text: stripThink(String(text)), model: body.model, raw: json };
+      return { text: this.clean(provider, String(text)), model: body.model, raw: json };
     }
 
     // openai / openmanus / generic (assume OpenAI-compatible por omissão)
@@ -97,7 +97,7 @@ export class AiProviderClient {
     const json = await this.post(provider, apiKey, path, body);
     const responsePath = (settings.responsePath as string) ?? 'choices.0.message.content';
     const text = this.dig(json, responsePath.split('.')) ?? '';
-    return { text: stripThink(String(text)), model: body.model, raw: json };
+    return { text: this.clean(provider, String(text)), model: body.model, raw: json };
   }
 
   /**
@@ -132,7 +132,7 @@ export class AiProviderClient {
     };
     const json = await this.post(provider, apiKey, path, body, {}, opts?.signal);
     const responsePath = (settings.responsePath as string) ?? 'choices.0.message.content';
-    return stripThink(String(this.dig(json, responsePath.split('.')) ?? ''));
+    return this.clean(provider, String(this.dig(json, responsePath.split('.')) ?? ''));
   }
 
   /**
@@ -180,7 +180,7 @@ export class AiProviderClient {
     const toolCalls = (msg?.tool_calls ?? [])
       .filter((t) => t.function?.name)
       .map((t, i) => ({ id: t.id ?? `call_${i}`, name: String(t.function!.name), argsJson: t.function?.arguments ?? '{}' }));
-    return { text: msg?.content != null ? stripThink(msg.content) : null, toolCalls, model: String(body.model ?? '') || null };
+    return { text: msg?.content != null ? this.clean(provider, msg.content) : null, toolCalls, model: String(body.model ?? '') || null };
   }
 
   /** Texto → áudio (base64). */
@@ -358,6 +358,9 @@ export class AiProviderClient {
   }
 
   /** Acede a um valor aninhado por caminho (array de chaves), tolerante a arrays. */
+  /** Só nas respostas NVIDIA: tira o raciocínio interno. Outros fornecedores ficam intactos. */
+  private clean(provider: AiProvider, text: string): string { return isNvidia(provider) ? stripThink(text) : text; }
+
   private dig(obj: unknown, keys: string[]): unknown {
     let cur: unknown = obj;
     for (const k of keys) {

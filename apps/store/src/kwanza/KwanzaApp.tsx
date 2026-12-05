@@ -760,7 +760,8 @@ const loadPdfJs = (): Promise<PdfJs> => (pdfjsP ??= Promise.all([
   .catch((e) => { pdfjsP = null; throw e; }));
 async function pdfFirstPage(file: File): Promise<HTMLImageElement> {
   const lib = await loadPdfJs();
-  const doc = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  // isEvalSupported: false — mitigação oficial da CVE-2024-4367 (fontes de PDF maliciosas a correr JS).
+  const doc = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise;
   const page = await doc.getPage(1);
   const v0 = page.getViewport({ scale: 1 });
   const vp = page.getViewport({ scale: Math.min(4, 1800 / Math.max(v0.width, v0.height)) });
@@ -862,6 +863,7 @@ function Register({ onDone, go, cats }: { onDone(): void; go(r: Route): void; ca
     try {
       // PDF: espera pela fotografia da 1.ª página (a IA compara-a com os dados das Finanças).
       const ai = doc!.ai ?? (doc!.pdf && pdfAi.current ? await pdfAi.current : undefined);
+      if (doc!.pdf && !ai) { setErr('Não conseguimos ler este PDF. Envie uma fotografia nítida da frente do documento.'); setBusy(false); return; }
       session.set(await kw.register({ name: f.name.trim(), phone: f.phone.replace(/\D/g, ''), email: f.email || undefined, password: f.password, taxId: f.nif.replace(/[\s.-]+/g, ''), province: f.province || undefined, municipality: f.municipality.trim() || undefined, interests: likes, document: doc!.url, documentAi: ai }));
       onDone();
     } catch (er) { setErr(er instanceof ApiError ? er.message : 'Não foi possível criar a conta.'); }
