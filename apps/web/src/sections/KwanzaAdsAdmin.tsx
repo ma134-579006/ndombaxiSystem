@@ -41,6 +41,17 @@ function MediaStorage() {
       <div className="fx-actions">
         <button className="btn primary" disabled={busy} onClick={() => void save()}>Guardar</button>
         <button className="btn ghost" disabled={busy || !v?.hasSecret} onClick={() => void run(async () => { const r = await api.mediaStorage.test(); if (r.ok) toast.success(r.message); else toast.error(r.message); })}>Testar</button>
+        <button className="btn ghost" disabled={busy || !v?.enabled} title="Passa para o R2 as imagens e ficheiros antigos guardados na base de dados (de todas as apps)"
+          onClick={() => void run(async () => {
+            let total = 0;
+            for (let i = 0; i < 200; i++) {
+              const r = await api.mediaStorage.migrate();
+              total += r.moved;
+              if (r.done) break;
+            }
+            toast.success(`Ficheiros antigos movidos para o R2: ${total}.`);
+            fill(await api.mediaStorage.get());
+          })}>Mover ficheiros antigos</button>
       </div>
     </div>
   );

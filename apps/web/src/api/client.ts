@@ -873,6 +873,7 @@ export const api = {
     get: () => request<MediaStorageView>('GET', '/super-admin/media-storage'),
     save: (d: MediaStorageInput) => request<MediaStorageView>('PUT', '/super-admin/media-storage', d),
     test: () => request<{ ok: boolean; message: string }>('POST', '/super-admin/media-storage/test', {}),
+    migrate: () => request<{ moved: number; skipped: number; scannedColumns: number; done: boolean }>('POST', '/super-admin/media-storage/migrate', {}),
   },
   kwanzaIdentity: {
     list: (status: string, q?: string) => request<{ rows: KwanzaIdentityRow[]; counts: Record<string, number> }>('GET', `/super-admin/kwanza/identity?status=${encodeURIComponent(status)}${q ? `&q=${encodeURIComponent(q)}` : ''}`),

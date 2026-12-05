@@ -1,5 +1,5 @@
 import { KwanzaAdsAdminController, KwanzaAdsPublicController, KwanzaAdsService } from './kwanza-ads';
-import { MediaR2Controller, MediaR2Service } from './media-r2';
+import { MediaMigrationService, MediaR2Controller, MediaR2Service } from './media-r2';
 import { KwanzaMediaController, KwanzaMediaService } from './kwanza-media';
 import { KwanzaBannersController, KwanzaBannersService } from './kwanza-banners';
 import { KwanzaRulesService } from './kwanza-rules';
@@ -65,10 +65,11 @@ import { KwanzaIdentityController } from './kwanza-identity';
     KwanzaAdsService,
     KwanzaMediaService,
     MediaR2Service,
+    MediaMigrationService,
     KwanzaPayoutsService,
     KwanzaRulesService,
     AdminNotificationsService,
   ],
-  exports: [AdminNotificationsService],
+  exports: [AdminNotificationsService, MediaR2Service],
 })
 export class EcommerceModule {}
