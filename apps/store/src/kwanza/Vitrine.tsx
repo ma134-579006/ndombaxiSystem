@@ -63,7 +63,8 @@ export function LensButton({ cats, onResult, onError, className = '', paste = fa
   useEffect(() => {
     if (!busy) return undefined;
     cancelBtn.current?.focus();
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') cancel(); };
+    // Janela modal: Esc cancela e o Tab não sai dela (o único controlo é «Cancelar»).
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') cancel(); else if (e.key === 'Tab') { e.preventDefault(); cancelBtn.current?.focus(); } };
     window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key);
   }, [busy, cancel]);
   // Colar uma imagem (Ctrl+V) pesquisa — SÓ no início, na pesquisa e nas lojas, e nunca dentro de outros

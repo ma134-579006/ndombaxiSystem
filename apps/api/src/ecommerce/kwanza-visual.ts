@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Injectable, Logger, Post, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, Body, Controller, HttpException, HttpStatus, Injectable, Ip, Logger, Post, ServiceUnavailableException } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { ArrayMaxSize, IsArray, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
@@ -41,17 +41,21 @@ export function parseVisual(reply: string, categories: string[] = []): VisualRes
 @Injectable()
 export class KwanzaVisualService {
   private readonly log = new Logger('KwanzaVisual');
-  /** Teto diário de pedidos à IA (todas as pessoas): o custo nunca dispara, mesmo com muitos IPs. */
+  /** Tetos diários (hora de Angola): por IP (uma pessoa não gasta a quota de todos) e total (o custo nunca dispara). */
   private readonly cap = Number(process.env.KWANZA_VISUAL_DAILY) || 1500;
+  private readonly capIp = Number(process.env.KWANZA_VISUAL_DAILY_IP) || 40;
   private day = '';
   private used = 0;
+  private byIp = new Map<string, number>();
   constructor(private readonly cfg: AiConfigService, private readonly ai: AiProviderClient) {}
 
-  async identify(image: string, categories: string[] = []): Promise<VisualResult> {
-    const today = new Date().toISOString().slice(0, 10);
-    if (today !== this.day) { this.day = today; this.used = 0; }
+  async identify(image: string, categories: string[] = [], ip = ''): Promise<VisualResult> {
+    const today = new Date(Date.now() + 3_600_000).toISOString().slice(0, 10); // Angola = UTC+1
+    if (today !== this.day) { this.day = today; this.used = 0; this.byIp = new Map(); }
+    const mine = this.byIp.get(ip) ?? 0;
+    if (mine >= this.capIp) throw new HttpException('Atingiste o limite de pesquisas por imagem de hoje. Escreve o nome do produto.', HttpStatus.TOO_MANY_REQUESTS);
     if (this.used >= this.cap) throw new ServiceUnavailableException('A pesquisa por imagem atingiu o limite de hoje. Escreve o nome do produto.');
-    this.used++;
+    this.used++; this.byIp.set(ip, mine + 1);
     const system = 'És o motor de pesquisa por imagem de um marketplace de Angola (como o Google Lens). '
       + 'Identifica o PRODUTO principal da fotografia. Responde APENAS com JSON: '
       + '{"produto": "nome curto e comum do produto em português de Angola, 1 a 4 palavras", '
@@ -86,5 +90,5 @@ export class KwanzaVisualController {
   // Aberto a clientes sem conta, por isso com limite por IP (cada pedido custa uma chamada à IA).
   @Throttle({ default: { limit: 8, ttl: 60_000 } })
   @Post('market/visual') @ApiOperation({ summary: 'Pesquisa por imagem: identifica o produto da fotografia' })
-  visual(@Body() d: VisualDto) { return this.v.identify(d.image, d.categories ?? []); }
+  visual(@Body() d: VisualDto, @Ip() ip: string) { return this.v.identify(d.image, d.categories ?? [], ip); }
 }

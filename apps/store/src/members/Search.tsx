@@ -133,7 +133,7 @@ export function Search({ products, state, card, onState, popularity, group }: {
           </header>
           {list.length ? (
             <div className="kw-grid4">{list.slice(0, shown).map((p) => <div key={p.code}>{card(p)}</div>)}</div>
-          ) : <div className="kw-empty">Sem resultados</div>}
+          ) : <div className="kw-empty">{active && base.length ? <><p>Sem resultados com os filtros escolhidos ({base.length} sem filtros).</p><button className="kw-btn kw-btn-primary" onClick={clear}>Limpar filtros</button></> : 'Sem resultados'}</div>}
           {shown < list.length ? <div ref={sentinel} className="kw-loader" aria-busy="true"><i /><i /><i /></div> : null}
         </section>
       </div>
