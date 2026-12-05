@@ -1,4 +1,32 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { Agent, request as httpsRequest } from 'node:https';
+import { rootCertificates } from 'node:tls';
+import { DIGICERT_G2_TLS_RSA_SHA256_2020_CA1 } from './minfin-ca';
+
+/** HTTPS para as Finanças: raízes normais + o intermediário que os servidores delas não enviam (ver minfin-ca.ts). */
+const minfinAgent = new Agent({ ca: [...rootCertificates, DIGICERT_G2_TLS_RSA_SHA256_2020_CA1], keepAlive: false });
+interface MinfinRes { status: number; text: string; cookies: string[] }
+/** Pedido HTTPS a *.minfin.gov.ao (só estes anfitriões), com prazo. Exportado para testes. */
+export function minfinFetch(url: string, opts: { method?: 'GET' | 'POST'; headers?: Record<string, string>; body?: string; timeoutMs: number }): Promise<MinfinRes> {
+  const u = new URL(url);
+  if (u.protocol !== 'https:' || !/(^|\.)minfin\.gov\.ao$/.test(u.hostname)) return Promise.reject(new Error('anfitrião não permitido'));
+  return new Promise((resolve, reject) => {
+    const req = httpsRequest(u, { method: opts.method ?? 'GET', agent: minfinAgent, headers: { 'user-agent': 'Mozilla/5.0 (LPS Vendas; consulta de NIF)', ...(opts.headers ?? {}), ...(opts.body ? { 'content-length': Buffer.byteLength(opts.body).toString() } : {}) }, timeout: opts.timeoutMs }, (res) => {
+      const chunks: Buffer[] = [];
+      let size = 0;
+      res.on('data', (c: Buffer) => { size += c.length; if (size > 2_000_000) { req.destroy(new Error('resposta grande demais')); return; } chunks.push(c); });
+      res.on('end', () => resolve({ status: res.statusCode ?? 0, text: Buffer.concat(chunks).toString('utf8'), cookies: ([] as string[]).concat(res.headers['set-cookie'] ?? []) }));
+      res.on('error', reject);
+    });
+    req.on('timeout', () => req.destroy(new Error('tempo esgotado')));
+    // Prazo ABSOLUTO (o `timeout` acima é só de inatividade): corta mesmo um servidor que responde gota a gota.
+    const hard = setTimeout(() => req.destroy(new Error('tempo esgotado')), opts.timeoutMs);
+    req.on('close', () => clearTimeout(hard));
+    req.on('error', reject);
+    if (opts.body) req.write(opts.body);
+    req.end();
+  });
+}
 
 /**
  * Consulta pública de contribuintes das Finanças de Angola (AGT): com o NIF (ou o nº do BI, para
@@ -54,8 +82,8 @@ export class NifLookupService {
     const skip = this.primaryDown > Date.now();
     if (!skip) {
       try {
-        const res = await fetch(AGT_TAXPAYER_URL + encodeURIComponent(nif), { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(4_000), redirect: 'error' });
-        r = res.ok ? parseAgt(nif, await res.json()) : { found: false, reason: 'UNAVAILABLE' };
+        const res = await minfinFetch(AGT_TAXPAYER_URL + encodeURIComponent(nif), { headers: { accept: 'application/json' }, timeoutMs: 4_000 });
+        r = res.status >= 200 && res.status < 300 ? parseAgt(nif, JSON.parse(res.text)) : { found: false, reason: 'UNAVAILABLE' };
         // Só um erro do SERVIDOR (5xx) conta como «em baixo»; um 4xx/JSON estranho afeta só este NIF.
         this.primaryDown = res.status >= 500 ? Date.now() + 5 * 60_000 : 0;
       } catch (e) {
@@ -77,24 +105,24 @@ export class NifLookupService {
 
   private async viaPortal(nif: string): Promise<NifResult> {
     try {
-      const page = await fetch(`${PORTAL}/consultar-nif-do-contribuinte`, { signal: AbortSignal.timeout(10_000) });
-      if (!page.ok) return { found: false, reason: 'UNAVAILABLE' };
-      const html = await page.text();
+      const page = await minfinFetch(`${PORTAL}/consultar-nif-do-contribuinte`, { timeoutMs: 10_000 });
+      if (page.status !== 200) return { found: false, reason: 'UNAVAILABLE' };
+      const html = page.text;
       const vs = html.match(/javax\.faces\.ViewState:2" value="([^"]+)"/)?.[1] ?? html.match(/name="javax\.faces\.ViewState"[^>]*value="([^"]+)"/)?.[1];
       const form = html.match(/id="([^"]+):txtNIFNumber"/)?.[1];
       const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const btn = form && /^[\w:-]+$/.test(form) ? html.match(new RegExp(`<button id="(${esc(form)}:[^"]+)"`))?.[1] : null;
       if (!vs || !form || !btn) return { found: false, reason: 'UNAVAILABLE' };
-      const cookie = page.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+      const cookie = page.cookies.map((c) => c.split(';')[0]).join('; ');
       const body = new URLSearchParams({
         'javax.faces.partial.ajax': 'true', 'javax.faces.source': btn, 'javax.faces.partial.execute': form,
         'javax.faces.partial.render': 'showpanelNIF', [btn]: btn, [`${form}:txtNIFNumber`]: nif, [`${form}_SUBMIT`]: '1', 'javax.faces.ViewState': vs,
       });
-      const res = await fetch(`${PORTAL}/consultar-headNifId-do-contribuinte`, {
-        method: 'POST', body, signal: AbortSignal.timeout(12_000),
+      const res = await minfinFetch(`${PORTAL}/consultar-headNifId-do-contribuinte`, {
+        method: 'POST', body: body.toString(), timeoutMs: 12_000,
         headers: { 'content-type': 'application/x-www-form-urlencoded; charset=UTF-8', 'faces-request': 'partial/ajax', 'x-requested-with': 'XMLHttpRequest', ...(cookie ? { cookie } : {}) },
       });
-      return res.ok ? parsePortal(nif, await res.text()) : { found: false, reason: 'UNAVAILABLE' };
+      return res.status === 200 ? parsePortal(nif, res.text) : { found: false, reason: 'UNAVAILABLE' };
     } catch (e) {
       this.log.warn(`Portal do Contribuinte indisponível: ${e instanceof Error ? e.message : 'erro'}`);
       return { found: false, reason: 'UNAVAILABLE' };
