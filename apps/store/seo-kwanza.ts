@@ -36,9 +36,9 @@ function head(): string {
     '<meta name="apple-mobile-web-app-title" content="LPS Kwanza" />',
     '<meta name="theme-color" content="#1a24c4" />',
     `<link rel="canonical" href="${URL}" />`,
-    '<link rel="icon" type="image/svg+xml" href="/kwanza-icon.svg?v=4" />',
-    '<link rel="icon" type="image/png" sizes="512x512" href="/kwanza-icon-512.png?v=4" />',
-    '<link rel="apple-touch-icon" href="/kwanza-icon-512.png?v=4" />',
+    '<link rel="icon" type="image/svg+xml" href="/kwanza-icon.svg?v=6" />',
+    '<link rel="icon" type="image/png" sizes="512x512" href="/kwanza-icon-512.png?v=6" />',
+    '<link rel="apple-touch-icon" href="/kwanza-icon-512.png?v=6" />',
     '<meta property="og:type" content="website" />',
     '<meta property="og:site_name" content="LPS Kwanza" />',
     '<meta property="og:locale" content="pt_AO" />',
@@ -74,9 +74,11 @@ export function kwanzaSeo(): Plugin {
       const indexPath = path.join(outDir, 'index.html');
       if (!fs.existsSync(indexPath)) return;
       let html = fs.readFileSync(indexPath, 'utf8');
-      html = html.replace(/<title>[\s\S]*?<\/title>/, head())
-        .replace(/<meta name="theme-color"[^>]*>\s*/, '')
+      // Primeiro tira os ícones do LPS Vendas e SÓ DEPOIS põe o cabeçalho do LPS Kwanza (antes a ordem
+      // era a inversa e os ícones do Kwanza também eram apagados → o separador mostrava o ícone do LPS Vendas).
+      html = html.replace(/<meta name="theme-color"[^>]*>\s*/, '')
         .replace(/<link rel="(icon|apple-touch-icon)"[^>]*>\s*/g, '')
+        .replace(/<title>[\s\S]*?<\/title>/, head())
         .replace('<div id="root"></div>', `<div id="root"></div>\n    ${NOSCRIPT}`);
       fs.writeFileSync(path.join(outDir, 'kwanza.html'), html);
       const today = new Date().toISOString().slice(0, 10);

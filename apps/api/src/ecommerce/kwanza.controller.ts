@@ -2,6 +2,8 @@ import { BadRequestException, Body, Controller, Delete, Get, Headers, Param, Pat
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 const CODE_THROTTLE = { default: { limit: 12, ttl: 60_000 } };
+/** Senhas: no máximo 8 tentativas por minuto por IP (trava a adivinhação de senhas). */
+const LOGIN_THROTTLE = { default: { limit: 8, ttl: 60_000 } };
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsNumber, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { Public } from '../auth/decorators/public.decorator';
@@ -76,11 +78,11 @@ export class KwanzaPublicController {
     if (idc.status === 'UNCLEAR') throw new BadRequestException('Não conseguimos ler o documento. Envie uma fotografia nítida da frente do documento, sem reflexos e com o nome e o número visíveis.');
     return this.k.register({ name, phone: d.phone, email: d.email, password: d.password, taxId, taxIdVerified: verified, province: d.province ?? null, municipality: d.municipality?.trim() || null, documentAi: small, interests: [...new Set((d.interests ?? []).map((x) => x.trim()).filter(Boolean))], document, idCheckStatus: idc.status, idCheckNote: noteOf(idc) });
   }
-  @Post('auth/login') @ApiOperation({ summary: 'Entrar (telefone ou email + senha)' })
+  @Throttle(LOGIN_THROTTLE) @Post('auth/login') @ApiOperation({ summary: 'Entrar (telefone ou email + senha)' })
   login(@Body() d: LoginDto) { return this.k.login(d); }
-  @Post('auth/recover') @ApiOperation({ summary: 'Pede o código para recuperar a senha (email)' })
+  @Throttle(LOGIN_THROTTLE) @Post('auth/recover') @ApiOperation({ summary: 'Pede o código para recuperar a senha (email)' })
   recover(@Body() d: RecoverDto) { return this.k.recoverRequest(d.login, d.via); }
-  @Post('auth/recover/confirm') @ApiOperation({ summary: 'Define a nova senha com o código' })
+  @Throttle(LOGIN_THROTTLE) @Post('auth/recover/confirm') @ApiOperation({ summary: 'Define a nova senha com o código' })
   recoverConfirm(@Body() d: RecoverConfirmDto) { return this.k.recoverConfirm(d.login, d.code, d.password, d.twoFaCode, d.twoFaResend === true); }
 
   @Get('market') @ApiOperation({ summary: 'Produtos de todas as empresas no marketplace' })
