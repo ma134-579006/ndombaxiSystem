@@ -10,7 +10,7 @@ const MIN_LEN = 4096;
 const MAX_FILES = 20;
 /** Rotas que precisam do ficheiro em bruto (IA, cópias de segurança, migração). */
 const SKIP = /^\/(?:api\/)?(?:ai|backup|platform-backup|migration)(?:\/|$)/i;
-const CANDIDATE = /^data:(?:image\/(?:png|jpe?g|webp|gif)|application\/pdf);base64,/i;
+const CANDIDATE = /^data:(?:image\/(?:png|jpe?g|webp|gif|avif)|video\/(?:mp4|webm|quicktime)|application\/(?:pdf|vnd\.openxmlformats-officedocument\.[a-z.]+));base64,/i;
 
 /**
  * UPLOADS NO CLOUDFLARE R2 — painel, caixa e lojas.
@@ -21,7 +21,8 @@ const CANDIDATE = /^data:(?:image\/(?:png|jpe?g|webp|gif)|application\/pdf);base
  * para o R2 (configurado no Super Admin) e é trocada pelo endereço público.
  *
  * Só com sessão iniciada (as rotas públicas nunca escrevem no bucket). Tipos
- * aceites: PNG, JPEG, WebP, GIF e PDF, com os bytes conferidos (nunca SVG).
+ * aceites: imagens (PNG, JPEG, WebP, GIF, AVIF), vídeos (MP4, WebM, MOV) e
+ * documentos (PDF, Word, Excel, PowerPoint), com os bytes conferidos (nunca SVG).
  * R2 desligado ou falha → o pedido segue exatamente como antes (nada se perde).
  */
 @Injectable()

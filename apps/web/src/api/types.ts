@@ -1438,7 +1438,12 @@ export type KwanzaAdSlot = 'HERO' | 'MAIN' | 'MID';
 export interface KwanzaAdInput { slot: KwanzaAdSlot; title: string; subtitle: string; buttonLabel: string; link: string; tone: string; sortOrder: number; active: boolean; image?: string }
 export interface KwanzaAdRow extends Omit<KwanzaAdInput, 'image'> { id: string; image: string | null }
 
-export interface MediaStorageView { enabled: boolean; accountId: string; bucket: string; publicBase: string; accessKeyId: string; hasSecret: boolean; objects: number; bytes: number; pending: number }
+export interface MediaStorageView {
+  enabled: boolean; accountId: string; bucket: string; publicBase: string; accessKeyId: string; hasSecret: boolean; objects: number; bytes: number; pending: number;
+  freeBytes?: number;
+  byKind?: Record<'imagens' | 'videos' | 'documentos', { count: number; bytes: number }>;
+  recent?: { name: string; url: string; mime: string; kind: 'imagens' | 'videos' | 'documentos'; bytes: number; createdAt: string }[];
+}
 export interface MediaStorageInput { enabled: boolean; accountId: string; bucket: string; publicBase: string; accessKeyId: string; secret?: string }
 
 // ── Backup completo da base de dados (Super Admin) ───────────

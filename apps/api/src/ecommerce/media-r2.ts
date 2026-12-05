@@ -19,10 +19,19 @@ import { Role } from '../rbac/roles.enum';
  * do R2; enquanto não estiver lá, a loja usa o endereço da API.
  */
 const DATA = /^data:(image\/(png|jpe?g|webp|gif));base64,([A-Za-z0-9+/=\s]+)$/;
-/** Uploads de TODAS as apps: imagens comuns e PDF (nunca SVG/HTML — executariam no domínio público). */
-const UPLOAD = /^data:(image\/(?:png|jpe?g|webp|gif)|application\/pdf);base64,([A-Za-z0-9+/=\s]+)$/;
-/** Até 10 MB por ficheiro. */
+/**
+ * Uploads de TODAS as apps: imagens, vídeos e documentos (nunca SVG/HTML — executariam
+ * no domínio público). Tipos fechados e bytes conferidos.
+ */
+const UPLOAD = /^data:(image\/(?:png|jpe?g|webp|gif|avif)|video\/(?:mp4|webm|quicktime)|application\/pdf|application\/vnd\.openxmlformats-officedocument\.(?:wordprocessingml\.document|spreadsheetml\.sheet|presentationml\.presentation));base64,([A-Za-z0-9+/=\s]+)$/i;
+/** Imagens e documentos até 10 MB; vídeos até 35 MB (o pedido JSON tem 50 MB com o base64). */
 export const UPLOAD_MAX_BYTES = 10 * 1024 * 1024;
+export const VIDEO_MAX_BYTES = 35 * 1024 * 1024;
+/** Plano gratuito do R2: 10 GB guardados por mês. */
+export const R2_FREE_BYTES = 10 * 1024 * 1024 * 1024;
+/** Categoria para o painel de espaço. */
+export const kindOf = (mime: string): 'imagens' | 'videos' | 'documentos' =>
+  mime.startsWith('image/') ? 'imagens' : mime.startsWith('video/') ? 'videos' : 'documentos';
 
 /** Os primeiros bytes têm de bater certo com o tipo declarado (não se confia no cliente). */
 export function magicOk(mime: string, b: Buffer): boolean {
@@ -32,11 +41,26 @@ export function magicOk(mime: string, b: Buffer): boolean {
     case 'image/jpeg': case 'image/jpg': return b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
     case 'image/gif': return s(0, 'GIF8');
     case 'image/webp': return s(0, 'RIFF') && s(8, 'WEBP');
+    case 'image/avif': return s(4, 'ftyp') && (s(8, 'avif') || s(8, 'avis'));
     case 'application/pdf': return s(0, '%PDF');
+    // MP4 e MOV: caixa «ftyp» no início; WebM: cabeçalho EBML.
+    case 'video/mp4': case 'video/quicktime': return s(4, 'ftyp');
+    case 'video/webm': return b.length > 4 && b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3;
+    // Word/Excel/PowerPoint modernos são ZIP.
+    case 'application/vnd.openxmlformats-officedocument.wordprocessingml.document':
+    case 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':
+    case 'application/vnd.openxmlformats-officedocument.presentationml.presentation':
+      return b.length > 4 && b[0] === 0x50 && b[1] === 0x4b && b[2] === 0x03 && b[3] === 0x04;
     default: return false;
   }
 }
-const EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'application/pdf': 'pdf' };
+const EXT: Record<string, string> = {
+  'image/png': 'png', 'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/avif': 'avif',
+  'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov', 'application/pdf': 'pdf',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
+};
 export const mediaId = (src: string) => createHash('sha1').update(src).digest('hex');
 const sha256 = (d: string | Buffer) => createHash('sha256').update(d).digest('hex');
 const hmac = (k: string | Buffer, d: string) => createHmac('sha256', k).update(d).digest();
@@ -87,7 +111,17 @@ export class MediaR2Service {
   async view() {
     const s = await this.row();
     const agg = await this.prisma.mediaObject.aggregate({ _count: { id: true }, _sum: { bytes: true } });
-    return { enabled: s.enabled, accountId: s.accountId, bucket: s.bucket, publicBase: s.publicBase, accessKeyId: s.accessKeyId, hasSecret: !!s.secretEnc, objects: agg._count.id, bytes: agg._sum.bytes ?? 0, pending: this.queue.size };
+    // Espaço por tipo (imagens / vídeos / documentos) e os ficheiros mais recentes.
+    const byMime = await this.prisma.mediaObject.groupBy({ by: ['mime'], _count: { id: true }, _sum: { bytes: true } });
+    const byKind: Record<string, { count: number; bytes: number }> = { imagens: { count: 0, bytes: 0 }, videos: { count: 0, bytes: 0 }, documentos: { count: 0, bytes: 0 } };
+    for (const g of byMime) { const k = byKind[kindOf(g.mime)]; k.count += g._count.id; k.bytes += g._sum.bytes ?? 0; }
+    const recent = await this.prisma.mediaObject.findMany({ orderBy: { createdAt: 'desc' }, take: 30, select: { name: true, mime: true, bytes: true, createdAt: true } });
+    return {
+      enabled: s.enabled, accountId: s.accountId, bucket: s.bucket, publicBase: s.publicBase, accessKeyId: s.accessKeyId, hasSecret: !!s.secretEnc,
+      objects: agg._count.id, bytes: agg._sum.bytes ?? 0, pending: this.queue.size,
+      freeBytes: R2_FREE_BYTES, byKind,
+      recent: recent.map((r) => ({ name: r.name, url: s.publicBase ? `${s.publicBase}/${r.name}` : '', mime: r.mime, kind: kindOf(r.mime), bytes: r.bytes, createdAt: r.createdAt })),
+    };
   }
 
   async save(d: R2SettingsDto, by: { id?: string; name?: string }) {
@@ -153,7 +187,8 @@ export class MediaR2Service {
     if (!c) return null;
     const mime = m[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : m[1].toLowerCase();
     const body = Buffer.from(m[2], 'base64');
-    if (body.length === 0 || body.length > UPLOAD_MAX_BYTES || !magicOk(mime, body)) return null;
+    const max = mime.startsWith('video/') ? VIDEO_MAX_BYTES : UPLOAD_MAX_BYTES;
+    if (body.length === 0 || body.length > max || !magicOk(mime, body)) return null;
     const id = mediaId(src);
     if (!this.loaded) {
       for (const o of await this.prisma.mediaObject.findMany({ select: { id: true, name: true } })) this.known.set(o.id, o.name);
@@ -245,14 +280,23 @@ export class MediaMigrationService {
       if (moved >= 100 || Date.now() - t0 > 25_000) { cut = true; break; } // recusados não contam: nunca prende
       scanned++;
       const tbl = `${ident(s)}.${ident(t)}`, col = ident(c);
-      let rows: { id: string; v: string }[] = [];
+      // Primeiro só os ids e tamanhos; depois lê UM valor de cada vez até 64 MB por
+      // lote (vídeos de 35 MB em base64 rebentavam a memória se viessem 25 de uma vez).
+      let ids: { id: string; n: number }[] = [];
       try {
-        rows = await this.prisma.$queryRawUnsafe<{ id: string; v: string }[]>(
-          `SELECT ctid::text AS id, ${col} AS v FROM ${tbl} WHERE ${col} ~ '^data:(image/(png|jpe?g|webp|gif)|application/pdf);base64,' AND length(${col}) >= 4096 LIMIT 25`,
+        ids = await this.prisma.$queryRawUnsafe<{ id: string; n: number }[]>(
+          `SELECT ctid::text AS id, length(${col})::int AS n FROM ${tbl} WHERE ${col} ~ '^data:(image/(png|jpe?g|webp|gif|avif)|video/(mp4|webm|quicktime)|application/(pdf|vnd\\.openxmlformats-officedocument\\.[a-z.]+));base64,' AND length(${col}) >= 4096 LIMIT 25`,
         );
       } catch (e) {
         this.log.warn(`migração: ${s}.${t}.${c}: ${e instanceof Error ? e.message : e}`);
         continue;
+      }
+      const rows: { id: string; v: string }[] = [];
+      let budget = 64 * 1024 * 1024;
+      for (const x of ids) {
+        if (rows.length > 0 && x.n > budget) break;
+        const one = await this.prisma.$queryRawUnsafe<{ v: string }[]>(`SELECT ${col} AS v FROM ${tbl} WHERE ctid = $1::tid`, x.id).catch(() => []);
+        if (one[0]?.v) { rows.push({ id: x.id, v: one[0].v }); budget -= x.n; }
       }
       let movedHere = 0;
       for (const r of rows) {
@@ -263,7 +307,7 @@ export class MediaMigrationService {
       }
       // Há mais nesta coluna e alguma passou: a próxima chamada continua aqui. Se nenhuma
       // passou (ficheiros recusados), segue para a coluna seguinte — nunca fica presa.
-      if (rows.length === 25 && movedHere > 0) { cut = true; break; }
+      if ((ids.length === 25 || rows.length < ids.length) && movedHere > 0) { cut = true; break; }
     }
     // `skipped` = tipos não aceites (ex.: SVG) ou falha do R2: ficam como estão.
     return { moved, skipped, scannedColumns: scanned, done: !cut && moved === 0 };
