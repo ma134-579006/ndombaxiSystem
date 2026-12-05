@@ -86,11 +86,21 @@ export function watchCloudApi(current: () => string, onChange: (next: string) =>
   if (typeof window === 'undefined') return;
   let busy = false;
   let streak: { to: string; n: number } | null = null;
+  // Servidores em baixo (ex.: Render suspenso) só voltam a ser verificados de 10 em 10 min: não se gasta
+  // o tráfego deles nem se impede o Render de adormecer. O de referência (Railway) é sempre verificado.
+  const lastDown = new Map<string, number>();
   const check = async () => {
     if (busy) return;
     busy = true;
     try {
-      const all = await Promise.all(CLOUD_APIS.map(async (c) => [c, await health(c)] as const));
+      const now = Date.now();
+      const all = await Promise.all(CLOUD_APIS.map(async (c) => {
+        const d = lastDown.get(c);
+        if (c !== ANCHOR && c !== current() && d && now - d < 10 * 60_000) return [c, { ok: false, project: null }] as const;
+        const x = await health(c);
+        if (x.ok) lastDown.delete(c); else lastDown.set(c, now);
+        return [c, x] as const;
+      }));
       const h = Object.fromEntries(all) as Record<string, Health>;
       let known: string | null = null;
       try { known = localStorage.getItem(FP_KEY); } catch { /* sem armazenamento */ }

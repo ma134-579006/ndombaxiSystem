@@ -19,8 +19,12 @@ export class HealthController {
    * deste projeto, e não outro serviço com o mesmo nome. É um hash (não revela dados).
    */
   private fp: string | null = null;
+  private fpTriedAt = 0;
   private async fingerprint(): Promise<string | null> {
     if (this.fp) return this.fp;
+    // Sem empresas ainda: não repete a consulta em cada pedido (nova tentativa de 5 em 5 min).
+    if (Date.now() - this.fpTriedAt < 5 * 60_000) return null;
+    this.fpTriedAt = Date.now();
     const c = await this.prisma.company.findFirst({ orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true } }).catch(() => null);
     if (!c?.id) return null;
     this.fp = createHash('sha256').update(`lps-vendas:${c.id}`).digest('hex').slice(0, 16);
