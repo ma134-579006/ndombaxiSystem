@@ -1,5 +1,6 @@
 import { CallHandler, ExecutionContext, Injectable, Logger, NestInterceptor } from '@nestjs/common';
 import type { Request } from 'express';
+import { AsyncResource } from 'node:async_hooks';
 import { from, Observable } from 'rxjs';
 import { switchMap } from 'rxjs/operators';
 import { MediaR2Service } from '../../ecommerce/media-r2';
@@ -44,7 +45,11 @@ export class UploadOffloadInterceptor implements NestInterceptor {
     const found: { holder: Record<string, unknown> | unknown[]; key: string | number; value: string }[] = [];
     collect(req.body, found, 0);
     if (found.length === 0) return next.handle();
-    return from(this.offload(found)).pipe(switchMap(() => next.handle()));
+    // O pedido continua DEPOIS do envio para o R2, num callback de promessa: sem isto perdia o
+    // contexto da sessão (AsyncLocalStorage) e o controlador respondia «Esta operação exige
+    // uma sessão de empresa» em qualquer gravação com imagem. bind() guarda o contexto de agora.
+    const go = AsyncResource.bind(() => next.handle());
+    return from(this.offload(found)).pipe(switchMap(() => go()));
   }
 
   private async offload(found: { holder: Record<string, unknown> | unknown[]; key: string | number; value: string }[]) {
