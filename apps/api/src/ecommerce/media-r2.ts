@@ -254,13 +254,16 @@ export class MediaMigrationService {
         this.log.warn(`migração: ${s}.${t}.${c}: ${e instanceof Error ? e.message : e}`);
         continue;
       }
+      let movedHere = 0;
       for (const r of rows) {
         const url = await this.r2.upload(r.v);
         if (!url) { skipped++; continue; }
         await this.prisma.$executeRawUnsafe(`UPDATE ${tbl} SET ${col} = $1 WHERE ctid = $2::tid AND ${col} = $3`, url, r.id, r.v);
-        moved++;
+        moved++; movedHere++;
       }
-      if (rows.length === 25) { cut = true; break; } // há mais nesta coluna: a próxima chamada continua
+      // Há mais nesta coluna e alguma passou: a próxima chamada continua aqui. Se nenhuma
+      // passou (ficheiros recusados), segue para a coluna seguinte — nunca fica presa.
+      if (rows.length === 25 && movedHere > 0) { cut = true; break; }
     }
     // `skipped` = tipos não aceites (ex.: SVG) ou falha do R2: ficam como estão.
     return { moved, skipped, scannedColumns: scanned, done: !cut && moved === 0 };

@@ -34,7 +34,10 @@ export class UploadOffloadInterceptor implements NestInterceptor {
     const req = ctx.switchToHttp().getRequest<Request>();
     const m = req.method.toUpperCase();
     if ((m !== 'POST' && m !== 'PUT' && m !== 'PATCH') || !req.body || typeof req.body !== 'object') return next.handle();
-    if (!req.user) return next.handle(); // pedidos anónimos nunca escrevem no R2
+    // Só a EQUIPA de uma empresa ou o Super Admin: pedidos anónimos e clientes finais
+    // das lojas nunca escrevem no bucket público.
+    const u = req.user as { tenantSchema?: string; role?: string } | undefined;
+    if (!u || !(u.tenantSchema || u.role === 'SUPER_ADMIN')) return next.handle();
     if (SKIP.test(req.path || req.url || '')) return next.handle();
     // Junta as candidatas sem tocar em nada (barato) — a maioria dos pedidos não tem nenhuma.
     const found: { holder: Record<string, unknown> | unknown[]; key: string | number; value: string }[] = [];
