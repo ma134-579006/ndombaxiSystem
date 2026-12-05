@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Controller, Get } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Public } from './auth/decorators/public.decorator';
@@ -12,6 +13,20 @@ const STARTED_AT = new Date().toISOString();
 export class HealthController {
   constructor(private readonly prisma: PrismaService) {}
 
+  /**
+   * Impressão digital do PROJETO: igual em todos os servidores ligados à MESMA base de dados (Render, Railway…).
+   * As apps só passam para outro servidor se a impressão digital coincidir — garante que é mesmo o servidor
+   * deste projeto, e não outro serviço com o mesmo nome. É um hash (não revela dados).
+   */
+  private fp: string | null = null;
+  private async fingerprint(): Promise<string | null> {
+    if (this.fp) return this.fp;
+    const c = await this.prisma.company.findFirst({ orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true } }).catch(() => null);
+    if (!c?.id) return null;
+    this.fp = createHash('sha256').update(`lps-vendas:${c.id}`).digest('hex').slice(0, 16);
+    return this.fp;
+  }
+
   @Public()
   @Get()
   @ApiOperation({ summary: 'Liveness probe' })
@@ -22,9 +37,11 @@ export class HealthController {
       this.prisma.$queryRawUnsafe('SELECT 1').then(() => true).catch(() => false),
       new Promise<boolean>((r) => setTimeout(() => r(false), 3000)),
     ]);
+    const project = db ? await Promise.race([this.fingerprint(), new Promise<null>((r) => setTimeout(() => r(null), 2000))]) : this.fp;
     return {
       status: 'ok',
       db,
+      project,
       system: SYSTEM_NAME,
       service: 'ndombaxi-api',
       version: SYSTEM_VERSION,
