@@ -131,7 +131,7 @@ function ShopLogo({ logo, img }: { logo?: string; img: CatalogProduct }) {
   return logo && !bad ? <img className="kv-shop-logo" src={logo} alt="" loading="lazy" decoding="async" onError={() => setBad(true)} /> : <Pic p={img} />;
 }
 export function Shops({ items, onPick }: { items: Array<{ code: string; name: string; n: number; img: CatalogProduct; logo?: string }>; onPick(name: string): void }) {
-  return <div className="kv-shops">{items.map((s) => <button key={s.code} className="kv-shop" onClick={() => onPick(s.name)}><span><ShopLogo logo={s.logo} img={s.img} /></span><b>{s.name}</b><i>Empresa</i><small>{s.n} {s.n === 1 ? 'produto' : 'produtos'}</small><em>Ver loja</em></button>)}</div>;
+  return <div className="kv-shops">{items.map((s) => <button key={s.code} className="kv-shop" onClick={() => onPick(s.name)}><span><ShopLogo key={s.logo} logo={s.logo} img={s.img} /></span><b>{s.name}</b><i>Empresa</i><small>{s.n} {s.n === 1 ? 'produto' : 'produtos'}</small><em>Ver loja</em></button>)}</div>;
 }
 
 export function HowItWorks({ buyer, onStart }: { buyer: boolean; onStart(): void }) {
