@@ -1,7 +1,7 @@
 /**
  * Ícones e ecrã de arranque da app LPS Kwanza (Android).
  *
- * Fonte: apps/store-shell/kwanza/icon-1024.png (carrinho branco em fundo azul — o
+ * Fonte: apps/store-shell/kwanza/icon-1024.png (K azul-escuro e dourado em fundo branco — o
  * mesmo logótipo do marketplace, ver apps/store/public/kwanza-icon.svg).
  *
  *   node scripts/gen-icons-kwanza.mjs
@@ -41,7 +41,7 @@ function circle(img) {
 const icon = await Jimp.read(SRC);
 const S = 1024;
 // Versão sem cantos (fundo azul cheio) para o recorte redondo e o adaptativo.
-const bleed = new Jimp(S, S, 0x1f29d6ff);
+const bleed = new Jimp(S, S, 0xffffffff);
 bleed.composite(icon.clone(), 0, 0);
 const round = circle(bleed.clone());
 // Foreground adaptativo: o ícone dentro da zona segura (66/108 do lado).
@@ -58,7 +58,7 @@ for (const [dir, legacy, fgSize] of [['mdpi', 48, 108], ['hdpi', 72, 162], ['xhd
 }
 fs.mkdirSync(path.join(RES, 'values'), { recursive: true });
 fs.writeFileSync(path.join(RES, 'values', 'ic_launcher_background.xml'),
-  '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#1F29D6</color>\n</resources>\n');
+  '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#FFFFFF</color>\n</resources>\n');
 
 // Splash: ícone centrado em fundo branco.
 for (const d of fs.readdirSync(RES).filter((n) => n.startsWith('drawable'))) {

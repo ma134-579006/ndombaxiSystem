@@ -523,3 +523,4 @@
   .kk .kv-poster.t-photo { align-items: flex-end; }
 }
 .kk .kc-img > .kw-pic-ph, .kk .kk-card-img > .kw-pic-ph { display: grid; place-items: center; } /* ícone do produto sem foto ao centro */
+.kk .kv-shop .kv-shop-logo { width: 100%; height: 100%; object-fit: contain; background: #fff; padding: 8%; box-sizing: border-box; display: block; }

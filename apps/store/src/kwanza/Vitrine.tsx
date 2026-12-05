@@ -125,8 +125,13 @@ export function CatStrip({ items, onPick }: { items: Array<{ name: string; n: nu
   return <div className="kv-cats">{items.map((c) => <button key={c.name} className="kv-cat" onClick={() => onPick(c.name)}><span className="kv-cat-ic">{c.pic}</span><b>{c.name}</b>{c.n ? <small>{c.n} {c.n === 1 ? 'produto' : 'produtos'}</small> : null}</button>)}</div>;
 }
 
-export function Shops({ items, onPick }: { items: Array<{ code: string; name: string; n: number; img: CatalogProduct }>; onPick(name: string): void }) {
-  return <div className="kv-shops">{items.map((s) => <button key={s.code} className="kv-shop" onClick={() => onPick(s.name)}><span><Pic p={s.img} /></span><b>{s.name}</b><i>Empresa</i><small>{s.n} {s.n === 1 ? 'produto' : 'produtos'}</small><em>Ver loja</em></button>)}</div>;
+/** Logótipo ATUAL da empresa (o do painel dela); sem logótipo → foto de um produto da loja. */
+function ShopLogo({ logo, img }: { logo?: string; img: CatalogProduct }) {
+  const [bad, setBad] = useState(false);
+  return logo && !bad ? <img className="kv-shop-logo" src={logo} alt="" loading="lazy" decoding="async" onError={() => setBad(true)} /> : <Pic p={img} />;
+}
+export function Shops({ items, onPick }: { items: Array<{ code: string; name: string; n: number; img: CatalogProduct; logo?: string }>; onPick(name: string): void }) {
+  return <div className="kv-shops">{items.map((s) => <button key={s.code} className="kv-shop" onClick={() => onPick(s.name)}><span><ShopLogo key={s.logo} logo={s.logo} img={s.img} /></span><b>{s.name}</b><i>Empresa</i><small>{s.n} {s.n === 1 ? 'produto' : 'produtos'}</small><em>Ver loja</em></button>)}</div>;
 }
 
 export function HowItWorks({ buyer, onStart }: { buyer: boolean; onStart(): void }) {

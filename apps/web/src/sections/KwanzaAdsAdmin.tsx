@@ -38,22 +38,10 @@ function MediaStorage() {
         {f('accountId', 'Account ID')}{f('bucket', 'Bucket')}{f('publicBase', 'Endereço público (https://…)')}{f('accessKeyId', 'Access Key ID')}
         <div className="field"><label htmlFor="r2-secret">Secret Access Key{v?.hasSecret ? ' (definida)' : ''}</label><input id="r2-secret" type="password" autoComplete="new-password" value={secret} onChange={(e) => setSecret(e.target.value)} /></div>
       </div>
+      {v?.enabled ? <p className="muted" style={{ marginTop: 10 }}>Automático: todas as imagens, vídeos e documentos passam sozinhos para o R2 (os novos logo ao gravar; os antigos em segundo plano, automaticamente), sem ser preciso carregar em nada.</p> : null}
       <div className="fx-actions">
         <button className="btn primary" disabled={busy} onClick={() => void save()}>Guardar</button>
         <button className="btn ghost" disabled={busy || !v?.hasSecret} onClick={() => void run(async () => { const r = await api.mediaStorage.test(); if (r.ok) toast.success(r.message); else toast.error(r.message); })}>Testar</button>
-        <button className="btn ghost" disabled={busy || !v?.enabled} title="Passa para o R2 as imagens e ficheiros antigos guardados na base de dados (de todas as apps)"
-          onClick={() => void run(async () => {
-            let total = 0, recusados = 0, acabou = false;
-            for (let i = 0; i < 200; i++) {
-              const r = await api.mediaStorage.migrate();
-              total += r.moved; recusados += r.skipped;
-              if (r.done) { acabou = true; break; }
-            }
-            if (acabou) toast.success(`Ficheiros antigos movidos para o R2: ${total}.`);
-            else toast.warning(`Movidos ${total} ficheiros; ainda há mais — carregue de novo.`);
-            if (recusados > 0) toast.warning(`${recusados} ficheiros ficaram na base de dados (tipo não aceite, acima do limite — 10 MB, vídeos 35 MB — ou falha do R2).`);
-            fill(await api.mediaStorage.get());
-          })}>Mover ficheiros antigos</button>
       </div>
     </div>
   );
