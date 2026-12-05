@@ -108,6 +108,10 @@ export class KwanzaService implements OnModuleInit {
     const a = rows[0];
     if (!a || !(await argon2.verify(a.passwordHash, p.password ?? '').catch(() => false))) throw new UnauthorizedException('Telefone/email ou senha errados.');
     if (a.status !== 'ACTIVE') throw new UnauthorizedException('Conta bloqueada. Contacte o suporte.');
+    // Senha temporária (dada pela empresa) só vale 7 dias: depois disso, «Recuperar senha».
+    if (a.mustChangePassword && Date.now() - new Date(a.createdAt).getTime() > 7 * 24 * 3600_000) {
+      throw new UnauthorizedException('A senha temporária expirou. Use «Recuperar senha» ou peça uma nova à empresa.');
+    }
     // Verificação em 2 passos (opcional): sem código, envia-o e pede-o; com código, confere.
     await this.twoFactor.gate(TwoFactorService.kwanza(a.id), 'LOGIN', p.twoFaCode, p.twoFaResend === true);
     return { token: await this.sign(a), associate: this.publicAssociate(a) };
@@ -222,7 +226,7 @@ export class KwanzaService implements OnModuleInit {
     await this.twoFactor.gate(TwoFactorService.kwanza(acc[0].id), 'RESET', twoFaCode, twoFaResend);
     await this.prisma.$executeRaw(Prisma.sql`UPDATE ${T('kwanza_password_resets')} SET "usedAt" = now() WHERE id = ${r.id}::uuid`);
     // Recuperar a senha corta TODAS as sessões abertas (ex.: telemóvel perdido).
-    await this.prisma.$executeRaw(Prisma.sql`UPDATE ${T('kwanza_associates')} SET "passwordHash" = ${await argon2.hash(password)}, "sessionVersion" = "sessionVersion" + 1, "updatedAt" = now() WHERE id = ${acc[0].id}::uuid`);
+    await this.prisma.$executeRaw(Prisma.sql`UPDATE ${T('kwanza_associates')} SET "passwordHash" = ${await argon2.hash(password)}, "sessionVersion" = "sessionVersion" + 1, "mustChangePassword" = FALSE, "updatedAt" = now() WHERE id = ${acc[0].id}::uuid`);
     return { ok: true as const };
   }
 
@@ -367,15 +371,15 @@ export class KwanzaService implements OnModuleInit {
     const video = (d.videoUrl ?? '').trim();
     if (video && (!/^https:\/\/\S+$/i.test(video) || video.length > 500)) throw new BadRequestException('Indique uma ligação https válida para o vídeo.');
     const caption = (d.caption ?? '').trim().slice(0, 600) || null;
+    if (d.published) {
+      const h = await this.prisma.$queryRaw<{ h: boolean }[]>(Prisma.sql`SELECT "companyHidden" AS h FROM ${T('kwanza_affiliations')} WHERE "associateId" = ${a.id}::uuid AND "companyId" = ${l[0].companyId}::uuid AND "productCode" = ${productCode}`);
+      if (h[0]?.h) throw new BadRequestException('A empresa tirou esta publicação do marketplace. Fale com a empresa para a voltar a mostrar.');
+    }
     const n = await this.prisma.$executeRaw(Prisma.sql`
       UPDATE ${T('kwanza_affiliations')} SET "markupPct" = ${mk}, "postImages" = ${JSON.stringify(images)}::jsonb, "postVideo" = ${video || null}, "postCaption" = ${caption},
         published = ${!!d.published} AND NOT "companyHidden", "publishedAt" = CASE WHEN ${!!d.published} AND NOT "companyHidden" THEN COALESCE("publishedAt", now()) ELSE NULL END, "updatedAt" = now()
       WHERE "associateId" = ${a.id}::uuid AND "companyId" = ${l[0].companyId}::uuid AND "productCode" = ${productCode} AND status = 'APPROVED'`);
     if (!n) throw new BadRequestException('A afiliação a este produto ainda não foi aprovada.');
-    if (d.published) {
-      const h = await this.prisma.$queryRaw<{ h: boolean }[]>(Prisma.sql`SELECT "companyHidden" AS h FROM ${T('kwanza_affiliations')} WHERE "associateId" = ${a.id}::uuid AND "companyId" = ${l[0].companyId}::uuid AND "productCode" = ${productCode}`);
-      if (h[0]?.h) throw new BadRequestException('A empresa tirou esta publicação do marketplace. Fale com a empresa para a voltar a mostrar.');
-    }
     return { ok: true as const, price: r2(base * (1 + (mk ?? 0) / 100)), published: !!d.published };
   }
 
@@ -826,7 +830,8 @@ export class KwanzaService implements OnModuleInit {
   }
 
   /** Tudo o que os associados publicaram com os produtos da empresa (para ver, escolher, tirar e juntar imagens). */
-  async companyPosts(companyId: string) {
+  async companyPosts(companyId: string, associateId?: string) {
+    const only = associateId ? Prisma.sql`AND f."associateId" = ${associateId}::uuid` : Prisma.empty;
     const rows = await this.prisma.$queryRaw<Record<string, unknown>[]>(Prisma.sql`
       SELECT f.id, f."productCode", f.published, f."companyHidden", f."postImages", f."companyImages", f."postVideo", f."postCaption", f."publishedAt",
              f."commissionPct" AS "ownPct", f."markupPct", a.id AS "aId", a.name AS "aName", a.phone AS "aPhone", a.code AS "aCode", a."photoUrl" AS "aPhoto",
@@ -836,7 +841,7 @@ export class KwanzaService implements OnModuleInit {
       FROM ${T('kwanza_affiliations')} f
       JOIN ${T('kwanza_associates')} a ON a.id = f."associateId"
       JOIN ${T('kwanza_listings')} l ON l."companyId" = f."companyId" AND l."productCode" = f."productCode"
-      WHERE f."companyId" = ${companyId}::uuid AND f.status = 'APPROVED'
+      WHERE f."companyId" = ${companyId}::uuid AND f.status = 'APPROVED' ${only}
       ORDER BY f.published DESC, f."publishedAt" DESC NULLS LAST, f."updatedAt" DESC LIMIT 1000`);
     return rows.map((r) => {
       const base = num(r.grossPrice);
@@ -886,7 +891,7 @@ export class KwanzaService implements OnModuleInit {
     if (!a[0]) throw new NotFoundException('Associado não encontrado.');
     const linked = await this.prisma.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT 1 AS n FROM ${T('kwanza_affiliations')} WHERE "associateId" = ${associateId}::uuid AND "companyId" = ${companyId}::uuid LIMIT 1`);
     if (!linked.length && !a[0].own) throw new NotFoundException('Este associado não trabalha com a sua empresa.');
-    const posts = (await this.companyPosts(companyId)).filter((p) => p.associate.id === associateId);
+    const posts = await this.companyPosts(companyId, associateId);
     const totals = (await this.companyAssociates(companyId, schema)).find((x) => x.id === associateId) ?? null;
     const r = a[0];
     return {
