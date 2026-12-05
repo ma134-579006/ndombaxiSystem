@@ -115,9 +115,7 @@ export class TenantUserRepository {
       // Foto: liga ao registo de RH (employees) pelo nome normalizado (sem FK).
       return tx.$queryRaw<{ id: string; name: string; role: RoleName; store_id: string | null; store_name: string | null; photo_url: string | null }[]>(
         Prisma.sql`SELECT u.id, u.name, u.role, u.store_id, s.name AS store_name,
-                          -- A foto mais RECENTE ganha (mudar na ficha do funcionário ou no perfil).
-                          CASE WHEN NULLIF(e.photo_url, '') IS NOT NULL AND (NULLIF(u.photo_url, '') IS NULL OR e.updated_at > u.updated_at)
-                               THEN e.photo_url ELSE NULLIF(u.photo_url, '') END AS photo_url
+                          COALESCE(NULLIF(u.photo_url, ''), e.photo_url) AS photo_url
                    FROM users u
                    LEFT JOIN stores s ON s.id = u.store_id
                    -- Uma só ficha por operador: a ligada ao login ou, sem ligação, a homónima mais recente.
