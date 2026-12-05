@@ -1162,6 +1162,7 @@ export const api = {
     associates: () => request<unknown[]>('GET', '/ecommerce/kwanza/associates'),
     createAssociate: (d: { name: string; phone: string; email?: string; document?: string; password: string }) => request<{ id: string; code: string; name: string }>('POST', '/ecommerce/kwanza/associates', d),
     associate: (id: string) => request<unknown>('GET', `/ecommerce/kwanza/associates/${encodeURIComponent(id)}`),
+    associateDocument: (id: string) => request<{ document: string }>('GET', `/ecommerce/kwanza/associates/${encodeURIComponent(id)}/document`),
     posts: () => request<unknown[]>('GET', '/ecommerce/kwanza/posts'),
     updatePost: (id: string, d: { published?: boolean; companyImages?: string[] }) => request<{ ok: true }>('PATCH', `/ecommerce/kwanza/posts/${encodeURIComponent(id)}`, d),
     sales: () => request<unknown[]>('GET', '/ecommerce/kwanza/sales'),

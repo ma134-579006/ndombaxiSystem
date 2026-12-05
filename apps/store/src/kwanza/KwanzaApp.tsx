@@ -11,6 +11,7 @@ import { Search, type SearchState } from '../members/Search';
 import { Messages, NotesBell } from './Inbox';
 import { PostEditor } from './PostEditor';
 import { AffModal, ShareBar } from './Affiliate';
+import { VerifyProgress, type VerifyState } from './VerifyProgress';
 import { Claims, ProductSocial } from './Trust';
 import { CodeBox, TwoFaCard, codeAsk, leftText, useNow, type CodeAsk } from './Security';
 import { CartDrawer, Checkout, ORDER_LABEL, Orders, cart, useCart } from './Shop';
@@ -782,6 +783,9 @@ function Register({ onDone, go, cats }: { onDone(): void; go(r: Route): void; ca
   const [likes, setLikes] = useState<string[]>([]);
   const toggleLike = (c: string) => setLikes((x) => (x.includes(c) ? x.filter((y) => y !== c) : [...x, c]));
   const [nifOk, setNifOk] = useState<{ name: string } | null>(null);
+  // Ecrã de verificação (0–100 %): NIF nas Finanças e documento + criação da conta.
+  const [vp, setVp] = useState<{ kind: 'nif' | 'doc'; state: VerifyState } | null>(null);
+  const pendingSession = useRef<Parameters<typeof session.set>[0] | null>(null);
   const [nifBusy, setNifBusy] = useState(false);
   const [nifErr, setNifErr] = useState<string | null>(null);
   const [nifDown, setNifDown] = useState(false);
@@ -794,12 +798,12 @@ function Register({ onDone, go, cats }: { onDone(): void; go(r: Route): void; ca
     const v = f.nif.replace(/[\s.-]+/g, '');
     setNifErr(null);
     if (!/^[A-Za-z0-9]{6,15}$/.test(v)) { setNifErr('Escreva o NIF completo (pelo menos 6 caracteres, sem espaços).'); return; }
-    setNifBusy(true);
+    setNifBusy(true); setVp({ kind: 'nif', state: { status: 'run' } });
     try {
       const r = await kw.nif(v);
-      if (r.found) { setNifOk({ name: r.name }); setF((x) => ({ ...x, nif: r.nif, name: r.name, email: x.email || r.email || '' })); }
-      else { setNifErr(r.message); setNifDown(r.reason === 'UNAVAILABLE'); }
-    } catch { setNifErr('Não foi possível confirmar agora. Tente de novo.'); setNifDown(true); }
+      if (r.found) { setNifOk({ name: r.name }); setF((x) => ({ ...x, nif: r.nif, name: r.name, email: x.email || r.email || '' })); setVp({ kind: 'nif', state: { status: 'ok', text: 'NIF confirmado' } }); }
+      else { setNifErr(r.message); setNifDown(r.reason === 'UNAVAILABLE'); setVp({ kind: 'nif', state: { status: 'fail', text: r.message } }); }
+    } catch { setNifErr('Não foi possível confirmar agora. Tente de novo.'); setNifDown(true); setVp({ kind: 'nif', state: { status: 'fail', text: 'Não foi possível confirmar agora. Tente de novo.' } }); }
     finally { setNifBusy(false); }
   };
   const undoNif = () => { setNifOk(null); setF((x) => ({ ...x, name: '' })); setNifErr(null); };
@@ -865,18 +869,27 @@ function Register({ onDone, go, cats }: { onDone(): void; go(r: Route): void; ca
     e.preventDefault();
     if (step < 3) { next(); return; }
     if (cats.length && !likes.length) { setErr('Escolha pelo menos 1 categoria.'); return; }
-    setErr(null); setBusy(true);
+    setErr(null); setBusy(true); setVp({ kind: 'doc', state: { status: 'run' } });
+    const fail = (t: string) => { setErr(t); setVp({ kind: 'doc', state: { status: 'fail', text: t } }); };
     try {
       // PDF: espera pela fotografia da 1.ª página (a IA compara-a com os dados das Finanças).
       const ai = doc!.ai ?? (doc!.pdf && pdfAi.current ? await pdfAi.current : undefined);
-      if (doc!.pdf && !ai) { setErr('Não conseguimos ler este PDF. Envie uma fotografia nítida da frente do documento.'); setBusy(false); return; }
-      session.set(await kw.register({ name: f.name.trim(), phone: f.phone.replace(/\D/g, ''), email: f.email || undefined, password: f.password, taxId: f.nif.replace(/[\s.-]+/g, ''), province: f.province || undefined, municipality: f.municipality.trim() || undefined, interests: likes, document: doc!.url, documentAi: ai }));
-      onDone();
-    } catch (er) { setErr(er instanceof ApiError ? er.message : 'Não foi possível criar a conta.'); }
+      if (doc!.pdf && !ai) { fail('Não conseguimos ler este PDF. Envie uma fotografia nítida da frente do documento.'); setBusy(false); return; }
+      // A conta só entra depois de o ecrã mostrar 100 % (ver onClose do VerifyProgress).
+      pendingSession.current = (await kw.register({ name: f.name.trim(), phone: f.phone.replace(/\D/g, ''), email: f.email || undefined, password: f.password, taxId: f.nif.replace(/[\s.-]+/g, ''), province: f.province || undefined, municipality: f.municipality.trim() || undefined, interests: likes, document: doc!.url, documentAi: ai }));
+      setVp({ kind: 'doc', state: { status: 'ok', text: 'Documento confirmado — conta criada' } });
+    } catch (er) { fail(er instanceof ApiError ? er.message : 'Não foi possível criar a conta.'); }
     finally { setBusy(false); }
   };
   return (
     <AuthCard title="Criar conta">
+      {vp ? <VerifyProgress
+        title={vp.kind === 'nif' ? 'A confirmar o NIF nas Finanças' : 'A verificar o seu documento'}
+        stages={vp.kind === 'nif' ? ['A contactar as Finanças (AGT)', 'A confirmar o NIF', 'A obter o nome oficial'] : ['A preparar o documento', 'A ler o documento com IA', 'A comparar com os dados das Finanças', 'A criar a sua conta']}
+        expectMs={vp.kind === 'nif' ? 5_000 : 14_000}
+        state={vp.state}
+        onClose={() => { const s0 = pendingSession.current; pendingSession.current = null; setVp(null); if (s0) { session.set(s0); onDone(); } }}
+      /> : null}
       <form className="kw-auth-form kv-reg" onSubmit={(e) => void submit(e)} noValidate>
         <div className="kv-steps3" aria-label={`Passo ${step} de 3`}><span>Passo {step} de 3</span><b>{STEPS[step - 1]}</b><span className="kv-steps3-bar">{[1, 2, 3].map((i) => <i key={i} className={i <= step ? 'on' : ''} />)}</span></div>
         {step === 1 ? (

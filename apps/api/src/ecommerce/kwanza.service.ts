@@ -1014,7 +1014,7 @@ export class KwanzaService implements OnModuleInit {
     if (!/^[0-9a-f-]{36}$/i.test(associateId)) throw new NotFoundException();
     const a = await this.prisma.$queryRaw<Record<string, unknown>[]>(Prisma.sql`
       SELECT id, name, phone, email, code, "photoUrl", "taxId", "taxIdVerified", "idCheckStatus", province, municipality, address, bio, status, interests, "createdAt",
-             "mustChangePassword", ("addedByCompanyId" = ${companyId}::uuid) AS own, ("documentUrl" IS NOT NULL) AS "hasDocument"
+             "mustChangePassword", ("addedByCompanyId" = ${companyId}::uuid) AS own, ("documentUrl" IS NOT NULL) AS "hasDocument", "idCheckNote"
       FROM ${T('kwanza_associates')} WHERE id = ${associateId}::uuid`);
     if (!a[0]) throw new NotFoundException('Associado não encontrado.');
     const linked = await this.prisma.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT 1 AS n FROM ${T('kwanza_affiliations')} WHERE "associateId" = ${associateId}::uuid AND "companyId" = ${companyId}::uuid LIMIT 1`);
@@ -1024,7 +1024,7 @@ export class KwanzaService implements OnModuleInit {
     const r = a[0];
     return {
       id: r.id, name: r.name, phone: r.phone, email: r.email ?? null, code: r.code, photoUrl: r.photoUrl ?? null,
-      taxId: r.taxId ?? null, taxIdVerified: !!r.taxIdVerified, idCheckStatus: r.idCheckStatus, hasDocument: !!r.hasDocument,
+      taxId: r.taxId ?? null, taxIdVerified: !!r.taxIdVerified, idCheckStatus: r.idCheckStatus, idCheckNote: r.idCheckNote ?? null, hasDocument: !!r.hasDocument,
       province: r.province ?? null, municipality: r.municipality ?? null, address: r.address ?? null, bio: r.bio ?? null,
       status: r.status, interests: Array.isArray(r.interests) ? r.interests : [], since: (r.createdAt as Date).toISOString(),
       addedByCompany: !!r.own, mustChangePassword: !!r.mustChangePassword,
@@ -1033,6 +1033,21 @@ export class KwanzaService implements OnModuleInit {
       products: posts.map((p) => ({ id: p.id, product: p.product, productCode: p.productCode, published: p.published, companyHidden: p.companyHidden, commissionPct: p.commissionPct, markupPct: p.markupPct, basePrice: p.basePrice, price: p.price, profitPerUnit: p.profitPerUnit })),
       totals,
     };
+  }
+
+  /**
+   * Documento de identidade do associado, para a empresa controlar os SEUS associados: só se o associado
+   * trabalha com a empresa (afiliação) ou foi criado por ela. Dados pessoais: não vai para listas nem caches.
+   */
+  async companyAssociateDocument(companyId: string, associateId: string) {
+    if (!/^[0-9a-f-]{36}$/i.test(associateId)) throw new NotFoundException();
+    const a = await this.prisma.$queryRaw<{ documentUrl: string | null; own: boolean }[]>(Prisma.sql`
+      SELECT "documentUrl", ("addedByCompanyId" = ${companyId}::uuid) AS own FROM ${T('kwanza_associates')} WHERE id = ${associateId}::uuid`);
+    if (!a[0]) throw new NotFoundException('Associado não encontrado.');
+    const linked = await this.prisma.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT 1 AS n FROM ${T('kwanza_affiliations')} WHERE "associateId" = ${associateId}::uuid AND "companyId" = ${companyId}::uuid LIMIT 1`);
+    if (!linked.length && !a[0].own) throw new NotFoundException('Este associado não trabalha com a sua empresa.');
+    if (!a[0].documentUrl) throw new NotFoundException('Este associado não enviou documento.');
+    return { document: a[0].documentUrl };
   }
 
   async companySales(companyId: string) {

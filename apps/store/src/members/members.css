@@ -1225,3 +1225,25 @@
 /* "Lembrar-me" no login do LPS Kwanza. */
 .kw-remember { display: flex; align-items: center; gap: 8px; margin: 2px 0 10px; font-size: 14px; cursor: pointer; user-select: none; }
 .kw-remember input { width: 18px; height: 18px; margin: 0; accent-color: currentColor; }
+
+/* ── Ecrã de entrar/registar em navegadores ANTIGOS (Safari < 15.4, Chrome < 108, iOS antigos) ──
+   Sem `inset`, `dvh`, `clamp()`/`min()` ou `gap` em flex, o ecrã ficava fora do sítio e a parte de baixo
+   escondida atrás da barra do navegador, sem poder deslizar. Aqui: posição explícita e, sem `dvh`,
+   o ecrã DESLIZA (nunca corta o botão de continuar). Os navegadores modernos não mudam. */
+.kw-authscreen { top: 0; right: 0; bottom: 0; left: 0; }
+@supports not (height: 100dvh) {
+  .kw-authscreen { height: auto; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .kw-root.kw-authscreen { grid-template-rows: auto auto; }
+  .kw-authscreen .kw-as-main { overflow: visible; min-height: 100vh; align-items: start; padding-top: 56px; padding-bottom: 40px; }
+  .kw-authscreen .kv-auth, .kw-authscreen .kw-auth-card { max-height: none; overflow: visible; }
+}
+@supports not (padding: clamp(1px, 1vh, 2px)) {
+  .kw-as-main { padding: 16px 14px; }
+  .kw-authscreen .kw-auth-card { width: 100%; max-width: 400px; padding: 20px 18px; }
+  .kw-authscreen .kw-f input { height: 44px; }
+  .kw-authscreen .kw-auth-brand img { width: 80px; }
+}
+@supports not (inset: 0) {
+  .kv-auth-act > * + * { margin-left: 8px; }
+  .kw-as-art img { top: 0; left: 0; }
+}
