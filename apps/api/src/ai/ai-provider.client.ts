@@ -333,6 +333,8 @@ export class AiProviderClient {
     json: boolean,
   ): Record<string, string> {
     const headers: Record<string, string> = {};
+    // Chaves já guardadas com espaços/quebras de linha do copiar/colar continuam a funcionar.
+    if (apiKey) apiKey = apiKey.replace(/[\s"'`]+/g, '');
     if (apiKey) {
       if (provider.adapter === 'anthropic') headers['x-api-key'] = apiKey;
       else if (provider.adapter === 'elevenlabs') headers['xi-api-key'] = apiKey;

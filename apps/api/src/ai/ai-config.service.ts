@@ -31,6 +31,9 @@ export interface SafeAiProvider {
   updatedAt: Date;
 }
 
+/** Chave colada: tira espaços, quebras de linha e aspas que vêm com o copiar/colar. */
+export const cleanKey = (k: string) => k.replace(/[\s"'`]+/g, '');
+
 @Injectable()
 export class AiConfigService {
   constructor(
@@ -77,7 +80,7 @@ export class AiConfigService {
         adapter: dto.adapter,
         capabilities: dto.capabilities,
         baseUrl: dto.baseUrl,
-        apiKeyEnc: dto.apiKey ? encryptSecret(dto.apiKey, this.key) : null,
+        apiKeyEnc: dto.apiKey ? encryptSecret(cleanKey(dto.apiKey), this.key) : null,
         model: dto.model ?? null,
         voice: dto.voice ?? null,
         headers: (dto.headers ?? undefined) as Prisma.InputJsonValue | undefined,
@@ -105,7 +108,7 @@ export class AiConfigService {
           dto.apiKey === undefined
             ? undefined
             : dto.apiKey
-              ? encryptSecret(dto.apiKey, this.key)
+              ? encryptSecret(cleanKey(dto.apiKey), this.key)
               : null,
         model: dto.model,
         voice: dto.voice,
