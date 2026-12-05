@@ -85,9 +85,10 @@ export class AgentService {
       let allQuota = true;
       for (let i = pi; i < providers.length; i++) {
         for (let attempt = 0; attempt < 3; attempt++) {
-          try { const r = await this.client.chatTools(providers[i].provider, providers[i].apiKey, msgs, system, toolDefs); pi = i; return r; }
+          try { const r = await this.client.chatTools(providers[i].provider, providers[i].apiKey, msgs, system, toolDefs); pi = i; this.cfg.noteOk(providers[i].provider.id); return r; }
           catch (e) {
             lastErr = e;
+            this.cfg.notePaused(providers[i].provider.id, e);
             if (!isQuota(e)) allQuota = false;
             if (attempt < 2 && retrySame(e)) { await sleep(700 * (attempt + 1)); continue; }
             break; // quota/token/esgotou tentativas → próximo provedor
