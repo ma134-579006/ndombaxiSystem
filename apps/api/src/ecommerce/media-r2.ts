@@ -120,7 +120,7 @@ export class MediaR2Service {
       enabled: s.enabled, accountId: s.accountId, bucket: s.bucket, publicBase: s.publicBase, accessKeyId: s.accessKeyId, hasSecret: !!s.secretEnc,
       objects: agg._count.id, bytes: agg._sum.bytes ?? 0, pending: this.queue.size,
       freeBytes: R2_FREE_BYTES, byKind,
-      recent: recent.map((r) => ({ url: s.publicBase ? `${s.publicBase}/${r.name}` : '', mime: r.mime, kind: kindOf(r.mime), bytes: r.bytes, createdAt: r.createdAt })),
+      recent: recent.map((r) => ({ name: r.name, url: s.publicBase ? `${s.publicBase}/${r.name}` : '', mime: r.mime, kind: kindOf(r.mime), bytes: r.bytes, createdAt: r.createdAt })),
     };
   }
 
@@ -280,14 +280,23 @@ export class MediaMigrationService {
       if (moved >= 100 || Date.now() - t0 > 25_000) { cut = true; break; } // recusados não contam: nunca prende
       scanned++;
       const tbl = `${ident(s)}.${ident(t)}`, col = ident(c);
-      let rows: { id: string; v: string }[] = [];
+      // Primeiro só os ids e tamanhos; depois lê UM valor de cada vez até 64 MB por
+      // lote (vídeos de 35 MB em base64 rebentavam a memória se viessem 25 de uma vez).
+      let ids: { id: string; n: number }[] = [];
       try {
-        rows = await this.prisma.$queryRawUnsafe<{ id: string; v: string }[]>(
-          `SELECT ctid::text AS id, ${col} AS v FROM ${tbl} WHERE ${col} ~ '^data:(image/(png|jpe?g|webp|gif|avif)|video/(mp4|webm|quicktime)|application/(pdf|vnd\\.openxmlformats-officedocument\\.[a-z.]+));base64,' AND length(${col}) >= 4096 LIMIT 25`,
+        ids = await this.prisma.$queryRawUnsafe<{ id: string; n: number }[]>(
+          `SELECT ctid::text AS id, length(${col})::int AS n FROM ${tbl} WHERE ${col} ~ '^data:(image/(png|jpe?g|webp|gif|avif)|video/(mp4|webm|quicktime)|application/(pdf|vnd\\.openxmlformats-officedocument\\.[a-z.]+));base64,' AND length(${col}) >= 4096 LIMIT 25`,
         );
       } catch (e) {
         this.log.warn(`migração: ${s}.${t}.${c}: ${e instanceof Error ? e.message : e}`);
         continue;
+      }
+      const rows: { id: string; v: string }[] = [];
+      let budget = 64 * 1024 * 1024;
+      for (const x of ids) {
+        if (rows.length > 0 && x.n > budget) break;
+        const one = await this.prisma.$queryRawUnsafe<{ v: string }[]>(`SELECT ${col} AS v FROM ${tbl} WHERE ctid = $1::tid`, x.id).catch(() => []);
+        if (one[0]?.v) { rows.push({ id: x.id, v: one[0].v }); budget -= x.n; }
       }
       let movedHere = 0;
       for (const r of rows) {
@@ -298,7 +307,7 @@ export class MediaMigrationService {
       }
       // Há mais nesta coluna e alguma passou: a próxima chamada continua aqui. Se nenhuma
       // passou (ficheiros recusados), segue para a coluna seguinte — nunca fica presa.
-      if (rows.length === 25 && movedHere > 0) { cut = true; break; }
+      if ((ids.length === 25 || rows.length < ids.length) && movedHere > 0) { cut = true; break; }
     }
     // `skipped` = tipos não aceites (ex.: SVG) ou falha do R2: ficam como estão.
     return { moved, skipped, scannedColumns: scanned, done: !cut && moved === 0 };

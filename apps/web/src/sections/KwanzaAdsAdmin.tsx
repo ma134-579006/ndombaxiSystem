@@ -146,6 +146,12 @@ function EspacoR2({ v }: { v: MediaStorageView }) {
         style={{ height: 10, borderRadius: 999, background: 'color-mix(in srgb, var(--muted) 20%, transparent)', overflow: 'hidden' }}>
         <div style={{ width: `${Math.max(pct, v.bytes > 0 ? 1 : 0)}%`, height: '100%', background: cor, borderRadius: 999 }} />
       </div>
+      {pct >= 80 ? (
+        // Espaço grátis quase/totalmente cheio: leva direto à faturação do Cloudflare
+        // (o R2 continua a guardar; o excedente é cobrado por GB).
+        <a className="btn" style={{ justifySelf: 'start', background: cor, color: '#fff' }} target="_blank" rel="noreferrer"
+          href={`https://dash.cloudflare.com/${encodeURIComponent(v.accountId || '')}/billing`}>Atualizar plano</a>
+      ) : null}
       <small style={{ color: cor, fontWeight: 600 }}>
         {pct >= 100 ? 'Passou dos 10 GB grátis: o excedente custa cerca de 0,015 USD por GB/mês (sem custos de download).'
           : pct >= 80 ? `Atenção: ${pct.toFixed(0)}% do espaço grátis usado.`
@@ -163,8 +169,10 @@ function EspacoR2({ v }: { v: MediaStorageView }) {
           <summary style={{ cursor: 'pointer', fontWeight: 600 }}>Ficheiros mais recentes ({v.recent.length})</summary>
           <div style={{ display: 'grid', gap: 6, marginTop: 8, maxHeight: 280, overflow: 'auto' }}>
             {v.recent.map((r) => (
-              <div key={r.url} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto auto', gap: 10, alignItems: 'center', fontSize: 13 }}>
-                <a href={r.url} target="_blank" rel="noreferrer" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.url.split('/').pop()}</a>
+              <div key={r.name} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto auto', gap: 10, alignItems: 'center', fontSize: 13 }}>
+                {r.url
+                  ? <a href={r.url} target="_blank" rel="noreferrer" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.name.split('/').pop()}</a>
+                  : <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.name.split('/').pop()}</span>}
                 <span className="muted">{r.kind}</span>
                 <b>{tamanho(r.bytes)}</b>
               </div>
