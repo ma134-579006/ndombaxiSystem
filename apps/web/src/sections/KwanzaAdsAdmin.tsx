@@ -33,7 +33,7 @@ function MediaStorage() {
   return (
     <div className="fx-card">
       <div className="fx-card-h"><h3>Armazenamento · Cloudflare R2</h3><Switch checked={d.enabled} onChange={(x) => void save({ enabled: x })} /></div>
-      {v ? <div className="fx-meta"><div><small>Imagens no R2</small><b>{v.objects}</b></div><div><small>Espaço</small><b>{(v.bytes / 1048576).toFixed(1)} MB</b></div><div><small>Por enviar</small><b>{v.pending}</b></div></div> : null}
+      {v ? <EspacoR2 v={v} /> : null}
       <div className="fx-grid" style={{ marginTop: 12 }}>
         {f('accountId', 'Account ID')}{f('bucket', 'Bucket')}{f('publicBase', 'Endereço público (https://…)')}{f('accessKeyId', 'Access Key ID')}
         <div className="field"><label htmlFor="r2-secret">Secret Access Key{v?.hasSecret ? ' (definida)' : ''}</label><input id="r2-secret" type="password" autoComplete="new-password" value={secret} onChange={(e) => setSecret(e.target.value)} /></div>
@@ -51,7 +51,7 @@ function MediaStorage() {
             }
             if (acabou) toast.success(`Ficheiros antigos movidos para o R2: ${total}.`);
             else toast.warning(`Movidos ${total} ficheiros; ainda há mais — carregue de novo.`);
-            if (recusados > 0) toast.warning(`${recusados} ficheiros ficaram na base de dados (tipo não aceite, mais de 10 MB ou falha do R2).`);
+            if (recusados > 0) toast.warning(`${recusados} ficheiros ficaram na base de dados (tipo não aceite, acima do limite — 10 MB, vídeos 35 MB — ou falha do R2).`);
             fill(await api.mediaStorage.get());
           })}>Mover ficheiros antigos</button>
       </div>
@@ -117,6 +117,61 @@ export function KwanzaAdsAdmin() {
         </div>
       ) : null}
       <MediaStorage />
+    </div>
+  );
+}
+
+
+/** Tamanho legível: KB, MB ou GB. */
+function tamanho(n: number): string {
+  if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(2)} GB`;
+  if (n >= 1024 ** 2) return `${(n / 1024 ** 2).toFixed(1)} MB`;
+  return `${Math.max(0, Math.round(n / 1024))} KB`;
+}
+
+/** Espaço usado no R2 face ao plano gratuito (10 GB), por tipo, e os ficheiros mais recentes. */
+function EspacoR2({ v }: { v: MediaStorageView }) {
+  const livre = v.freeBytes ?? 10 * 1024 ** 3;
+  const pct = Math.min(100, (v.bytes / livre) * 100);
+  const cor = pct >= 100 ? '#dc2626' : pct >= 80 ? '#d97706' : '#16a34a';
+  const k = v.byKind;
+  return (
+    <div style={{ display: 'grid', gap: 12 }}>
+      <div className="fx-meta">
+        <div><small>Ficheiros no R2</small><b>{v.objects}</b></div>
+        <div><small>Espaço usado</small><b>{tamanho(v.bytes)} de {tamanho(livre)} grátis</b></div>
+        <div><small>Por enviar</small><b>{v.pending}</b></div>
+      </div>
+      <div role="progressbar" aria-label="Espaço usado no R2" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}
+        style={{ height: 10, borderRadius: 999, background: 'color-mix(in srgb, var(--muted) 20%, transparent)', overflow: 'hidden' }}>
+        <div style={{ width: `${Math.max(pct, v.bytes > 0 ? 1 : 0)}%`, height: '100%', background: cor, borderRadius: 999 }} />
+      </div>
+      <small style={{ color: cor, fontWeight: 600 }}>
+        {pct >= 100 ? 'Passou dos 10 GB grátis: o excedente custa cerca de 0,015 USD por GB/mês (sem custos de download).'
+          : pct >= 80 ? `Atenção: ${pct.toFixed(0)}% do espaço grátis usado.`
+            : `${pct.toFixed(pct < 1 ? 2 : 0)}% do espaço grátis usado.`}
+      </small>
+      {k ? (
+        <div className="fx-meta">
+          <div><small>Imagens</small><b>{k.imagens.count} · {tamanho(k.imagens.bytes)}</b></div>
+          <div><small>Vídeos</small><b>{k.videos.count} · {tamanho(k.videos.bytes)}</b></div>
+          <div><small>Documentos</small><b>{k.documentos.count} · {tamanho(k.documentos.bytes)}</b></div>
+        </div>
+      ) : null}
+      {v.recent && v.recent.length > 0 ? (
+        <details>
+          <summary style={{ cursor: 'pointer', fontWeight: 600 }}>Ficheiros mais recentes ({v.recent.length})</summary>
+          <div style={{ display: 'grid', gap: 6, marginTop: 8, maxHeight: 280, overflow: 'auto' }}>
+            {v.recent.map((r) => (
+              <div key={r.url} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto auto', gap: 10, alignItems: 'center', fontSize: 13 }}>
+                <a href={r.url} target="_blank" rel="noreferrer" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.url.split('/').pop()}</a>
+                <span className="muted">{r.kind}</span>
+                <b>{tamanho(r.bytes)}</b>
+              </div>
+            ))}
+          </div>
+        </details>
+      ) : null}
     </div>
   );
 }
