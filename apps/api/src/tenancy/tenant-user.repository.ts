@@ -115,10 +115,13 @@ export class TenantUserRepository {
       // Foto: liga ao registo de RH (employees) pelo nome normalizado (sem FK).
       return tx.$queryRaw<{ id: string; name: string; role: RoleName; store_id: string | null; store_name: string | null; photo_url: string | null }[]>(
         Prisma.sql`SELECT u.id, u.name, u.role, u.store_id, s.name AS store_name,
-                          COALESCE(u.photo_url, e.photo_url) AS photo_url
+                          COALESCE(NULLIF(u.photo_url, ''), e.photo_url) AS photo_url
                    FROM users u
                    LEFT JOIN stores s ON s.id = u.store_id
-                   LEFT JOIN employees e ON lower(btrim(e.full_name)) = lower(btrim(u.name))
+                   -- Uma só ficha por operador: a ligada ao login ou, sem ligação, a homónima mais recente.
+                   LEFT JOIN LATERAL (SELECT x.photo_url, x.updated_at FROM employees x
+                                       WHERE x.user_id = u.id OR (x.user_id IS NULL AND lower(btrim(x.full_name)) = lower(btrim(u.name)))
+                                       ORDER BY (x.user_id = u.id) DESC NULLS LAST, x.updated_at DESC LIMIT 1) e ON TRUE
                    WHERE u.is_active = TRUE AND u.pin_hash IS NOT NULL
                    ORDER BY s.name NULLS FIRST, u.name`,
       );

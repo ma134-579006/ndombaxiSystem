@@ -265,7 +265,7 @@ export function Landing({ onGoLogin, onGoRegister }: Props) {
       {/* ── Barra de topo fixa ───────────────────────────── */}
       <nav className={`lv-nav${scrolled ? ' scrolled' : ''}`}>
         <div className="lv-nav-in">
-          <a className="lv-logo" href="#top" aria-label={brand}><img src={LOGO_WIDE} alt="" width={1088} height={256} /></a>
+          <a className="lv-logo" href="#top" aria-label={brand}><img src={LOGO_WIDE} alt="" width={640} height={362} /></a>
           <div className="lv-dd lv-lang">
             <button type="button" className="lv-lang-btn" aria-haspopup="menu" aria-expanded={langOpen} onClick={() => { setLangOpen((v) => !v); setHelpOpen(false); }}>
               {curLang.short}<svg width="12" height="12" aria-hidden viewBox="0 0 24 24" fill="currentColor"><path d="M12 16a1 1 0 0 1-.64-.23l-6-5a1 1 0 1 1 1.28-1.54L12 13.71l5.36-4.32a1 1 0 0 1 1.41.15 1 1 0 0 1-.14 1.46l-6 4.83A1 1 0 0 1 12 16z" /></svg>
@@ -584,7 +584,7 @@ export function Landing({ onGoLogin, onGoRegister }: Props) {
             </div>
           </div>
           <div className="lv-fbar">
-            <img className="lv-flogo" src={LOGO_WIDE} alt={brand} width={1088} height={256} loading="lazy" />
+            <img className="lv-flogo" src={LOGO_WIDE} alt={brand} width={640} height={362} loading="lazy" />
             <div className="lv-social">
               {cfg?.contactPhone ? <a href={`https://wa.me/${cfg.contactPhone.replace(/\D/g, '')}`} target="_blank" rel="noreferrer" aria-label="WhatsApp">{SOCIAL.whatsapp}</a> : null}
               {cfg?.contactEmail ? <a href={`mailto:${cfg.contactEmail}`} aria-label="E-mail">{SOCIAL.mail}</a> : null}

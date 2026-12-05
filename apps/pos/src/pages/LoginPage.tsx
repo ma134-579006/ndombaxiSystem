@@ -167,7 +167,7 @@ function OpenCashHandoff({ email, name }: { email: string; name: string }) {
   // (lista pública de operadores da empresa da URL, a mesma do ecrã de PIN).
   const [photo, setPhoto] = useState<string | null>(() => cachedPhoto(email));
   useEffect(() => {
-    if (photo) return;
+    // Mostra já a guardada, mas confirma SEMPRE no servidor (foto mudada no painel aparece aqui).
     const company = new URLSearchParams(window.location.search).get('empresa') ?? '';
     if (!company) return;
     let alive = true;
