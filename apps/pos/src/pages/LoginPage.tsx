@@ -167,7 +167,7 @@ function OpenCashHandoff({ email, name }: { email: string; name: string }) {
   // (lista pública de operadores da empresa da URL, a mesma do ecrã de PIN).
   const [photo, setPhoto] = useState<string | null>(() => cachedPhoto(email));
   useEffect(() => {
-    if (photo) return;
+    // Mostra já a guardada, mas confirma SEMPRE no servidor (foto mudada no painel aparece aqui).
     const company = new URLSearchParams(window.location.search).get('empresa') ?? '';
     if (!company) return;
     let alive = true;
@@ -175,7 +175,7 @@ function OpenCashHandoff({ email, name }: { email: string; name: string }) {
     const local = email.split('@')[0].toLowerCase();
     api.operators(company).then((r) => {
       const op = r.operators.find((o) => o.name.trim().toLowerCase() === nm) ?? r.operators.find((o) => o.name.trim().toLowerCase() === local);
-      if (alive && op?.photo_url) { setPhoto(op.photo_url); rememberPhoto(email, op.photo_url); }
+      if (alive && op) { setPhoto(op.photo_url || null); rememberPhoto(email, op.photo_url || null); }
     }).catch(() => undefined);
     return () => { alive = false; };
   }, [email, name]); // eslint-disable-line react-hooks/exhaustive-deps

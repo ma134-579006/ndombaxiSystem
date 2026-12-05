@@ -116,13 +116,15 @@ export class AuthService {
     try {
       const rows = await this.prisma.runInTenant(user.tenantSchema, (tx) =>
         tx.$queryRaw<{ photo_url: string | null }[]>(Prisma.sql`
-          SELECT COALESCE(
-                   NULLIF(u.photo_url, ''),
-                   (SELECT NULLIF(e.photo_url, '') FROM employees e
-                     WHERE e.user_id = u.id AND e.photo_url IS NOT NULL AND e.photo_url <> ''
-                     ORDER BY e.updated_at DESC LIMIT 1)
-                 ) AS photo_url
-            FROM users u WHERE u.id = ${user.sub}::uuid LIMIT 1`),
+          -- A foto mais RECENTE ganha: perfil (users) ou ficha de funcionário (employees).
+          SELECT CASE WHEN ef.photo_url IS NOT NULL AND (NULLIF(u.photo_url, '') IS NULL OR ef.updated_at > u.updated_at)
+                      THEN ef.photo_url ELSE NULLIF(u.photo_url, '') END AS photo_url
+            FROM users u
+            LEFT JOIN LATERAL (SELECT e.photo_url, e.updated_at FROM employees e
+                                WHERE (e.user_id = u.id OR lower(btrim(e.full_name)) = lower(btrim(u.name)))
+                                  AND e.photo_url IS NOT NULL AND e.photo_url <> ''
+                                ORDER BY e.updated_at DESC LIMIT 1) ef ON TRUE
+           WHERE u.id = ${user.sub}::uuid LIMIT 1`),
       );
       return { photoUrl: rows[0]?.photo_url ?? null };
     } catch {
