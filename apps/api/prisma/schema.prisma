@@ -741,6 +741,10 @@ model KwanzaAssociate {
   status       String   @default("ACTIVE") // ACTIVE | BLOCKED
   /// Versão das sessões: mudar/recuperar a senha incrementa-a e as sessões antigas deixam de valer.
   sessionVersion Int @default(0)
+  /// Conta criada por uma empresa com senha temporária: no primeiro acesso tem de a trocar.
+  mustChangePassword Boolean @default(false)
+  /// Empresa que criou a conta (associado da empresa, sem passar pelo registo do site).
+  addedByCompanyId String? @db.Uuid
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -794,6 +798,10 @@ model KwanzaAffiliation {
   postImages    Json      @default("[]") // imagens publicitárias (data: ou https:)
   postVideo     String? // ligação https do vídeo (YouTube, TikTok, Drive…)
   postCaption   String?
+  /// A empresa tirou esta publicação do marketplace (o associado não a volta a publicar sozinho).
+  companyHidden Boolean   @default(false)
+  /// Imagens que a EMPRESA juntou às da publicação (aparecem no marketplace).
+  companyImages Json      @default("[]")
   publishedAt   DateTime?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt

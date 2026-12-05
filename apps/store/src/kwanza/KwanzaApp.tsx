@@ -157,6 +157,7 @@ export function KwanzaApp() {
   else if (route.n === 'claims') body = <div className="kk-page"><div className="kk-wrap"><Claims companies={[...new Map((list ?? []).map((l) => [l.companyCode, { code: l.companyCode, name: l.companyName }])).values()]} /></div></div>;
   else if (route.n === 'search') body = list === null ? <KLoader overlay={false} /> : <div className="kk-page"><div className="kk-wrap"><Search products={products} state={route.s} card={card} onState={(s) => go({ n: 'search', s })} popularity={(x) => (x as MP).listing?.views ?? 0} group={{ label: 'Loja', of: (x) => (x as MP).listing?.companyName ?? '' }} /></div></div>;
   else if (route.n === 'product') body = <ProductRoute key={`${route.c}/${route.p}/${route.a ?? ''}/${route.q ?? ''}`} route={route} list={list} sess={sess} go={go} flash={flash} card={card} products={products} />;
+  else if (PRIVATE.has(route.n) && sess && sess.associate.mustChangePassword) body = <FirstPassword token={sess.token} onDone={(token) => { const s = session.get(); if (s) { const n = { ...s, token, associate: { ...s.associate, mustChangePassword: false } }; session.set(n, !!localStorage.getItem('ndombaxi.kwanza.session')); setSess(n); } flash('Senha definida. Bem-vindo ao LPS Kwanza!'); }} />;
   else if (PRIVATE.has(route.n) && sess) body = <Area route={route.n as AreaTab} mine={route.n === 'market' && route.t === 'mine'} chat={route.n === 'msgs' ? route.c : undefined} go={go} token={sess.token} me={sess.associate} flash={flash} products={products} ads={ads} />;
   else body = <Home products={list === null ? null : products} cats={cats} own={own} ads={ads} adGo={adGo} go={go} card={card} buyer={!sess} />;
 
@@ -1401,7 +1402,8 @@ function Profile({ token, me, flash }: { token: string; me: Associate; flash(t: 
   const [pw, setPw] = useState({ current: '', next: '' }); const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false);
   const [pwAsk, setPwAsk] = useState<CodeAsk | null>(null); const [pwCode, setPwCode] = useState(''); const [pwErr, setPwErr] = useState<string | null>(null);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
-  const pick = (file?: File) => { if (!file) return; if (file.size > 1_000_000) { setErr('Imagem demasiado grande (máx. 1 MB).'); return; } void readFileProgress(file).then(setPhoto); };
+  // Qualquer fotografia do telemóvel: é reduzida aqui (≤ 640 px, WebP/JPEG) antes de enviar.
+  const pick = (file?: File) => { if (!file) return; if (!file.type.startsWith('image/')) { setErr('Escolha uma imagem.'); return; } if (file.size > 15_000_000) { setErr('Imagem demasiado grande (máx. 15 MB).'); return; } setErr(null); void readFileProgress(file).then((d) => reduzirFoto(d)).then(setPhoto); };
   const save = async (e: React.FormEvent) => {
     e.preventDefault(); setErr(null); setBusy(true);
     try { const a = await kw.saveProfile(token, { ...f, photoUrl: photo }); const s = session.get(); if (s) session.set({ ...s, associate: a }); flash('Perfil guardado'); }
@@ -1450,5 +1452,56 @@ function Profile({ token, me, flash }: { token: string; me: Associate; flash(t: 
         <TwoFaCard token={token} email={me.email} phone={me.phone} />
       </Sec>
     </div>
+  );
+}
+
+
+/** Reduz uma fotografia (data URL) para o perfil: lado maior ≤ 640 px, WebP (ou JPEG). */
+function reduzirFoto(src: string, max = 640): Promise<string> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const k = Math.min(1, max / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+        const ctx = c.getContext('2d'); if (!ctx) { resolve(src); return; }
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        let out = c.toDataURL('image/webp', 0.85);
+        if (!out.startsWith('data:image/webp')) out = c.toDataURL('image/jpeg', 0.85);
+        resolve(out.length < src.length ? out : src);
+      } catch { resolve(src); }
+    };
+    img.onerror = () => resolve(src);
+    img.src = src;
+  });
+}
+
+/** Primeiro acesso com a senha temporária dada pela empresa: define já a senha própria. */
+function FirstPassword({ token, onDone }: { token: string; onDone(token: string): void }) {
+  const [f, setF] = useState({ current: '', next: '', again: '' });
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault(); setErr(null);
+    if (f.next.length < 6) { setErr('A nova senha tem de ter pelo menos 6 caracteres.'); return; }
+    if (f.next !== f.again) { setErr('As duas senhas não são iguais.'); return; }
+    if (f.next === f.current) { setErr('Escolha uma senha diferente da temporária.'); return; }
+    setBusy(true);
+    try { const r = await kw.password(token, f.current, f.next); onDone(r.token ?? token); }
+    catch (er) { setErr(er instanceof ApiError ? er.message : 'Não foi possível.'); } finally { setBusy(false); }
+  };
+  return (
+    <div className="kk-page"><div className="kk-wrap" style={{ maxWidth: 460 }}>
+      <form className="kw-form2" onSubmit={(e) => void save(e)} style={{ display: 'grid', gap: 12 }}>
+        <h2 style={{ margin: 0 }}>Defina a sua senha</h2>
+        <p style={{ margin: 0 }}>A sua conta foi criada pela empresa com uma senha temporária. Escolha agora a sua senha para continuar.</p>
+        <label className="kw-f kw-f-wide"><span>Senha temporária</span><input type="password" autoComplete="current-password" required value={f.current} onChange={(e) => setF({ ...f, current: e.target.value })} /></label>
+        <label className="kw-f kw-f-wide"><span>Nova senha (mínimo 6)</span><input type="password" autoComplete="new-password" required minLength={6} value={f.next} onChange={(e) => setF({ ...f, next: e.target.value })} /></label>
+        <label className="kw-f kw-f-wide"><span>Repetir a nova senha</span><input type="password" autoComplete="new-password" required minLength={6} value={f.again} onChange={(e) => setF({ ...f, again: e.target.value })} /></label>
+        {err ? <div className="kw-err kw-f-wide">{err}</div> : null}
+        <button className="kw-btn kw-btn-primary" disabled={busy}>{busy ? 'A guardar…' : 'Guardar e continuar'}</button>
+      </form>
+    </div></div>
   );
 }
