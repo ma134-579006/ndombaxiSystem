@@ -267,7 +267,10 @@ export function useInfinite(total: number, step = 20, reset: unknown = null): [n
       window.addEventListener('scroll', onScroll, { passive: true } as AddEventListenerOptions);
       window.addEventListener('resize', onScroll);
       check();
-      return () => { window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); };
+      return () => {
+        window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll);
+        if (raf) { if (window.cancelAnimationFrame) window.cancelAnimationFrame(raf); else window.clearTimeout(raf); }
+      };
     }
     const io = new IntersectionObserver((en) => { if (en[0].isIntersecting) setN((x) => Math.min(total, x + step)); }, { rootMargin: '400px' });
     io.observe(el);
