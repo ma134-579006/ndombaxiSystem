@@ -353,9 +353,20 @@ export function VideoTutorial({ src, poster, title, subtitle, cta, onCta }: { sr
   const vid = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
   const [started, setStarted] = useState(false);
+  // Entrada suave própria: a secção chega depois da publicidade (assíncrona), quando o observador
+  // geral do .kw-reveal já correu — sem isto ficava invisível (opacidade 0).
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    if (typeof IntersectionObserver === 'undefined') { el.classList.add('in'); return; }
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { el.classList.add('in'); io.disconnect(); } }, { threshold: 0.12 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
   useEffect(() => {
     const go = () => {
       if (Date.now() - tutorialAt > 5000) return;
+      box.current?.classList.add('in');
       tutorialAt = 0;
       const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
       box.current?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
