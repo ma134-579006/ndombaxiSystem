@@ -1,0 +1,27 @@
+{
+ "name": "e-pos-aud001-regressao",
+ "at": "2026-12-06T10:27:39.603Z",
+ "total": 3,
+ "passed": 3,
+ "failed": 0,
+ "rows": [
+  {
+   "id": "E-POS-21",
+   "desc": "aprovação por PIN devolve approvalToken assinado",
+   "pass": true,
+   "evidence": "201 {\"approverName\":\"QA supervisor-sup1\",\"self\":false,\"approvalToken\":\"eyJzdWIiOiI4Y"
+  },
+  {
+   "id": "E-POS-22",
+   "desc": "venda da fila offline com token de aprovação é aceite",
+   "pass": true,
+   "evidence": "201 {\"id\":\"95884806-360e-4295-9824-af2941fd6608\",\"number\":\"FT A2026/0016\",\"hash\":\"d96f18cec7f36d288ad41752447bda7b86978cd654"
+  },
+  {
+   "id": "E-POS-23",
+   "desc": "token de aprovação de outro caixa é recusado",
+   "pass": true,
+   "evidence": "403"
+  }
+ ]
+}

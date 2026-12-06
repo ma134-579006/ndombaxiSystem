@@ -1,0 +1,75 @@
+{
+ "name": "c-relatorios",
+ "at": "2026-12-06T10:27:38.061Z",
+ "total": 11,
+ "passed": 11,
+ "failed": 0,
+ "rows": [
+  {
+   "id": "C-REL-salesNet",
+   "desc": "/profit/summary.salesNet = oráculo",
+   "pass": true,
+   "evidence": "API=28219.25 oráculo=28219.25"
+  },
+  {
+   "id": "C-REL-ivaTotal",
+   "desc": "/profit/summary.ivaTotal = oráculo",
+   "pass": true,
+   "evidence": "API=3137.19 oráculo=3137.19"
+  },
+  {
+   "id": "C-REL-salesGross",
+   "desc": "/profit/summary.salesGross = oráculo",
+   "pass": true,
+   "evidence": "API=31356.44 oráculo=31356.44"
+  },
+  {
+   "id": "C-REL-costTotal",
+   "desc": "/profit/summary.costTotal = oráculo",
+   "pass": true,
+   "evidence": "API=20421.75 oráculo=20421.75"
+  },
+  {
+   "id": "C-REL-grossProfit",
+   "desc": "/profit/summary.grossProfit = oráculo",
+   "pass": true,
+   "evidence": "API=7797.5 oráculo=7797.5"
+  },
+  {
+   "id": "C-REL-marginPct",
+   "desc": "/profit/summary.marginPct = oráculo",
+   "pass": true,
+   "evidence": "API=27.63 oráculo=27.63"
+  },
+  {
+   "id": "C-REL-netProfit",
+   "desc": "/profit/summary.netProfit = oráculo",
+   "pass": true,
+   "evidence": "API=7797.5 oráculo=7797.5"
+  },
+  {
+   "id": "C-REL-SERIE",
+   "desc": "Σ série temporal (vendas líquidas) = resumo (com devoluções parciais)",
+   "pass": true,
+   "evidence": "série=28219.25 resumo=28219.25 (NC parciais=1285.00)"
+  },
+  {
+   "id": "C-REL-PRODUTO",
+   "desc": "Σ lucro por produto (vendas líquidas) = resumo",
+   "pass": true,
+   "evidence": "por-produto=28219.25 resumo=28219.25"
+  },
+  {
+   "id": "C-REL-LOJA",
+   "desc": "gerente SUP1 com storeId=SUP2 recebe só os números da SUP1",
+   "pass": true,
+   "evidence": "API=18690.25 SUP1=18690.25"
+  },
+  {
+   "id": "C-REL-TZ",
+   "desc": "relatório do dia (hora de Luanda) inclui a venda das 00:30 e bate com o oráculo por dia de Luanda",
+   "pass": true,
+   "evidence": "API dia 2026-12-06=28220.25 oráculo=28220.25 (venda sintética FT ZTZ2026/0001 às 2026-12-05T23:30:00.000Z)"
+  }
+ ]
+}

@@ -17,6 +17,8 @@ Duas corridas completas e reprodutíveis, cada uma numa **BD PostgreSQL 16 nova*
 | f-integridade | 15/16 (F-IMU-09) | 15/16 (F-IMU-09 = AUD-010) | **16/16** |
 | **Total** | **135/147** | **143/146** | **153/153** |
 
+`depois3` (= `main` integrada, a2a85f87, com os reparos da revisão e #368): **153/153**, igual a `depois2` em todos os scripts.
+
 Em `depois2`, E-POS-10b/10c verificam a nova regra: venda offline recusada OU registada na auditoria e mostrada em `/alerts`.
 
 (E-POS-20 só existe quando o ataque AUD-001 resulta; por isso o total de verificações muda.)
@@ -32,6 +34,7 @@ Em `depois2`, E-POS-10b/10c verificam a nova regra: venda offline recusada OU re
 | `audit/offline-turno-stock` (#366) | 453/453 — `cashbox/alerts-offline.spec.ts` |
 | `audit/p3-p4` (#367) | 455/455 — `pos/product-visibility.spec.ts`, `common/idempotency-binding.spec.ts` |
 | todos juntos (d21c578f) | 466/466 |
+| `main` integrada (a2a85f87, + revisão + #368) | 476/476 |
 
 Typecheck: `tsc --noEmit` limpo em `apps/api` (todos os branches) e em `apps/pos` (#362).
 

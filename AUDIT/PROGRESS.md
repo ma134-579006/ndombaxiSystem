@@ -16,8 +16,8 @@
   - corrida `depois2` (todos juntos): 153/153.
 
 ## Por fazer
-- [ ] Rever/integrar #362–#367; após o deploy da Caixa (#362), confirmar `/downloads/latest` nas 7 plataformas (sha256 + fileSize).
-- [ ] Decisão do dono: AUD-009 (login offline) e recibo offline assinado (evolução de AUD-002).
+- [x] Reparos da revisão automática (#362–#366) e AUD-009 (#368); todos integrados em `main` (2026-12-06); `depois3` 153/153.
+- [ ] Lançar a versão nova das apps (builds manuais) e confirmar `/downloads/latest` nas 7 plataformas (sha256 + fileSize).
 - [ ] Associados Kwanza dinâmico (saques concorrentes com 2FA de teste).
 - [ ] Carga prolongada (`qa/carga*.mjs`), SAF-T/XSD, fila offline real no aparelho, UI.
 

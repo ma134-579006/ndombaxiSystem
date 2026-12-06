@@ -12,9 +12,9 @@
 | Relatórios de lucro coerentes | ✔ depois de #365 |
 | Venda «offline» sem turno/stock (AUD-002) | ✔ **detetada e alertada** depois de #366; não impedida (regra do dono) |
 | Idempotência ligada à operação | ✔ depois de #367 |
-| PIN offline (AUD-009) | ⚠ risco residual: BLOQUEADO, decisão do dono |
+| PIN offline (AUD-009) | ✔ depois de #368 (só o próprio verificador) |
 
-**Recomendação:** integrar #362–#367. Corrida completa em BD nova com todos juntos: 153/153; jest 466/466.
+**Estado:** #362–#368 integrados em `main` e API publicada. Corrida completa em BD nova: 153/153; jest 476/476.
 
 Depois do deploy:
 - confirmar `/downloads/latest` nas 7 plataformas (sha256 + fileSize), por causa da versão nova da Caixa (#362);

@@ -17,14 +17,13 @@ Foram **confirmados 6 bugs relevantes**. Todos estão corrigidos em PR, com regr
 | AUD-006 | P3 | Período dos lucros em UTC e não hora de Luanda | PR [#365](https://github.com/ma134-579006/ndombaxiSystem/pull/365) |
 
 P3/P4:
-- AUD-007, 008, 010 e 011 estão corrigidos em PR [#367](https://github.com/ma134-579006/ndombaxiSystem/pull/367);
-- AUD-013 está corrigido em #366;
-- AUD-012 não é bug (tolerância de numerário);
-- **AUD-009 fica BLOQUEADO**: mexe no login offline das apps.
+- AUD-007, 008, 010 e 011: PR [#367](https://github.com/ma134-579006/ndombaxiSystem/pull/367);
+- AUD-013: corrigido em #366;
+- AUD-009: PR [#368](https://github.com/ma134-579006/ndombaxiSystem/pull/368) — cada aparelho só leva o PIN de quem o pede;
+- AUD-012: não é bug (tolerância de numerário).
 
-Resultado global (BD nova, todos os PRs juntos): **135/147 → 153/153** verificações; jest 466/466.
+**Tudo integrado em `main`** a 2026-12-06, depois de tratar os reparos da revisão automática (incluindo uma regressão do #365 e o token reutilizável do #362). Resultado em BD nova: **135/147 → 153/153** verificações; jest 476/476. A API foi publicada.
 
-## Decisões pedidas ao dono
-1. Aprovar e integrar #362–#367. #362 publica uma versão nova da Caixa (atualização obrigatória automática; confirmar `/downloads/latest` nas 7 plataformas). #363–#367 só mudam a API.
-2. **AUD-009:** PIN offline mais longo ou outro verificador. Obriga a lançar versões novas das apps.
-3. **AUD-002, evolução:** recibo offline assinado no aparelho, para *provar* que a venda foi feita sem rede. Hoje a fraude é detetada e alertada, mas não impedida.
+## Pendente
+1. Lançar a versão nova das apps quando o dono quiser (os builds são manuais). Depois, confirmar `/downloads/latest` nas 7 plataformas.
+2. O gerente deve rever diariamente, em `/alerts`, as vendas offline sem turno e as que deixaram stock negativo.

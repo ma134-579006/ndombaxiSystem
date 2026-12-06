@@ -1,6 +1,6 @@
 # 14 — Correções e PRs
 
-Regra seguida: uma correção mínima por tema, num branch `audit/<tema>` a partir de `main`, com teste de regressão unitário + verificação dinâmica (antes FAIL → depois PASS em BD nova). Nada foi integrado em `main` — os PRs aguardam revisão.
+Regra seguida: uma correção mínima por tema, num branch `audit/<tema>` a partir de `main`, com teste de regressão unitário + verificação dinâmica (antes FAIL → depois PASS em BD nova). **Todos integrados em `main` em 2026-12-06** (pedido do dono), pela ordem #362 → #368, depois de tratar os reparos da revisão automática (ver `12`).
 
 | PR | Branch | Bugs | Ficheiros | Regressão |
 |---|---|---|---|---|
@@ -10,6 +10,7 @@ Regra seguida: uma correção mínima por tema, num branch `audit/<tema>` a part
 | [#365](https://github.com/ma134-579006/ndombaxiSystem/pull/365) | `audit/relatorios-lucro` | AUD-005 (P2), AUD-006 (P3) | `profit/profit.service.ts`, `profit-range.spec.ts` | jest 454/454; C-REL-SERIE, PRODUTO, TZ |
 | [#366](https://github.com/ma134-579006/ndombaxiSystem/pull/366) | `audit/offline-turno-stock` | AUD-002 (P1), AUD-013 (P3) | `pos/invoice.service.ts`, `cashbox/alerts.service.ts`, `cashbox/alerts-offline.spec.ts` | jest 453/453; E-POS-10b, 10c, 12b |
 | [#367](https://github.com/ma134-579006/ndombaxiSystem/pull/367) | `audit/p3-p4` | AUD-007, AUD-008 (P3), AUD-010, AUD-011 (P4) | `pos/product-visibility(.spec).ts`, `pos/pos.controller.ts`, `common/idempotency.interceptor.ts`, `common/idempotency-binding.spec.ts`, `prisma/tenant_migrations.sql`, `pos/invoice.service.ts` | jest 455/455; P3-007-*, P3-008-*, F-IMU-09, E-LOJA-01b |
+| [#368](https://github.com/ma134-579006/ndombaxiSystem/pull/368) | `audit/pin-offline` | AUD-009 (P3) | `auth/auth.service.ts`, `auth/offline-bundle-scope.spec.ts` | jest 455/455 |
 
 Os seis branches juntam-se sem conflitos (merge local `d21c578f`: jest 466/466, dinâmica **153/153**).
 
@@ -21,7 +22,11 @@ Os seis branches juntam-se sem conflitos (merge local `d21c578f`: jest 466/466, 
 
 - **#366 e #367 só mudam a API** — não sai versão nova das apps por causa deles.
 
+## Integração (2026-12-06)
+- `main` = merge local testado `a2a85f87` (diff vazio fora de `AUDIT/`); jest 476/476; dinâmica **153/153** (`evidence/depois3/`).
+- API publicada pela Railway (último merge `4ef467eb`: sucesso). Os deploys cancelados são os substituídos pelo seguinte, no próprio workflow.
+- **Apps:** os builds (Windows, Windows 7, Android) são manuais (`workflow_dispatch`), por isso não foi lançada versão nova. A Caixa atual continua compatível: envia aprovações sem `maxRate`, e o token fica sem limite de taxa mas de uso único. Quando se lançar a Caixa nova (com a taxa no token), confirmar `/downloads/latest` nas 7 plataformas (sha256 + fileSize).
+
 ## Sem PR (com motivo)
-- **AUD-009 (P3, BLOQUEADO):** a correção muda o login offline das apps (PIN mais longo ou outro verificador). Precisa de decisão do dono e de uma versão nova das apps.
-- **AUD-012 (P4):** não é bug — tolerância de numerário < 1 Kz (não há moedas de cêntimos).
-- **AUD-002, evolução:** o recibo offline assinado no aparelho (prova criptográfica) fica como proposta. #366 dá a deteção e o alerta.
+- **AUD-012 (P4):** não é bug — tolerância de numerário < 1 Kz.
+- **AUD-002, evolução:** recibo offline assinado no aparelho — decisão do dono: ficar no alerta (#366).
