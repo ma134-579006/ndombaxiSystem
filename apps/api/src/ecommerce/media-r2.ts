@@ -174,6 +174,13 @@ export class MediaR2Service {
   /** Está ligado e configurado? (rápido: a configuração fica 60 s em memória) */
   async enabled(): Promise<boolean> { return !!(await this.conf().catch(() => null)); }
 
+  /** É um ficheiro NOSSO no R2 (endereço público configurado, pasta ficheiros/)? Usado quando o UploadOffloadInterceptor já trocou o upload pelo endereço. */
+  async isOwnUrl(url: string): Promise<boolean> {
+    const c = await this.conf().catch(() => null);
+    if (!c || !url.startsWith(`${c.publicBase}/ficheiros/`)) return false;
+    return /^[A-Za-z0-9._/-]+$/.test(url.slice(c.publicBase.length + 1));
+  }
+
   /**
    * Envia JÁ um upload (data URL) para o R2 e devolve o endereço público; `null` se o
    * R2 estiver desligado, o ficheiro não for de um tipo aceite, ou o envio falhar

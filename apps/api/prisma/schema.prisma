@@ -1180,6 +1180,8 @@ model KwanzaPlatformAd {
   tone        String   @default("blue")
   imageMime   String   @default("")
   imageData   Bytes?
+  /// Imagem já guardada no Cloudflare R2 (o UploadOffloadInterceptor envia-a antes do controlador).
+  imageUrl    String   @default("")
   /// Vídeo tutorial (slot VIDEO): endereço público no Cloudflare R2.
   videoUrl    String   @default("")
   sortOrder   Int      @default(0)
