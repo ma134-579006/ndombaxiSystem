@@ -78,6 +78,8 @@ const PRIVATE = new Set(['panel', 'sales', 'market', 'affs', 'withdraw', 'accoun
 const POP = (x: CatalogProduct) => (x as MP).listing?.views ?? 0;
 const BY_SHOP = { label: 'Loja', of: (x: CatalogProduct) => (x as MP).listing?.companyName ?? '' };
 const adSrc = (u: string) => (/^https:\/\//.test(u) ? u : `${API_URL}${u}`);
+/** Rato/trackpad: só aí a 2.ª fotografia do cartão (ao passar por cima) vale o download; em ecrãs táteis e navegadores antigos não se pede. */
+const CAN_HOVER = typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 const bannerSrc = (b: KBanner) => (b.image ? `${API_URL}${b.image}` : null);
 
 export function KwanzaApp() {
@@ -369,7 +371,7 @@ function KCard({ p, onOpen, hot, aff }: { p: MP; onOpen(): void; hot?: boolean; 
       <SaveButton code={p.code} name={p.name} />
       <button className="kk-card-img kc-img" onClick={onOpen} aria-label={p.name} tabIndex={-1}>
         <Pic p={p} />
-        {pics[1] ? <img className="kc-alt" src={pics[1]} alt="" loading="lazy" decoding="async" /> : null}
+        {pics[1] && CAN_HOVER ? <img className="kc-alt" src={pics[1]} alt="" loading="lazy" decoding="async" /> : null}
         <span className="kc-tags">
           {hot ? <span className="kc-tag hot"><I d={P.bolt} size={11} />Em alta</span> : null}
           {d > 0 ? <span className="kc-tag off">-{d}%</span> : null}
@@ -1224,7 +1226,9 @@ function Market({ products, go, banner, token, me, flash, mine }: { products: MP
   const [prog, setProg] = useState('');
   const loadAffs = useCallback(() => kw.affiliations(token).then(setAffs).catch(() => setAffs((x) => x ?? [])), [token]);
   useEffect(() => { void loadAffs(); }, [loadAffs]);
-  const affOf = (p: MP) => (affs ?? []).find((a) => a.companyCode === p.listing.companyCode && a.productCode === p.listing.productCode) ?? null;
+  // Índice das afiliações (antes: uma pesquisa na lista inteira por cada cartão, a cada toque — prendia com milhares).
+  const affMap = useMemo(() => new Map((affs ?? []).map((a) => [`${a.companyCode}::${a.productCode}`, a])), [affs]);
+  const affOf = (p: MP) => affMap.get(`${p.listing.companyCode}::${p.listing.productCode}`) ?? null;
   const term = q.trim().toLowerCase();
   // Cada produto da empresa uma vez (sem as publicações repetidas dos associados).
   const base = useMemo(() => { const m = new Map<string, MP>(); for (const p of products) { const k = `${p.listing.companyCode}::${p.listing.productCode}`; if (!m.has(k) || !p.listing.associate) m.set(k, p); } return [...m.values()]; }, [products]);
