@@ -50,11 +50,13 @@ export class NifReverifyService implements OnModuleInit, OnModuleDestroy {
               "idCheckNote" = CONCAT_WS(' · ', NULLIF("idCheckNote", ''), ${note}::text), "updatedAt" = now()
             WHERE id = ${a.id}::uuid`);
           ok++;
-        } else if (r.reason === 'NOT_FOUND') {
+        } else if (r.reason === 'NOT_FOUND' || r.reason === 'INVALID') {
+          // Anota e passa ao seguinte (não volta a ser escolhido): só UNAVAILABLE pára a ronda.
+          const note = r.reason === 'INVALID' ? 'NIF não encontrado nas Finanças — formato inválido, verificar' : 'NIF não encontrado nas Finanças — verificar';
           await this.prisma.$executeRaw(Prisma.sql`
-            UPDATE ${T('kwanza_associates')} SET "idCheckNote" = CONCAT_WS(' · ', NULLIF("idCheckNote", ''), 'NIF não encontrado nas Finanças — verificar'::text), "updatedAt" = now()
+            UPDATE ${T('kwanza_associates')} SET "idCheckNote" = CONCAT_WS(' · ', NULLIF("idCheckNote", ''), ${note}::text), "updatedAt" = now()
             WHERE id = ${a.id}::uuid`);
-        } else break; // voltaram a cair: tenta na próxima ronda
+        } else break; // UNAVAILABLE: voltaram a cair — tenta na próxima ronda
       }
       if (ok) this.log.log(`NIFs confirmados automaticamente: ${ok}`);
     } catch (e) {

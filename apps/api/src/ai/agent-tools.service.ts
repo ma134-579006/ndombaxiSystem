@@ -309,8 +309,10 @@ export class AgentToolsService {
       SELECT customer_name, (original_amount - COALESCE(paid_amount,0))::float AS due, (due_date IS NOT NULL AND due_date < now()) AS vencido, due_date
       FROM receivables WHERE (original_amount - COALESCE(paid_amount,0)) > 0 ORDER BY vencido DESC, due DESC LIMIT 15`).catch(() => []);
     if (!rows.length) return { result: 'Sem dívidas de clientes em aberto. ✅' };
-    const total = rows.reduce((a, r) => a + r.due, 0);
-    return { result: `CONTA CORRENTE (top ${rows.length}, ${fmtKz(total)}): ` + rows.map((r) => `${r.customer_name ?? '—'} ${fmtKz(r.due)}${r.vencido ? ' VENCIDA' : ''}${r.due_date ? ` (venc. ${new Date(r.due_date).toLocaleDateString('pt-PT')})` : ''}`).join(' · ') };
+    const [tot] = await this.q<{ total: number; n: number }>(schema, Prisma.sql`
+      SELECT COALESCE(SUM(original_amount - COALESCE(paid_amount,0)),0)::float AS total, COUNT(*)::int AS n
+      FROM receivables WHERE (original_amount - COALESCE(paid_amount,0)) > 0`).catch(() => [{ total: 0, n: 0 }]);
+    return { result: `CONTA CORRENTE: total em dívida ${fmtKz(tot?.total ?? 0)} (${tot?.n ?? rows.length} documentos). Maiores ${rows.length}: ` + rows.map((r) => `${r.customer_name ?? '—'} ${fmtKz(r.due)}${r.vencido ? ' VENCIDA' : ''}${r.due_date ? ` (venc. ${new Date(r.due_date).toLocaleDateString('pt-PT')})` : ''}`).join(' · ') };
   }
 
   private async stockCritico(schema: string): Promise<ToolOutcome> {
