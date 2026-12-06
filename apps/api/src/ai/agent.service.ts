@@ -32,6 +32,8 @@ export interface AgentEvent {
 
 const MAX_ROUNDS = 8;
 
+import { knowledgeFor } from './system-knowledge';
+
 const AGENT_RULES = `
 És o AGENTE do LPS Vendas dentro do painel do GESTOR — um analista de negócio sénior que EXECUTA, não só fala.
 
@@ -104,7 +106,8 @@ export class AgentService {
     };
 
     const persona = await this.cfg.getAssistantConfig();
-    const system = `${persona.persona ? persona.persona + '\n' : ''}${AGENT_RULES}\nEMPRESA: ${user.tenantSchema} · UTILIZADOR: ${user.name ?? user.email} (${user.role}). Data de hoje: ${new Date().toLocaleDateString('pt-PT')}.`;
+    // Conhecimento do sistema (menus reais, filtrados pelo papel) + estilo das respostas (caminho com setas, passos).
+    const system = `${persona.persona ? persona.persona + '\n' : ''}${AGENT_RULES}\nEMPRESA: ${user.tenantSchema} · UTILIZADOR: ${user.name ?? user.email} (${user.role}). Data de hoje: ${new Date().toLocaleDateString('pt-PT')}.\n\n${knowledgeFor(user.role)}`;
 
     // MEMÓRIA POR UTILIZADOR: guarda a nova pergunta e constrói o contexto a
     // partir do histórico GUARDADO (cortado ao orçamento de token), em vez de

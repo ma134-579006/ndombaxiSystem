@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { RichAnswer } from '../components/RichAnswer';
 import { NeedsNetwork, useNetwork } from '../components/NeedsNetwork';
 import { api, ApiError } from '../api/client';
 import type { AgentEvent } from '../api/types';
@@ -537,15 +538,7 @@ function CallOverlay({ onClose }: { onClose(): void }) {
 
 function renderRich(text: string): React.ReactNode {
   const clean = text.replace(/```(chart|image)\s*\n[\s\S]*?```/g, '').trim();
-  return clean.split('\n').map((line, i) => (
-    <div key={i} style={{ minHeight: line ? undefined : 7 }}>{renderInline(line)}</div>
-  ));
+  // Caminho com setas, passos numerados, resultado/dica e tabelas (design profissional).
+  return <RichAnswer text={clean} />;
 }
 
-function renderInline(line: string): React.ReactNode {
-  return line.split(/(\*\*[^*]+\*\*)/g).map((p, i) =>
-    p.startsWith('**') && p.endsWith('**')
-      ? <strong key={i}>{p.slice(2, -2)}</strong>
-      : <React.Fragment key={i}>{p}</React.Fragment>,
-  );
-}

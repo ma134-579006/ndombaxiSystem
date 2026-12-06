@@ -1,3 +1,4 @@
+import { knowledgeFor } from './system-knowledge';
 /**
  * Motor PURO do assistente OpenManus (§ Fase 7): construção do prompt de
  * sistema (persona profissional e humana) e resolução do provedor adequado
@@ -106,6 +107,8 @@ export function buildSystemPrompt(persona: AssistantPersona, ctx: PromptContext 
   lines.push(
     'Sê honesto: se não souber ou não tiver dados, di-lo com transparência e sugere o próximo passo. Nunca inventes números fiscais.',
   );
+  // Mapa real do sistema (filtrado pelo papel) para orientar o utilizador passo a passo.
+  if (channel !== 'voice' && channel !== 'call') lines.push(knowledgeFor(ctx.userRole ?? null));
 
   return lines.join('\n');
 }
