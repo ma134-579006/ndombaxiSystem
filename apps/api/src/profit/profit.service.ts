@@ -1,3 +1,4 @@
+import { luandaDate } from '../common/luanda-date';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -61,12 +62,20 @@ export interface ProfitAbcRow {
 export class ProfitService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private range(from?: string, to?: string): { from: Date; to: Date } {
-    const toD = to ? new Date(to) : new Date();
-    toD.setHours(23, 59, 59, 999);
-    const fromD = from ? new Date(from) : new Date(toD.getTime() - 29 * 86400000);
-    fromD.setHours(0, 0, 0, 0);
-    return { from: fromD, to: toD };
+  /**
+   * Período em dias de LUANDA (UTC+1). Antes usava setHours() no fuso do servidor
+   * (UTC na nuvem): as vendas das 00:00–01:00 de Luanda caíam no dia anterior (AUD-006).
+   */
+  private range(from?: string, to?: string): { from: Date; to: Date; fromDay: string; toDay: string } {
+    // Só datas de calendário reais (2026-13-45 dava «Invalid Date» e a consulta rebentava).
+    const valid = (d: string) => !Number.isNaN(Date.parse(`${d}T12:00:00Z`)) && new Date(`${d}T12:00:00Z`).toISOString().slice(0, 10) === d;
+    const day = (v: string | undefined, fallback: string) => {
+      const d = v && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : '';
+      return d && valid(d) ? d : fallback;
+    };
+    const toDay = day(to, luandaDate());
+    const fromDay = day(from, luandaDate(Date.parse(`${toDay}T12:00:00Z`) - 29 * 86400000));
+    return { from: new Date(`${fromDay}T00:00:00.000+01:00`), to: new Date(`${toDay}T23:59:59.999+01:00`), fromDay, toDay };
   }
 
   /** Condição opcional de loja (multi-loja). */
@@ -75,7 +84,7 @@ export class ProfitService {
   }
 
   async summary(schema: string, from?: string, to?: string, storeId?: string): Promise<ProfitSummary> {
-    const { from: f, to: t } = this.range(from, to);
+    const { from: f, to: t, fromDay, toDay } = this.range(from, to);
     return this.prisma.runInTenant(schema, async (tx) => {
       const rows = await tx.$queryRaw<
         { sales_net: string; iva: string; sales_gross: string; cost: string; n: string }[]
@@ -123,7 +132,7 @@ export class ProfitService {
       if (!storeId && hasExpenses[0]?.reg) {
         const exp = await tx.$queryRaw<{ total: string }[]>(
           Prisma.sql`SELECT COALESCE(SUM(amount),0) AS total FROM expenses
-                     WHERE expense_date BETWEEN ${f}::date AND ${t}::date`,
+                     WHERE expense_date BETWEEN ${fromDay}::date AND ${toDay}::date`, // dias de Luanda (não o timestamp em UTC)
         );
         otherExpenses = Number(exp[0].total);
       }
@@ -162,14 +171,25 @@ export class ProfitService {
     return this.prisma.runInTenant(schema, (tx) =>
       tx.$queryRaw<ProfitPoint[]>(
         Prisma.sql`
-          SELECT to_char(date_trunc(${gran}, i.system_entry_date), 'YYYY-MM-DD') AS bucket,
-                 ROUND(SUM(ii.net_amount), 2)::float AS "salesNet",
-                 ROUND(SUM(ii.unit_cost * ii.quantity), 2)::float AS cost,
-                 ROUND(SUM(ii.net_amount) - SUM(ii.unit_cost * ii.quantity), 2)::float AS profit
-          FROM invoices i JOIN invoice_items ii ON ii.invoice_id = i.id
-          WHERE i.status <> 'A' AND i.doc_type IN ('FT','FS')
-            AND i.system_entry_date BETWEEN ${f} AND ${t}
-            ${this.storeCond(storeId)}
+          SELECT to_char(date_trunc(${gran}, x.at AT TIME ZONE 'Africa/Luanda'), 'YYYY-MM-DD') AS bucket,
+                 ROUND(SUM(x.net), 2)::float AS "salesNet",
+                 ROUND(SUM(x.cost), 2)::float AS cost,
+                 ROUND(SUM(x.net) - SUM(x.cost), 2)::float AS profit
+          FROM (
+            SELECT i.system_entry_date AS at, ii.net_amount AS net, ii.unit_cost * ii.quantity AS cost
+            FROM invoices i JOIN invoice_items ii ON ii.invoice_id = i.id
+            WHERE i.status <> 'A' AND i.doc_type IN ('FT','FS')
+              AND i.system_entry_date BETWEEN ${f} AND ${t}
+              ${this.storeCond(storeId)}
+            UNION ALL
+            -- Devoluções PARCIAIS (NC de fatura não anulada) descontam, como no resumo (AUD-005).
+            SELECT i.system_entry_date, -ii.net_amount, -(ii.unit_cost * ii.quantity)
+            FROM invoices i JOIN invoice_items ii ON ii.invoice_id = i.id
+            JOIN invoices src ON src.id = i.source_invoice_id
+            WHERE i.doc_type = 'NC' AND src.status <> 'A'
+              AND i.system_entry_date BETWEEN ${f} AND ${t}
+              ${this.storeCond(storeId)}
+          ) x
           GROUP BY 1 ORDER BY 1`,
       ),
     );
@@ -181,21 +201,33 @@ export class ProfitService {
     return this.prisma.runInTenant(schema, async (tx) => {
       const rows = await tx.$queryRaw<ProfitProduct[]>(
         Prisma.sql`
-          SELECT ii.product_code AS "productCode", MAX(ii.description) AS description,
-                 ROUND(SUM(ii.gross_amount), 2)::float AS "salesGross",
-                 COUNT(DISTINCT i.id)::int AS sales,
-                 ROUND(SUM(ii.quantity), 3)::float AS qty,
-                 ROUND(SUM(ii.net_amount), 2)::float AS "salesNet",
-                 ROUND(SUM(ii.unit_cost * ii.quantity), 2)::float AS cost,
-                 ROUND(SUM(ii.net_amount) - SUM(ii.unit_cost * ii.quantity), 2)::float AS profit,
-                 CASE WHEN SUM(ii.net_amount) > 0
-                      THEN ROUND((SUM(ii.net_amount) - SUM(ii.unit_cost * ii.quantity)) / SUM(ii.net_amount) * 100, 1)::float
+          SELECT x.code AS "productCode", MAX(x.description) AS description,
+                 ROUND(SUM(x.gross), 2)::float AS "salesGross",
+                 COUNT(DISTINCT x.sale_id)::int AS sales,
+                 ROUND(SUM(x.qty), 3)::float AS qty,
+                 ROUND(SUM(x.net), 2)::float AS "salesNet",
+                 ROUND(SUM(x.cost), 2)::float AS cost,
+                 ROUND(SUM(x.net) - SUM(x.cost), 2)::float AS profit,
+                 CASE WHEN SUM(x.net) > 0
+                      THEN ROUND((SUM(x.net) - SUM(x.cost)) / SUM(x.net) * 100, 1)::float
                       ELSE 0 END AS "marginPct"
-          FROM invoices i JOIN invoice_items ii ON ii.invoice_id = i.id
-          WHERE i.status <> 'A' AND i.doc_type IN ('FT','FS')
-            AND i.system_entry_date BETWEEN ${f} AND ${t}
-            ${this.storeCond(storeId)}
-          GROUP BY ii.product_code ORDER BY profit DESC LIMIT 100`,
+          FROM (
+            SELECT ii.product_code AS code, ii.description, i.id AS sale_id, ii.gross_amount AS gross, ii.quantity AS qty,
+                   ii.net_amount AS net, ii.unit_cost * ii.quantity AS cost
+            FROM invoices i JOIN invoice_items ii ON ii.invoice_id = i.id
+            WHERE i.status <> 'A' AND i.doc_type IN ('FT','FS')
+              AND i.system_entry_date BETWEEN ${f} AND ${t}
+              ${this.storeCond(storeId)}
+            UNION ALL
+            -- Devoluções PARCIAIS descontam (AUD-005): antes o lucro por produto ignorava-as.
+            SELECT ii.product_code, ii.description, NULL, -ii.gross_amount, -ii.quantity, -ii.net_amount, -(ii.unit_cost * ii.quantity)
+            FROM invoices i JOIN invoice_items ii ON ii.invoice_id = i.id
+            JOIN invoices src ON src.id = i.source_invoice_id
+            WHERE i.doc_type = 'NC' AND src.status <> 'A'
+              AND i.system_entry_date BETWEEN ${f} AND ${t}
+              ${this.storeCond(storeId)}
+          ) x
+          GROUP BY x.code ORDER BY profit DESC LIMIT 100`,
       );
       if (!rows.length) return rows;
       // Retificações (notas de crédito) do período, por produto — coluna do Vendus.
@@ -222,13 +254,24 @@ export class ProfitService {
     return this.prisma.runInTenant(schema, async (tx) => {
       const rows = await tx.$queryRaw<{ product_code: string; description: string; sales: number }[]>(
         Prisma.sql`
-          SELECT ii.product_code AS product_code, MAX(ii.description) AS description,
-                 ROUND(SUM(ii.net_amount), 2)::float AS sales
-          FROM invoices i JOIN invoice_items ii ON ii.invoice_id = i.id
-          WHERE i.status <> 'A' AND i.doc_type IN ('FT','FS')
-            AND i.system_entry_date BETWEEN ${f} AND ${t}
-            ${this.storeCond(storeId)}
-          GROUP BY ii.product_code HAVING SUM(ii.net_amount) > 0
+          SELECT x.code AS product_code, MAX(x.description) AS description,
+                 ROUND(SUM(x.net), 2)::float AS sales
+          FROM (
+            SELECT ii.product_code AS code, ii.description, ii.net_amount AS net
+            FROM invoices i JOIN invoice_items ii ON ii.invoice_id = i.id
+            WHERE i.status <> 'A' AND i.doc_type IN ('FT','FS')
+              AND i.system_entry_date BETWEEN ${f} AND ${t}
+              ${this.storeCond(storeId)}
+            UNION ALL
+            -- Devoluções parciais descontam, como no resumo e no lucro por produto (AUD-005).
+            SELECT ii.product_code, ii.description, -ii.net_amount
+            FROM invoices i JOIN invoice_items ii ON ii.invoice_id = i.id
+            JOIN invoices src ON src.id = i.source_invoice_id
+            WHERE i.doc_type = 'NC' AND src.status <> 'A'
+              AND i.system_entry_date BETWEEN ${f} AND ${t}
+              ${this.storeCond(storeId)}
+          ) x
+          GROUP BY x.code HAVING SUM(x.net) > 0
           ORDER BY sales DESC`,
       );
       const total = rows.reduce((s, r) => s + Number(r.sales), 0);
