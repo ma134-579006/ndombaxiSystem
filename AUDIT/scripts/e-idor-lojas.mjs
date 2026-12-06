@@ -15,6 +15,7 @@ const inv2 = await ok('POST', '/pos/invoices', { token: c2, body: { lines: [{ pr
 
 let x = await call('GET', `/pos/invoices/${inv2.id}`, { token: c1 });
 R.check('E-LOJA-01', 'caixa SUP1 não lê venda da SUP2 (aceita 400 "Documento não encontrado")', [400, 403, 404].includes(x.status), x.status);
+R.check('E-LOJA-01b', 'venda de outra loja responde 404 (AUD-011)', x.status === 404, x.status);
 x = await call('GET', '/pos/invoices', { token: c1 });
 R.check('E-LOJA-02', 'lista do caixa SUP1 não inclui venda da SUP2', !JSON.stringify(x.body).includes(inv2.id), x.status);
 x = await call('POST', `/pos/invoices/${inv2.id}/return`, { token: s1, body: { items: [{ productCode: P.code, quantity: 1 }], reason: 'teste isolamento loja' } });

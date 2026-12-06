@@ -64,10 +64,27 @@ const t7 = await (await import('./common.mjs')).login('caixa7@grupo-kwanza.qa.te
 r = await emit(t7, { lines: [lineQ()], paymentType: 'CASH' });
 R.check('E-POS-10a', 'sem turno aberto, venda normal → 409', r.status === 409, r.status);
 r = await emit(t7, { lines: [lineQ({ quantity: 100000 })], offline: true, clientOpId: uuid(), paymentType: 'CASH' });
-R.check('E-POS-10b', 'sem turno e sem stock, offline:true NÃO deve passar sem controlo', r.status >= 400,
-  `${r.status} gross=${r.body?.grossTotal}`);
+// AUD-002: uma venda offline não pode ser recusada (o cliente já levou a mercadoria), por isso
+// "controlo" = recusada OU registada na auditoria e mostrada ao gerente em /alerts.
 const after = await stockOf(S.A.schema, Q.id, sup1);
-if (r.status < 300) R.check('E-POS-10c', 'stock ficou negativo por venda "offline" de caixa online', after.store >= 0, `antes=${JSON.stringify(before)} depois=${JSON.stringify(after)}`);
+{
+  const audit = async (action) => {
+    if (r.status >= 300) return null;
+    const c = await db(S.A.schema);
+    try { return (await c.query('SELECT details FROM tenant_audit_log WHERE action=$1 AND entity_id=$2', [action, r.body.id])).rows[0] ?? null; }
+    finally { await c.end(); }
+  };
+  const al = await call('GET', '/alerts', { token: S.A.token });
+  const titles = Array.isArray(al.body) ? al.body.map((a) => a.title) : [];
+  const noShift = await audit('OFFLINE_SALE_NO_SHIFT');
+  const neg = await audit('OFFLINE_NEGATIVE_STOCK');
+  R.check('E-POS-10b', 'sem turno, offline:true → recusada ou auditada (OFFLINE_SALE_NO_SHIFT) e em /alerts',
+    r.status >= 400 || (!!noShift && titles.some((t) => t.startsWith('Vendas offline sem turno'))),
+    `${r.status} gross=${r.body?.grossTotal} auditoria=${JSON.stringify(noShift)} alertas=${JSON.stringify(titles.filter((t) => /offline/i.test(t)))}`);
+  if (r.status < 300) R.check('E-POS-10c', 'stock negativo por venda offline → auditado (OFFLINE_NEGATIVE_STOCK) e em /alerts',
+    after.store >= 0 || (!!neg && titles.some((t) => t.startsWith('Stock negativo por venda offline'))),
+    `antes=${JSON.stringify(before)} depois=${JSON.stringify(after)} auditoria=${JSON.stringify(neg)?.slice(0, 200)}`);
+}
 
 // 11. Troco / valor entregue.
 r = await emit(T.CASHIER, { lines: [line()], paymentType: 'CASH', tendered: 1 });
@@ -78,6 +95,15 @@ r = await emit(T.CASHIER, { lines: [line()], paymentType: 'CASH', tendered: 1000
   const m = r.status === 201 ? (await c.query('SELECT change_given FROM cash_movements WHERE reference_id=$1', [r.body.id])).rows[0] : null;
   await c.end();
   R.check('E-POS-12', 'troco recalculado pelo servidor (ignora changeGiven=99999)', r.status === 201 && Math.abs(Number(m?.change_given) - (100000 - Number(r.body.grossTotal))) < 0.01,
+    `${r.status} change_given(BD)=${m?.change_given} gross=${r.body?.grossTotal}`);
+}
+// AUD-013: venda offline (com turno aberto) — o troco gravado também é o do servidor.
+r = await emit(T.CASHIER, { lines: [line()], paymentType: 'CASH', tendered: 100000, changeGiven: 99999, offline: true, clientOpId: uuid() });
+{
+  const c = await db(S.A.schema);
+  const m = r.status === 201 ? (await c.query('SELECT change_given FROM cash_movements WHERE reference_id=$1', [r.body.id])).rows[0] : null;
+  await c.end();
+  R.check('E-POS-12b', 'venda offline: troco recalculado pelo servidor (ignora changeGiven=99999)', r.status === 201 && Math.abs(Number(m?.change_given) - (100000 - Number(r.body.grossTotal))) < 0.01,
     `${r.status} change_given(BD)=${m?.change_given} gross=${r.body?.grossTotal}`);
 }
 

@@ -77,7 +77,7 @@ e = await err("UPDATE tenant_audit_log SET details='{}'::jsonb WHERE seq = (SELE
 R.check('F-IMU-08', 'alterar conteúdo da auditoria dá erro', !!e, e);
 e = await err("UPDATE invoices SET signature_key_version = 999 WHERE id=$1", [inv.id]);
 const skv = (await c.query('SELECT signature_key_version FROM invoices WHERE id=$1', [inv.id])).rows[0];
-R.check('F-IMU-09', 'signature_key_version de fatura emitida não muda (P4: não coberto pela regra)', skv.signature_key_version !== 999, `${e ?? 'sem erro'} valor=${skv.signature_key_version}`);
+R.check('F-IMU-09', 'signature_key_version de fatura emitida não muda (AUD-010)', skv.signature_key_version !== 999, `${e ?? 'sem erro'} valor=${skv.signature_key_version}`);
 
 // 5. Integridade referencial (órfãos).
 const orphans = {

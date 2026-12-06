@@ -51,7 +51,7 @@ cd "$ROOT"
 export QA_API=http://127.0.0.1:3901 QA_DB="$PGURL/$DBNAME" QA_STATE="$SCR/state-$LABEL.json" AUDIT_OUT="AUDIT/evidence/$LABEL"
 mkdir -p "$AUDIT_OUT"
 node qa/seed-empresa.mjs 60 30 | tail -1
-for s in e-rbac-matriz e-idor-tenants e-idor-lojas e-checkout-loja c-matematica-faturas c-caixa-stock c-relatorios e-pos-manipulacao f-integridade; do
+for s in e-rbac-matriz e-idor-tenants e-idor-lojas e-checkout-loja c-matematica-faturas c-caixa-stock c-relatorios e-pos-manipulacao e-p3p4-regressao f-integridade; do
   echo "== $s"; node "AUDIT/scripts/$s.mjs" 2>&1 | grep -E '^(FAIL|.*: [0-9]+/[0-9]+ PASS)' || true
 done
 git rev-parse --short HEAD > "$AUDIT_OUT/COMMIT"
