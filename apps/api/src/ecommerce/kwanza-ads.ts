@@ -55,7 +55,7 @@ export function cleanAdLink(raw?: string): string {
   throw new BadRequestException('Ligação inválida: use https://… ou uma página do Kwanza (#/busca, #/registar…).');
 }
 
-const FIELDS = { id: true, slot: true, title: true, subtitle: true, buttonLabel: true, link: true, tone: true, sortOrder: true, active: true, imageMime: true, videoUrl: true, updatedAt: true } as const;
+const FIELDS = { id: true, slot: true, title: true, subtitle: true, buttonLabel: true, link: true, tone: true, sortOrder: true, active: true, imageMime: true, imageUrl: true, videoUrl: true, updatedAt: true } as const;
 
 @Injectable()
 export class KwanzaAdsService {
@@ -71,13 +71,18 @@ export class KwanzaAdsService {
       const full = miss.length ? await this.prisma.kwanzaPlatformAd.findMany({ where: { id: { in: miss.map((x) => x.id) } }, select: { id: true, imageMime: true, imageData: true, updatedAt: true } }) : [];
       for (const f of full) { const u = f.imageData ? res(`data:${f.imageMime};base64,${Buffer.from(f.imageData).toString('base64')}`) : null; if (u) this.r2Url.set(`${f.id}:${f.updatedAt.getTime()}`, u); }
     }
-    return rows.map(({ imageMime, updatedAt, videoUrl, ...r }) => ({ ...r, video: videoUrl || null, image: imageMime ? (res ? this.r2Url.get(`${r.id}:${updatedAt.getTime()}`) : undefined) ?? `/kwanza/ads/${r.id}/image?v=${updatedAt.getTime()}` : null }));
+    return rows.map(({ imageMime, imageUrl, updatedAt, videoUrl, ...r }) => ({ ...r, video: videoUrl || null, image: imageUrl ? imageUrl : imageMime ? (res ? this.r2Url.get(`${r.id}:${updatedAt.getTime()}`) : undefined) ?? `/kwanza/ads/${r.id}/image?v=${updatedAt.getTime()}` : null }));
   }
 
   /** Vídeo → Cloudflare R2 (automático). Sem R2 ligado não há onde o guardar: recusa com a indicação. */
   private async videoUrl(v: string | undefined): Promise<{ videoUrl?: string }> {
     if (v === undefined) return {};
     if (v === '') return { videoUrl: '' };
+    // Com o R2 ligado, o UploadOffloadInterceptor já enviou o vídeo e trocou-o pelo endereço público.
+    if (/^https:\/\//.test(v)) {
+      if (!/\.(mp4|webm)$/i.test(v) || !(await this.r2.isOwnUrl(v))) throw new BadRequestException('Vídeo inválido: envie um ficheiro MP4 ou WebM.');
+      return { videoUrl: v };
+    }
     const m = /^data:(video\/(?:mp4|webm));base64,([A-Za-z0-9+/=]+)$/.exec(v);
     if (!m) throw new BadRequestException('Vídeo inválido: use MP4 ou WebM.');
     if (Math.floor(m[2].length * 3 / 4) > VIDEO_MAX_BYTES) throw new BadRequestException('Vídeo demasiado grande (máximo 35 MB).');
@@ -87,8 +92,13 @@ export class KwanzaAdsService {
   }
 
   private async data(d: KwanzaAdDto) {
-    const img = d.image === undefined ? {} : d.image === '' ? { imageMime: '', imageData: null }
-      : (() => { const p = parseAdImage(d.image); return { imageMime: p.mime, imageData: p.data }; })();
+    let img: { imageMime?: string; imageData?: Buffer | null; imageUrl?: string } = {};
+    if (d.image === '') img = { imageMime: '', imageData: null, imageUrl: '' };
+    else if (d.image && /^https:\/\//.test(d.image)) {
+      // Já está no R2 (enviada pelo UploadOffloadInterceptor): guarda só o endereço.
+      if (!/\.(png|jpe?g|webp)$/i.test(d.image) || !(await this.r2.isOwnUrl(d.image))) throw new BadRequestException('Imagem inválida: use PNG, JPEG ou WebP.');
+      img = { imageMime: '', imageData: null, imageUrl: d.image };
+    } else if (d.image) { const p = parseAdImage(d.image); img = { imageMime: p.mime, imageData: p.data, imageUrl: '' }; }
     if (d.video && d.slot !== 'VIDEO') throw new BadRequestException('Vídeos só na posição «Vídeo tutorial».');
     const vid = await this.videoUrl(d.video);
     return { slot: d.slot, title: d.title.trim(), subtitle: (d.subtitle ?? '').trim(), buttonLabel: (d.buttonLabel ?? '').trim(), link: cleanAdLink(d.link), tone: d.tone, sortOrder: d.sortOrder, active: d.active, ...img, ...vid };

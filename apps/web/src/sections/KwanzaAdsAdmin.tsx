@@ -80,12 +80,12 @@ export function KwanzaAdsAdmin() {
         {rows === null ? 'A carregar…' : rows.length === 0 ? 'Nenhum anúncio.' : rows.map((r) => (
           <div key={r.id} className="fe-doc">
             <div style={{ display: 'flex', gap: 12, alignItems: 'center', minWidth: 0, flexWrap: 'wrap' }}>
-              <span style={{ width: 96, height: 54, borderRadius: 8, overflow: 'hidden', background: TONES[r.tone]?.[1], flex: 'none' }}>{r.image ? <img src={`${API_URL}${r.image}`} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : null}</span>
+              <span style={{ width: 96, height: 54, borderRadius: 8, overflow: 'hidden', background: TONES[r.tone]?.[1], flex: 'none' }}>{r.image ? <img src={/^https:\/\//.test(r.image) ? r.image : `${API_URL}${r.image}`} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : null}</span>
               <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}><b>{r.title}</b><small style={{ display: 'block' }}>{SLOTS[r.slot]} · ordem {r.sortOrder}{r.link ? ` · ${r.link}` : ''}</small></span>
             </div>
             <div className="fe-doc-a">
               <Switch checked={r.active} onChange={(v) => void run(async () => setRows(await api.kwanzaAds.update(r.id, { ...inputOf(r), active: v })))} />
-              <button className="btn ghost" disabled={busy} onClick={() => setEdit({ id: r.id, d: inputOf(r), preview: r.image ? `${API_URL}${r.image}` : null, vid: r.video })}>Editar</button>
+              <button className="btn ghost" disabled={busy} onClick={() => setEdit({ id: r.id, d: inputOf(r), preview: r.image ? (/^https:\/\//.test(r.image) ? r.image : `${API_URL}${r.image}`) : null, vid: r.video })}>Editar</button>
               <button className="btn ghost" disabled={busy} onClick={() => void run(async () => { if (await confirmDialog({ message: `Apagar o anúncio «${r.title}»?` })) setRows(await api.kwanzaAds.remove(r.id)); })}>Apagar</button>
             </div>
           </div>
