@@ -1,0 +1,81 @@
+{
+ "name": "e-checkout-loja",
+ "at": "2026-12-06T09:14:12.944Z",
+ "total": 12,
+ "passed": 12,
+ "failed": 0,
+ "rows": [
+  {
+   "id": "E-WEB-01",
+   "desc": "unitPrice na linha do checkout recusado",
+   "pass": true,
+   "evidence": "400 {\"statusCode\":400,\"message\":\"lines.0.property unitPrice should not exist\",\"error\":\"Bad Request\",\"timestamp\":\"2026-12-06T"
+  },
+  {
+   "id": "E-WEB-02",
+   "desc": "total enviado pelo cliente recusado",
+   "pass": true,
+   "evidence": "400"
+  },
+  {
+   "id": "E-WEB-03",
+   "desc": "total do checkout = preço do servidor",
+   "pass": true,
+   "evidence": "201 gross=1329.24 esperado=1329.24"
+  },
+  {
+   "id": "E-WEB-04",
+   "desc": "quantidade negativa recusada",
+   "pass": true,
+   "evidence": "400"
+  },
+  {
+   "id": "E-WEB-05",
+   "desc": "quantidade acima do stock livre recusada",
+   "pass": true,
+   "evidence": "400 {\"statusCode\":400,\"message\":\"\\\"Higiene artigo 11\\\" só tem 1517 em stock disponível (o resto está reservado a outras encomendas).\",\"error\":\"B"
+  },
+  {
+   "id": "E-WEB-06",
+   "desc": "linhas repetidas do mesmo artigo: total coerente",
+   "pass": true,
+   "evidence": "201 gross=1329.24"
+  },
+  {
+   "id": "E-WEB-07",
+   "desc": "cupão sem sessão de cliente → 401/400",
+   "pass": true,
+   "evidence": "401"
+  },
+  {
+   "id": "E-WEB-08",
+   "desc": "código de associado inexistente não altera o preço",
+   "pass": true,
+   "evidence": "201 gross=664.62"
+  },
+  {
+   "id": "E-WEB-09",
+   "desc": "sem consentimento GPS → 400",
+   "pass": true,
+   "evidence": "400"
+  },
+  {
+   "id": "E-WEB-10",
+   "desc": "artigo não publicado online não é vendável",
+   "pass": true,
+   "evidence": "201 show_online=true"
+  },
+  {
+   "id": "E-WEB-11",
+   "desc": "acompanhamento público da encomenda (só com o id) não expõe email/telefone/NIF/GPS/campos internos",
+   "pass": true,
+   "evidence": "200 campos expostos: nenhum"
+  },
+  {
+   "id": "E-WEB-12",
+   "desc": "fatura de encomenda por id SEM sessão só depois de confirmada (design: link de acompanhamento)",
+   "pass": true,
+   "evidence": "400 {\"statusCode\":400,\"message\":\"A fatura ainda não está disponível. A loja precisa de confirmar a encomenda.\",\"error\":\"Bad Request\",\"timestamp\":\"2026-12-06T09:14:1"
+  }
+ ]
+}

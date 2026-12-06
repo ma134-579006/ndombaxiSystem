@@ -1,0 +1,177 @@
+{
+ "name": "e-idor-tenants",
+ "at": "2026-12-06T09:14:12.163Z",
+ "total": 28,
+ "passed": 28,
+ "failed": 0,
+ "rows": [
+  {
+   "id": "E-IDOR-01",
+   "desc": "COMPANY_ADMIN@A GET /pos/invoices/:idB recusado",
+   "pass": true,
+   "evidence": "400 {\"statusCode\":400,\"message\":\"Documento não encontrado.\",\"error\":\"Bad Request\",\"timestamp\":\"2026-12-06T09:14:12.013Z\",\"path\":\"/pos/invoices/a"
+  },
+  {
+   "id": "E-IDOR-02",
+   "desc": "CASHIER@A GET /pos/invoices/:idB recusado",
+   "pass": true,
+   "evidence": "400 {\"statusCode\":400,\"message\":\"Documento não encontrado.\",\"error\":\"Bad Request\",\"timestamp\":\"2026-12-06T09:14:12.019Z\",\"path\":\"/pos/invoices/a"
+  },
+  {
+   "id": "E-IDOR-03",
+   "desc": "COMPANY_ADMIN@A POST /pos/invoices/:idB/cancel recusado",
+   "pass": true,
+   "evidence": "400 {\"statusCode\":400,\"message\":\"Factura não encontrada\",\"error\":\"Bad Request\",\"timestamp\":\"2026-12-06T09:14:12.038Z\",\"path\":\"/pos/invoices/a420"
+  },
+  {
+   "id": "E-IDOR-04",
+   "desc": "CASHIER@A POST /pos/invoices/:idB/cancel recusado",
+   "pass": true,
+   "evidence": "403 {\"statusCode\":403,\"message\":\"Insufficient permissions for this action\",\"error\":\"Forbidden\",\"timestamp\":\"2026-12-06T09:14:12.041Z\",\"path\":\"/p"
+  },
+  {
+   "id": "E-IDOR-05",
+   "desc": "COMPANY_ADMIN@A POST /pos/invoices/:idB/return recusado",
+   "pass": true,
+   "evidence": "400 {\"statusCode\":400,\"message\":\"Factura não encontrada\",\"error\":\"Bad Request\",\"timestamp\":\"2026-12-06T09:14:12.059Z\",\"path\":\"/pos/invoices/a420"
+  },
+  {
+   "id": "E-IDOR-06",
+   "desc": "CASHIER@A POST /pos/invoices/:idB/return recusado",
+   "pass": true,
+   "evidence": "403 {\"statusCode\":403,\"message\":\"Insufficient permissions for this action\",\"error\":\"Forbidden\",\"timestamp\":\"2026-12-06T09:14:12.061Z\",\"path\":\"/p"
+  },
+  {
+   "id": "E-IDOR-07",
+   "desc": "COMPANY_ADMIN@A PATCH /pos/products/:idB recusado",
+   "pass": true,
+   "evidence": "404 {\"statusCode\":404,\"message\":\"Produto não encontrado: bb62aa9b-bee5-4a46-802f-769c3e638112\",\"error\":\"Not Found\",\"timestamp\":\"2026-12-06T09:14"
+  },
+  {
+   "id": "E-IDOR-08",
+   "desc": "CASHIER@A PATCH /pos/products/:idB recusado",
+   "pass": true,
+   "evidence": "403 {\"statusCode\":403,\"message\":\"Insufficient permissions for this action\",\"error\":\"Forbidden\",\"timestamp\":\"2026-12-06T09:14:12.068Z\",\"path\":\"/p"
+  },
+  {
+   "id": "E-IDOR-09",
+   "desc": "COMPANY_ADMIN@A DELETE /pos/products/:idB recusado",
+   "pass": true,
+   "evidence": "404 {\"statusCode\":404,\"message\":\"Produto não encontrado.\",\"error\":\"Not Found\",\"timestamp\":\"2026-12-06T09:14:12.077Z\",\"path\":\"/pos/products/bb62a"
+  },
+  {
+   "id": "E-IDOR-10",
+   "desc": "CASHIER@A DELETE /pos/products/:idB recusado",
+   "pass": true,
+   "evidence": "403 {\"statusCode\":403,\"message\":\"Insufficient permissions for this action\",\"error\":\"Forbidden\",\"timestamp\":\"2026-12-06T09:14:12.079Z\",\"path\":\"/p"
+  },
+  {
+   "id": "E-IDOR-11",
+   "desc": "COMPANY_ADMIN@A PATCH /pos/customers/:idB recusado",
+   "pass": true,
+   "evidence": "404 {\"statusCode\":404,\"message\":\"Cliente não encontrado.\",\"error\":\"Not Found\",\"timestamp\":\"2026-12-06T09:14:12.084Z\",\"path\":\"/pos/customers/9b68"
+  },
+  {
+   "id": "E-IDOR-12",
+   "desc": "CASHIER@A PATCH /pos/customers/:idB recusado",
+   "pass": true,
+   "evidence": "404 {\"statusCode\":404,\"message\":\"Cliente não encontrado.\",\"error\":\"Not Found\",\"timestamp\":\"2026-12-06T09:14:12.088Z\",\"path\":\"/pos/customers/9b68"
+  },
+  {
+   "id": "E-IDOR-13",
+   "desc": "COMPANY_ADMIN@A DELETE /pos/customers/:idB recusado",
+   "pass": true,
+   "evidence": "404 {\"statusCode\":404,\"message\":\"Cliente não encontrado.\",\"error\":\"Not Found\",\"timestamp\":\"2026-12-06T09:14:12.093Z\",\"path\":\"/pos/customers/9b68"
+  },
+  {
+   "id": "E-IDOR-14",
+   "desc": "CASHIER@A DELETE /pos/customers/:idB recusado",
+   "pass": true,
+   "evidence": "403 {\"statusCode\":403,\"message\":\"Insufficient permissions for this action\",\"error\":\"Forbidden\",\"timestamp\":\"2026-12-06T09:14:12.094Z\",\"path\":\"/p"
+  },
+  {
+   "id": "E-IDOR-15",
+   "desc": "COMPANY_ADMIN@A PATCH /staff/users/:idB recusado",
+   "pass": true,
+   "evidence": "404 {\"statusCode\":404,\"message\":\"Funcionário não encontrado: d7cbb396-d753-4c9f-af94-5053b4aa802e\",\"error\":\"Not Found\",\"timestamp\":\"2026-12-06T0"
+  },
+  {
+   "id": "E-IDOR-16",
+   "desc": "CASHIER@A PATCH /staff/users/:idB recusado",
+   "pass": true,
+   "evidence": "403 {\"statusCode\":403,\"message\":\"Insufficient permissions for this action\",\"error\":\"Forbidden\",\"timestamp\":\"2026-12-06T09:14:12.101Z\",\"path\":\"/s"
+  },
+  {
+   "id": "E-IDOR-17",
+   "desc": "COMPANY_ADMIN@A POST /staff/users/:idB/set-pin recusado",
+   "pass": true,
+   "evidence": "404 {\"statusCode\":404,\"message\":\"Funcionário não encontrado: d7cbb396-d753-4c9f-af94-5053b4aa802e\",\"error\":\"Not Found\",\"timestamp\":\"2026-12-06T0"
+  },
+  {
+   "id": "E-IDOR-18",
+   "desc": "CASHIER@A POST /staff/users/:idB/set-pin recusado",
+   "pass": true,
+   "evidence": "403 {\"statusCode\":403,\"message\":\"Insufficient permissions for this action\",\"error\":\"Forbidden\",\"timestamp\":\"2026-12-06T09:14:12.108Z\",\"path\":\"/s"
+  },
+  {
+   "id": "E-IDOR-19",
+   "desc": "COMPANY_ADMIN@A POST /erp/stock/entry recusado",
+   "pass": true,
+   "evidence": "400 {\"statusCode\":400,\"message\":\"Loja inexistente ou inativa.\",\"error\":\"Bad Request\",\"timestamp\":\"2026-12-06T09:14:12.113Z\",\"path\":\"/erp/stock/e"
+  },
+  {
+   "id": "E-IDOR-20",
+   "desc": "CASHIER@A POST /erp/stock/entry recusado",
+   "pass": true,
+   "evidence": "403 {\"statusCode\":403,\"message\":\"Insufficient permissions for this action\",\"error\":\"Forbidden\",\"timestamp\":\"2026-12-06T09:14:12.116Z\",\"path\":\"/e"
+  },
+  {
+   "id": "E-IDOR-90",
+   "desc": "fatura de B continua emitida e sem NC",
+   "pass": true,
+   "evidence": "{\"inv\":{\"status\":\"N\"},\"nc\":0}"
+  },
+  {
+   "id": "E-IDOR-91",
+   "desc": "produto de B intacto",
+   "pass": true,
+   "evidence": "{\"unit_price\":\"1000.00\",\"is_active\":true}"
+  },
+  {
+   "id": "E-IDOR-92",
+   "desc": "cliente de B intacto",
+   "pass": true,
+   "evidence": "{\"name\":\"Cliente B (QA)\"}"
+  },
+  {
+   "id": "E-IDOR-93",
+   "desc": "utilizador de B intacto",
+   "pass": true,
+   "evidence": "{\"name\":\"admin\"}"
+  },
+  {
+   "id": "E-IDOR-94",
+   "desc": "lista de faturas de A não contém a de B",
+   "pass": true,
+   "evidence": "n=0"
+  },
+  {
+   "id": "E-IDOR-95",
+   "desc": "pesquisa de clientes de A não devolve clientes de B",
+   "pass": true,
+   "evidence": ""
+  },
+  {
+   "id": "E-IDOR-96",
+   "desc": "JWT com tenantSchema trocado → 401",
+   "pass": true,
+   "evidence": "401"
+  },
+  {
+   "id": "E-IDOR-97",
+   "desc": "token offline (alg none) da Caixa não é aceite pela API",
+   "pass": true,
+   "evidence": "401"
+  }
+ ]
+}

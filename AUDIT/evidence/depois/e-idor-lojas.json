@@ -1,0 +1,45 @@
+{
+ "name": "e-idor-lojas",
+ "at": "2026-12-06T09:14:12.609Z",
+ "total": 6,
+ "passed": 6,
+ "failed": 0,
+ "rows": [
+  {
+   "id": "E-LOJA-01",
+   "desc": "caixa SUP1 não lê venda da SUP2 (aceita 400 \"Documento não encontrado\")",
+   "pass": true,
+   "evidence": "400"
+  },
+  {
+   "id": "E-LOJA-02",
+   "desc": "lista do caixa SUP1 não inclui venda da SUP2",
+   "pass": true,
+   "evidence": "200"
+  },
+  {
+   "id": "E-LOJA-03",
+   "desc": "supervisor SUP1 não devolve venda da SUP2",
+   "pass": true,
+   "evidence": "403 {\"statusCode\":403,\"message\":\"Esta venda pertence a outra loja — só a pode anular/devolver a própria loja ou a direção.\",\"error\":\"Forbidden\","
+  },
+  {
+   "id": "E-LOJA-04",
+   "desc": "gerente SUP1 não anula venda da SUP2",
+   "pass": true,
+   "evidence": "403 {\"statusCode\":403,\"message\":\"Esta venda pertence a outra loja — só a pode anular/devolver a própria loja ou a direção.\",\"error\":\"Forbidden\","
+  },
+  {
+   "id": "E-LOJA-05",
+   "desc": "caixa SUP1 não abre turno noutra loja indicando storeId",
+   "pass": true,
+   "evidence": "{\"id\":\"5a2b39fa-1b2e-4e71-b802-b0f261d2c1e0\",\"store_id\":\"848e46a9-7015-4bd0-8852-7ecdc6070c5a\",\"register_code\":null,\"opened_by\":\"438ab746-0562-44ea-b9ee-816d4bd"
+  },
+  {
+   "id": "E-LOJA-06",
+   "desc": "gerente SUP1 só vê turnos da sua loja",
+   "pass": true,
+   "evidence": "200"
+  }
+ ]
+}

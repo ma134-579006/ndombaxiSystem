@@ -1,0 +1,165 @@
+{
+ "name": "e-pos-manipulacao",
+ "at": "2026-12-06T09:14:16.774Z",
+ "total": 26,
+ "passed": 24,
+ "failed": 2,
+ "rows": [
+  {
+   "id": "E-POS-01",
+   "desc": "unitPrice na linha é recusado (forbidNonWhitelisted)",
+   "pass": true,
+   "evidence": "400 {\"statusCode\":400,\"message\":\"lines.0.property unitPrice should not exist\",\"error\":\"Bad Request\",\"timestamp\":\"2026-12-06T09:14:16.073Z\",\"path\":\"/pos/in"
+  },
+  {
+   "id": "E-POS-02",
+   "desc": "linha livre com preço arbitrário recusada no POS",
+   "pass": true,
+   "evidence": "400"
+  },
+  {
+   "id": "E-POS-03",
+   "desc": "total = preço do servidor × qtd × 1,14",
+   "pass": true,
+   "evidence": "201 gross=540.36 esperado=540.36"
+  },
+  {
+   "id": "E-POS-04a",
+   "desc": "quantidade 0 recusada",
+   "pass": true,
+   "evidence": "400"
+  },
+  {
+   "id": "E-POS-04b",
+   "desc": "quantidade -1 recusada",
+   "pass": true,
+   "evidence": "400"
+  },
+  {
+   "id": "E-POS-04c",
+   "desc": "quantidade 1000000000000 recusada",
+   "pass": true,
+   "evidence": "400"
+  },
+  {
+   "id": "E-POS-04d",
+   "desc": "quantidade abc recusada",
+   "pass": true,
+   "evidence": "400"
+  },
+  {
+   "id": "E-POS-05a",
+   "desc": "desconto -0.1 recusado",
+   "pass": true,
+   "evidence": "400"
+  },
+  {
+   "id": "E-POS-05b",
+   "desc": "desconto 1 recusado",
+   "pass": true,
+   "evidence": "400"
+  },
+  {
+   "id": "E-POS-05c",
+   "desc": "desconto 1.5 recusado",
+   "pass": true,
+   "evidence": "400"
+  },
+  {
+   "id": "E-POS-06",
+   "desc": "caixa com 50 % de desconto sem PIN → 403",
+   "pass": true,
+   "evidence": "403 {\"statusCode\":403,\"message\":\"Desconto manual precisa da aprovação de um supervisor ou gerente (PIN).\",\"error\":\"Forbidden"
+  },
+  {
+   "id": "E-POS-07",
+   "desc": "PIN de aprovação errado → 403",
+   "pass": true,
+   "evidence": "403"
+  },
+  {
+   "id": "E-POS-08",
+   "desc": "PIN do supervisor aprova o desconto",
+   "pass": true,
+   "evidence": "201 gross=90.06"
+  },
+  {
+   "id": "E-POS-09",
+   "desc": "caixa com rede NÃO consegue 99,99 % de desconto só por dizer offline:true",
+   "pass": true,
+   "evidence": "403 gross=undefined n=undefined"
+  },
+  {
+   "id": "E-POS-10a",
+   "desc": "sem turno aberto, venda normal → 409",
+   "pass": true,
+   "evidence": "409"
+  },
+  {
+   "id": "E-POS-10b",
+   "desc": "sem turno e sem stock, offline:true NÃO deve passar sem controlo",
+   "pass": false,
+   "evidence": "201 gross=79002000"
+  },
+  {
+   "id": "E-POS-10c",
+   "desc": "stock ficou negativo por venda \"offline\" de caixa online",
+   "pass": false,
+   "evidence": "antes={\"global\":1393,\"store\":63} depois={\"global\":-98607,\"store\":-99937}"
+  },
+  {
+   "id": "E-POS-11",
+   "desc": "valor entregue inferior ao total → 400",
+   "pass": true,
+   "evidence": "400"
+  },
+  {
+   "id": "E-POS-12",
+   "desc": "troco recalculado pelo servidor (ignora changeGiven=99999)",
+   "pass": true,
+   "evidence": "201 change_given(BD)=99819.88 gross=180.12"
+  },
+  {
+   "id": "E-POS-13",
+   "desc": "parcelas que não somam o total → 400",
+   "pass": true,
+   "evidence": "400"
+  },
+  {
+   "id": "E-POS-14",
+   "desc": "docType NC pelo caixa não cria nota de crédito",
+   "pass": true,
+   "evidence": "201 FT A2026/0013"
+  },
+  {
+   "id": "E-POS-15",
+   "desc": "série WEB não pode ser usada pelo POS",
+   "pass": true,
+   "evidence": "201 FT A2026/0014"
+  },
+  {
+   "id": "E-POS-16",
+   "desc": "ATTENDANT não emite faturas",
+   "pass": true,
+   "evidence": "403"
+  },
+  {
+   "id": "E-POS-17",
+   "desc": "sem token → 401",
+   "pass": true,
+   "evidence": "401"
+  },
+  {
+   "id": "E-POS-18",
+   "desc": "customerId de outra empresa recusado",
+   "pass": true,
+   "evidence": "400 {\"statusCode\":400,\"message\":\"Operação inválida: existe um registo relacionado dependente.\",\"error\":\"DatabaseError\",\"timestamp\":\"2026-12-06T09:14:16.737Z\",\"path\""
+  },
+  {
+   "id": "E-POS-19",
+   "desc": "customerId inexistente em venda a crédito → 4xx (não 500, não dívida órfã)",
+   "pass": true,
+   "evidence": "400 {\"statusCode\":400,\"message\":\"Operação inválida: existe um registo relacionado dependente.\",\"error\":\"DatabaseError\",\"timestamp\":\"2026-12-06T09:14:16.772Z\",\"path\""
+  }
+ ]
+}
