@@ -7,6 +7,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { PromotionsService } from '../promotions/promotions.service';
 import { ROLE_LEVEL, Role } from '../rbac/roles.enum';
 import type { JwtPayload } from '@nexus/types';
+import { signDiscountApproval, verifyDiscountApproval } from './discount-approval-token';
 
 /** Folga de arredondamento entre o desconto da promoção calculado no posto e aqui. */
 const TOLERANCE = 0.005;
@@ -23,8 +24,10 @@ interface Line { productCode?: string; quantity: number; discountRate?: number }
  *   • acima disso é DESCONTO MANUAL: só supervisor/gerente, ou um caixa com o
  *     PIN de um supervisor/gerente da loja (aprovação no balcão);
  *   • fica sempre na auditoria (quem deu, quem aprovou, quanto).
- * Vendas offline a subir da fila não são recusadas (a promoção pode ter mudado
- * entretanto e a mercadoria já saiu): ficam auditadas como "não verificadas".
+ * Vendas offline a subir da fila: a flag `offline` vem do CLIENTE, por isso NÃO
+ * dispensa a aprovação (um caixa com rede enviava `offline: true` e vendia com
+ * 99,99 % sem PIN — AUD-001). Um desconto manual numa venda da fila tem de trazer o
+ * `approvalToken` assinado que o servidor deu quando o PIN foi confirmado no balcão.
  */
 @Injectable()
 export class DiscountGuardService {
@@ -39,7 +42,7 @@ export class DiscountGuardService {
     schema: string,
     actor: JwtPayload,
     lines: Line[],
-    opts: { approvalPin?: string | null; offline?: boolean },
+    opts: { approvalPin?: string | null; approvalToken?: string | null; offline?: boolean; clientOpId?: string | null },
   ): Promise<void> {
     const wanted = lines.filter((l) => l.productCode && (l.discountRate ?? 0) > 0);
     if (!wanted.length) return;
@@ -85,9 +88,39 @@ export class DiscountGuardService {
       });
       return;
     }
+    // Venda da fila offline: a aprovação foi dada no balcão (com rede) e vem como token assinado.
+    // Revisão #362: o token cobre só até à taxa aprovada e serve UMA venda (a mesma
+    // venda pode ser reenviada — mesmo clientOpId —, outra venda não).
+    const token = verifyDiscountApproval(opts.approvalToken, actor.sub, schema);
+    const withinRate = !!token && (token.maxRate === undefined || manual.every((m) => m.rate <= token.maxRate! + TOLERANCE));
+    if (token && withinRate) {
+      const accepted = await this.prisma.runInTenant(schema, async (tx) => {
+        await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtext('discount-approval:' || ${token.jti}))`);
+        const used = await tx.$queryRaw<{ n: number }[]>(
+          Prisma.sql`SELECT COUNT(*)::int AS n FROM tenant_audit_log
+                     WHERE action = 'MANUAL_DISCOUNT' AND details->>'jti' = ${token.jti}
+                       AND (details->>'clientOpId') IS DISTINCT FROM ${opts.clientOpId ?? null}::text`,
+        );
+        if (Number(used[0]?.n ?? 0) > 0) return false;
+        await this.audit.recordInTx(tx, {
+          actorId: actor.sub, actorName: actor.name ?? actor.email, action: 'MANUAL_DISCOUNT', entity: 'sale',
+          details: {
+            ...details, approvedBy: { id: token.approverId, name: token.approverName },
+            via: opts.offline ? 'offline-token' : 'token', jti: token.jti, clientOpId: opts.clientOpId ?? null,
+          },
+        });
+        return true;
+      });
+      if (accepted) return;
+    }
+    if (token && opts.offline) {
+      // Token autêntico mas já usado noutra venda, ou abaixo da taxa pedida.
+      await this.audit.record(schema, { actorId: actor.sub, actorName: actor.name ?? actor.email, action: 'MANUAL_DISCOUNT_REJECTED', entity: 'sale', details: { ...details, offline: true, reason: withinRate ? 'token-reused' : 'rate-above-approval', jti: token.jti } });
+      throw new ForbiddenException('A aprovação do desconto já foi usada noutra venda ou não cobre este desconto.');
+    }
     if (opts.offline) {
-      await this.audit.record(schema, { actorId: actor.sub, actorName: actor.name ?? actor.email, action: 'MANUAL_DISCOUNT_UNVERIFIED', entity: 'sale', details });
-      return;
+      // Fica registado (para o gestor ver) e a venda é recusada: na Caixa passa a "erro, rever".
+      await this.audit.record(schema, { actorId: actor.sub, actorName: actor.name ?? actor.email, action: 'MANUAL_DISCOUNT_REJECTED', entity: 'sale', details: { ...details, offline: true } });
     }
     throw new ForbiddenException(
       opts.approvalPin
@@ -97,11 +130,16 @@ export class DiscountGuardService {
   }
 
   /** Confirma no balcão o PIN de quem aprova (resposta imediata ao caixa). */
-  async approve(schema: string, actor: JwtPayload, pin: string): Promise<{ approverName: string; self: boolean }> {
+  async approve(schema: string, actor: JwtPayload, pin: string, maxRate?: number): Promise<{ approverName: string; self: boolean; approvalToken?: string }> {
     if ((ROLE_LEVEL[actor.role as Role] ?? 99) <= MAX_LEVEL_SELF) return { approverName: actor.name ?? actor.email ?? '', self: true };
     const a = await this.findApprover(schema, actor, pin);
     if (!a) throw new ForbiddenException('PIN inválido: tem de ser o PIN de um supervisor ou gerente desta loja.');
-    return { approverName: a.name, self: false };
+    // Prova assinada da aprovação: a Caixa guarda-a na venda se esta tiver de ir para a fila offline.
+    const approvalToken = signDiscountApproval({
+      sub: actor.sub, tenant: schema, approverId: a.id, approverName: a.name,
+      ...(typeof maxRate === 'number' && maxRate > 0 ? { maxRate } : {}),
+    });
+    return { approverName: a.name, self: false, approvalToken };
   }
 
   /** Supervisor/gerente da loja (ou de nível regional/empresa) cujo PIN coincide. */

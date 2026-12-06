@@ -693,7 +693,7 @@ export function PosPage() {
   // Desconto MANUAL por artigo (aprovado por supervisor/gerente). Vale o maior
   // entre a promoção e o manual — não acumulam.
   const [manualDisc, setManualDisc] = useState<Record<string, number>>({});
-  const [discApproval, setDiscApproval] = useState<{ pin: string; name: string } | null>(null);
+  const [discApproval, setDiscApproval] = useState<{ pin: string; name: string; token?: string; maxRate?: number } | null>(null);
   const [discLine, setDiscLine] = useState<CartLine | null>(null);
   useEffect(() => { if (cart.length === 0) { setManualDisc({}); setDiscApproval(null); } }, [cart.length]);
   const hasManual = cart.some((l) => (manualDisc[l.product.id] ?? 0) > (promoByProduct[l.product.id]?.discountRate ?? 0));
@@ -1116,7 +1116,9 @@ export function PosPage() {
    *   servidor devolve a fatura original em vez de emitir uma segunda.
    */
   const finalizeOffline = async (clientOpId?: string, pay?: { paymentType: PaymentType; tendered?: number; changeGiven?: number; payments?: { type: Exclude<PaymentType, 'CREDIT'>; amount: number }[] }) => {
-    const sale = { ...buildPendingSale(cart, totals, customer ? { id: customer.id, name: customer.name } : null, clientOpId, pay, discountRateByProduct), docType: regCfg.defaultDocType };
+    const sale = { ...buildPendingSale(cart, totals, customer ? { id: customer.id, name: customer.name } : null, clientOpId, pay, discountRateByProduct), docType: regCfg.defaultDocType,
+      // Desconto manual aprovado com rede: a prova assinada sobe com a venda (o PIN nunca fica guardado).
+      ...(hasManual && discApproval?.token ? { approvalToken: discApproval.token } : {}) };
     await queueSale(sale);
     // Memória partilhada com o Gestão: o stock desce já, antes de a venda subir.
     if (companyCode) for (const l of sale.lines) void adjustCatalogStock(companyCode, l.productCode, -l.quantity).catch(() => undefined);
@@ -1168,7 +1170,7 @@ export function PosPage() {
         changeGiven: pay.changeGiven,
         ...(pay.prescriptionRef ? { prescriptionRef: pay.prescriptionRef } : {}),
         ...(pay.payments?.length ? { payments: pay.payments } : {}),
-        ...(hasManual && discApproval ? { approvalPin: discApproval.pin } : {}),
+        ...(hasManual && discApproval ? { approvalPin: discApproval.pin, ...(discApproval.token ? { approvalToken: discApproval.token } : {}) } : {}),
         clientOpId,
         // Identidade do posto: é ela que decide a SÉRIE fiscal desta venda, e
         // com isso impede que duas caixas escrevam na mesma cadeia de hash.
@@ -1595,6 +1597,7 @@ export function PosPage() {
           promoRate={promoByProduct[discLine.product.id]?.discountRate ?? 0}
           role={user?.role}
           approvedBy={discApproval?.name ?? null}
+          approvedMax={discApproval?.maxRate ?? null}
           onApply={(rate, approval) => {
             const id = discLine.product.id;
             setManualDisc((m) => { const n = { ...m }; if (rate > 0) n[id] = rate; else delete n[id]; return n; });

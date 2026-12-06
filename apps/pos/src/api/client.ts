@@ -376,7 +376,8 @@ export const api = {
   createCustomer: (input: { taxId?: string; name: string; phone?: string }) =>
     request<Customer>('POST', '/pos/customers', input),
   /** Confirma o PIN do supervisor/gerente que aprova um desconto manual. */
-  approveDiscount: (pin: string) => request<{ approverName: string; self: boolean }>('POST', '/pos/discount/approve', { pin }),
+  /** `maxRate`: desconto que o supervisor aprova — o token do servidor só cobre até aí (uma venda). */
+  approveDiscount: (pin: string, maxRate?: number) => request<{ approverName: string; self: boolean; approvalToken?: string }>('POST', '/pos/discount/approve', { pin, ...(maxRate ? { maxRate } : {}) }),
   emitInvoice: (input: EmitInvoiceInput, opts: { background?: boolean } = {}) =>
     request<EmittedInvoice>('POST', '/pos/invoices', input, { background: opts.background }),
   /** Preços de um GRUPO DE PREÇO (só os produtos com preço próprio). */

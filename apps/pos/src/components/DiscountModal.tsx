@@ -13,7 +13,7 @@ const SELF_APPROVE = new Set(['COMPANY_ADMIN', 'REGIONAL_MANAGER', 'STORE_MANAGE
  * Um caixa precisa do PIN de um supervisor/gerente; a aprovação vale para o
  * resto desta venda e o servidor volta a confirmá-la ao emitir (e audita).
  */
-export function DiscountModal({ name, lineGross, current, promoRate, role, approvedBy, onApply, onClose }: {
+export function DiscountModal({ name, lineGross, current, promoRate, role, approvedBy, approvedMax, onApply, onClose }: {
   name: string;
   /** Total da linha antes de descontos (com IVA). */
   lineGross: number;
@@ -23,7 +23,9 @@ export function DiscountModal({ name, lineGross, current, promoRate, role, appro
   promoRate: number;
   role?: string | null;
   approvedBy: string | null;
-  onApply(rate: number, approval?: { pin: string; name: string }): void;
+  /** Desconto máximo já aprovado nesta venda (fração); acima disto volta a pedir o PIN. */
+  approvedMax?: number | null;
+  onApply(rate: number, approval?: { pin: string; name: string; token?: string; maxRate?: number }): void;
   onClose(): void;
 }) {
   const [mode, setMode] = useState<'PCT' | 'KZ'>('PCT');
@@ -31,10 +33,11 @@ export function DiscountModal({ name, lineGross, current, promoRate, role, appro
   const [pin, setPin] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const needPin = !SELF_APPROVE.has(role ?? '') && !approvedBy;
-
   const n = parseKz(value) || 0;
   const rate = mode === 'PCT' ? n / 100 : lineGross > 0 ? n / lineGross : 0;
+  // A aprovação cobre até à taxa aprovada: um desconto MAIOR precisa de novo PIN.
+  const covered = !!approvedBy && (approvedMax == null || rate <= approvedMax + 0.0001);
+  const needPin = !SELF_APPROVE.has(role ?? '') && !covered;
   const after = Math.max(0, lineGross * (1 - rate));
 
   const apply = async () => {
@@ -46,8 +49,11 @@ export function DiscountModal({ name, lineGross, current, promoRate, role, appro
     if (pin.trim().length < 4) { setError('Peça ao supervisor ou gerente para escrever o PIN dele.'); return; }
     setBusy(true);
     try {
-      const r = await api.approveDiscount(pin.trim());
-      onApply(Math.round(rate * 10000) / 10000, { pin: pin.trim(), name: r.approverName });
+      const r4 = Math.round(rate * 10000) / 10000;
+      // Aprova a taxa pedida (ou a já aprovada, se maior) — o token cobre todas as linhas desta venda até aí.
+      const maxRate = Math.min(0.9999, Math.max(r4, approvedMax ?? 0));
+      const r = await api.approveDiscount(pin.trim(), maxRate);
+      onApply(r4, { pin: pin.trim(), name: r.approverName, token: r.approvalToken, maxRate });
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Sem ligação: o desconto manual precisa de rede para ser aprovado.');
     } finally { setBusy(false); }

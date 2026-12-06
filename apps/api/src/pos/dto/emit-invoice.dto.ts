@@ -119,6 +119,12 @@ export class EmitInvoiceDto {
   @Length(4, 12)
   approvalPin?: string;
 
+  /** Prova assinada da aprovação do desconto (dada por POST /pos/discount/approve); usada pela fila offline. */
+  @IsOptional()
+  @IsString()
+  @Length(16, 2048)
+  approvalToken?: string;
+
   /** Dinheiro entregue pelo cliente (numerário). */
   /** PAGAMENTO MISTO (ex.: parte numerário + parte TPA): soma = total da venda. */
   @IsOptional()
@@ -201,4 +207,11 @@ export class ApproveDiscountDto {
   @IsString()
   @Length(4, 12)
   pin!: string;
+
+  /** Desconto que o supervisor está a aprovar (fração 0–1). Fica no token: acima disto não serve. */
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(0.9999)
+  maxRate?: number;
 }

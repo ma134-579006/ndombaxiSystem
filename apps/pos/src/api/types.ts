@@ -119,6 +119,8 @@ export interface EmitInvoiceInput {
   prescriptionRef?: string;
   /** Desconto manual: PIN do supervisor/gerente que o aprovou. */
   approvalPin?: string;
+  /** Prova assinada da aprovação (servidor); a fila offline envia-a no lugar do PIN. */
+  approvalToken?: string;
   /** Vencimento da dívida (venda a crédito); default +30 dias no servidor. */
   dueDate?: string;
   /** Documento retroativo: data da compra ORIGINAL (YYYY-MM-DD). A data fiscal continua a ser hoje. */
