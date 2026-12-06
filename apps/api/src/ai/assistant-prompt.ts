@@ -1,9 +1,9 @@
-import { knowledgeFor } from './system-knowledge';
 /**
  * Motor PURO do assistente OpenManus (§ Fase 7): construção do prompt de
  * sistema (persona profissional e humana) e resolução do provedor adequado
  * a cada capacidade. Sem dependências de BD/HTTP — totalmente testável.
  */
+import { knowledgeFor } from './system-knowledge';
 
 /** Capacidades que um provedor de IA pode oferecer. */
 export const AI_CAPABILITIES = ['CHAT', 'TTS', 'STT', 'IMAGE', 'VOICE_CALL'] as const;

@@ -3,17 +3,21 @@ import { join } from 'node:path';
 import { PANEL_SECTIONS, knowledgeFor } from './system-knowledge';
 
 describe('system-knowledge (mapa do sistema para as IAs)', () => {
-  it('cada menu do mapa existe mesmo no painel (App.tsx)', () => {
-    const app = readFileSync(join(__dirname, '../../../web/src/App.tsx'), 'utf8');
-    const missing: string[] = [];
+  it('cada menu do mapa existe no menu das EMPRESAS (TENANT_NAV) com o mesmo nível mínimo', () => {
+    const src = readFileSync(join(__dirname, '../../../web/src/App.tsx'), 'utf8');
+    const nav = src.slice(src.indexOf('export const TENANT_NAV'), src.indexOf('const ROLE_LEVEL'));
+    const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const bad: string[] = [];
     for (const s of PANEL_SECTIONS) {
       const last = s.path.split('➜').pop()!.trim();
       for (const name of last.split(' / ').map((x) => x.trim())) {
         if (name === 'Relatórios' || name === 'Contabilidade') continue; // grupos com separadores gerados
-        if (!app.includes(`label: '${name}'`)) missing.push(name);
+        const mins = [...nav.matchAll(new RegExp(`label: '${esc(name)}'[^}\\n]*`, 'g'))].map((m) => Number(m[0].match(/min: (\d)/)?.[1] ?? 3));
+        if (!mins.length) bad.push(`${name} (não existe)`);
+        else if (!mins.includes(s.min)) bad.push(`${name} (App.tsx min ${mins.join('/')}, mapa ${s.min})`);
       }
     }
-    expect(missing).toEqual([]);
+    expect(bad).toEqual([]);
   });
 
   it('filtra pelo papel: o operador de caixa não recebe passos da Contabilidade', () => {

@@ -47,7 +47,9 @@ export const PANEL_SECTIONS: Section[] = [
   { path: 'Equipa ➜ Funcionários', min: 3, what: 'ficha de RH: dados, salário, documentos, foto.' },
   { path: 'Equipa ➜ Folha Salarial', min: 2, what: 'botão «+ Processar folha» → mês → INSS 3% (trabalhador) / 8% (empresa) e IRT automáticos; recibos.' },
   { path: 'Equipa ➜ Férias', min: 3, what: 'pedidos e mapa de férias.' },
-  { path: 'Câmaras ➜ Configurar / Abrir / Olho de Deus', min: 4, what: 'câmaras de vigilância: configurar (administrador), ver em direto e mapa.' },
+  { path: 'Câmaras ➜ Configurar', min: 1, what: 'adicionar e configurar as câmaras de vigilância.' },
+  { path: 'Câmaras ➜ Abrir', min: 3, what: 'ver as câmaras em direto.' },
+  { path: 'Câmaras ➜ Olho de Deus', min: 4, what: 'mapa com as câmaras da empresa e públicas.' },
   { path: 'Backup & Restauro', min: 1, what: 'cópias de segurança, restauro e migração de dados.' },
   { path: 'Configurações', min: 1, what: 'dados da empresa (nome, NIF, logótipo, morada), impressão (talão/A4), impostos, tema e segurança (2FA).' },
 ];

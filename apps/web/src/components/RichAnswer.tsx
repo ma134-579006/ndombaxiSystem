@@ -65,7 +65,7 @@ export function RichAnswer({ text }: { text: string }) {
       const steps: Extract<Block, { t: 'step' }>[] = [];
       for (; i < blocks.length && blocks[i].t === 'step'; i++) steps.push(blocks[i] as Extract<Block, { t: 'step' }>);
       i--;
-      nodes.push(<ol key={`s${i}`} className="ra-steps">{steps.map((s, k) => <li key={k}><span className="ra-n" aria-hidden="true">{s.n}</span><span>{inline(s.text)}</span></li>)}</ol>);
+      nodes.push(<ol key={`s${i}`} className="ra-steps">{steps.map((s, k) => <li key={k}><span className="ra-n">{s.n}<span className="sr-only">.</span></span><span>{inline(s.text)}</span></li>)}</ol>);
     } else if (b.t === 'li') {
       const items: string[] = [];
       for (; i < blocks.length && blocks[i].t === 'li'; i++) items.push((blocks[i] as { text: string }).text);
@@ -73,7 +73,7 @@ export function RichAnswer({ text }: { text: string }) {
       nodes.push(<ul key={`l${i}`} className="ra-list">{items.map((x, k) => <li key={k}>{inline(x)}</li>)}</ul>);
     } else if (b.t === 'h') nodes.push(<h4 key={i} className="ra-h">{inline(b.text)}</h4>);
     else if (b.t === 'path') nodes.push(
-      <div key={i} className="ra-path" aria-label={`Caminho: ${b.parts.join(', depois ')}`}>
+      <div key={i} className="ra-path" role="group" aria-label={`Caminho: ${b.parts.join(', depois ')}`}>
         <span className="ra-path-l">Caminho</span>
         {b.parts.map((p, k) => <React.Fragment key={k}>{k ? <span className="ra-arrow" aria-hidden="true">➜</span> : null}<span className="ra-chip">{p}</span></React.Fragment>)}
       </div>,

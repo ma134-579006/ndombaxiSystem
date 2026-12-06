@@ -4,6 +4,7 @@ import { AiConfigService } from './ai-config.service';
 import { AiProviderClient, type AgentMessage, type AgentReply } from './ai-provider.client';
 import { AgentToolsService, type ToolOutcome } from './agent-tools.service';
 import { AiMemoryService } from './ai-memory.service';
+import { knowledgeFor } from './system-knowledge';
 
 /**
  * AGENTE IA do gestor — nível enterprise:
@@ -31,8 +32,6 @@ export interface AgentEvent {
 }
 
 const MAX_ROUNDS = 8;
-
-import { knowledgeFor } from './system-knowledge';
 
 const AGENT_RULES = `
 És o AGENTE do LPS Vendas dentro do painel do GESTOR — um analista de negócio sénior que EXECUTA, não só fala.
