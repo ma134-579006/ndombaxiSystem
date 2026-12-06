@@ -258,7 +258,20 @@ export function useInfinite(total: number, step = 20, reset: unknown = null): [n
   useEffect(() => {
     const el = sentinel.current;
     if (!el || n >= total) return;
-    if (typeof IntersectionObserver === 'undefined') { setN(total); return; }
+    // Navegadores antigos sem IntersectionObserver (Safari < 12.1, Chrome antigo): antes desenhava TODOS os
+    // produtos de uma vez (milhares de cartões e imagens) e o deslizar prendia. Agora: mais um bloco ao chegar perto do fim.
+    if (typeof IntersectionObserver === 'undefined') {
+      let raf = 0;
+      const check = () => { raf = 0; if (el.getBoundingClientRect().top < (window.innerHeight || 800) + 400) setN((x) => Math.min(total, x + step)); };
+      const onScroll = () => { if (!raf) raf = window.requestAnimationFrame ? window.requestAnimationFrame(check) : window.setTimeout(check, 50) as unknown as number; };
+      window.addEventListener('scroll', onScroll, { passive: true } as AddEventListenerOptions);
+      window.addEventListener('resize', onScroll);
+      check();
+      return () => {
+        window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll);
+        if (raf) { if (window.cancelAnimationFrame) window.cancelAnimationFrame(raf); else window.clearTimeout(raf); }
+      };
+    }
     const io = new IntersectionObserver((en) => { if (en[0].isIntersecting) setN((x) => Math.min(total, x + step)); }, { rootMargin: '400px' });
     io.observe(el);
     return () => io.disconnect();
