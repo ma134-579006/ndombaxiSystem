@@ -1,0 +1,105 @@
+{
+ "name": "f-integridade",
+ "at": "2026-12-06T09:36:57.632Z",
+ "total": 16,
+ "passed": 16,
+ "failed": 0,
+ "rows": [
+  {
+   "id": "F-NUM-01",
+   "desc": "120 vendas simultâneas: todas emitidas (sem 5xx)",
+   "pass": true,
+   "evidence": "ok=120 em 3622 ms "
+  },
+  {
+   "id": "F-NUM-02",
+   "desc": "numeração FT série A contígua, sem buracos nem duplicados",
+   "pass": true,
+   "evidence": "de 17 a 136 (n=120)"
+  },
+  {
+   "id": "F-NUM-03",
+   "desc": "todas as séries começam em 1 e não têm buracos",
+   "pass": true,
+   "evidence": "[{\"doc_type\":\"FT\",\"series\":\"A\",\"year\":2026,\"n\":136,\"mn\":1,\"mx\":136,\"d\":136},{\"doc_type\":\"FT\",\"series\":\"ZTZ\",\"year\":2026,\"n\":1,\"mn\":1,\"mx\":1,\"d\":1},{\"doc_type\":\"NC\",\"series\":\"A\",\"year\":2026,\"n\":3,\"mn\":1,\"mx\":3,\"d\":3}]"
+  },
+  {
+   "id": "F-HASH-01",
+   "desc": "cadeia de hash íntegra em 140 documentos (prev_hash e conteúdo)",
+   "pass": true,
+   "evidence": ""
+  },
+  {
+   "id": "F-IMU-01",
+   "desc": "UPDATE do total de fatura emitida não tem efeito",
+   "pass": true,
+   "evidence": "2107.86 → 2107.86"
+  },
+  {
+   "id": "F-IMU-02",
+   "desc": "DELETE de fatura não tem efeito",
+   "pass": true,
+   "evidence": "1"
+  },
+  {
+   "id": "F-IMU-03",
+   "desc": "UPDATE/DELETE de linha de fatura não têm efeito",
+   "pass": true,
+   "evidence": "{\"net_amount\":\"1849.00\"}"
+  },
+  {
+   "id": "F-IMU-04",
+   "desc": "TRUNCATE de faturas dá erro",
+   "pass": true,
+   "evidence": "FISCAL: invoices não pode ser esvaziada (documentos fiscais e auditoria são permanentes)"
+  },
+  {
+   "id": "F-IMU-05",
+   "desc": "des-anular fatura (A→N) dá erro",
+   "pass": true,
+   "evidence": "FISCAL: FT A2026/0006 está anulado e não pode voltar a normal"
+  },
+  {
+   "id": "F-IMU-06",
+   "desc": "estado inventado dá erro",
+   "pass": true,
+   "evidence": "FISCAL: estado X inválido para FT A2026/0136"
+  },
+  {
+   "id": "F-IMU-07",
+   "desc": "apagar trilho de auditoria dá erro",
+   "pass": true,
+   "evidence": "AUDITORIA: registos de auditoria não se apagam"
+  },
+  {
+   "id": "F-IMU-08",
+   "desc": "alterar conteúdo da auditoria dá erro",
+   "pass": true,
+   "evidence": "AUDITORIA: o conteúdo de um registo de auditoria não se altera"
+  },
+  {
+   "id": "F-IMU-09",
+   "desc": "signature_key_version de fatura emitida não muda (AUD-010)",
+   "pass": true,
+   "evidence": "sem erro valor=null"
+  },
+  {
+   "id": "F-FK-01",
+   "desc": "sem linhas órfãs, NC sem origem, faturas sem linhas, cabeçalhos ≠ linhas",
+   "pass": true,
+   "evidence": "{\"itemsSemFatura\":0,\"ncSemOrigem\":0,\"faturasSemLinhas\":0,\"cabecalhoDiferenteDasLinhas\":0,\"stockGlobalDiferenteDaSomaDasLojas\":0,\"movimentosCaixaSemTurno\":0}"
+  },
+  {
+   "id": "F-FK-02",
+   "desc": "stock global do produto = soma dos stocks por loja",
+   "pass": true,
+   "evidence": "{\"itemsSemFatura\":0,\"ncSemOrigem\":0,\"faturasSemLinhas\":0,\"cabecalhoDiferenteDasLinhas\":0,\"stockGlobalDiferenteDaSomaDasLojas\":0,\"movimentosCaixaSemTurno\":0}"
+  },
+  {
+   "id": "F-FK-03",
+   "desc": "schema da empresa tem FKs declaradas",
+   "pass": true,
+   "evidence": "134 FKs"
+  }
+ ]
+}

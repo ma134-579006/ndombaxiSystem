@@ -15,13 +15,13 @@ Método: as rotas são lidas dos `*.controller.ts` com o `@Roles` efetivo (méto
 | 5xx com papel não autorizado | **0** (E-RBAC-04 PASS) |
 | SUPER_ADMIN em rotas de empresa → 5xx | **0** (403 «exige sessão de empresa») |
 
-Rotas sem `@Roles` (qualquer autenticado), chamadas como ATTENDANT — 45; 2xx em 27, todas leitura da própria conta/empresa ou ações sobre a própria conta (perfil, 2FA, histórico de IA, preferências). Ponto de atenção: `GET /pos/products` e `/erp/stock` mostram `cost_price` a um ATTENDANT (**AUD-007**, P3) e `/auth/offline-credentials` dá verificadores PBKDF2 de PINs de colegas do mesmo nível (**AUD-009**, compromisso conhecido). Lista completa: `evidence/*/e-rbac-matriz-findings.json`.
+Rotas sem `@Roles` (qualquer autenticado), chamadas como ATTENDANT — 45; 2xx em 27, todas leitura da própria conta/empresa ou ações sobre a própria conta (perfil, 2FA, histórico de IA, preferências). Ponto de atenção: `GET /pos/products` (e `/changes`) mostravam `cost_price` a um ATTENDANT (**AUD-007**, P3, corrigido em #367; `/erp/stock` não traz custo) e `/auth/offline-credentials` dá verificadores PBKDF2 de PINs de colegas do mesmo nível (**AUD-009**, compromisso conhecido). Lista completa: `evidence/*/e-rbac-matriz-findings.json`.
 
 ## 2. BOLA/IDOR entre empresas — `e-idor-tenants.mjs` (28/28 PASS)
 Objetos criados na empresa B (produto, cliente, fatura emitida, utilizador) e atacados com tokens de A (COMPANY_ADMIN e CASHIER): GET/cancel/return de fatura, PATCH/DELETE de produto e cliente, PATCH utilizador, set-pin, entrada de stock. Todos 4xx; estado de B verificado **na BD de B** intacto (fatura sem NC, preço 1 000, nomes inalterados). Listagens e pesquisas de A não devolvem dados de B. JWT com `tenantSchema` trocado → 401; token offline `alg:none` da Caixa → 401. O tenant vem **só** do JWT assinado (`TenantContext.requireTenantSchema`).
 
 ## 3. Isolamento entre lojas da mesma empresa — `e-idor-lojas.mjs` (6/6 PASS) e `c-caixa-stock.mjs`
-- caixa SUP1 não lê venda da SUP2 (400 «Documento não encontrado» — **AUD-011** P4 pelo código), lista só a sua loja;
+- caixa SUP1 não lê venda da SUP2 (400 «Documento não encontrado» — **AUD-011** P4, 404 depois de #367), lista só a sua loja;
 - supervisor/gerente SUP1 não devolvem nem anulam venda da SUP2 (403);
 - caixa não abre turno noutra loja indicando `storeId`;
 - **FALHAVA:** gerente SUP1 transferia/abatia/contava stock da SUP2 pelo `/inventory/*` → **AUD-003** (corrigido, #363).
@@ -37,7 +37,7 @@ Objetos criados na empresa B (produto, cliente, fatura emitida, utilizador) e at
 | caixa com 50 % sem PIN / PIN errado | 403 ✔ |
 | PIN do supervisor da loja | 201 com 50 % ✔ |
 | **caixa com rede + `offline:true` + 99,99 %** | **201 — 0,07 Kz** ✘ → **AUD-001** (corrigido, #362) |
-| **sem turno + `offline:true` + 100 000 un.** | **201 — 79 M Kz, stock −99 937** ✘ → **AUD-002** (BLOQUEADO) |
+| **sem turno + `offline:true` + 100 000 un.** | **201 — 79 M Kz, stock −99 937, sem rasto** ✘ → **AUD-002** (#366: auditoria + alerta ao gerente) |
 | valor entregue < total | 400 ✔ |
 | troco enviado pelo cliente (99 999) | ignorado, recalculado ✔ |
 | pagamento misto que não soma | 400 ✔ |

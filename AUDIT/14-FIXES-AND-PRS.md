@@ -8,13 +8,20 @@ Regra seguida: uma correção mínima por tema, num branch `audit/<tema>` a part
 | [#363](https://github.com/ma134-579006/ndombaxiSystem/pull/363) | `audit/transferencia-loja` | AUD-003 (P2) | `auth/store-scope(.spec).ts`, `cashbox/cashbox.controller.ts`, `erp/erp.controller.ts` | jest 454/454; C-TR-04 |
 | [#364](https://github.com/ma134-579006/ndombaxiSystem/pull/364) | `audit/encomenda-publica-pii` | AUD-004 (P2) | `ecommerce/storefront.controller.ts`, `storefront-track-pii.spec.ts` | jest 452/452; E-WEB-11 |
 | [#365](https://github.com/ma134-579006/ndombaxiSystem/pull/365) | `audit/relatorios-lucro` | AUD-005 (P2), AUD-006 (P3) | `profit/profit.service.ts`, `profit-range.spec.ts` | jest 454/454; C-REL-SERIE, PRODUTO, TZ |
+| [#366](https://github.com/ma134-579006/ndombaxiSystem/pull/366) | `audit/offline-turno-stock` | AUD-002 (P1), AUD-013 (P3) | `pos/invoice.service.ts`, `cashbox/alerts.service.ts`, `cashbox/alerts-offline.spec.ts` | jest 453/453; E-POS-10b, 10c, 12b |
+| [#367](https://github.com/ma134-579006/ndombaxiSystem/pull/367) | `audit/p3-p4` | AUD-007, AUD-008 (P3), AUD-010, AUD-011 (P4) | `pos/product-visibility(.spec).ts`, `pos/pos.controller.ts`, `common/idempotency.interceptor.ts`, `common/idempotency-binding.spec.ts`, `prisma/tenant_migrations.sql`, `pos/invoice.service.ts` | jest 455/455; P3-007-*, P3-008-*, F-IMU-09, E-LOJA-01b |
 
-Os quatro branches juntam-se sem conflitos (verificado com um merge local).
+Os seis branches juntam-se sem conflitos (merge local `d21c578f`: jest 466/466, dinâmica **153/153**).
+
+**Finais de linha:** as primeiras versões de #362, #364 e #365 convertiam ficheiros CRLF para LF, e o diff parecia reescrever ficheiros inteiros. Cada branch tem agora um commit «repor finais de linha CRLF originais», e o diff mostra só as alterações reais.
 
 ## Notas para a entrega
 - **#362 muda a Caixa (POS):** sai nova versão das apps — pela regra permanente de atualização automática, as versões anteriores ficam bloqueadas. Antes de dar a entrega por concluída, confirmar `GET /downloads/latest?platform=<p>` nas 7 plataformas (sha256 + fileSize), como manda o `CLAUDE.md`.
 - **#362, comportamento novo:** uma venda já em fila numa versão antiga com desconto manual de **caixa** sem token passa a ficar em «erro, rever» na Caixa (não há forma de provar a aprovação). Supervisores/gerentes não são afetados.
 
-## Por corrigir (sem PR)
-- **AUD-002 (P1, BLOQUEADO):** `offline:true` dispensa turno e stock — precisa de decisão de arquitetura (ver opções em `12-BUG-REGISTER.md`).
-- **AUD-007 … AUD-013 (P3/P4):** descritos no registo, com a correção proposta; nenhum é explorável para fraude sem condições adicionais.
+- **#366 e #367 só mudam a API** — não sai versão nova das apps por causa deles.
+
+## Sem PR (com motivo)
+- **AUD-009 (P3, BLOQUEADO):** a correção muda o login offline das apps (PIN mais longo ou outro verificador). Precisa de decisão do dono e de uma versão nova das apps.
+- **AUD-012 (P4):** não é bug — tolerância de numerário < 1 Kz (não há moedas de cêntimos).
+- **AUD-002, evolução:** o recibo offline assinado no aparelho (prova criptográfica) fica como proposta. #366 dá a deteção e o alerta.

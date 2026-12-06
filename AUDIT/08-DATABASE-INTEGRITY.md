@@ -1,6 +1,6 @@
 # 08 — Integridade da base de dados (Fase F)
 
-Script: `AUDIT/scripts/f-integridade.mjs` — corre no fim de todos os outros testes, numa BD nova. 15/16 PASS (antes e depois).
+Script: `AUDIT/scripts/f-integridade.mjs` — corre no fim de todos os outros testes, numa BD nova. 15/16 PASS antes; **16/16** depois de #367.
 
 ## 1. Numeração fiscal sob concorrência
 - **120 vendas em paralelo** (6 caixas × 20, mesma série FT A): 120 × 201, sem 5xx, 3,6 s.
@@ -21,7 +21,7 @@ Para cada documento (ordenado por série/ano/sequência): `previous_hash` = hash
 | anulada → normal (A→N) | ERRO ✔ |
 | estado inventado | ERRO ✔ |
 | apagar / alterar `tenant_audit_log` | ERRO ✔ |
-| `UPDATE invoices SET signature_key_version=999` | **aceite** ✘ → AUD-010 (P4) |
+| `UPDATE invoices SET signature_key_version=999` | aceite ✘ → AUD-010 (P4); sem efeito depois de #367 ✔ |
 
 Nota: a imutabilidade depende de regras/gatilhos no schema de cada empresa (`tenant_migrations.sql` + `tenancy/fiscal-guards.ts`); um superutilizador da BD pode desligá-los — é proteção contra a aplicação e erros, não contra o DBA.
 

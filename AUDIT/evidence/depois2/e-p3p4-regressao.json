@@ -1,0 +1,39 @@
+{
+ "name": "e-p3p4-regressao",
+ "at": "2026-12-06T09:36:53.485Z",
+ "total": 5,
+ "passed": 5,
+ "failed": 0,
+ "rows": [
+  {
+   "id": "P3-007-ATTENDANT",
+   "desc": "ATTENDANT não recebe cost_price em /pos/products(/changes)",
+   "pass": true,
+   "evidence": "{\"products\":{\"n\":50,\"withCost\":0},\"changes\":{\"n\":50,\"withCost\":0}}"
+  },
+  {
+   "id": "P3-007-CASHIER",
+   "desc": "CASHIER não recebe cost_price em /pos/products(/changes)",
+   "pass": true,
+   "evidence": "{\"products\":{\"n\":50,\"withCost\":0},\"changes\":{\"n\":50,\"withCost\":0}}"
+  },
+  {
+   "id": "P3-007-GERENTE",
+   "desc": "gerente continua a receber cost_price",
+   "pass": true,
+   "evidence": "{\"n\":50,\"withCost\":50}"
+  },
+  {
+   "id": "P3-008-REENVIO",
+   "desc": "reenvio da mesma operação devolve a resposta guardada",
+   "pass": true,
+   "evidence": "201/201 041ad9f3-0534-4d43-b905-f96ff2f6d4cd/041ad9f3-0534-4d43-b905-f96ff2f6d4cd"
+  },
+  {
+   "id": "P3-008-OUTRA-ROTA",
+   "desc": "mesmo UUID noutra rota → 409, sem devolver a resposta guardada",
+   "pass": true,
+   "evidence": "409 {\"statusCode\":409,\"message\":\"Este identificador de operação já foi usado noutra operação.\",\"error\":\"Conflict\",\"timestamp\":\"2026-12-06T09:36:53.484Z\",\"path\":\"/ca"
+  }
+ ]
+}

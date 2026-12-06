@@ -1,0 +1,39 @@
+{
+ "name": "e-rbac-matriz",
+ "at": "2026-12-06T09:36:47.155Z",
+ "total": 5,
+ "passed": 5,
+ "failed": 0,
+ "rows": [
+  {
+   "id": "E-RBAC-01",
+   "desc": "nenhuma rota não pública responde sem token (582 rotas)",
+   "pass": true,
+   "evidence": ""
+  },
+  {
+   "id": "E-RBAC-02",
+   "desc": "nenhum papel inferior obtém 2xx",
+   "pass": true,
+   "evidence": ""
+  },
+  {
+   "id": "E-RBAC-03",
+   "desc": "COMPANY_ADMIN nunca acede a rotas SUPER_ADMIN",
+   "pass": true,
+   "evidence": ""
+  },
+  {
+   "id": "E-RBAC-04",
+   "desc": "sem 5xx em chamadas de papéis não autorizados",
+   "pass": true,
+   "evidence": ""
+  },
+  {
+   "id": "E-RBAC-05",
+   "desc": "SUPER_ADMIN em rotas de empresa não rebenta (5xx)",
+   "pass": true,
+   "evidence": ""
+  }
+ ]
+}

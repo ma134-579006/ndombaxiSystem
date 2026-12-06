@@ -1,0 +1,147 @@
+{
+ "name": "c-matematica-faturas",
+ "at": "2026-12-06T09:36:49.967Z",
+ "total": 23,
+ "passed": 23,
+ "failed": 0,
+ "rows": [
+  {
+   "id": "C-01",
+   "desc": "qtd × preço simples",
+   "pass": true,
+   "evidence": "motor: net=474 iva=66.36 bruto=540.36 | oráculo: 474.00/66.36/540.36"
+  },
+  {
+   "id": "C-02",
+   "desc": "0,1 + 0,2 (duas linhas)",
+   "pass": true,
+   "evidence": "motor: net=0.3 iva=0 bruto=0.3 | oráculo: 0.30/0.00/0.30"
+  },
+  {
+   "id": "C-03",
+   "desc": "0,01 com IVA 14 % (IVA 0,0014 → 0,00)",
+   "pass": true,
+   "evidence": "motor: net=0.01 iva=0 bruto=0.01 | oráculo: 0.01/0.00/0.01"
+  },
+  {
+   "id": "C-04",
+   "desc": "meio cêntimo exato 12 × 11828,65 × 0,875",
+   "pass": true,
+   "evidence": "motor: net=124200.83 iva=17388.12 bruto=141588.95 | oráculo: 124200.83/17388.12/141588.95"
+  },
+  {
+   "id": "C-05",
+   "desc": "IVA a meio cêntimo (net 0,25 × 14 % = 0,035)",
+   "pass": true,
+   "evidence": "motor: net=0.25 iva=0.04 bruto=0.29 | oráculo: 0.25/0.04/0.29"
+  },
+  {
+   "id": "C-06",
+   "desc": "desconto 99,99 %",
+   "pass": true,
+   "evidence": "motor: net=0.1 iva=0.01 bruto=0.11 | oráculo: 0.10/0.01/0.11"
+  },
+  {
+   "id": "C-07",
+   "desc": "quantidade fracionária 0,333 kg",
+   "pass": true,
+   "evidence": "motor: net=999 iva=139.86 bruto=1138.86 | oráculo: 999.00/139.86/1138.86"
+  },
+  {
+   "id": "C-08",
+   "desc": "valor grande 99 999 999 × 9 999,99",
+   "pass": true,
+   "evidence": "motor: net=999998990000.01 iva=139999858600 bruto=1139998848600.01 | oráculo: 999998990000.01/139999858600.00/1139998848600.01"
+  },
+  {
+   "id": "C-09",
+   "desc": "taxas mistas 14/7/5/ISE/OUT",
+   "pass": true,
+   "evidence": "motor: net=663.29 iva=64.89 bruto=728.18 | oráculo: 663.29/64.89/728.18"
+  },
+  {
+   "id": "C-10",
+   "desc": "1000 linhas de 0,07 (acumulação em float)",
+   "pass": true,
+   "evidence": "motor: net=70 iva=10 bruto=80 | oráculo: 70.00/10.00/80.00"
+  },
+  {
+   "id": "C-11",
+   "desc": "preço 0 (oferta)",
+   "pass": true,
+   "evidence": "motor: net=0 iva=0 bruto=0 | oráculo: 0.00/0.00/0.00"
+  },
+  {
+   "id": "C-20",
+   "desc": "desconto 100 % recusado",
+   "pass": true,
+   "evidence": "lançou erro"
+  },
+  {
+   "id": "C-21",
+   "desc": "desconto > 100 % recusado",
+   "pass": true,
+   "evidence": "lançou erro"
+  },
+  {
+   "id": "C-22",
+   "desc": "desconto negativo recusado",
+   "pass": true,
+   "evidence": "lançou erro"
+  },
+  {
+   "id": "C-23",
+   "desc": "quantidade 0 recusada",
+   "pass": true,
+   "evidence": "lançou erro"
+  },
+  {
+   "id": "C-24",
+   "desc": "preço negativo recusado",
+   "pass": true,
+   "evidence": "lançou erro"
+  },
+  {
+   "id": "C-25",
+   "desc": "ISE sem motivo de isenção recusado",
+   "pass": true,
+   "evidence": "lançou erro"
+  },
+  {
+   "id": "C-30",
+   "desc": "20 000 faturas aleatórias: motor = oráculo decimal (ao cêntimo)",
+   "pass": true,
+   "evidence": "0 divergências "
+  },
+  {
+   "id": "C-40",
+   "desc": "venda com descontos de linha (supervisor) emitida",
+   "pass": true,
+   "evidence": "201 {\"id\":\"20e27f33-f175-4a98-af8b-701d9365f265\",\"number\":\"FT A2026/0002\",\"hash\":\"fe5b8eb5eb64744ee541ca333047986b972053639cac847e76066b4b2d3bb5f1\",\"previousHash\":\""
+  },
+  {
+   "id": "C-41",
+   "desc": "linhas gravadas na BD = oráculo",
+   "pass": true,
+   "evidence": "[[\"1.000\",\"1285.00\",\"0.0000\",\"1285.00\",\"179.90\"],[\"2.000\",\"1009.00\",\"0.1250\",\"1765.75\",\"0.00\"],[\"3.000\",\"1143.00\",\"0.0000\",\"3429.00\",\"0.00\"],[\"0.500\",\"1331.00\",\"0.1000\",\"598.95\",\"83.85\"],[\"7.000\",\"1581.00\",\"0.0000\",\"11067.00\",\"1549.38\"],[\"1.250\",\"1107.00\",\"0.3333\",\"922.55\",\"129.16\"]]"
+  },
+  {
+   "id": "C-42",
+   "desc": "cabeçalho (net/iva/bruto) = soma das linhas = oráculo",
+   "pass": true,
+   "evidence": "BD 19068.25/1942.29/21010.54 oráculo 19068.25/1942.29/21010.54"
+  },
+  {
+   "id": "C-43",
+   "desc": "preço unitário da linha = preço do produto no servidor",
+   "pass": true,
+   "evidence": ""
+  },
+  {
+   "id": "C-44",
+   "desc": "total acima de numeric(14,2) → 4xx (nunca 500)",
+   "pass": true,
+   "evidence": "400 {\"statusCode\":400,\"message\":\"Não foi possível concluir a operação na base de dados.\",\"error\":\"DatabaseError\",\"timestamp\":\"2026-12-06T09:36:49.965Z\",\"path\":\"/pos"
+  }
+ ]
+}

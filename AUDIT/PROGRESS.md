@@ -9,11 +9,15 @@
 - [x] Fase C: oráculo decimal + 20 000 aleatórias, caixa, stock, concorrência, lucros — `07`.
 - [x] Fase F: numeração concorrente, hash, imutabilidade, FKs — `08`.
 - [x] Bugs registados (`12`), PRs #362–#365 abertos com regressão (`13`, `14`).
+- [x] «Corrija tudo»:
+  - #366 (AUD-002 deteção + alerta, AUD-013) e #367 (AUD-007/008/010/011) abertos;
+  - AUD-012 classificado como não-bug;
+  - finais de linha CRLF repostos em #362/#364/#365;
+  - corrida `depois2` (todos juntos): 153/153.
 
 ## Por fazer
-- [ ] Decisão do dono sobre AUD-002 (e AUD-007) e, depois, correção.
-- [ ] Rever/integrar #362–#365; após o deploy da Caixa, confirmar `/downloads/latest` nas 7 plataformas (sha256 + fileSize).
-- [ ] Corrigir P3/P4: AUD-008, AUD-010, AUD-011, AUD-013.
+- [ ] Rever/integrar #362–#367; após o deploy da Caixa (#362), confirmar `/downloads/latest` nas 7 plataformas (sha256 + fileSize).
+- [ ] Decisão do dono: AUD-009 (login offline) e recibo offline assinado (evolução de AUD-002).
 - [ ] Associados Kwanza dinâmico (saques concorrentes com 2FA de teste).
 - [ ] Carga prolongada (`qa/carga*.mjs`), SAF-T/XSD, fila offline real no aparelho, UI.
 

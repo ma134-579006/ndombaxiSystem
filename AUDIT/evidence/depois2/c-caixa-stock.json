@@ -1,0 +1,105 @@
+{
+ "name": "c-caixa-stock",
+ "at": "2026-12-06T09:36:51.220Z",
+ "total": 16,
+ "passed": 16,
+ "failed": 0,
+ "rows": [
+  {
+   "id": "C-CX-00",
+   "desc": "devolução parcial aceite",
+   "pass": true,
+   "evidence": "201 {\"creditNoteNumber\":\"NC A2026/0001\",\"refundTotal\":1033.98,\"creditNoteId\":\"7a9eecc1-92e8-4568-8d6a-2885bfa36e31\"}"
+  },
+  {
+   "id": "C-CX-01",
+   "desc": "esperado = fundo + vendas numerário + reforço − sangria − reembolsos numerário",
+   "pass": true,
+   "evidence": "API=4633.48 oráculo=4633.48 (s1=2067.96, parte numerário mista=100, refund turno=1033.98, refund NC=1033.98) mov=[{\"type\":\"SALE\",\"payment_type\":\"CASH\",\"amount\":\"2067.96\"},{\"type\":\"SALE\",\"payment_type\":\"CARD\",\"amount\":\"1033.98\"},{\"type\":\"SALE\",\"payment_type\":\"CASH\",\"amount\":\"100.00\"},{\"type\":\"SALE\",\"payment_type\":\"CARD\",\"amount\":\"3001.94\"},{\"type\":\"CASH_IN\",\"payment_type\":\"CASH\",\"amount\":\"1000.00\"},{\"type\":\"CASH_OUT\",\"payment_type\":\"CASH\",\"amount\":\"2500.50\"},{\"type\":\"REFUND\",\"payment_type\":\"CASH\",\"amount\":\"1033.98\"}]"
+  },
+  {
+   "id": "C-CX-02",
+   "desc": "diferença = contado − esperado = −0,01 (QUEBRA)",
+   "pass": true,
+   "evidence": "diff=-0.01 {\"sessionId\":\"00766fae-db88-421b-bad9-c516976632f7\",\"openedByName\":\"caixa3@grupo-kwanza.qa.test\",\"openedAt\":\"2026-12-06T09:36:50.168Z\",\"closedAt\":\"2026-12-06T09:36:50.433Z\",\"openingFloat\":5000,\"salesT"
+  },
+  {
+   "id": "C-CX-03",
+   "desc": "reembolso da devolução em numerário saiu do turno onde a venda entrou",
+   "pass": true,
+   "evidence": "refund NC=1033.98 no turno=1033.98"
+  },
+  {
+   "id": "C-ST-01",
+   "desc": "venda de 4 desconta exatamente 4 (loja e global)",
+   "pass": true,
+   "evidence": "antes={\"global\":1554,\"store\":92} depois={\"global\":1550,\"store\":88}"
+  },
+  {
+   "id": "C-ST-02",
+   "desc": "reenvio com o mesmo clientOpId devolve a mesma fatura e não desconta 2×",
+   "pass": true,
+   "evidence": "ids f08deebd-607f-4cba-8f47-c1716df1479b / f08deebd-607f-4cba-8f47-c1716df1479b stock 88→87"
+  },
+  {
+   "id": "C-ST-03",
+   "desc": "devolução parcial de 1 repõe exatamente 1",
+   "pass": true,
+   "evidence": "87→88"
+  },
+  {
+   "id": "C-ST-04",
+   "desc": "devolver mais do que o restante (4 de 3) é recusado",
+   "pass": true,
+   "evidence": "400 {\"statusCode\":400,\"message\":\"Quantidade a devolver inválida para QA000019 (vendidas 4, já devolvidas 1).\",\"error\":\"Bad Request\",\"timestamp\":"
+  },
+  {
+   "id": "C-ST-05",
+   "desc": "anulação após devolução parcial repõe só os 3 restantes",
+   "pass": true,
+   "evidence": "88→91 {\"creditNoteNumber\":\"NC A2026/0003\",\"grossTotal\":4394.7,\"creditNoteId\":\"450413ab-8dba-4e07-9c8a-633683e5ba38\"}"
+  },
+  {
+   "id": "C-ST-06",
+   "desc": "segunda anulação recusada e stock não sobe 2×",
+   "pass": true,
+   "evidence": "400 91→91"
+  },
+  {
+   "id": "C-ST-07",
+   "desc": "NC parcial + NC da anulação = valor da venda (sem estorno a mais)",
+   "pass": true,
+   "evidence": "venda=5859.6 NCs=[{\"number\":\"NC A2026/0002\",\"gross_total\":\"1464.90\"},{\"number\":\"NC A2026/0003\",\"gross_total\":\"4394.70\"}]"
+  },
+  {
+   "id": "C-TR-01",
+   "desc": "transferência de 5: origem −5, destino +5, global igual",
+   "pass": true,
+   "evidence": "201 SUP2 91→86 SUP1 89→94 global 1553→1553"
+  },
+  {
+   "id": "C-TR-02",
+   "desc": "transferir mais do que existe é recusado",
+   "pass": true,
+   "evidence": "400"
+  },
+  {
+   "id": "C-TR-03",
+   "desc": "quantidade negativa recusada",
+   "pass": true,
+   "evidence": "400"
+  },
+  {
+   "id": "C-TR-04",
+   "desc": "gerente da SUP1 NÃO retira stock da SUP2 (loja que não é a sua)",
+   "pass": true,
+   "evidence": "403 SUP2 86→86 {\"statusCode\":403,\"message\":\"Só pode movimentar o stock da sua loja.\",\"error\":\"Forbidden\",\"timestamp\":\"2026-12-06T09:36:"
+  },
+  {
+   "id": "C-CONC-01",
+   "desc": "10 vendas simultâneas do ÚLTIMO artigo: só 1 passa, stock 0 (nunca negativo)",
+   "pass": true,
+   "evidence": "aceites=1 estados=400,400,201,400,400,400,400,400,400,400 stock={\"global\":7,\"store\":0}"
+  }
+ ]
+}
