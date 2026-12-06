@@ -4,6 +4,7 @@ import { AiConfigService } from './ai-config.service';
 import { AiProviderClient, type AgentMessage, type AgentReply } from './ai-provider.client';
 import { AgentToolsService, type ToolOutcome } from './agent-tools.service';
 import { AiMemoryService } from './ai-memory.service';
+import { knowledgeFor } from './system-knowledge';
 
 /**
  * AGENTE IA do gestor — nível enterprise:
@@ -104,7 +105,8 @@ export class AgentService {
     };
 
     const persona = await this.cfg.getAssistantConfig();
-    const system = `${persona.persona ? persona.persona + '\n' : ''}${AGENT_RULES}\nEMPRESA: ${user.tenantSchema} · UTILIZADOR: ${user.name ?? user.email} (${user.role}). Data de hoje: ${new Date().toLocaleDateString('pt-PT')}.`;
+    // Conhecimento do sistema (menus reais, filtrados pelo papel) + estilo das respostas (caminho com setas, passos).
+    const system = `${persona.persona ? persona.persona + '\n' : ''}${AGENT_RULES}\nEMPRESA: ${user.tenantSchema} · UTILIZADOR: ${user.name ?? user.email} (${user.role}). Data de hoje: ${new Date().toLocaleDateString('pt-PT')}.\n\n${knowledgeFor(user.role)}`;
 
     // MEMÓRIA POR UTILIZADOR: guarda a nova pergunta e constrói o contexto a
     // partir do histórico GUARDADO (cortado ao orçamento de token), em vez de

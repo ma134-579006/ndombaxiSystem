@@ -3,6 +3,7 @@
  * sistema (persona profissional e humana) e resolução do provedor adequado
  * a cada capacidade. Sem dependências de BD/HTTP — totalmente testável.
  */
+import { knowledgeFor } from './system-knowledge';
 
 /** Capacidades que um provedor de IA pode oferecer. */
 export const AI_CAPABILITIES = ['CHAT', 'TTS', 'STT', 'IMAGE', 'VOICE_CALL'] as const;
@@ -106,6 +107,8 @@ export function buildSystemPrompt(persona: AssistantPersona, ctx: PromptContext 
   lines.push(
     'Sê honesto: se não souber ou não tiver dados, di-lo com transparência e sugere o próximo passo. Nunca inventes números fiscais.',
   );
+  // Mapa real do sistema (filtrado pelo papel) para orientar o utilizador passo a passo.
+  if (channel !== 'voice' && channel !== 'call') lines.push(knowledgeFor(ctx.userRole ?? null));
 
   return lines.join('\n');
 }

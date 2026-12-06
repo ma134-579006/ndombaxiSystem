@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { RichAnswer } from './RichAnswer';
 import { api } from '../api/client';
 import type { SupportMsg } from '../api/types';
 import { pollEvery, stopPoll } from '../poll';
@@ -73,11 +74,13 @@ function GuideLightbox({ src, onClose }: { src: string; onClose(): void }) {
 export function MsgBody({ body, sender }: { body: string; sender?: string }) {
   const [zoom, setZoom] = useState(false);
   const m = body.match(/^([\s\S]*?)\[\[SVG\]\]([\s\S]*?)\[\[\/SVG\]\]/);
-  if (!m) return <>{body}</>;
+  // Respostas do bot/equipa com design profissional (caminho com setas, passos, resultado); o visitante fica como escreveu.
+  const rich = (t: string) => (sender === 'BOT' || sender === 'ADMIN' ? <RichAnswer text={t} /> : <>{t}</>);
+  if (!m) return rich(body);
   const guide = m[2].trim();
   return (
     <>
-      {m[1].trim()}
+      {rich(m[1].trim())}
       {guide.startsWith('/guides/') ? (
         <>
           <span className="sc-img zoomable" onClick={() => setZoom(true)} title="Toca para ampliar">
