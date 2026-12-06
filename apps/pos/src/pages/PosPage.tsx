@@ -693,7 +693,7 @@ export function PosPage() {
   // Desconto MANUAL por artigo (aprovado por supervisor/gerente). Vale o maior
   // entre a promoção e o manual — não acumulam.
   const [manualDisc, setManualDisc] = useState<Record<string, number>>({});
-  const [discApproval, setDiscApproval] = useState<{ pin: string; name: string; token?: string } | null>(null);
+  const [discApproval, setDiscApproval] = useState<{ pin: string; name: string; token?: string; maxRate?: number } | null>(null);
   const [discLine, setDiscLine] = useState<CartLine | null>(null);
   useEffect(() => { if (cart.length === 0) { setManualDisc({}); setDiscApproval(null); } }, [cart.length]);
   const hasManual = cart.some((l) => (manualDisc[l.product.id] ?? 0) > (promoByProduct[l.product.id]?.discountRate ?? 0));
@@ -1597,6 +1597,7 @@ export function PosPage() {
           promoRate={promoByProduct[discLine.product.id]?.discountRate ?? 0}
           role={user?.role}
           approvedBy={discApproval?.name ?? null}
+          approvedMax={discApproval?.maxRate ?? null}
           onApply={(rate, approval) => {
             const id = discLine.product.id;
             setManualDisc((m) => { const n = { ...m }; if (rate > 0) n[id] = rate; else delete n[id]; return n; });

@@ -42,7 +42,7 @@ export class DiscountGuardService {
     schema: string,
     actor: JwtPayload,
     lines: Line[],
-    opts: { approvalPin?: string | null; approvalToken?: string | null; offline?: boolean },
+    opts: { approvalPin?: string | null; approvalToken?: string | null; offline?: boolean; clientOpId?: string | null },
   ): Promise<void> {
     const wanted = lines.filter((l) => l.productCode && (l.discountRate ?? 0) > 0);
     if (!wanted.length) return;
@@ -89,13 +89,34 @@ export class DiscountGuardService {
       return;
     }
     // Venda da fila offline: a aprovação foi dada no balcão (com rede) e vem como token assinado.
+    // Revisão #362: o token cobre só até à taxa aprovada e serve UMA venda (a mesma
+    // venda pode ser reenviada — mesmo clientOpId —, outra venda não).
     const token = verifyDiscountApproval(opts.approvalToken, actor.sub, schema);
-    if (token) {
-      await this.audit.record(schema, {
-        actorId: actor.sub, actorName: actor.name ?? actor.email, action: 'MANUAL_DISCOUNT', entity: 'sale',
-        details: { ...details, approvedBy: { id: token.approverId, name: token.approverName }, via: opts.offline ? 'offline-token' : 'token' },
+    const withinRate = !!token && (token.maxRate === undefined || manual.every((m) => m.rate <= token.maxRate! + TOLERANCE));
+    if (token && withinRate) {
+      const accepted = await this.prisma.runInTenant(schema, async (tx) => {
+        await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtext('discount-approval:' || ${token.jti}))`);
+        const used = await tx.$queryRaw<{ n: number }[]>(
+          Prisma.sql`SELECT COUNT(*)::int AS n FROM tenant_audit_log
+                     WHERE action = 'MANUAL_DISCOUNT' AND details->>'jti' = ${token.jti}
+                       AND (details->>'clientOpId') IS DISTINCT FROM ${opts.clientOpId ?? null}::text`,
+        );
+        if (Number(used[0]?.n ?? 0) > 0) return false;
+        await this.audit.recordInTx(tx, {
+          actorId: actor.sub, actorName: actor.name ?? actor.email, action: 'MANUAL_DISCOUNT', entity: 'sale',
+          details: {
+            ...details, approvedBy: { id: token.approverId, name: token.approverName },
+            via: opts.offline ? 'offline-token' : 'token', jti: token.jti, clientOpId: opts.clientOpId ?? null,
+          },
+        });
+        return true;
       });
-      return;
+      if (accepted) return;
+    }
+    if (token && opts.offline) {
+      // Token autêntico mas já usado noutra venda, ou abaixo da taxa pedida.
+      await this.audit.record(schema, { actorId: actor.sub, actorName: actor.name ?? actor.email, action: 'MANUAL_DISCOUNT_REJECTED', entity: 'sale', details: { ...details, offline: true, reason: withinRate ? 'token-reused' : 'rate-above-approval', jti: token.jti } });
+      throw new ForbiddenException('A aprovação do desconto já foi usada noutra venda ou não cobre este desconto.');
     }
     if (opts.offline) {
       // Fica registado (para o gestor ver) e a venda é recusada: na Caixa passa a "erro, rever".
@@ -109,12 +130,15 @@ export class DiscountGuardService {
   }
 
   /** Confirma no balcão o PIN de quem aprova (resposta imediata ao caixa). */
-  async approve(schema: string, actor: JwtPayload, pin: string): Promise<{ approverName: string; self: boolean; approvalToken?: string }> {
+  async approve(schema: string, actor: JwtPayload, pin: string, maxRate?: number): Promise<{ approverName: string; self: boolean; approvalToken?: string }> {
     if ((ROLE_LEVEL[actor.role as Role] ?? 99) <= MAX_LEVEL_SELF) return { approverName: actor.name ?? actor.email ?? '', self: true };
     const a = await this.findApprover(schema, actor, pin);
     if (!a) throw new ForbiddenException('PIN inválido: tem de ser o PIN de um supervisor ou gerente desta loja.');
     // Prova assinada da aprovação: a Caixa guarda-a na venda se esta tiver de ir para a fila offline.
-    const approvalToken = signDiscountApproval({ sub: actor.sub, tenant: schema, approverId: a.id, approverName: a.name });
+    const approvalToken = signDiscountApproval({
+      sub: actor.sub, tenant: schema, approverId: a.id, approverName: a.name,
+      ...(typeof maxRate === 'number' && maxRate > 0 ? { maxRate } : {}),
+    });
     return { approverName: a.name, self: false, approvalToken };
   }
 

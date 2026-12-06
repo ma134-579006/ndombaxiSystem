@@ -11,9 +11,18 @@ function makeGuard(opts: { promoDiscount?: number; managers?: { id: string; name
   const prisma = {
     runInTenant: (_s: string, fn: (tx: unknown) => unknown) =>
       fn({
-        $queryRaw: (q: { strings?: string[] }) => {
+        $executeRaw: () => Promise.resolve(0),
+        $queryRaw: (q: { strings?: string[]; values?: unknown[] }) => {
+          const sql = (q?.strings ?? []).join('');
+          // Uso único do token: conta usos do mesmo jti noutra venda (clientOpId diferente).
+          if (sql.includes('tenant_audit_log')) {
+            const [jti, op] = q.values ?? [];
+            const n = audit.filter((e) => e.action === 'MANUAL_DISCOUNT' && (e.details as { jti?: string })?.jti === jti
+              && ((e.details as { clientOpId?: string | null }).clientOpId ?? null) !== (op ?? null)).length;
+            return Promise.resolve([{ n }]);
+          }
           // Produtos ou candidatos a aprovar (supervisores/gerentes, pela coluna pin_hash).
-          const approvers = (q?.strings ?? []).join('').includes('pin_hash');
+          const approvers = sql.includes('pin_hash');
           return Promise.resolve(!approvers
             ? [{ id: 'p1', code: 'P1', category_id: null, unit_price: '1000', iva_code: 'NOR' }]
             : managers.map((m) => ({ id: m.id, name: m.name, pin_hash: `hash:${m.pin}` })));
@@ -26,7 +35,10 @@ function makeGuard(opts: { promoDiscount?: number; managers?: { id: string; name
     }),
   };
   const passwords = { verify: (hash: string, pin: string) => Promise.resolve(hash === `hash:${pin}`) };
-  const auditSvc = { record: (_s: string, e: { action: string; details: unknown }) => { audit.push(e); return Promise.resolve(); } };
+  const auditSvc = {
+    record: (_s: string, e: { action: string; details: unknown }) => { audit.push(e); return Promise.resolve(); },
+    recordInTx: (_tx: unknown, e: { action: string; details: unknown }) => { audit.push(e); return Promise.resolve(); },
+  };
   const guard = new DiscountGuardService(prisma as never, promotions as never, passwords as never, auditSvc as never);
   return { guard, audit };
 }
@@ -86,5 +98,23 @@ describe('DiscountGuardService', () => {
     const [b, m] = approvalToken!.split('.');
     const forged = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(b, 'base64url').toString()), sub: 'u9' })).toString('base64url') + '.' + m;
     await expect(makeGuard().guard.check('t', other, line, { offline: true, approvalToken: forged })).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('revisão #362: o token serve UMA venda (reenvio da mesma é aceite, outra venda é recusada)', async () => {
+    const { guard, audit } = makeGuard({ managers: [{ id: 'm1', name: 'Gerente Ana', pin: '4321' }] });
+    const { approvalToken } = await guard.approve('t', cashier, '4321', 0.4);
+    const line = [{ productCode: 'P1', quantity: 1, discountRate: 0.4 }];
+    await guard.check('t', cashier, line, { offline: true, approvalToken, clientOpId: 'venda-1' });
+    await guard.check('t', cashier, line, { offline: true, approvalToken, clientOpId: 'venda-1' }); // reenvio
+    await expect(guard.check('t', cashier, line, { offline: true, approvalToken, clientOpId: 'venda-2' })).rejects.toBeInstanceOf(ForbiddenException);
+    expect(audit.at(-1)).toMatchObject({ action: 'MANUAL_DISCOUNT_REJECTED', details: { reason: 'token-reused' } });
+  });
+
+  it('revisão #362: o token não cobre desconto acima do aprovado', async () => {
+    const { guard, audit } = makeGuard({ managers: [{ id: 'm1', name: 'Gerente Ana', pin: '4321' }] });
+    const { approvalToken } = await guard.approve('t', cashier, '4321', 0.05);
+    await expect(guard.check('t', cashier, [{ productCode: 'P1', quantity: 1, discountRate: 0.9999 }], { offline: true, approvalToken, clientOpId: 'v' }))
+      .rejects.toBeInstanceOf(ForbiddenException);
+    expect(audit.at(-1)).toMatchObject({ action: 'MANUAL_DISCOUNT_REJECTED', details: { reason: 'rate-above-approval' } });
   });
 });
