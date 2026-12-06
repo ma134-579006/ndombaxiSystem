@@ -342,3 +342,54 @@ export function SaveButton({ code, name }: { code: string; name: string }) {
 export function Skeleton({ n = 6 }: { n?: number }) {
   return <div className="kk-grid kv-skel" role="status" aria-label="A carregar">{Array.from({ length: n }, (_, i) => <div key={i}><i /><b /><b /></div>)}</div>;
 }
+
+/* ───────────── vídeo tutorial (publicidade VIDEO, guardado no R2) ───────────── */
+let tutorialAt = 0;
+/** `#/tutorial` (ligação partilhada pela IA ou pelo suporte) → a página inicial vai ao vídeo (válido 5 s; também se já lá estiver). */
+export const askTutorialFocus = () => { tutorialAt = Date.now(); window.dispatchEvent(new Event('kv:tutorial')); };
+
+export function VideoTutorial({ src, poster, title, subtitle, cta, onCta }: { src: string; poster: string | null; title: string; subtitle: string; cta: string; onCta(): void }) {
+  const box = useRef<HTMLElement>(null);
+  const vid = useRef<HTMLVideoElement>(null);
+  const [playing, setPlaying] = useState(false);
+  const [started, setStarted] = useState(false);
+  useEffect(() => {
+    const go = () => {
+      if (Date.now() - tutorialAt > 5000) return;
+      tutorialAt = 0;
+      const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      box.current?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
+    };
+    go();
+    window.addEventListener('kv:tutorial', go);
+    return () => window.removeEventListener('kv:tutorial', go);
+  }, []);
+  const play = () => { const v = vid.current; if (!v) return; setStarted(true); void v.play().catch(() => undefined); };
+  const steps: Array<[string, string]> = [['NIF ou BI', 'confirmado nas Finanças'], ['Documento', 'fotografia ou PDF'], ['Pronto', 'conta criada em minutos']];
+  return (
+    <section ref={box} id="kv-tutorial" className="kv-vt kw-reveal" aria-labelledby="kv-vt-t">
+      <div className="kv-vt-copy">
+        <span className="kv-vt-eye"><i aria-hidden="true" />Tutorial em vídeo</span>
+        <h2 id="kv-vt-t">{title}</h2>
+        {subtitle ? <p>{subtitle}</p> : null}
+        <ol className="kv-vt-steps">{steps.map(([t, d], k) => <li key={t}><b>{k + 1}</b><span><strong>{t}</strong><small>{d}</small></span></li>)}</ol>
+        <div className="kv-vt-act">
+          <button type="button" className="kv-vt-cta" onClick={onCta}>{cta}<I d={P.next} size={15} /></button>
+          {!playing ? <button type="button" className="kv-vt-ghost" onClick={play}>Ver o vídeo</button> : null}
+        </div>
+      </div>
+      <div className="kv-vt-stage">
+        <div className="kv-vt-phone">
+          <video ref={vid} src={src} poster={poster ?? undefined} preload={poster ? 'none' : 'metadata'} playsInline controls={started}
+            onPlay={() => { setPlaying(true); setStarted(true); }} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)}
+            aria-label={`Vídeo: ${title}`} />
+          {!started ? (
+            <button type="button" className="kv-vt-play" onClick={play} aria-label="Reproduzir o vídeo tutorial">
+              <svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor" /></svg>
+            </button>
+          ) : null}
+        </div>
+      </div>
+    </section>
+  );
+}

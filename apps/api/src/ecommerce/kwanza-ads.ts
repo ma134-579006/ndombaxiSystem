@@ -6,16 +6,17 @@ import { Public } from '../auth/decorators/public.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 import { Role } from '../rbac/roles.enum';
-import { MediaR2Service } from './media-r2';
+import { MediaR2Service, VIDEO_MAX_BYTES } from './media-r2';
 
 /**
  * Publicidade do PRÓPRIO LPS Kwanza, editável no Super Admin (as das empresas continuam no
  * painel de cada uma — kwanza-banners.ts).
  *   HERO — fundo rotativo do topo (imagem; título = legenda)
  *   MAIN — carrossel grande   ·   MID — faixas a meio da página
+ *   VIDEO — vídeo tutorial (MP4/WebM, guardado no Cloudflare R2; a imagem é a capa)
  * Sem imagem, o anúncio é composto pela loja (cor + título + texto + botão).
  */
-export const AD_SLOTS = ['HERO', 'MAIN', 'MID'] as const;
+export const AD_SLOTS = ['HERO', 'MAIN', 'MID', 'VIDEO'] as const;
 const MAX_IMAGE = 2 * 1024 * 1024;
 
 export class KwanzaAdDto {
@@ -27,6 +28,8 @@ export class KwanzaAdDto {
   @IsIn(['blue', 'navy', 'gold', 'green', 'wine']) tone!: string;
   /** data:image/(png|jpeg|webp);base64 — vazio retira; ausente mantém. */
   @IsOptional() @IsString() @MaxLength(3_000_000) image?: string;
+  /** data:video/(mp4|webm);base64 (até 35 MB) — vai para o R2; vazio retira; ausente mantém. */
+  @IsOptional() @IsString() @MaxLength(48_000_000) video?: string;
   @IsInt() @Min(0) @Max(999) sortOrder!: number;
   @IsBoolean() active!: boolean;
 }
@@ -52,7 +55,7 @@ export function cleanAdLink(raw?: string): string {
   throw new BadRequestException('Ligação inválida: use https://… ou uma página do Kwanza (#/busca, #/registar…).');
 }
 
-const FIELDS = { id: true, slot: true, title: true, subtitle: true, buttonLabel: true, link: true, tone: true, sortOrder: true, active: true, imageMime: true, updatedAt: true } as const;
+const FIELDS = { id: true, slot: true, title: true, subtitle: true, buttonLabel: true, link: true, tone: true, sortOrder: true, active: true, imageMime: true, videoUrl: true, updatedAt: true } as const;
 
 @Injectable()
 export class KwanzaAdsService {
@@ -68,18 +71,32 @@ export class KwanzaAdsService {
       const full = miss.length ? await this.prisma.kwanzaPlatformAd.findMany({ where: { id: { in: miss.map((x) => x.id) } }, select: { id: true, imageMime: true, imageData: true, updatedAt: true } }) : [];
       for (const f of full) { const u = f.imageData ? res(`data:${f.imageMime};base64,${Buffer.from(f.imageData).toString('base64')}`) : null; if (u) this.r2Url.set(`${f.id}:${f.updatedAt.getTime()}`, u); }
     }
-    return rows.map(({ imageMime, updatedAt, ...r }) => ({ ...r, image: imageMime ? (res ? this.r2Url.get(`${r.id}:${updatedAt.getTime()}`) : undefined) ?? `/kwanza/ads/${r.id}/image?v=${updatedAt.getTime()}` : null }));
+    return rows.map(({ imageMime, updatedAt, videoUrl, ...r }) => ({ ...r, video: videoUrl || null, image: imageMime ? (res ? this.r2Url.get(`${r.id}:${updatedAt.getTime()}`) : undefined) ?? `/kwanza/ads/${r.id}/image?v=${updatedAt.getTime()}` : null }));
   }
 
-  private data(d: KwanzaAdDto) {
+  /** Vídeo → Cloudflare R2 (automático). Sem R2 ligado não há onde o guardar: recusa com a indicação. */
+  private async videoUrl(v: string | undefined): Promise<{ videoUrl?: string }> {
+    if (v === undefined) return {};
+    if (v === '') return { videoUrl: '' };
+    const m = /^data:(video\/(?:mp4|webm));base64,([A-Za-z0-9+/=]+)$/.exec(v);
+    if (!m) throw new BadRequestException('Vídeo inválido: use MP4 ou WebM.');
+    if (Math.floor(m[2].length * 3 / 4) > VIDEO_MAX_BYTES) throw new BadRequestException('Vídeo demasiado grande (máximo 35 MB).');
+    const url = await this.r2.upload(v);
+    if (!url) throw new BadRequestException('Não foi possível guardar o vídeo no Cloudflare R2. Confirme que o R2 está ligado (Armazenamento, abaixo) e tente de novo.');
+    return { videoUrl: url };
+  }
+
+  private async data(d: KwanzaAdDto) {
     const img = d.image === undefined ? {} : d.image === '' ? { imageMime: '', imageData: null }
       : (() => { const p = parseAdImage(d.image); return { imageMime: p.mime, imageData: p.data }; })();
-    return { slot: d.slot, title: d.title.trim(), subtitle: (d.subtitle ?? '').trim(), buttonLabel: (d.buttonLabel ?? '').trim(), link: cleanAdLink(d.link), tone: d.tone, sortOrder: d.sortOrder, active: d.active, ...img };
+    if (d.video && d.slot !== 'VIDEO') throw new BadRequestException('Vídeos só na posição «Vídeo tutorial».');
+    const vid = await this.videoUrl(d.video);
+    return { slot: d.slot, title: d.title.trim(), subtitle: (d.subtitle ?? '').trim(), buttonLabel: (d.buttonLabel ?? '').trim(), link: cleanAdLink(d.link), tone: d.tone, sortOrder: d.sortOrder, active: d.active, ...img, ...vid };
   }
-  async create(d: KwanzaAdDto) { await this.prisma.kwanzaPlatformAd.create({ data: this.data(d) }); return this.list(false); }
+  async create(d: KwanzaAdDto) { await this.prisma.kwanzaPlatformAd.create({ data: await this.data(d) }); return this.list(false); }
   async update(id: string, d: KwanzaAdDto) {
     if (!(await this.prisma.kwanzaPlatformAd.findUnique({ where: { id }, select: { id: true } }))) throw new NotFoundException('Anúncio não encontrado.');
-    await this.prisma.kwanzaPlatformAd.update({ where: { id }, data: this.data(d) });
+    await this.prisma.kwanzaPlatformAd.update({ where: { id }, data: await this.data(d) });
     return this.list(false);
   }
   async remove(id: string) { await this.prisma.kwanzaPlatformAd.deleteMany({ where: { id } }); return this.list(false); }

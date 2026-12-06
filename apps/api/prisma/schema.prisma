@@ -1180,6 +1180,8 @@ model KwanzaPlatformAd {
   tone        String   @default("blue")
   imageMime   String   @default("")
   imageData   Bytes?
+  /// Vídeo tutorial (slot VIDEO): endereço público no Cloudflare R2.
+  videoUrl    String   @default("")
   sortOrder   Int      @default(0)
   active      Boolean  @default(true)
   createdAt   DateTime @default(now())

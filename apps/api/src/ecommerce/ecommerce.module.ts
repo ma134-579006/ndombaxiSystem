@@ -41,6 +41,7 @@ import { KwanzaCheckoutController, KwanzaCheckoutService } from './kwanza-checko
 import { KwanzaTrustAdminController, KwanzaTrustPublicController, KwanzaTrustService } from './kwanza-trust';
 import { AdminNotificationsController, AdminNotificationsService } from './admin-notifications';
 import { NifLookupService } from './nif-lookup';
+import { NifReverifyService } from './nif-reverify.service';
 import { IdCheckService } from './id-check';
 import { KwanzaVisualController, KwanzaVisualService } from './kwanza-visual';
 import { KwanzaIdentityController } from './kwanza-identity';
@@ -63,6 +64,7 @@ import { KwanzaIdentityController } from './kwanza-identity';
     // Tempo real: alterações de produtos da empresa → marketplace/publicações ~2 s depois.
     { provide: APP_INTERCEPTOR, useClass: KwanzaLiveSyncInterceptor },
     NifLookupService,
+    NifReverifyService,
     IdCheckService,
     KwanzaVisualService,
     KwanzaTrustService,

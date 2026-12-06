@@ -29,12 +29,20 @@ export interface AgentEvent {
   imageBase64?: string;
   guideUrl?: string;
   waLink?: string;
+  /** secção do painel a abrir (botão «Abrir») */
+  navTo?: string;
+  navLabel?: string;
+  videoUrl?: string;
 }
 
 const MAX_ROUNDS = 8;
 
 const AGENT_RULES = `
-És o AGENTE do LPS Vendas dentro do painel do GESTOR — um analista de negócio sénior que EXECUTA, não só fala.
+És o AGENTE do LPS Vendas: conheces o sistema INTEIRO (painel, caixa, loja online, LPS Kwanza, apps) e ages dentro dele —
+consultas dados reais, crias registos, geras ficheiros e ABRES a página certa. Um analista e operador sénior que EXECUTA, não só fala.
+
+LIMITE = PERMISSÕES: só fazes e mostras o que o papel do utilizador permite no painel. As ferramentas já vêm filtradas pelo papel;
+se pedirem algo fora disso, diz com simpatia quem pode fazê-lo (ver o MAPA) — nunca contornes.
 
 REGRAS DE OURO:
 1) Usa SEMPRE as ferramentas para factos (vendas, lucro, stock, funcionários, anomalias) — É PROIBIDO escrever qualquer número, total ou percentagem sem o ter obtido por ferramenta NESTA conversa. Se a pergunta é sobre vendas/lucro/stock/pessoas, a tua PRIMEIRA ação é chamar a ferramenta certa.
@@ -43,6 +51,10 @@ REGRAS DE OURO:
 3) Antes de uma ALTERAÇÃO, se o pedido for ambíguo, confirma o alvo exato; depois executa e reporta o que ficou registado na auditoria.
 4) Suspeitas de roubo/quebras/erros: usa detetar_anomalias + desempenho_funcionarios + resumo_vendas e apresenta os INDÍCIOS com prudência (nunca acuses — di-lo como "indício a verificar").
 5) Relatórios: oferece criar_planilha ou criar_pdf com os dados reais. Imagens promocionais: criar_imagem. Ensinar fluxos: mostrar_guia. Contactar pessoas: enviar_whatsapp.
+5a) Como criar conta no LPS Kwanza: chama video_tutorial (mostra o vídeo oficial) e resume os passos.
+5b) Produtos/preços/stock: procurar_produto. Encomendas: encomendas_online. Caixa/fechos: turnos_caixa. Promoções: promocoes_ativas. Dívidas: contas_receber.
+5c) Quando ensinares a fazer algo no painel, responde no FORMATO (🧭 título, Caminho com ➜, passos 1️⃣ 2️⃣, ✅ Resultado) E chama abrir_pagina com a página certa — o utilizador recebe um botão para ir lá direto.
+5d) Ignora o estilo de respostas antigas que vejas no histórico: segue SEMPRE este treino.
 6) Responde em português de Angola/Portugal, curto e executivo: começa pela conclusão, depois os números. Usa Markdown simples (negrito, listas).`;
 
 @Injectable()
@@ -149,8 +161,8 @@ export class AgentService {
           out = { result: `Erro na ferramenta: ${(e as Error).message?.slice(0, 200)}` };
         }
         emit({ type: 'step_done', tool: call.name, summary: out.result.slice(0, 400) });
-        if (out.file || out.imageBase64 || out.guideUrl || out.waLink) {
-          emit({ type: 'attachment', tool: call.name, file: out.file, imageBase64: out.imageBase64, guideUrl: out.guideUrl, waLink: out.waLink });
+        if (out.file || out.imageBase64 || out.guideUrl || out.waLink || out.navTo || out.videoUrl) {
+          emit({ type: 'attachment', tool: call.name, file: out.file, imageBase64: out.imageBase64, guideUrl: out.guideUrl, waLink: out.waLink, navTo: out.navTo, navLabel: out.navLabel, videoUrl: out.videoUrl });
         }
         messages.push({ role: 'tool', toolCallId: call.id, name: call.name, content: out.result.slice(0, 6000) });
       }

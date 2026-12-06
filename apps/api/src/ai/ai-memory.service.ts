@@ -2,6 +2,13 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 
+/**
+ * Início do TREINO ATUAL das IAs. Conversas anteriores ficam no histórico (o utilizador vê-as),
+ * mas NÃO entram no contexto do modelo — senão a IA imitava as respostas do treino antigo.
+ * Ao mudar o treino (system-knowledge / regras), atualizar esta data.
+ */
+export const TRAINING_SINCE = new Date('2026-12-06T02:30:00Z');
+
 export interface AiMsgRow {
   id: string;
   role: 'user' | 'assistant';
@@ -53,7 +60,7 @@ export class AiMemoryService {
     userId: string,
     charBudget = 12000,
   ): Promise<{ role: 'user' | 'assistant'; content: string }[]> {
-    const rows = await this.history(schema, userId, 80);
+    const rows = (await this.history(schema, userId, 80)).filter((r) => new Date(r.created_at) >= TRAINING_SINCE);
     const out: { role: 'user' | 'assistant'; content: string }[] = [];
     let total = 0;
     for (let i = rows.length - 1; i >= 0; i--) {

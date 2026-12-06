@@ -15,7 +15,7 @@ import { VerifyProgress, type VerifyState } from './VerifyProgress';
 import { Claims, ProductSocial } from './Trust';
 import { CodeBox, TwoFaCard, codeAsk, leftText, useNow, type CodeAsk } from './Security';
 import { CartDrawer, Checkout, ORDER_LABEL, Orders, cart, useCart } from './Shop';
-import { CatStrip, HeroSearch, HowItWorks, KwLogo, LensButton, type LensResult, PHOTOS, PassField, SaveButton, Skeleton, useSaved, PageTools, PosterCard, PromoCarousel, SecHead, Shops, ThemeButton, useTheme, type HeroSlide, type Poster } from './Vitrine';
+import { askTutorialFocus, VideoTutorial, CatStrip, HeroSearch, HowItWorks, KwLogo, LensButton, type LensResult, PHOTOS, PassField, SaveButton, Skeleton, useSaved, PageTools, PosterCard, PromoCarousel, SecHead, Shops, ThemeButton, useTheme, type HeroSlide, type Poster } from './Vitrine';
 import { banners as loadBanners, platformAds as loadPlatformAds, KW_PROVINCES, kw, type PlatformAd, session, shareLink, type Affiliation, type Associate, type Dashboard, type KBanner, type Listing, type PayoutAccount } from './api';
 
 /* LPS Kwanza — marketplace de associados com a estrutura do Kikolo Online (cabeçalho por cima
@@ -51,6 +51,7 @@ const parse = (h: string): Route => {
     case 'painel': return { n: 'panel' }; case 'vendas': return { n: 'sales' }; case 'mercado': return s[1] === 'meus' ? { n: 'market', t: 'mine' } : { n: 'market' }; case 'afiliacoes': return { n: 'affs' };
     case 'saques': return { n: 'withdraw' }; case 'contas': return { n: 'accounts' }; case 'perfil': return { n: 'profile' };
     case 'mensagens': return { n: 'msgs', c: s[1] || undefined };
+    case 'tutorial': askTutorialFocus(); return { n: 'home' };
     default: return { n: 'home' };
   }
 };
@@ -523,6 +524,8 @@ function Home({ products, cats, own, ads, adGo, go, card, buyer, onType, lens }:
     return best ?? dayShuffle(pics)[0] ?? null;
   }, [list]);
   const mids = [...slot('MID').map(poster), ...co.slice(8, 10)];
+  // Vídeo tutorial (o primeiro ativo da posição VIDEO, guardado no R2).
+  const tut = slot('VIDEO').find((a) => !!a.video) ?? null;
   const hero: HeroSlide[] = slot('HERO').map((a) => ({ id: a.id, image: a.image ? adSrc(a.image) : null, caption: a.title }));
   const catItems = [
     ...cats.slice(0, 12).map(([name, c]) => ({ name, n: c.n, pic: <Pic p={c.img} /> as React.ReactNode })),
@@ -533,6 +536,7 @@ function Home({ products, cats, own, ads, adGo, go, card, buyer, onType, lens }:
     <div className="kk-wrap kv-page">
       <HeroSearch slides={hero.length ? hero : PHOTOS} cats={cats.map(([n]) => n)} popular={cats.slice(0, 5).map(([n]) => n)} onSearch={(q, cat) => go({ n: 'search', s: { q, cat } })} onType={onType} lens={lens} />
       <PromoCarousel posters={posters} />
+      {tut?.video ? <VideoTutorial src={tut.video} poster={tut.image ? adSrc(tut.image) : null} title={tut.title} subtitle={tut.subtitle} cta={tut.buttonLabel || (buyer ? 'Criar conta grátis' : 'Ir para o mercado')} onCta={tut.link ? follow(tut) : () => go(buyer ? { n: 'register' } : { n: 'market' })} /> : null}
       {deal ? <DealOfDay p={deal} left={[hh, mm, ss]} onOpen={() => { const [c, pc, a] = deal.code.split('::'); go({ n: 'product', c, p: pc, a }); }} onMore={() => go({ n: 'search', s: { q: '', promo: true } })} /> : null}
       <section className="kv-sec kw-reveal"><SecHead icon={P.grid} title="Categorias" sub="Por área de interesse" more={all} /><CatStrip items={catItems} onPick={pickCat} /></section>
       {products === null ? <Skeleton /> : !list.length ? <div className="kk-empty">Ainda sem produtos no marketplace</div> : (
@@ -802,8 +806,10 @@ function Register({ onDone, go, cats }: { onDone(): void; go(r: Route): void; ca
     try {
       const r = await kw.nif(v);
       if (r.found) { setNifOk({ name: r.name }); setF((x) => ({ ...x, nif: r.nif, name: r.name, email: x.email || r.email || '' })); setVp({ kind: 'nif', state: { status: 'ok', text: 'NIF confirmado' } }); }
-      else { setNifErr(r.message); setNifDown(r.reason === 'UNAVAILABLE'); setVp({ kind: 'nif', state: { status: 'fail', text: r.message } }); }
-    } catch { setNifErr('Não foi possível confirmar agora. Tente de novo.'); setNifDown(true); setVp({ kind: 'nif', state: { status: 'fail', text: 'Não foi possível confirmar agora. Tente de novo.' } }); }
+      // Finanças fora do ar: não é erro da pessoa → fecha o ecrã de progresso e segue com o nome escrito (confirmação automática depois).
+      else if (r.reason === 'UNAVAILABLE') { setNifDown(true); setVp(null); }
+      else { setNifErr(r.message); setNifDown(false); setVp({ kind: 'nif', state: { status: 'fail', text: r.message } }); }
+    } catch { setNifDown(true); setVp(null); }
     finally { setNifBusy(false); }
   };
   const undoNif = () => { setNifOk(null); setF((x) => ({ ...x, name: '' })); setNifErr(null); };
@@ -908,7 +914,13 @@ function Register({ onDone, go, cats }: { onDone(): void; go(r: Route): void; ca
                 <div><small>NIF confirmado nas Finanças</small><b>{nifOk.name}</b><button type="button" className="kw-link" onClick={undoNif}>Não é este? Alterar o NIF</button></div>
               </div>
             ) : nifDown ? (
-              <label className="kw-f"><span>Nome completo</span><input value={f.name} onChange={set('name')} autoComplete="name" /></label>
+              <>
+                <div className="kv-nif-wait" role="status">
+                  <span className="kv-nif-ico" aria-hidden="true"><I d={P.clock} size={16} /></span>
+                  <div><small>Finanças (AGT) temporariamente fora do ar</small><b>Pode continuar</b><span>Escreva o nome como está no documento. Confirmamos o NIF automaticamente assim que as Finanças voltarem.</span></div>
+                </div>
+                <label className="kw-f"><span>Nome completo</span><input value={f.name} onChange={set('name')} autoComplete="name" /></label>
+              </>
             ) : null}
             <div className="kw-f"><span>Documento de identidade</span>
               <label className={`kv-upload${doc ? ' has' : ''}`}>

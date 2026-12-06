@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { PANEL_SECTIONS, knowledgeFor } from './system-knowledge';
+import { PANEL_SECTIONS, knowledgeFor, sectionByKey, canSee } from './system-knowledge';
+import { TRAINING_SINCE } from './ai-memory.service';
 
 describe('system-knowledge (mapa do sistema para as IAs)', () => {
   it('cada menu do mapa existe no menu das EMPRESAS (TENANT_NAV) com o mesmo nível mínimo', () => {
@@ -31,5 +32,25 @@ describe('system-knowledge (mapa do sistema para as IAs)', () => {
     const v = knowledgeFor(null);
     expect(v).toMatch(/VISITANTE do site/);
     expect(v).toMatch(/Caminho:\*\* Menu ➜ Submenu ➜ Botão/);
+  });
+
+  it('cada página que o agente pode ABRIR existe no menu das empresas (key)', () => {
+    const src = readFileSync(join(__dirname, '../../../web/src/App.tsx'), 'utf8');
+    const nav = src.slice(src.indexOf('export const TENANT_NAV'), src.indexOf('const ROLE_LEVEL'));
+    const missing = PANEL_SECTIONS.filter((s) => s.key !== 'reports' && !nav.includes(`key: '${s.key}'`)).map((s) => s.key);
+    expect(missing).toEqual([]);
+    expect(new Set(PANEL_SECTIONS.map((s) => s.key)).size).toBe(PANEL_SECTIONS.length);
+  });
+
+  it('abrir página respeita a permissão: caixa não abre Contabilidade, administrador abre', () => {
+    const acc = sectionByKey('accounting')!;
+    expect(canSee('CASHIER', acc)).toBe(false);
+    expect(canSee('COMPANY_ADMIN', acc)).toBe(true);
+    expect(canSee(null, acc)).toBe(false);
+    expect(canSee('SHIFT_SUPERVISOR', sectionByKey('overview')!)).toBe(true);
+  });
+
+  it('o contexto da memória começa no treino atual', () => {
+    expect(TRAINING_SINCE.getTime()).toBeLessThanOrEqual(Date.now());
   });
 });

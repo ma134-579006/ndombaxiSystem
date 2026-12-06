@@ -18,7 +18,10 @@ import { UiIcon } from '../components/UiIcon';
  *   • chamada de voz com a voz feminina natural (Gemini TTS).
  */
 
-interface Attachment { file?: { kind: string; name: string; base64: string; mime: string }; imageBase64?: string; guideUrl?: string; waLink?: string }
+interface Attachment { file?: { kind: string; name: string; base64: string; mime: string }; imageBase64?: string; guideUrl?: string; waLink?: string; navTo?: string; navLabel?: string; videoUrl?: string }
+
+/** Abre uma secção do painel (o App só aceita as que o papel do utilizador pode ver). */
+const goTo = (key: string) => window.dispatchEvent(new CustomEvent('nx:go', { detail: key }));
 interface Turn { role: 'user' | 'assistant'; content: string; attachments?: Attachment[]; error?: boolean }
 interface Step { tool: string; args?: Record<string, unknown>; summary?: string; done: boolean; atts?: Attachment[] }
 
@@ -125,7 +128,7 @@ export function Assistant() {
         if (e.type === 'step_start') setSteps((p) => [...p, { tool: e.tool ?? '?', args: e.args, done: false, atts: [] }]);
         else if (e.type === 'step_done') setSteps((p) => p.map((s, i) => (i === p.length - 1 && !s.done ? { ...s, done: true, summary: e.summary } : s)));
         else if (e.type === 'attachment') {
-          const att = { file: e.file, imageBase64: e.imageBase64, guideUrl: e.guideUrl, waLink: e.waLink };
+          const att = { file: e.file, imageBase64: e.imageBase64, guideUrl: e.guideUrl, waLink: e.waLink, navTo: e.navTo, navLabel: e.navLabel, videoUrl: e.videoUrl };
           attachments.push(att);
           // anexa o artefacto ao passo atual (ou cria um passo "artefacto" se não houver)
           setSteps((p) => {
@@ -320,6 +323,11 @@ function ActivityCard({ step, running }: { step: Step; running: boolean }) {
                 </a>
               ) : null}
               {a.waLink ? <a className="agent-wa" href={a.waLink} target="_blank" rel="noreferrer">Enviar no WhatsApp</a> : null}
+              {a.navTo ? (
+              <button type="button" className="agent-go" onClick={() => goTo(a.navTo!)}>
+                <span>Abrir</span><strong>{a.navLabel ?? a.navTo}</strong><span aria-hidden="true">➜</span>
+              </button>
+            ) : null}
             </React.Fragment>
           ))}
         </div>
@@ -361,6 +369,12 @@ function AgentTurn({ turn }: { turn: Turn }) {
             {a.waLink ? (
               <a className="agent-wa" href={a.waLink} target="_blank" rel="noreferrer">Enviar no WhatsApp</a>
             ) : null}
+            {a.navTo ? (
+              <button type="button" className="agent-go" onClick={() => goTo(a.navTo!)}>
+                <span>Abrir</span><strong>{a.navLabel ?? a.navTo}</strong><span aria-hidden="true">➜</span>
+              </button>
+            ) : null}
+            {a.videoUrl ? <video className="agent-video" src={a.videoUrl} controls playsInline preload="metadata" aria-label="Vídeo tutorial" /> : null}
           </div>
         ))}
       </div>

@@ -6,7 +6,7 @@ import { Switch } from '../components/ui';
 import { API_URL } from '../config';
 
 /** Super Admin → Publicidade LPS Kwanza: topo, carrossel e faixas do marketplace. */
-const SLOTS: Record<KwanzaAdSlot, string> = { HERO: 'Topo (fundo)', MAIN: 'Carrossel', MID: 'Faixa a meio' };
+const SLOTS: Record<KwanzaAdSlot, string> = { HERO: 'Topo (fundo)', MAIN: 'Carrossel', MID: 'Faixa a meio', VIDEO: 'Vídeo tutorial' };
 const TONES: Record<string, [string, string]> = {
   blue: ['Azul', '#1a24c4'], navy: ['Marinho', '#0b1846'], gold: ['Dourado', '#b7791f'], green: ['Verde', '#0f766e'], wine: ['Vinho', '#831843'],
 };
@@ -17,6 +17,14 @@ const readImage = (f: File) => new Promise<string>((ok, bad) => {
   if (!/^image\/(png|jpeg|webp)$/.test(f.type)) { bad(new Error('Use PNG, JPEG ou WebP.')); return; }
   if (f.size > MAX) { bad(new Error('Máximo 2 MB.')); return; }
   const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => bad(new Error('Não foi possível ler a imagem.')); r.readAsDataURL(f);
+});
+
+/** Vídeo tutorial (MP4/WebM até 35 MB): o servidor envia-o sozinho para o Cloudflare R2. */
+const VIDEO_MAX = 35 * 1024 * 1024;
+const readVideo = (f: File) => new Promise<string>((ok, bad) => {
+  if (!/^video\/(mp4|webm)$/.test(f.type)) { bad(new Error('Use um vídeo MP4 ou WebM.')); return; }
+  if (f.size > VIDEO_MAX) { bad(new Error('Máximo 35 MB.')); return; }
+  const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => bad(new Error('Não foi possível ler o vídeo.')); r.readAsDataURL(f);
 });
 
 /** Cloudflare R2: onde ficam as imagens do LPS Kwanza. */
@@ -49,14 +57,14 @@ function MediaStorage() {
 
 export function KwanzaAdsAdmin() {
   const [rows, setRows] = useState<KwanzaAdRow[] | null>(null);
-  const [edit, setEdit] = useState<{ id: string | null; d: KwanzaAdInput; preview: string | null } | null>(null);
+  const [edit, setEdit] = useState<{ id: string | null; d: KwanzaAdInput; preview: string | null; vid?: string | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
     try { await fn(); } catch (e) { toast.error(e instanceof ApiError || e instanceof Error ? e.message : 'Operação falhou.'); } finally { setBusy(false); }
   };
   useEffect(() => { void run(async () => setRows(await api.kwanzaAds.list())); }, []);
-  const inputOf = ({ id: _id, image: _image, ...d }: KwanzaAdRow): KwanzaAdInput => d;
+  const inputOf = ({ id: _id, image: _image, video: _video, ...d }: KwanzaAdRow): KwanzaAdInput => d;
   const set = (p: Partial<KwanzaAdInput>) => setEdit((e) => (e ? { ...e, d: { ...e.d, ...p } } : e));
   const save = () => run(async () => {
     if (!edit) return;
@@ -77,7 +85,7 @@ export function KwanzaAdsAdmin() {
             </div>
             <div className="fe-doc-a">
               <Switch checked={r.active} onChange={(v) => void run(async () => setRows(await api.kwanzaAds.update(r.id, { ...inputOf(r), active: v })))} />
-              <button className="btn ghost" disabled={busy} onClick={() => setEdit({ id: r.id, d: inputOf(r), preview: r.image ? `${API_URL}${r.image}` : null })}>Editar</button>
+              <button className="btn ghost" disabled={busy} onClick={() => setEdit({ id: r.id, d: inputOf(r), preview: r.image ? `${API_URL}${r.image}` : null, vid: r.video })}>Editar</button>
               <button className="btn ghost" disabled={busy} onClick={() => void run(async () => { if (await confirmDialog({ message: `Apagar o anúncio «${r.title}»?` })) setRows(await api.kwanzaAds.remove(r.id)); })}>Apagar</button>
             </div>
           </div>
@@ -96,6 +104,13 @@ export function KwanzaAdsAdmin() {
             <div className="field"><label htmlFor="ka-ord">Ordem</label><input id="ka-ord" type="number" min={0} max={999} value={edit.d.sortOrder} onChange={(e) => set({ sortOrder: Math.max(0, Math.min(999, Math.trunc(Number(e.target.value) || 0))) })} /></div>
             <div className="field"><label htmlFor="ka-img">Imagem (PNG, JPEG, WebP · 2 MB)</label><input id="ka-img" type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => { const f = e.target.files?.[0]; if (f) void run(async () => { const image = await readImage(f); setEdit((x) => (x ? { ...x, d: { ...x.d, image }, preview: image } : x)); }); }} /></div>
           </div>
+          {edit.d.slot === 'VIDEO' ? (
+            <div className="field" style={{ marginTop: 12 }}>
+              <label htmlFor="ka-vid">Vídeo (MP4 ou WebM · até 35 MB · vai para o Cloudflare R2) — a imagem acima é a capa</label>
+              <input id="ka-vid" type="file" accept="video/mp4,video/webm" onChange={(e) => { const f = e.target.files?.[0]; if (f) void run(async () => { const video = await readVideo(f); setEdit((x) => (x ? { ...x, d: { ...x.d, video }, vid: URL.createObjectURL(f) } : x)); }); }} />
+              {edit.vid ? <video src={edit.vid} controls playsInline preload="metadata" style={{ width: '100%', maxWidth: 260, maxHeight: 460, borderRadius: 12, marginTop: 10, background: '#000' }} /> : null}
+            </div>
+          ) : null}
           {edit.preview ? <img src={edit.preview} alt="" style={{ width: '100%', maxHeight: 260, objectFit: 'cover', borderRadius: 12, marginTop: 12 }} /> : null}
           <div className="fx-actions">
             <button className="btn primary" disabled={busy} onClick={() => void save()}>Guardar</button>
