@@ -457,7 +457,15 @@ export class InvoiceService {
           paymentType: (cashPart > 0 ? 'CASH' : parcelas[0].type) as EmitInvoiceInput['paymentType'],
           changeGiven: cashPart > 0 && input.tendered != null ? Math.max(0, round2(input.tendered - cashPart)) : null,
           tendered: cashPart > 0 ? input.tendered ?? null : null };
-      } else if (!input.offline) {
+      } else if (input.offline) {
+        // AUD-013: venda offline — não se recusa por valor entregue (já aconteceu), mas o
+        // troco é sempre o do servidor, nunca o que o posto mandou.
+        if ((input.paymentType ?? 'CASH') === 'CASH') {
+          input = { ...input, changeGiven: input.tendered != null ? Math.max(0, round2(input.tendered - totals.grossTotal)) : null };
+        } else {
+          input = { ...input, tendered: null, changeGiven: null };
+        }
+      } else {
         if ((input.paymentType ?? 'CASH') === 'CASH') {
           if (input.tendered != null) {
             if (input.tendered < totals.grossTotal - 1) {
@@ -653,6 +661,7 @@ export class InvoiceService {
       // defStoreId já resolvido acima (na validação de stock).
 
       let lineNumber = 0;
+      const offlineNegative: { productId: string; name: string; storeId: string; quantity: number; balanceAfter: number }[] = [];
       for (const line of lines) {
         lineNumber += 1;
         const product = byCode.get(line.productCode);
@@ -713,7 +722,7 @@ export class InvoiceService {
           // global products.stock_qty. Stock partilhado: o pool central pode ficar
           // negativo (allowNegative) — representa stock localizado noutra loja; o
           // global já foi validado. Stock por loja: bloqueia (já validado acima).
-          await StockService.applyMovement(tx, {
+          const balanceAfter = await StockService.applyMovement(tx, {
             productId: product.id,
             warehouseId: lineStore,
             type: 'OUT',
@@ -723,6 +732,12 @@ export class InvoiceService {
             createdBy: input.cashierId ?? null,
             allowNegative: shared || input.offline === true || noStockOk,
           });
+          // AUD-002: a venda offline não pode ser recusada (já foi feita ao cliente),
+          // mas o stock que fica negativo SÓ por ela vai para o gerente rever.
+          if (input.offline === true && !shared && !noStockOk && balanceAfter < 0) {
+            offlineNegative.push({ productId: product.id, name: product.name, storeId: lineStore,
+              quantity: line.quantity, balanceAfter });
+          }
           // FEFO: a venda consome os lotes VÁLIDOS da loja por validade mais próxima,
           // para os lotes refletirem o que está na prateleira (antes nunca baixavam).
           if (hasBatches) await this.consumeBatchesFefo(tx, product.id, lineStore, line.quantity, luandaDate());
@@ -772,6 +787,31 @@ export class InvoiceService {
                       ${input.paymentType ?? 'CASH'}, ${input.tendered ?? null}, ${input.changeGiven ?? null},
                       ${number}, ${invoiceId}::uuid, ${input.cashierId}::uuid)`,
           );
+        }
+      }
+
+      // AUD-002: venda marcada offline. Não se recusa (o cliente já levou a mercadoria
+      // e a fila da Caixa tem de esvaziar), mas o que o servidor não pôde validar fica
+      // registado na auditoria e aparece como alerta ao gerente (/alerts):
+      //  - venda sem turno aberto do operador → o dinheiro não entrou em nenhum fecho;
+      //  - stock que ficou negativo por causa da venda.
+      if (input.offline === true) {
+        const hadShift = !!(input.cashierId && (await tx.$queryRaw<{ id: string }[]>(
+          Prisma.sql`SELECT id FROM cash_sessions WHERE status = 'OPEN' AND opened_by = ${input.cashierId}::uuid LIMIT 1`,
+        ))[0]);
+        if (!hadShift && input.cashierId && !input.allowAnyOpenSession) {
+          await this.audit.recordInTx(tx, {
+            actorId: input.cashierId, actorName: input.cashierName ?? null,
+            action: 'OFFLINE_SALE_NO_SHIFT', entity: 'invoice', entityId: invoiceId,
+            details: { number, grossTotal: totals.grossTotal, paymentType: input.paymentType ?? 'CASH' },
+          });
+        }
+        if (offlineNegative.length) {
+          await this.audit.recordInTx(tx, {
+            actorId: input.cashierId ?? null, actorName: input.cashierName ?? null,
+            action: 'OFFLINE_NEGATIVE_STOCK', entity: 'invoice', entityId: invoiceId,
+            details: { number, lines: offlineNegative },
+          });
         }
       }
 
