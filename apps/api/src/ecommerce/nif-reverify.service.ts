@@ -7,6 +7,14 @@ const T = (name: string) => Prisma.raw(`nexus_public."${name}"`);
 const EVERY_MS = 15 * 60_000;
 const BATCH = 20;
 
+/** Palavras do nome sem acentos/maiúsculas. */
+const tokens = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length > 1);
+/** O nome da conta corresponde ao das Finanças? (todas as palavras da conta, pelo menos 2, estão no nome oficial) */
+export function sameName(official: string, account: string): boolean {
+  const o = new Set(tokens(official)); const a = tokens(account);
+  return a.length >= 2 && a.every((t) => o.has(t));
+}
+
 /**
  * Quando as Finanças estão fora do ar, o associado cria a conta na mesma (NIF por confirmar).
  * Este serviço volta a consultar esses NIFs a cada 15 min e, quando as Finanças regressam,
@@ -39,12 +47,18 @@ export class NifReverifyService implements OnModuleInit, OnModuleDestroy {
     try {
       const rows = await this.prisma.$queryRaw<{ id: string; taxId: string; name: string }[]>(Prisma.sql`
         SELECT id, "taxId", name FROM ${T('kwanza_associates')}
-        WHERE "taxIdVerified" = FALSE AND "taxId" IS NOT NULL AND COALESCE("idCheckNote", '') NOT LIKE '%NIF não encontrado nas Finanças%'
+        WHERE "taxIdVerified" = FALSE AND "taxId" IS NOT NULL AND COALESCE("idCheckNote", '') NOT LIKE '%NIF não encontrado nas Finanças%' AND COALESCE("idCheckNote", '') NOT LIKE '%nome diferente nas Finanças%'
         ORDER BY "createdAt" DESC LIMIT ${BATCH}`);
       for (const a of rows) {
         const r = await this.nifs.lookup(a.taxId);
-        if (r.found) {
-          const note = `NIF confirmado nas Finanças: ${r.info.name}${r.info.name.toLowerCase() !== a.name.toLowerCase() ? ` (nome na conta: ${a.name})` : ''}`;
+        if (r.found && !sameName(r.info.name, a.name)) {
+          // NIF de OUTRA pessoa? Não confirma: fica anotado para a empresa verificar.
+          const note = `NIF com nome diferente nas Finanças: ${r.info.name} (nome na conta: ${a.name}) — verificar`;
+          await this.prisma.$executeRaw(Prisma.sql`
+            UPDATE ${T('kwanza_associates')} SET "idCheckNote" = CONCAT_WS(' · ', NULLIF("idCheckNote", ''), ${note}::text), "updatedAt" = now()
+            WHERE id = ${a.id}::uuid`);
+        } else if (r.found) {
+          const note = `NIF confirmado nas Finanças: ${r.info.name}`;
           await this.prisma.$executeRaw(Prisma.sql`
             UPDATE ${T('kwanza_associates')} SET "taxIdVerified" = TRUE,
               "idCheckNote" = CONCAT_WS(' · ', NULLIF("idCheckNote", ''), ${note}::text), "updatedAt" = now()

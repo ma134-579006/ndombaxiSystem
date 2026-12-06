@@ -344,9 +344,9 @@ export function Skeleton({ n = 6 }: { n?: number }) {
 }
 
 /* ───────────── vídeo tutorial (publicidade VIDEO, guardado no R2) ───────────── */
-let tutorialFocus = false;
-/** `#/tutorial` (ligação partilhada pela IA ou pelo suporte) → a página inicial abre já no vídeo. */
-export const askTutorialFocus = () => { tutorialFocus = true; };
+let tutorialAt = 0;
+/** `#/tutorial` (ligação partilhada pela IA ou pelo suporte) → a página inicial vai ao vídeo (válido 5 s; também se já lá estiver). */
+export const askTutorialFocus = () => { tutorialAt = Date.now(); window.dispatchEvent(new Event('kv:tutorial')); };
 
 export function VideoTutorial({ src, poster, title, subtitle, cta, onCta }: { src: string; poster: string | null; title: string; subtitle: string; cta: string; onCta(): void }) {
   const box = useRef<HTMLElement>(null);
@@ -354,10 +354,15 @@ export function VideoTutorial({ src, poster, title, subtitle, cta, onCta }: { sr
   const [playing, setPlaying] = useState(false);
   const [started, setStarted] = useState(false);
   useEffect(() => {
-    if (!tutorialFocus) return;
-    tutorialFocus = false;
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    box.current?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
+    const go = () => {
+      if (Date.now() - tutorialAt > 5000) return;
+      tutorialAt = 0;
+      const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      box.current?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
+    };
+    go();
+    window.addEventListener('kv:tutorial', go);
+    return () => window.removeEventListener('kv:tutorial', go);
   }, []);
   const play = () => { const v = vid.current; if (!v) return; setStarted(true); void v.play().catch(() => undefined); };
   const steps: Array<[string, string]> = [['NIF ou BI', 'confirmado nas Finanças'], ['Documento', 'fotografia ou PDF'], ['Pronto', 'conta criada em minutos']];
