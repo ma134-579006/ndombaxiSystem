@@ -163,7 +163,11 @@ export class AgentToolsService {
         case 'procurar_produto': return await this.procurarProduto(schema, String(args?.texto ?? ''), roleHasAtLeast(actor.role as Role, Role.STORE_MANAGER));
         case 'encomendas_online': return await this.encomendas(schema, days || 7);
         // Gerente de loja e abaixo: só a SUA loja (como no painel); regional/administrador: todas.
-        case 'turnos_caixa': return await this.turnos(schema, days || 7, !roleHasAtLeast(actor.role as Role, Role.REGIONAL_MANAGER) ? actor.storeId ?? null : null);
+        case 'turnos_caixa': {
+          const all = roleHasAtLeast(actor.role as Role, Role.REGIONAL_MANAGER);
+          if (!all && !actor.storeId) return { result: 'Este utilizador não tem loja atribuída: só o gerente regional ou o administrador vê os turnos de todas as lojas.' };
+          return await this.turnos(schema, days || 7, all ? null : actor.storeId ?? null);
+        }
         case 'promocoes_ativas': return await this.promocoes(schema);
         case 'contas_receber': return await this.receber(schema);
         case 'video_tutorial': {
