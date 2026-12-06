@@ -178,7 +178,8 @@ export class MediaR2Service {
   async isOwnUrl(url: string): Promise<boolean> {
     const c = await this.conf().catch(() => null);
     if (!c || !url.startsWith(`${c.publicBase}/ficheiros/`)) return false;
-    return /^[A-Za-z0-9._/-]+$/.test(url.slice(c.publicBase.length + 1));
+    // Só ficheiros/<resumo>.<ext> (como o upload() os cria): sem «..», «//» nem outras pastas.
+    return /^ficheiros\/[A-Za-z0-9_-]+\.[a-z0-9]{2,5}$/.test(url.slice(c.publicBase.length + 1));
   }
 
   /**
