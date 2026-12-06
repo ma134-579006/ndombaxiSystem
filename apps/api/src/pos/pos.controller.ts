@@ -312,7 +312,7 @@ export class PosController {
     // instaladas ainda não se registam, e recusar a venda deixaria lojas
     // paradas por causa de uma funcionalidade nova.
     // Desconto acima da promoção = manual: só com supervisor/gerente (ou o PIN dele).
-    await this.discounts.check(schema, user, dto.lines, { approvalPin: dto.approvalPin, offline: dto.offline === true });
+    await this.discounts.check(schema, user, dto.lines, { approvalPin: dto.approvalPin, approvalToken: dto.approvalToken, offline: dto.offline === true });
     // Venda com rede só com o turno aberto (como no botão "Abrir Caixa" do POS): sem turno o
     // dinheiro não entrava em nenhuma caixa e o fecho não batia. As vendas da fila offline
     // (offline=true) e o servidor local do posto seguem como antes; o reenvio de uma venda

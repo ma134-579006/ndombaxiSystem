@@ -23,7 +23,7 @@ export function DiscountModal({ name, lineGross, current, promoRate, role, appro
   promoRate: number;
   role?: string | null;
   approvedBy: string | null;
-  onApply(rate: number, approval?: { pin: string; name: string }): void;
+  onApply(rate: number, approval?: { pin: string; name: string; token?: string }): void;
   onClose(): void;
 }) {
   const [mode, setMode] = useState<'PCT' | 'KZ'>('PCT');
@@ -47,7 +47,7 @@ export function DiscountModal({ name, lineGross, current, promoRate, role, appro
     setBusy(true);
     try {
       const r = await api.approveDiscount(pin.trim());
-      onApply(Math.round(rate * 10000) / 10000, { pin: pin.trim(), name: r.approverName });
+      onApply(Math.round(rate * 10000) / 10000, { pin: pin.trim(), name: r.approverName, token: r.approvalToken });
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Sem ligação: o desconto manual precisa de rede para ser aprovado.');
     } finally { setBusy(false); }

@@ -308,6 +308,7 @@ class SyncController {
         // uma venda feita aqui sem rede entrava na cadeia de outra caixa.
         deviceKey: await deviceKey(),
         // O que o cliente pagou e o desconto que lhe foi feito NO MOMENTO da venda.
+        ...(sale.approvalToken ? { approvalToken: sale.approvalToken } : {}),
         ...(sale.paymentType ? { paymentType: sale.paymentType as PaymentType } : {}),
         ...(sale.tendered != null ? { tendered: sale.tendered } : {}),
         ...(sale.changeGiven != null ? { changeGiven: sale.changeGiven } : {}),

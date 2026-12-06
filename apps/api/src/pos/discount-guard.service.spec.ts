@@ -1,18 +1,20 @@
 import { ForbiddenException } from '@nestjs/common';
 import { DiscountGuardService } from './discount-guard.service';
 
+// O token de aprovação é assinado com uma chave derivada deste segredo (em produção vem do ambiente).
+process.env.JWT_ACCESS_SECRET ||= 'segredo-de-teste-do-jest-0123456789abcdef';
+
 /** Produto P1: 1000 Kz líquido, IVA 14 % → 1140 Kz bruto. */
 function makeGuard(opts: { promoDiscount?: number; managers?: { id: string; name: string; pin: string }[] } = {}) {
   const audit: { action: string; details: unknown }[] = [];
   const managers = opts.managers ?? [];
-  let call = 0;
   const prisma = {
     runInTenant: (_s: string, fn: (tx: unknown) => unknown) =>
       fn({
-        $queryRaw: () => {
-          call += 1;
-          // 1.ª consulta: produtos; 2.ª: candidatos a aprovar (supervisores/gerentes).
-          return Promise.resolve(call === 1
+        $queryRaw: (q: { strings?: string[] }) => {
+          // Produtos ou candidatos a aprovar (supervisores/gerentes, pela coluna pin_hash).
+          const approvers = (q?.strings ?? []).join('').includes('pin_hash');
+          return Promise.resolve(!approvers
             ? [{ id: 'p1', code: 'P1', category_id: null, unit_price: '1000', iva_code: 'NOR' }]
             : managers.map((m) => ({ id: m.id, name: m.name, pin_hash: `hash:${m.pin}` })));
         },
@@ -59,9 +61,30 @@ describe('DiscountGuardService', () => {
     expect(audit[0]).toMatchObject({ action: 'MANUAL_DISCOUNT', details: { approvedBy: 'self' } });
   });
 
-  it('venda offline não é recusada, mas fica auditada como não verificada', async () => {
+  it('AUD-001: `offline: true` SEM prova de aprovação já não dispensa o PIN (recusa + auditoria)', async () => {
     const { guard, audit } = makeGuard();
-    await guard.check('t', cashier, [{ productCode: 'P1', quantity: 1, discountRate: 0.4 }], { offline: true });
-    expect(audit[0].action).toBe('MANUAL_DISCOUNT_UNVERIFIED');
+    await expect(guard.check('t', cashier, [{ productCode: 'P1', quantity: 1, discountRate: 0.9999 }], { offline: true })).rejects.toBeInstanceOf(ForbiddenException);
+    expect(audit[0].action).toBe('MANUAL_DISCOUNT_REJECTED');
+  });
+
+  it('AUD-001: venda da fila offline com o token assinado da aprovação é aceite e auditada com o aprovador', async () => {
+    const { guard, audit } = makeGuard({ managers: [{ id: 'm1', name: 'Gerente Ana', pin: '4321' }] });
+    const { approvalToken } = await guard.approve('t', cashier, '4321');
+    expect(approvalToken).toBeTruthy();
+    await guard.check('t', cashier, [{ productCode: 'P1', quantity: 1, discountRate: 0.4 }], { offline: true, approvalToken });
+    expect(audit[0]).toMatchObject({ action: 'MANUAL_DISCOUNT', details: { approvedBy: { id: 'm1', name: 'Gerente Ana' }, via: 'offline-token' } });
+  });
+
+  it('AUD-001: token de OUTRO caixa, de outra empresa ou adulterado é recusado', async () => {
+    const { guard } = makeGuard({ managers: [{ id: 'm1', name: 'Gerente Ana', pin: '4321' }] });
+    const { approvalToken } = await guard.approve('t', cashier, '4321');
+    const other = { sub: 'u9', role: 'CASHIER', storeId: null, name: 'Outro' } as never;
+    const line = [{ productCode: 'P1', quantity: 1, discountRate: 0.4 }];
+    const g2 = makeGuard().guard;
+    await expect(g2.check('t', other, line, { offline: true, approvalToken })).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(makeGuard().guard.check('outra', cashier, line, { offline: true, approvalToken })).rejects.toBeInstanceOf(ForbiddenException);
+    const [b, m] = approvalToken!.split('.');
+    const forged = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(b, 'base64url').toString()), sub: 'u9' })).toString('base64url') + '.' + m;
+    await expect(makeGuard().guard.check('t', other, line, { offline: true, approvalToken: forged })).rejects.toBeInstanceOf(ForbiddenException);
   });
 });
