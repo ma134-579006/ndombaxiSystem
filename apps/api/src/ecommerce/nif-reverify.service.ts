@@ -9,10 +9,13 @@ const BATCH = 20;
 
 /** Palavras do nome sem acentos/maiúsculas. */
 const tokens = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length > 1);
-/** O nome da conta corresponde ao das Finanças? (todas as palavras da conta, pelo menos 2, estão no nome oficial) */
+/**
+ * O nome da conta corresponde ao das Finanças? Todas as palavras da conta estão no nome oficial E cobrem
+ * pelo menos 3 palavras (ou o nome oficial inteiro, se for mais curto) — duas palavras soltas não chegam.
+ */
 export function sameName(official: string, account: string): boolean {
-  const o = new Set(tokens(official)); const a = tokens(account);
-  return a.length >= 2 && a.every((t) => o.has(t));
+  const ot = tokens(official); const o = new Set(ot); const a = new Set(tokens(account));
+  return a.size >= Math.min(3, o.size) && a.size >= 2 && [...a].every((t) => o.has(t));
 }
 
 /**

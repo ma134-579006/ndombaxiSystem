@@ -281,10 +281,10 @@ export class AgentToolsService {
   private async encomendas(schema: string, dias: number): Promise<ToolOutcome> {
     const by = await this.q<{ status: string; n: number; total: number }>(schema, Prisma.sql`
       SELECT status, COUNT(*)::int AS n, COALESCE(SUM(gross_total),0)::float AS total FROM web_orders
-      WHERE created_at > now() - (${dias} || ' days')::interval GROUP BY status ORDER BY n DESC`).catch(() => []);
+      WHERE created_at > now() - (${dias} || ' days')::interval GROUP BY status ORDER BY n DESC`);
     const last = await this.q<{ order_number: string; customer_name: string | null; status: string; gross_total: number; created_at: Date }>(schema, Prisma.sql`
       SELECT order_number, customer_name, status, gross_total::float, created_at FROM web_orders
-      WHERE created_at > now() - (${dias} || ' days')::interval ORDER BY created_at DESC LIMIT 8`).catch(() => []);
+      WHERE created_at > now() - (${dias} || ' days')::interval ORDER BY created_at DESC LIMIT 8`);
     if (!by.length) return { result: `Sem encomendas online nos últimos ${dias} dias.` };
     return { result: `ENCOMENDAS (${dias} dias) por estado: ` + by.map((b) => `${b.status}: ${b.n} (${fmtKz(b.total)})`).join(' · ') + '\nÚltimas: ' + last.map((l) => `${l.order_number} ${l.customer_name ?? ''} ${l.status} ${fmtKz(l.gross_total)} (${new Date(l.created_at).toLocaleString('pt-PT')})`).join(' | ') };
   }
@@ -293,11 +293,11 @@ export class AgentToolsService {
     const only = storeId ? Prisma.sql`AND c.store_id = ${storeId}::uuid` : Prisma.empty;
     const open = await this.q<{ register_code: string | null; opened_by_name: string | null; opened_at: Date; store: string | null }>(schema, Prisma.sql`
       SELECT c.register_code, c.opened_by_name, c.opened_at, s.name AS store FROM cash_sessions c LEFT JOIN stores s ON s.id = c.store_id
-      WHERE c.closed_at IS NULL ${only} ORDER BY c.opened_at DESC LIMIT 10`).catch(() => []);
+      WHERE c.closed_at IS NULL ${only} ORDER BY c.opened_at DESC LIMIT 10`);
     const closed = await this.q<{ opened_by_name: string | null; closed_at: Date; expected_cash: number | null; counted_cash: number | null; difference: number | null; total_sales: number | null; store: string | null }>(schema, Prisma.sql`
       SELECT c.opened_by_name, c.closed_at, c.expected_cash::float, c.counted_cash::float, c.difference::float, c.total_sales::float, s.name AS store
       FROM cash_sessions c LEFT JOIN stores s ON s.id = c.store_id
-      WHERE c.closed_at > now() - (${dias} || ' days')::interval ${only} ORDER BY ABS(COALESCE(c.difference,0)) DESC, c.closed_at DESC LIMIT 10`).catch(() => []);
+      WHERE c.closed_at > now() - (${dias} || ' days')::interval ${only} ORDER BY ABS(COALESCE(c.difference,0)) DESC, c.closed_at DESC LIMIT 10`);
     const parts = [`Caixas ABERTOS agora: ${open.length ? open.map((o) => `${o.register_code ?? 'caixa'} (${o.store ?? '—'}) por ${o.opened_by_name ?? '—'} desde ${new Date(o.opened_at).toLocaleString('pt-PT')}`).join(' · ') : 'nenhum'}`];
     if (closed.length) parts.push(`Fechos (${dias} dias, maiores diferenças primeiro): ` + closed.map((c) => `${c.opened_by_name ?? '—'} ${c.store ?? ''} ${new Date(c.closed_at).toLocaleDateString('pt-PT')}: vendas ${fmtKz(c.total_sales ?? 0)}, esperado ${fmtKz(c.expected_cash ?? 0)}, contado ${fmtKz(c.counted_cash ?? 0)}, diferença ${fmtKz(c.difference ?? 0)}`).join(' | '));
     return { result: parts.join('\n') };
@@ -306,18 +306,18 @@ export class AgentToolsService {
   private async promocoes(schema: string): Promise<ToolOutcome> {
     const rows = await this.q<{ name: string; type: string; percent: number | null; amount: number | null; ends_at: Date | null }>(schema, Prisma.sql`
       SELECT name, type, percent::float, amount::float, ends_at FROM promotions
-      WHERE is_active = TRUE AND (starts_at IS NULL OR starts_at <= now()) AND (ends_at IS NULL OR ends_at >= now()) ORDER BY priority DESC NULLS LAST, name LIMIT 20`).catch(() => []);
+      WHERE is_active = TRUE AND (starts_at IS NULL OR starts_at <= now()) AND (ends_at IS NULL OR ends_at >= now()) ORDER BY priority DESC NULLS LAST, name LIMIT 20`);
     return { result: rows.length ? 'PROMOÇÕES ATIVAS: ' + rows.map((r) => `${r.name} (${r.type}${r.percent ? ` ${r.percent}%` : ''}${r.amount ? ` ${fmtKz(r.amount)}` : ''}${r.ends_at ? ` até ${new Date(r.ends_at).toLocaleDateString('pt-PT')}` : ''})`).join(' · ') : 'Não há promoções ativas agora.' };
   }
 
   private async receber(schema: string): Promise<ToolOutcome> {
     const rows = await this.q<{ customer_name: string | null; due: number; vencido: boolean; due_date: Date | null }>(schema, Prisma.sql`
       SELECT customer_name, (original_amount - COALESCE(paid_amount,0))::float AS due, (due_date IS NOT NULL AND due_date < now()) AS vencido, due_date
-      FROM receivables WHERE (original_amount - COALESCE(paid_amount,0)) > 0 ORDER BY vencido DESC, due DESC LIMIT 15`).catch(() => []);
+      FROM receivables WHERE (original_amount - COALESCE(paid_amount,0)) > 0 ORDER BY vencido DESC, due DESC LIMIT 15`);
     if (!rows.length) return { result: 'Sem dívidas de clientes em aberto. ✅' };
     const [tot] = await this.q<{ total: number; n: number }>(schema, Prisma.sql`
       SELECT COALESCE(SUM(original_amount - COALESCE(paid_amount,0)),0)::float AS total, COUNT(*)::int AS n
-      FROM receivables WHERE (original_amount - COALESCE(paid_amount,0)) > 0`).catch(() => [{ total: 0, n: 0 }]);
+      FROM receivables WHERE (original_amount - COALESCE(paid_amount,0)) > 0`);
     return { result: `CONTA CORRENTE: total em dívida ${fmtKz(tot?.total ?? 0)} (${tot?.n ?? rows.length} documentos). Maiores ${rows.length}: ` + rows.map((r) => `${r.customer_name ?? '—'} ${fmtKz(r.due)}${r.vencido ? ' VENCIDA' : ''}${r.due_date ? ` (venc. ${new Date(r.due_date).toLocaleDateString('pt-PT')})` : ''}`).join(' · ') };
   }
 
