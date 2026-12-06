@@ -102,12 +102,13 @@ export class InventoryService {
   }
 
   /** Lista as folhas de contagem. */
-  listCounts(schema: string): Promise<unknown[]> {
+  listCounts(schema: string, storeId?: string): Promise<unknown[]> {
     return this.prisma.runInTenant(schema, (tx) =>
       tx.$queryRaw(
         Prisma.sql`SELECT sc.id, sc.reference, sc.status, sc.created_at, sc.closed_at, w.name AS warehouse_name,
                           (SELECT COUNT(*)::int FROM stock_count_items WHERE count_id = sc.id) AS items
                    FROM stock_counts sc JOIN stores w ON w.id = sc.warehouse_id
+                   ${storeId ? Prisma.sql`WHERE sc.warehouse_id = ${storeId}::uuid` : Prisma.empty}
                    ORDER BY sc.created_at DESC LIMIT 100`,
       ),
     );
@@ -189,7 +190,7 @@ export class InventoryService {
   }
 
   /** Lotes a expirar em <= `days` dias (ou já expirados). */
-  expiring(schema: string, days = 30): Promise<unknown[]> {
+  expiring(schema: string, days = 30, storeId?: string): Promise<unknown[]> {
     const d = Math.min(Math.max(days, 1), 365);
     return this.prisma.runInTenant(schema, (tx) =>
       tx.$queryRaw(
@@ -198,6 +199,7 @@ export class InventoryService {
                    FROM product_batches b JOIN products p ON p.id = b.product_id
                    WHERE b.quantity > 0 AND b.expiry_date IS NOT NULL
                      AND b.expiry_date <= CURRENT_DATE + ${d}::int
+                     ${storeId ? Prisma.sql`AND b.warehouse_id = ${storeId}::uuid` : Prisma.empty}
                    ORDER BY b.expiry_date ASC LIMIT 100`,
       ),
     );

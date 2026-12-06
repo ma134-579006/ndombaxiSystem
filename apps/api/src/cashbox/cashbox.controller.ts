@@ -6,7 +6,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../rbac/roles.enum';
 import { TenantContext } from '../tenancy/tenant-context';
-import { effectiveStoreId } from '../auth/store-scope';
+import { assertOwnStore, effectiveStoreId, storeScopeOf } from '../auth/store-scope';
 import { CashboxService } from './cashbox.service';
 import { InventoryService } from './inventory.service';
 import { TenantAuditService } from './tenant-audit.service';
@@ -119,9 +119,16 @@ export class InventoryController {
     private readonly ctx: TenantContext,
   ) {}
 
+  /** A contagem pertence à loja do utilizador (gerente de loja)? */
+  private async assertCountStore(id: string, u: JwtPayload): Promise<void> {
+    const c = (await this.inv.getCount(this.ctx.requireTenantSchema(), id)) as { warehouse_id?: string; warehouseId?: string } | null;
+    assertOwnStore(u, c?.warehouse_id ?? c?.warehouseId);
+  }
+
   @Post('write-off')
   @ApiOperation({ summary: 'Baixa de stock (quebra/perda) com motivo — auditada' })
   writeOff(@Body() dto: StockWriteOffDto, @CurrentUser() u: JwtPayload) {
+    assertOwnStore(u, dto.warehouseId); // AUD-003: antes abatia stock de outras lojas
     return this.inv.writeOff(this.ctx.requireTenantSchema(), dto, actor(u));
   }
 
@@ -140,31 +147,36 @@ export class InventoryController {
 
   @Get('counts')
   @ApiOperation({ summary: 'Lista folhas de contagem de inventário' })
-  listCounts() {
-    return this.inv.listCounts(this.ctx.requireTenantSchema());
+  listCounts(@CurrentUser() u: JwtPayload) {
+    // Gerente de loja: só as contagens da sua loja (revisão #363).
+    return this.inv.listCounts(this.ctx.requireTenantSchema(), storeScopeOf(u));
   }
 
   @Post('counts')
   @ApiOperation({ summary: 'Inicia uma contagem (snapshot do stock do armazém)' })
   createCount(@Body() dto: CreateCountDto, @CurrentUser() u: JwtPayload) {
+    assertOwnStore(u, dto.warehouseId);
     return this.inv.createCount(this.ctx.requireTenantSchema(), dto, actor(u));
   }
 
   @Get('counts/:id')
   @ApiOperation({ summary: 'Detalhe de uma contagem (itens + diferenças)' })
-  getCount(@Param('id') id: string) {
+  async getCount(@Param('id') id: string, @CurrentUser() u: JwtPayload) {
+    await this.assertCountStore(id, u);
     return this.inv.getCount(this.ctx.requireTenantSchema(), id);
   }
 
   @Post('counts/:id/item')
   @ApiOperation({ summary: 'Regista a contagem física de um item' })
-  countItem(@Param('id') id: string, @Body() dto: CountItemDto) {
+  async countItem(@Param('id') id: string, @Body() dto: CountItemDto, @CurrentUser() u: JwtPayload) {
+    await this.assertCountStore(id, u);
     return this.inv.countItem(this.ctx.requireTenantSchema(), id, dto);
   }
 
   @Post('counts/:id/close')
   @ApiOperation({ summary: 'Fecha a contagem e aplica os ajustes ao stock (auditado)' })
-  closeCount(@Param('id') id: string, @CurrentUser() u: JwtPayload) {
+  async closeCount(@Param('id') id: string, @CurrentUser() u: JwtPayload) {
+    await this.assertCountStore(id, u); // fechar aplica os acertos ao stock da loja da contagem
     return this.inv.closeCount(this.ctx.requireTenantSchema(), id, actor(u));
   }
 
@@ -175,13 +187,14 @@ export class InventoryController {
     @Body() dto: { productId: string; warehouseId: string; batchCode?: string; quantity: number; expiryDate?: string },
     @CurrentUser() u: JwtPayload,
   ) {
+    assertOwnStore(u, dto.warehouseId);
     return this.inv.addBatch(this.ctx.requireTenantSchema(), dto, actor(u));
   }
 
   @Get('batches/expiring')
   @ApiOperation({ summary: 'Lotes a expirar (validade próxima)' })
-  expiring(@Query('days') days?: string) {
-    return this.inv.expiring(this.ctx.requireTenantSchema(), days ? Number(days) : 30);
+  expiring(@Query('days') days?: string, @CurrentUser() u?: JwtPayload) {
+    return this.inv.expiring(this.ctx.requireTenantSchema(), days ? Number(days) : 30, u ? storeScopeOf(u) : undefined);
   }
 
   @Post('transfer')
@@ -190,6 +203,8 @@ export class InventoryController {
     @Body() dto: { productId: string; fromWarehouseId: string; toWarehouseId: string; quantity: number },
     @CurrentUser() u: JwtPayload,
   ) {
+    // AUD-003: o gerente de uma loja indicava OUTRA loja como origem e retirava-lhe stock.
+    assertOwnStore(u, dto.fromWarehouseId); // envia-se stock da PRÓPRIA loja
     return this.inv.transfer(this.ctx.requireTenantSchema(), dto, actor(u));
   }
 
