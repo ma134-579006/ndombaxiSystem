@@ -94,6 +94,31 @@ export class AlertsService {
             detail: `${c.n} vendas anuladas nos últimos 7 dias — rever`,
           });
         }
+
+        // 4b. AUD-002 — vendas sincronizadas como «offline» que o servidor não pôde
+        // validar: sem turno aberto (o dinheiro não entrou em nenhum fecho) ou que
+        // deixaram stock negativo. Uma linha por operador, 7 dias.
+        const off = await tx.$queryRaw<{ action: string; actor_name: string | null; n: number; total: string | null }[]>(
+          Prisma.sql`SELECT action, actor_name, COUNT(*)::int AS n,
+                            SUM(NULLIF(details->>'grossTotal','')::numeric) AS total
+                     FROM tenant_audit_log
+                     WHERE action IN ('OFFLINE_SALE_NO_SHIFT','OFFLINE_NEGATIVE_STOCK')
+                       AND timestamp >= now() - interval '7 days'
+                     GROUP BY action, actor_name ORDER BY n DESC LIMIT 20`,
+        );
+        for (const o of off) {
+          alerts.push(o.action === 'OFFLINE_SALE_NO_SHIFT'
+            ? {
+              level: 'danger', category: 'CASH',
+              title: `Vendas offline sem turno: ${o.actor_name ?? '—'}`,
+              detail: `${o.n} venda(s) sem turno aberto (${Number(o.total ?? 0).toFixed(2)} Kz) em 7 dias — fora de qualquer fecho de caixa, rever`,
+            }
+            : {
+              level: 'danger', category: 'STOCK',
+              title: `Stock negativo por venda offline: ${o.actor_name ?? '—'}`,
+              detail: `${o.n} venda(s) offline deixaram stock negativo em 7 dias — confirmar o inventário`,
+            });
+        }
       }
 
       // 5. Descontos elevados (≥30%) nos últimos 7 dias.
