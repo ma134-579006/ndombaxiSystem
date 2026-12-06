@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common';
 import type { JwtPayload } from '@nexus/types';
 import { Role } from '../rbac/roles.enum';
 
@@ -16,4 +17,15 @@ export function effectiveStoreId(user: JwtPayload | undefined, requested?: strin
   if (!user) return requested || undefined;
   if (user.role === Role.COMPANY_ADMIN) return requested || undefined; // admin da empresa vê tudo
   return user.storeId || undefined; // os outros: só a sua loja
+}
+
+/**
+ * Gerente/supervisor de UMA loja só mexe no stock da sua loja (acertos, entradas,
+ * quebras, contagens, lotes e transferências a partir dela). Regional e acima: sem restrição.
+ */
+export function assertOwnStore(user: JwtPayload, storeId: string | null | undefined): void {
+  const papeisDeLoja = ['STORE_MANAGER', 'SHIFT_SUPERVISOR', 'CASHIER', 'ATTENDANT'];
+  if (user?.storeId && papeisDeLoja.includes(String(user.role)) && storeId && storeId !== 'ALL' && storeId !== user.storeId) {
+    throw new ForbiddenException('Só pode movimentar o stock da sua loja.');
+  }
 }

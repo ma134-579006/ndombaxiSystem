@@ -5,7 +5,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../rbac/roles.enum';
 import { TenantContext } from '../tenancy/tenant-context';
-import { effectiveStoreId } from '../auth/store-scope';
+import { assertOwnStore, effectiveStoreId } from '../auth/store-scope';
 import { CreateSupplierDto } from './dto/supplier.dto';
 import { CreateWarehouseDto } from './dto/warehouse.dto';
 import { AdjustStockDto, StockEntryDto, TransferStockDto } from './dto/stock.dto';
@@ -14,16 +14,6 @@ import { ErpRepository } from './erp.repository';
 import { StockService } from './stock.service';
 import { PurchasingService } from './purchasing.service';
 
-/**
- * Gerente/supervisor de UMA loja só mexe no stock da sua loja (antes acertava,
- * transferia e dava entradas noutras lojas). Regional e acima: sem restrição.
- */
-function assertOwnStore(user: JwtPayload, storeId: string | null | undefined): void {
-  const papeisDeLoja = ['STORE_MANAGER', 'SHIFT_SUPERVISOR', 'CASHIER', 'ATTENDANT'];
-  if (user.storeId && papeisDeLoja.includes(String(user.role)) && storeId && storeId !== 'ALL' && storeId !== user.storeId) {
-    throw new ForbiddenException('Só pode movimentar o stock da sua loja.');
-  }
-}
 
 @ApiTags('erp')
 @Controller('erp')
