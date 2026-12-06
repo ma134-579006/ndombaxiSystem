@@ -947,3 +947,30 @@ CREATE TABLE IF NOT EXISTS "{{SCHEMA}}"."config_lists" (
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE UNIQUE INDEX IF NOT EXISTS config_lists_kind_label ON "{{SCHEMA}}"."config_lists" (kind, lower(label));
+
+-- AUD-010: a regra fiscal passa a proteger também a versão da chave de assinatura e
+-- o motor que emitiu o documento (nenhum fluxo os altera depois da emissão). Fica no
+-- FIM do ficheiro porque `fiscal_engine` só é criada acima; esta definição substitui
+-- a anterior (CREATE OR REPLACE, idempotente).
+CREATE OR REPLACE RULE fiscal_no_update_invoices AS ON UPDATE TO "{{SCHEMA}}"."invoices"
+  WHERE NEW.number                IS DISTINCT FROM OLD.number
+     OR NEW.customer_name         IS DISTINCT FROM OLD.customer_name
+     OR NEW.doc_type              IS DISTINCT FROM OLD.doc_type
+     OR NEW.series                IS DISTINCT FROM OLD.series
+     OR NEW.year                  IS DISTINCT FROM OLD.year
+     OR NEW.sequence              IS DISTINCT FROM OLD.sequence
+     OR NEW.invoice_date          IS DISTINCT FROM OLD.invoice_date
+     OR NEW.operation_date        IS DISTINCT FROM OLD.operation_date
+     OR NEW.system_entry_date     IS DISTINCT FROM OLD.system_entry_date
+     OR NEW.customer_tax_id       IS DISTINCT FROM OLD.customer_tax_id
+     OR NEW.net_total             IS DISTINCT FROM OLD.net_total
+     OR NEW.iva_total             IS DISTINCT FROM OLD.iva_total
+     OR NEW.gross_total           IS DISTINCT FROM OLD.gross_total
+     OR NEW.signable_string       IS DISTINCT FROM OLD.signable_string
+     OR NEW.previous_hash         IS DISTINCT FROM OLD.previous_hash
+     OR NEW.hash                  IS DISTINCT FROM OLD.hash
+     OR NEW.signature             IS DISTINCT FROM OLD.signature
+     OR NEW.signature_key_version IS DISTINCT FROM OLD.signature_key_version
+     OR NEW.fiscal_engine         IS DISTINCT FROM OLD.fiscal_engine
+     OR NEW.source_invoice_id     IS DISTINCT FROM OLD.source_invoice_id
+  DO INSTEAD NOTHING;

@@ -21,6 +21,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../rbac/roles.enum';
 import { effectiveStoreId } from '../auth/store-scope';
+import { hideCostFor } from './product-visibility';
 import { localSeries } from '../common/device-series';
 import { TenantContext } from '../tenancy/tenant-context';
 import { FiscalEngineService } from '../fiscal-engine/fiscal-engine.service';
@@ -107,12 +108,12 @@ export class PosController {
   @ApiQuery({ name: 'q', required: false, description: 'Pesquisa: código/barras exatos, nome ou marca' })
   @ApiQuery({ name: 'limit', required: false, description: 'Página (máx. 5000). Sem limit devolve tudo (apps antigas).' })
   @ApiQuery({ name: 'offset', required: false })
-  listProducts(
+  async listProducts(
     @CurrentUser() user: JwtPayload,
     @Query('q') q?: string, @Query('limit') limit?: string, @Query('offset') offset?: string,
   ) {
     // O caixa vê o stock da SUA loja (stock por loja); gestor/admin sem loja vê o global.
-    return this.repo.listProducts(this.ctx.requireTenantSchema(), user.storeId ?? null, false, pageOpts(q, limit, offset));
+    return hideCostFor(user.role, await this.repo.listProducts(this.ctx.requireTenantSchema(), user.storeId ?? null, false, pageOpts(q, limit, offset)));
   }
 
   @Get('products/changes')
@@ -123,9 +124,9 @@ export class PosController {
     @Query('since') since?: string, @Query('after') after?: string, @Query('limit') limit?: string,
   ) {
     const lim = Math.min(Math.max(1, Number(limit) || 2000), 5000);
-    const items = await this.repo.listProducts(this.ctx.requireTenantSchema(), user.storeId ?? null, true, {
+    const items = hideCostFor(user.role, await this.repo.listProducts(this.ctx.requireTenantSchema(), user.storeId ?? null, true, {
       changesSince: since ?? '', afterId: after || undefined, limit: lim,
-    });
+    }));
     // Cursor com a precisão TOTAL do Postgres (microssegundos, em texto): em ms,
     // linhas gravadas no mesmo instante faziam o cursor voltar sempre ao início.
     const last = items[items.length - 1] as (typeof items)[number] & { updated_cursor?: string };
