@@ -1,5 +1,5 @@
 import { sellWithoutStock } from '../common/stock-policy';
-import { BadRequestException, ForbiddenException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
   AgtDocumentSigner,
@@ -936,7 +936,7 @@ export class InvoiceService {
       );
       const inv = rows[0];
       // Venda de outra loja: para um funcionário de loja é como se não existisse.
-      if (!inv) throw new BadRequestException('Documento não encontrado.');
+      if (!inv) throw new NotFoundException('Documento não encontrado.');
       const items = await tx.$queryRaw<{ product_code: string; description: string; quantity: string; gross_amount: string }[]>(
         Prisma.sql`SELECT product_code, description, quantity, gross_amount FROM invoice_items
                    WHERE invoice_id = ${id}::uuid ORDER BY line_number`,

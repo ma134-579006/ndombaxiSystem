@@ -1,5 +1,5 @@
 import { AsyncResource } from 'node:async_hooks';
-import { CallHandler, ExecutionContext, Injectable, Logger, NestInterceptor, ServiceUnavailableException } from '@nestjs/common';
+import { CallHandler, ConflictException, ExecutionContext, Injectable, Logger, NestInterceptor, ServiceUnavailableException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { Request, Response } from 'express';
 import { from, Observable, of } from 'rxjs';
@@ -50,6 +50,11 @@ export class IdempotencyInterceptor implements NestInterceptor {
           res.status(r.status);
           return of(r.body);
         }
+        if (r.kind === 'other') {
+          // AUD-008: o mesmo UUID foi usado noutra operação (outro método/rota). Nunca
+          // se devolve a resposta guardada de OUTRA operação, nem se executa esta.
+          throw new ConflictException('Este identificador de operação já foi usado noutra operação.');
+        }
         if (r.kind === 'busy') {
           // A MESMA operação ainda está a correr (o cliente desistiu de esperar e
           // reenviou da fila). 503 → o cliente volta a tentar mais tarde e recebe a
@@ -79,7 +84,7 @@ export class IdempotencyInterceptor implements NestInterceptor {
    */
   private async reserve(
     schema: string, opId: string, auth: JwtPayload | undefined, method: string, url: string,
-  ): Promise<{ kind: 'run' } | { kind: 'busy' } | { kind: 'done'; status: number; body: unknown }> {
+  ): Promise<{ kind: 'run' } | { kind: 'busy' } | { kind: 'other' } | { kind: 'done'; status: number; body: unknown }> {
     try {
       return await this.prisma.runInTenant(schema, async (tx) => {
         const ins = await tx.$queryRaw<{ op_id: string }[]>(
@@ -88,12 +93,16 @@ export class IdempotencyInterceptor implements NestInterceptor {
                      ON CONFLICT (op_id) DO NOTHING RETURNING op_id`,
         );
         if (ins.length) return { kind: 'run' as const };
-        const rows = await tx.$queryRaw<{ status: string; result: { status?: number; body?: unknown } | null; stale: boolean }[]>(
-          Prisma.sql`SELECT status, result, created_at < now() - interval '2 minutes' AS stale
+        const rows = await tx.$queryRaw<{ status: string; op: string | null; local_id: string | null; result: { status?: number; body?: unknown } | null; stale: boolean }[]>(
+          Prisma.sql`SELECT status, op, local_id, result, created_at < now() - interval '2 minutes' AS stale
                      FROM sync_operations WHERE op_id = ${opId}::uuid AND entity = 'http' FOR UPDATE`,
         );
         const r = rows[0];
         if (!r) return { kind: 'run' as const }; // op_id de outro tipo (vendas/sync) — segue como antes
+        // AUD-008: a resposta guardada só serve o reenvio da MESMA operação (método + rota).
+        // (Não se compara o utilizador: a fila da Caixa reenvia com o token do aparelho
+        // quando a sessão do operador expira — é a mesma operação, no mesmo tenant.)
+        if ((r.op ?? method) !== method || (r.local_id ?? url.slice(0, 200)) !== url.slice(0, 200)) return { kind: 'other' as const };
         if (r.result) return { kind: 'done' as const, status: r.result.status ?? 200, body: r.result.body ?? null };
         if (r.status === 'pending' && !r.stale) return { kind: 'busy' as const };
         await tx.$executeRaw(Prisma.sql`UPDATE sync_operations SET created_at = now() WHERE op_id = ${opId}::uuid`);
