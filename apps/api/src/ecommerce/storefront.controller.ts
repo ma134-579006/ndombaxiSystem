@@ -59,6 +59,13 @@ class ReviewDto {
 /** Códigos e contas de cliente: limite apertado por IP (trava adivinhar códigos e criar contas em massa). */
 const CUSTOMER_AUTH_THROTTLE = { default: { limit: Number(process.env.AUTH_RATE_LIMIT_PER_MIN) || 20, ttl: 60_000 } };
 
+/** Campos da encomenda que NÃO saem na rota pública de acompanhamento (AUD-004). */
+export const PRIVATE_ORDER_FIELDS = [
+  'customer_id', 'customer_email', 'customer_phone', 'customer_tax_id',
+  'geo_lat', 'geo_lng', 'geo_accuracy', 'geo_updated_at', 'geo_consent',
+  'admin_seen_at', 'admin_hidden_at', 'affiliate_customer_id', 'affiliate_code',
+] as const;
+
 /** Montra pública (sem autenticação). O tenant é resolvido pelo código da empresa. */
 @ApiTags('storefront')
 @Public()
@@ -596,7 +603,12 @@ export class StorefrontController {
   @ApiOperation({ summary: 'Consulta o estado de uma encomenda' })
   async track(@Param('code') code: string, @Param('orderId') orderId: string) {
     const tenant = await this.resolver.resolveByCode(code);
-    return this.orders.get(tenant.schema, orderId);
+    const order = (await this.orders.get(tenant.schema, orderId)) as Record<string, unknown>;
+    // AUD-004: esta rota é PÚBLICA (basta o id da encomenda, que circula em links).
+    // Devolvia email, telefone, NIF e as coordenadas GPS do cliente e campos internos
+    // da loja. O ecrã de acompanhamento só precisa do estado, artigos e totais.
+    for (const k of PRIVATE_ORDER_FIELDS) delete order[k];
+    return order;
   }
 
   @Get('orders/:orderId/invoice')
