@@ -162,7 +162,8 @@ export class AgentToolsService {
         }
         case 'procurar_produto': return await this.procurarProduto(schema, String(args?.texto ?? ''), roleHasAtLeast(actor.role as Role, Role.STORE_MANAGER));
         case 'encomendas_online': return await this.encomendas(schema, days || 7);
-        case 'turnos_caixa': return await this.turnos(schema, days || 7);
+        // Gerente de loja e abaixo: só a SUA loja (como no painel); regional/administrador: todas.
+        case 'turnos_caixa': return await this.turnos(schema, days || 7, !roleHasAtLeast(actor.role as Role, Role.REGIONAL_MANAGER) ? actor.storeId ?? null : null);
         case 'promocoes_ativas': return await this.promocoes(schema);
         case 'contas_receber': return await this.receber(schema);
         case 'video_tutorial': {
@@ -284,14 +285,15 @@ export class AgentToolsService {
     return { result: `ENCOMENDAS (${dias} dias) por estado: ` + by.map((b) => `${b.status}: ${b.n} (${fmtKz(b.total)})`).join(' · ') + '\nÚltimas: ' + last.map((l) => `${l.order_number} ${l.customer_name ?? ''} ${l.status} ${fmtKz(l.gross_total)} (${new Date(l.created_at).toLocaleString('pt-PT')})`).join(' | ') };
   }
 
-  private async turnos(schema: string, dias: number): Promise<ToolOutcome> {
+  private async turnos(schema: string, dias: number, storeId: string | null): Promise<ToolOutcome> {
+    const only = storeId ? Prisma.sql`AND c.store_id = ${storeId}::uuid` : Prisma.empty;
     const open = await this.q<{ register_code: string | null; opened_by_name: string | null; opened_at: Date; store: string | null }>(schema, Prisma.sql`
       SELECT c.register_code, c.opened_by_name, c.opened_at, s.name AS store FROM cash_sessions c LEFT JOIN stores s ON s.id = c.store_id
-      WHERE c.closed_at IS NULL ORDER BY c.opened_at DESC LIMIT 10`).catch(() => []);
+      WHERE c.closed_at IS NULL ${only} ORDER BY c.opened_at DESC LIMIT 10`).catch(() => []);
     const closed = await this.q<{ opened_by_name: string | null; closed_at: Date; expected_cash: number | null; counted_cash: number | null; difference: number | null; total_sales: number | null; store: string | null }>(schema, Prisma.sql`
       SELECT c.opened_by_name, c.closed_at, c.expected_cash::float, c.counted_cash::float, c.difference::float, c.total_sales::float, s.name AS store
       FROM cash_sessions c LEFT JOIN stores s ON s.id = c.store_id
-      WHERE c.closed_at > now() - (${dias} || ' days')::interval ORDER BY ABS(COALESCE(c.difference,0)) DESC, c.closed_at DESC LIMIT 10`).catch(() => []);
+      WHERE c.closed_at > now() - (${dias} || ' days')::interval ${only} ORDER BY ABS(COALESCE(c.difference,0)) DESC, c.closed_at DESC LIMIT 10`).catch(() => []);
     const parts = [`Caixas ABERTOS agora: ${open.length ? open.map((o) => `${o.register_code ?? 'caixa'} (${o.store ?? '—'}) por ${o.opened_by_name ?? '—'} desde ${new Date(o.opened_at).toLocaleString('pt-PT')}`).join(' · ') : 'nenhum'}`];
     if (closed.length) parts.push(`Fechos (${dias} dias, maiores diferenças primeiro): ` + closed.map((c) => `${c.opened_by_name ?? '—'} ${c.store ?? ''} ${new Date(c.closed_at).toLocaleDateString('pt-PT')}: vendas ${fmtKz(c.total_sales ?? 0)}, esperado ${fmtKz(c.expected_cash ?? 0)}, contado ${fmtKz(c.counted_cash ?? 0)}, diferença ${fmtKz(c.difference ?? 0)}`).join(' | '));
     return { result: parts.join('\n') };

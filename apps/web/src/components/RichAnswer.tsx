@@ -47,12 +47,12 @@ export function parseAnswer(text: string): Block[] {
   return out;
 }
 
-/** **negrito**, `código` e ligações https:// (clicáveis, nova aba) dentro de uma linha. */
+/** **negrito**, `código` e ligações do LPS Vendas (https://…lpsvendas.com.de, nova aba) dentro de uma linha; outras ficam texto. */
 export function inline(text: string): React.ReactNode {
   return text.split(/(\*\*[^*]+\*\*|`[^`]+`|https:\/\/[^\s<>()]+[^\s<>().,;:!?»"'])/g).map((p, i) => {
     if (p.startsWith('**') && p.endsWith('**') && p.length > 4) return <strong key={i}>{p.slice(2, -2)}</strong>;
     if (p.startsWith('`') && p.endsWith('`') && p.length > 2) return <code key={i}>{p.slice(1, -1)}</code>;
-    if (p.startsWith('https://')) return <a key={i} className="ra-link" href={p} target="_blank" rel="noopener noreferrer">{p.replace(/^https:\/\//, '')}</a>;
+    if (p.startsWith('https://') && /^https:\/\/([a-z0-9-]+\.)*lpsvendas\.com\.de(\/|#|$)/i.test(p)) return <a key={i} className="ra-link" href={p} target="_blank" rel="noopener noreferrer">{p.replace(/^https:\/\//, '')}</a>;
     return <React.Fragment key={i}>{p}</React.Fragment>;
   });
 }
