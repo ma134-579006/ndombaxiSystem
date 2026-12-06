@@ -733,7 +733,9 @@ export class InvoiceService {
             allowNegative: shared || input.offline === true || noStockOk,
           });
           // AUD-002: a venda offline não pode ser recusada (já foi feita ao cliente),
-          // mas o stock que fica negativo SÓ por ela vai para o gerente rever.
+          // mas uma venda sem stock que a cobrisse (saldo negativo depois dela) vai
+          // para o gerente rever. De propósito também quando o saldo JÁ era negativo:
+          // essa venda também não tinha stock. O alerta agrupa por operador (sem ruído).
           if (input.offline === true && !shared && !noStockOk && balanceAfter < 0) {
             offlineNegative.push({ productId: product.id, name: product.name, storeId: lineStore,
               quantity: line.quantity, balanceAfter });
@@ -796,12 +798,13 @@ export class InvoiceService {
       //  - venda sem turno aberto do operador → o dinheiro não entrou em nenhum fecho;
       //  - stock que ficou negativo por causa da venda.
       if (input.offline === true) {
+        // Sem operador identificado também conta como «sem turno» (é o caso mais suspeito).
         const hadShift = !!(input.cashierId && (await tx.$queryRaw<{ id: string }[]>(
           Prisma.sql`SELECT id FROM cash_sessions WHERE status = 'OPEN' AND opened_by = ${input.cashierId}::uuid LIMIT 1`,
         ))[0]);
-        if (!hadShift && input.cashierId && !input.allowAnyOpenSession) {
+        if (!hadShift && !input.allowAnyOpenSession) {
           await this.audit.recordInTx(tx, {
-            actorId: input.cashierId, actorName: input.cashierName ?? null,
+            actorId: input.cashierId ?? null, actorName: input.cashierName ?? null,
             action: 'OFFLINE_SALE_NO_SHIFT', entity: 'invoice', entityId: invoiceId,
             details: { number, grossTotal: totals.grossTotal, paymentType: input.paymentType ?? 'CASH' },
           });
