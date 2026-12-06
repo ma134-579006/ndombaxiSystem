@@ -6,7 +6,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../rbac/roles.enum';
 import { TenantContext } from '../tenancy/tenant-context';
-import { assertOwnStore, effectiveStoreId } from '../auth/store-scope';
+import { assertOwnStore, effectiveStoreId, storeScopeOf } from '../auth/store-scope';
 import { CashboxService } from './cashbox.service';
 import { InventoryService } from './inventory.service';
 import { TenantAuditService } from './tenant-audit.service';
@@ -147,8 +147,9 @@ export class InventoryController {
 
   @Get('counts')
   @ApiOperation({ summary: 'Lista folhas de contagem de inventário' })
-  listCounts() {
-    return this.inv.listCounts(this.ctx.requireTenantSchema());
+  listCounts(@CurrentUser() u: JwtPayload) {
+    // Gerente de loja: só as contagens da sua loja (revisão #363).
+    return this.inv.listCounts(this.ctx.requireTenantSchema(), storeScopeOf(u));
   }
 
   @Post('counts')
@@ -160,7 +161,8 @@ export class InventoryController {
 
   @Get('counts/:id')
   @ApiOperation({ summary: 'Detalhe de uma contagem (itens + diferenças)' })
-  getCount(@Param('id') id: string) {
+  async getCount(@Param('id') id: string, @CurrentUser() u: JwtPayload) {
+    await this.assertCountStore(id, u);
     return this.inv.getCount(this.ctx.requireTenantSchema(), id);
   }
 
@@ -191,8 +193,8 @@ export class InventoryController {
 
   @Get('batches/expiring')
   @ApiOperation({ summary: 'Lotes a expirar (validade próxima)' })
-  expiring(@Query('days') days?: string) {
-    return this.inv.expiring(this.ctx.requireTenantSchema(), days ? Number(days) : 30);
+  expiring(@Query('days') days?: string, @CurrentUser() u?: JwtPayload) {
+    return this.inv.expiring(this.ctx.requireTenantSchema(), days ? Number(days) : 30, u ? storeScopeOf(u) : undefined);
   }
 
   @Post('transfer')

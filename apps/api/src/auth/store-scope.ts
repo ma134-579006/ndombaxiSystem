@@ -23,9 +23,22 @@ export function effectiveStoreId(user: JwtPayload | undefined, requested?: strin
  * Gerente/supervisor de UMA loja só mexe no stock da sua loja (acertos, entradas,
  * quebras, contagens, lotes e transferências a partir dela). Regional e acima: sem restrição.
  */
-export function assertOwnStore(user: JwtPayload, storeId: string | null | undefined): void {
+export function assertOwnStore(
+  user: JwtPayload, storeId: string | null | undefined, opts: { allowShared?: boolean } = {},
+): void {
   const papeisDeLoja = ['STORE_MANAGER', 'SHIFT_SUPERVISOR', 'CASHIER', 'ATTENDANT'];
-  if (user?.storeId && papeisDeLoja.includes(String(user.role)) && storeId && storeId !== 'ALL' && storeId !== user.storeId) {
+  // Sem loja atribuída (empresa de uma só loja): sem restrição, como em effectiveStoreId.
+  if (!user?.storeId || !papeisDeLoja.includes(String(user.role))) return;
+  // Falha FECHADA (revisão #363): loja em falta conta como «outra loja».
+  // «ALL» (stock partilhado) só numa ENTRADA de stock, onde é uma opção do ecrã.
+  if (storeId === 'ALL' && opts.allowShared) return;
+  if (!storeId || storeId !== user.storeId) {
     throw new ForbiddenException('Só pode movimentar o stock da sua loja.');
   }
+}
+
+/** Loja a que um papel de loja fica limitado nas leituras de stock (undefined = sem limite). */
+export function storeScopeOf(user: JwtPayload): string | undefined {
+  const papeisDeLoja = ['STORE_MANAGER', 'SHIFT_SUPERVISOR', 'CASHIER', 'ATTENDANT'];
+  return user?.storeId && papeisDeLoja.includes(String(user.role)) ? user.storeId : undefined;
 }

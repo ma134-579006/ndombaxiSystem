@@ -156,7 +156,7 @@ export class ErpController {
   @Roles(Role.STORE_MANAGER)
   @ApiOperation({ summary: 'Entrada de stock em lote (actualiza custo e preço; lucro automático)' })
   stockEntry(@Body() dto: StockEntryDto, @CurrentUser() user: JwtPayload) {
-    assertOwnStore(user, dto.warehouseId);
+    assertOwnStore(user, dto.warehouseId, { allowShared: true }); // «Todas as lojas» = entrada no stock partilhado
     return this.stock.stockEntry(this.ctx.requireTenantSchema(), {
       productId: dto.productId,
       warehouseId: dto.warehouseId,
