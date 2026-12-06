@@ -1321,6 +1321,10 @@ export interface AgentEvent {
   imageBase64?: string;
   guideUrl?: string;
   waLink?: string;
+  /** secção do painel a abrir */
+  navTo?: string;
+  navLabel?: string;
+  videoUrl?: string;
 }
 
 /** Cliente do tenant (tabela customers — partilhada com o caixa). */
@@ -1434,9 +1438,9 @@ export interface ServicesDashboard {
 }
 
 // ── Publicidade do LPS Kwanza (Super Admin) ──────────────────
-export type KwanzaAdSlot = 'HERO' | 'MAIN' | 'MID';
-export interface KwanzaAdInput { slot: KwanzaAdSlot; title: string; subtitle: string; buttonLabel: string; link: string; tone: string; sortOrder: number; active: boolean; image?: string }
-export interface KwanzaAdRow extends Omit<KwanzaAdInput, 'image'> { id: string; image: string | null }
+export type KwanzaAdSlot = 'HERO' | 'MAIN' | 'MID' | 'VIDEO';
+export interface KwanzaAdInput { slot: KwanzaAdSlot; title: string; subtitle: string; buttonLabel: string; link: string; tone: string; sortOrder: number; active: boolean; image?: string; video?: string }
+export interface KwanzaAdRow extends Omit<KwanzaAdInput, 'image' | 'video'> { id: string; image: string | null; video: string | null }
 
 export interface MediaStorageView {
   enabled: boolean; accountId: string; bucket: string; publicBase: string; accessKeyId: string; hasSecret: boolean; objects: number; bytes: number; pending: number;

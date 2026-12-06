@@ -140,7 +140,7 @@ export interface KBanner {
 export const banners = () => request<KBanner[]>('GET', '/kwanza/banners');
 
 /** Publicidade do próprio LPS Kwanza (Super Admin). */
-export interface PlatformAd { id: string; slot: 'HERO' | 'MAIN' | 'MID'; title: string; subtitle: string; buttonLabel: string; link: string; tone: string; image: string | null }
+export interface PlatformAd { id: string; slot: 'HERO' | 'MAIN' | 'MID' | 'VIDEO'; title: string; subtitle: string; buttonLabel: string; link: string; tone: string; image: string | null; video?: string | null }
 export const platformAds = () => request<PlatformAd[]>('GET', '/kwanza/ads');
 
 export type NifCheck = { found: true; nif: string; name: string; email: string | null; active: boolean } | { found: false; reason: 'INVALID' | 'NOT_FOUND' | 'UNAVAILABLE'; message: string };

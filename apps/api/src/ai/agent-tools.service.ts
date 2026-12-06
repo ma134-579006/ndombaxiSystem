@@ -9,6 +9,7 @@ import { IntegrationsService } from '../integrations/integrations.service';
 import { IvaCode } from '@nexus/agt-xml';
 import { PosRepository } from '../pos/pos.repository';
 import { AiConfigService } from './ai-config.service';
+import { PANEL_SECTIONS, sectionByKey, canSee } from './system-knowledge';
 
 /**
  * FERRAMENTAS do agente IA do gestor — operam sobre os dados REAIS da empresa
@@ -28,6 +29,11 @@ export interface ToolDef {
 
 export interface ToolFile { kind: 'xlsx' | 'pdf' | 'png'; name: string; base64: string; mime: string }
 export interface ToolOutcome {
+  /** secção do painel a abrir (ferramenta abrir_pagina) */
+  navTo?: string;
+  navLabel?: string;
+  /** vídeo tutorial (Cloudflare R2) para ver no chat */
+  videoUrl?: string;
   /** resumo textual para o modelo continuar a raciocinar */
   result: string;
   /** anexos para o frontend (ficheiros, imagens, guia, link whatsapp) */
@@ -71,6 +77,9 @@ export class AgentToolsService {
     listar_funcionarios: Role.COMPANY_ADMIN, listar_clientes: Role.STORE_MANAGER, mapa_iva: Role.STORE_MANAGER,
     atualizar_preco_produto: Role.STORE_MANAGER, criar_cliente: Role.CASHIER, criar_produto: Role.STORE_MANAGER,
     criar_despesa: Role.STORE_MANAGER, ajustar_stock_minimo: Role.STORE_MANAGER, enviar_whatsapp: Role.STORE_MANAGER,
+    // Mesmo nível do menu do painel (App.tsx): o agente nunca mostra mais do que o utilizador veria no ecrã.
+    procurar_produto: Role.CASHIER, encomendas_online: Role.SHIFT_SUPERVISOR, turnos_caixa: Role.SHIFT_SUPERVISOR,
+    promocoes_ativas: Role.STORE_MANAGER, contas_receber: Role.REGIONAL_MANAGER, abrir_pagina: Role.ATTENDANT, video_tutorial: Role.ATTENDANT,
   };
 
   /** Pode este papel usar esta ferramenta? (desconhecido = só administrador) */
@@ -99,6 +108,13 @@ export class AgentToolsService {
       { name: 'listar_funcionarios', description: 'Lista funcionários (nome, função, telefone, salário).', parameters: { type: 'object', properties: {} } },
       { name: 'listar_clientes', description: 'Lista clientes registados (nome, telefone, email).', parameters: { type: 'object', properties: { limite: num('Default 30.') } } },
       { name: 'mapa_iva', description: 'Mapa de IVA do mês (base e imposto por taxa) — alinhado à AGT.', parameters: { type: 'object', properties: { ano: num('Ano (ex.: 2026)'), mes: num('Mês 1-12') } } },
+      { name: 'procurar_produto', description: 'Procura produtos por nome, código ou código de barras: preço, stock total e por loja (o custo só para gerentes). Usa quando perguntarem «quanto custa», «há stock de», «onde está».', parameters: { type: 'object', properties: { texto: str('Nome, código ou código de barras') }, required: ['texto'] } },
+      { name: 'encomendas_online', description: 'Encomendas da loja online / LPS Kwanza: pendentes, por estado, valores e clientes.', parameters: { type: 'object', properties: { dias: num('Período em dias. Default 7.') } } },
+      { name: 'turnos_caixa', description: 'Turnos de caixa: abertos agora e fechos recentes com diferenças (esperado vs contado), operador e loja.', parameters: { type: 'object', properties: { dias: num('Período em dias. Default 7.') } } },
+      { name: 'promocoes_ativas', description: 'Promoções ativas agora (tipo, desconto, período).', parameters: { type: 'object', properties: {} } },
+      { name: 'contas_receber', description: 'Conta corrente: dívidas dos clientes em aberto e vencidas.', parameters: { type: 'object', properties: {} } },
+      { name: 'abrir_pagina', description: 'ABRE no painel a página certa para o utilizador (botão «Abrir»). Usa sempre que ensinares a fazer algo numa página, ou quando pedirem «leva-me a…».', parameters: { type: 'object', properties: { pagina: { type: 'string', enum: PANEL_SECTIONS.map((x) => x.key), description: 'Secção do painel' } }, required: ['pagina'] } },
+      { name: 'video_tutorial', description: 'Mostra no chat o VÍDEO TUTORIAL oficial (como criar conta no LPS Kwanza) e a ligação para partilhar. Usa quando perguntarem como se registar/associar no LPS Kwanza ou pedirem um vídeo.', parameters: { type: 'object', properties: {} } },
       // ── escrita RESTRITA (nunca elimina; tudo auditado) ──
       { name: 'atualizar_preco_produto', description: 'ALTERA o preço de venda de um produto (não elimina nada; fica auditado). Confirma sempre com o gestor antes de usar.', parameters: { type: 'object', properties: { produto: str('Nome ou código do produto'), novo_preco: num('Novo preço de venda em Kz (sem IVA)') }, required: ['produto', 'novo_preco'] } },
       { name: 'criar_cliente', description: 'Cria um cliente novo (auditado).', parameters: { type: 'object', properties: { nome: str('Nome'), telefone: str('Telefone (opcional)'), email: str('Email (opcional)') }, required: ['nome'] } },
@@ -143,6 +159,21 @@ export class AgentToolsService {
         case 'mostrar_guia': {
           const g = GUIDES[String(args?.nome ?? '')];
           return g ? { result: `Guia visual anexado (${args?.nome}).`, guideUrl: g } : { result: 'Guia desconhecido.' };
+        }
+        case 'procurar_produto': return await this.procurarProduto(schema, String(args?.texto ?? ''), roleHasAtLeast(actor.role as Role, Role.STORE_MANAGER));
+        case 'encomendas_online': return await this.encomendas(schema, days || 7);
+        case 'turnos_caixa': return await this.turnos(schema, days || 7);
+        case 'promocoes_ativas': return await this.promocoes(schema);
+        case 'contas_receber': return await this.receber(schema);
+        case 'video_tutorial': {
+          const ad = await this.prisma.kwanzaPlatformAd.findFirst({ where: { slot: 'VIDEO', active: true, NOT: { videoUrl: '' } }, orderBy: { sortOrder: 'asc' }, select: { title: true, videoUrl: true } });
+          return ad ? { result: `Vídeo «${ad.title}» mostrado no chat. Ligação para partilhar: https://loja.lpsvendas.com.de/kwanza#/tutorial`, videoUrl: ad.videoUrl } : { result: 'Ainda não há vídeo tutorial publicado. Explica os passos por texto.' };
+        }
+        case 'abrir_pagina': {
+          const sec = sectionByKey(String(args?.pagina ?? ''));
+          if (!sec) return { result: 'Página desconhecida.' };
+          if (!canSee(actor.role, sec)) return { result: `Sem acesso: «${sec.path}» não está disponível para este utilizador. Explica quem pode (administrador/gerente).` };
+          return { result: `Botão «Abrir ${sec.path}» mostrado ao utilizador.`, navTo: sec.key, navLabel: sec.path };
         }
         case 'enviar_whatsapp': return await this.whatsapp(schema, actor, String(args?.para ?? ''), String(args?.mensagem ?? ''));
         default: return { result: `Ferramenta desconhecida: ${name}` };
@@ -226,6 +257,60 @@ export class AgentToolsService {
         AND created_at > now() - (${dias} || ' days')::interval`).catch(() => [{ n: 0 }]);
     if (ajustes[0]?.n > 3) findings.push(`📤 ${ajustes[0].n} saídas de stock manuais sem venda associada — confirmar justificativos (transferências/baixas)`);
     return { result: findings.length ? `ANÁLISE ANTI-FRAUDE (${dias} dias) — ${findings.length} indício(s):\n` + findings.join('\n') : `Sem indícios de fraude/quebras nos últimos ${dias} dias: cancelamentos normais, fechos de caixa certos, sem stock negativo nem vendas fora de horas. ✅` };
+  }
+
+  private async procurarProduto(schema: string, texto: string, verCusto: boolean): Promise<ToolOutcome> {
+    const t = texto.trim().slice(0, 80);
+    if (!t) return { result: 'Indica o nome, código ou código de barras.' };
+    const rows = await this.q<{ id: string; name: string; code: string | null; unit_price: number; cost_price: number | null; stock: number; lojas: string | null }>(schema, Prisma.sql`
+      SELECT p.id, p.name, p.code, p.unit_price::float, p.cost_price::float,
+             COALESCE((SELECT SUM(si.quantity) FROM stock_items si WHERE si.product_id = p.id), p.stock_qty, 0)::float AS stock,
+             (SELECT string_agg(s.name || ': ' || si.quantity::float, ', ') FROM stock_items si JOIN stores s ON s.id = si.warehouse_id WHERE si.product_id = p.id) AS lojas
+      FROM products p
+      WHERE p.is_active = TRUE AND (p.code = ${t} OR p.barcode = ${t} OR p.name ILIKE ${'%' + t + '%'})
+      ORDER BY (LOWER(p.name) = LOWER(${t})) DESC, p.name LIMIT 8`);
+    if (!rows.length) return { result: `Nenhum produto ativo encontrado para «${t}».` };
+    return { result: 'PRODUTOS:\n' + rows.map((r) => `• ${r.name}${r.code ? ` [${r.code}]` : ''} — ${fmtKz(r.unit_price)}${verCusto && r.cost_price ? ` (custo ${fmtKz(r.cost_price)})` : ''} · stock ${r.stock}${r.lojas ? ` (${r.lojas})` : ''}`).join('\n') };
+  }
+
+  private async encomendas(schema: string, dias: number): Promise<ToolOutcome> {
+    const by = await this.q<{ status: string; n: number; total: number }>(schema, Prisma.sql`
+      SELECT status, COUNT(*)::int AS n, COALESCE(SUM(gross_total),0)::float AS total FROM web_orders
+      WHERE created_at > now() - (${dias} || ' days')::interval GROUP BY status ORDER BY n DESC`).catch(() => []);
+    const last = await this.q<{ order_number: string; customer_name: string | null; status: string; gross_total: number; created_at: Date }>(schema, Prisma.sql`
+      SELECT order_number, customer_name, status, gross_total::float, created_at FROM web_orders
+      WHERE created_at > now() - (${dias} || ' days')::interval ORDER BY created_at DESC LIMIT 8`).catch(() => []);
+    if (!by.length) return { result: `Sem encomendas online nos últimos ${dias} dias.` };
+    return { result: `ENCOMENDAS (${dias} dias) por estado: ` + by.map((b) => `${b.status}: ${b.n} (${fmtKz(b.total)})`).join(' · ') + '\nÚltimas: ' + last.map((l) => `${l.order_number} ${l.customer_name ?? ''} ${l.status} ${fmtKz(l.gross_total)} (${new Date(l.created_at).toLocaleString('pt-PT')})`).join(' | ') };
+  }
+
+  private async turnos(schema: string, dias: number): Promise<ToolOutcome> {
+    const open = await this.q<{ register_code: string | null; opened_by_name: string | null; opened_at: Date; store: string | null }>(schema, Prisma.sql`
+      SELECT c.register_code, c.opened_by_name, c.opened_at, s.name AS store FROM cash_sessions c LEFT JOIN stores s ON s.id = c.store_id
+      WHERE c.closed_at IS NULL ORDER BY c.opened_at DESC LIMIT 10`).catch(() => []);
+    const closed = await this.q<{ opened_by_name: string | null; closed_at: Date; expected_cash: number | null; counted_cash: number | null; difference: number | null; total_sales: number | null; store: string | null }>(schema, Prisma.sql`
+      SELECT c.opened_by_name, c.closed_at, c.expected_cash::float, c.counted_cash::float, c.difference::float, c.total_sales::float, s.name AS store
+      FROM cash_sessions c LEFT JOIN stores s ON s.id = c.store_id
+      WHERE c.closed_at > now() - (${dias} || ' days')::interval ORDER BY ABS(COALESCE(c.difference,0)) DESC, c.closed_at DESC LIMIT 10`).catch(() => []);
+    const parts = [`Caixas ABERTOS agora: ${open.length ? open.map((o) => `${o.register_code ?? 'caixa'} (${o.store ?? '—'}) por ${o.opened_by_name ?? '—'} desde ${new Date(o.opened_at).toLocaleString('pt-PT')}`).join(' · ') : 'nenhum'}`];
+    if (closed.length) parts.push(`Fechos (${dias} dias, maiores diferenças primeiro): ` + closed.map((c) => `${c.opened_by_name ?? '—'} ${c.store ?? ''} ${new Date(c.closed_at).toLocaleDateString('pt-PT')}: vendas ${fmtKz(c.total_sales ?? 0)}, esperado ${fmtKz(c.expected_cash ?? 0)}, contado ${fmtKz(c.counted_cash ?? 0)}, diferença ${fmtKz(c.difference ?? 0)}`).join(' | '));
+    return { result: parts.join('\n') };
+  }
+
+  private async promocoes(schema: string): Promise<ToolOutcome> {
+    const rows = await this.q<{ name: string; type: string; percent: number | null; amount: number | null; ends_at: Date | null }>(schema, Prisma.sql`
+      SELECT name, type, percent::float, amount::float, ends_at FROM promotions
+      WHERE is_active = TRUE AND (starts_at IS NULL OR starts_at <= now()) AND (ends_at IS NULL OR ends_at >= now()) ORDER BY priority DESC NULLS LAST, name LIMIT 20`).catch(() => []);
+    return { result: rows.length ? 'PROMOÇÕES ATIVAS: ' + rows.map((r) => `${r.name} (${r.type}${r.percent ? ` ${r.percent}%` : ''}${r.amount ? ` ${fmtKz(r.amount)}` : ''}${r.ends_at ? ` até ${new Date(r.ends_at).toLocaleDateString('pt-PT')}` : ''})`).join(' · ') : 'Não há promoções ativas agora.' };
+  }
+
+  private async receber(schema: string): Promise<ToolOutcome> {
+    const rows = await this.q<{ customer_name: string | null; due: number; vencido: boolean; due_date: Date | null }>(schema, Prisma.sql`
+      SELECT customer_name, (original_amount - COALESCE(paid_amount,0))::float AS due, (due_date IS NOT NULL AND due_date < now()) AS vencido, due_date
+      FROM receivables WHERE (original_amount - COALESCE(paid_amount,0)) > 0 ORDER BY vencido DESC, due DESC LIMIT 15`).catch(() => []);
+    if (!rows.length) return { result: 'Sem dívidas de clientes em aberto. ✅' };
+    const total = rows.reduce((a, r) => a + r.due, 0);
+    return { result: `CONTA CORRENTE (top ${rows.length}, ${fmtKz(total)}): ` + rows.map((r) => `${r.customer_name ?? '—'} ${fmtKz(r.due)}${r.vencido ? ' VENCIDA' : ''}${r.due_date ? ` (venc. ${new Date(r.due_date).toLocaleDateString('pt-PT')})` : ''}`).join(' · ') };
   }
 
   private async stockCritico(schema: string): Promise<ToolOutcome> {

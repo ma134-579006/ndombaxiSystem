@@ -1,10 +1,55 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { Agent, request as httpsRequest } from 'node:https';
+import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
 import { rootCertificates } from 'node:tls';
 import { DIGICERT_G2_TLS_RSA_SHA256_2020_CA1 } from './minfin-ca';
 
+/**
+ * DNS À PROVA DE FALHAS para *.minfin.gov.ao. Em 06/12/2026 os servidores de nomes das Finanças deixaram de
+ * responder (SERVFAIL no mundo inteiro): sem DNS o registo dizia «as Finanças não respondem» mesmo quando os
+ * servidores web estavam de pé. Ordem: DNS do sistema → DNS-over-HTTPS (Cloudflare/Google, que servem a
+ * última resposta conhecida) → último IP que funcionou → IPs conhecidos. O TLS continua a validar o nome
+ * (SNI + certificado), por isso um IP errado nunca é aceite.
+ */
+const KNOWN_IPS: Record<string, string> = {
+  'invoice.minfin.gov.ao': '80.88.9.4',
+  'portaldocontribuinte.minfin.gov.ao': '80.88.9.120',
+};
+const lastGood = new Map<string, string>();
+
+async function dohResolve(host: string): Promise<string | null> {
+  const urls = [
+    `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(host)}&type=A`,
+    `https://dns.google/resolve?name=${encodeURIComponent(host)}&type=A`,
+  ];
+  for (const u of urls) {
+    try {
+      const r = await fetch(u, { headers: { accept: 'application/dns-json' }, signal: AbortSignal.timeout(2500) });
+      const j = (await r.json()) as { Answer?: { type: number; data: string }[] };
+      const a = j.Answer?.filter((x) => x.type === 1).pop()?.data;
+      if (a && /^\d{1,3}(\.\d{1,3}){3}$/.test(a)) return a;
+    } catch { /* tenta o seguinte */ }
+  }
+  return null;
+}
+
+type LookupCb = (err: NodeJS.ErrnoException | null, address: string | LookupAddress[], family?: number) => void;
+/** `lookup` do agente HTTPS (net.connect): mesmo contrato do dns.lookup, com as reservas acima. */
+export function minfinLookup(host: string, opts: { all?: boolean } | number | undefined, cb: LookupCb): void {
+  const all = typeof opts === 'object' && !!opts?.all;
+  const done = (ip: string) => { lastGood.set(host, ip); all ? cb(null, [{ address: ip, family: 4 }]) : cb(null, ip, 4); };
+  dnsLookup(host, { family: 4 }, (err, address) => {
+    if (!err && address) { done(address); return; }
+    void dohResolve(host).then((ip) => {
+      const fb = ip ?? lastGood.get(host) ?? KNOWN_IPS[host];
+      if (fb) done(fb);
+      else cb(err ?? Object.assign(new Error(`DNS sem resposta para ${host}`), { code: 'ENOTFOUND' }), all ? [] : '');
+    });
+  });
+}
+
 /** HTTPS para as Finanças: raízes normais + o intermediário que os servidores delas não enviam (ver minfin-ca.ts). */
-const minfinAgent = new Agent({ ca: [...rootCertificates, DIGICERT_G2_TLS_RSA_SHA256_2020_CA1], keepAlive: false });
+const minfinAgent = new Agent({ ca: [...rootCertificates, DIGICERT_G2_TLS_RSA_SHA256_2020_CA1], keepAlive: false, lookup: minfinLookup as never });
 interface MinfinRes { status: number; text: string; cookies: string[] }
 /** Pedido HTTPS a *.minfin.gov.ao (só estes anfitriões), com prazo. Exportado para testes. */
 export function minfinFetch(url: string, opts: { method?: 'GET' | 'POST'; headers?: Record<string, string>; body?: string; timeoutMs: number }): Promise<MinfinRes> {
@@ -71,6 +116,11 @@ export class NifLookupService {
   private readonly cache = new Map<string, { at: number; r: NifResult }>();
   /** Serviço principal em baixo há pouco → nos 5 min seguintes vai direto à reserva (resposta rápida). */
   private primaryDown = 0;
+  /** Portal também em baixo → respostas imediatas (sem 10 s de espera) até voltar a tentar. */
+  private portalDown = 0;
+
+  /** As duas fontes das Finanças estão em baixo neste momento? (o re-verificador espera que voltem) */
+  isDown(): boolean { return this.primaryDown > Date.now() && this.portalDown > Date.now(); }
 
   async lookup(raw: string): Promise<NifResult> {
     const nif = cleanNif(raw);
@@ -104,6 +154,7 @@ export class NifLookupService {
   }
 
   private async viaPortal(nif: string): Promise<NifResult> {
+    if (this.portalDown > Date.now()) return { found: false, reason: 'UNAVAILABLE' };
     try {
       const page = await minfinFetch(`${PORTAL}/consultar-nif-do-contribuinte`, { timeoutMs: 10_000 });
       if (page.status !== 200) return { found: false, reason: 'UNAVAILABLE' };
@@ -122,8 +173,10 @@ export class NifLookupService {
         method: 'POST', body: body.toString(), timeoutMs: 12_000,
         headers: { 'content-type': 'application/x-www-form-urlencoded; charset=UTF-8', 'faces-request': 'partial/ajax', 'x-requested-with': 'XMLHttpRequest', ...(cookie ? { cookie } : {}) },
       });
+      if (res.status >= 500) this.portalDown = Date.now() + 2 * 60_000;
       return res.status === 200 ? parsePortal(nif, res.text) : { found: false, reason: 'UNAVAILABLE' };
     } catch (e) {
+      this.portalDown = Date.now() + 2 * 60_000;
       this.log.warn(`Portal do Contribuinte indisponível: ${e instanceof Error ? e.message : 'erro'}`);
       return { found: false, reason: 'UNAVAILABLE' };
     }

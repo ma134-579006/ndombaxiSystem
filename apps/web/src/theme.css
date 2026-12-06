@@ -1328,6 +1328,16 @@ button, .btn, .chip, .tab, .nav button { -webkit-tap-highlight-color: transparen
   cursor: zoom-in; background: #fff; }
 .agent-wa { display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 999px;
   background: #16a34a; color: #fff; font-weight: 800; font-size: 13.5px; text-decoration: none; box-shadow: 0 8px 20px -8px #16a34a; }
+/* Botão «Abrir <página>» do agente: leva o utilizador à secção certa do painel. */
+.agent-go { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; margin-top: 8px; padding: 10px 16px;
+  border: 0; border-radius: var(--nx-radius-full, 999px); background: var(--nx-brand-600, #1d4ed8); color: #fff;
+  font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; text-align: left;
+  box-shadow: var(--nx-shadow-1, 0 6px 16px -8px rgba(0,0,0,.4)); transition: background var(--nx-dur-micro, .15s) var(--nx-ease-out, ease); }
+/* Vídeo tutorial no chat (Cloudflare R2), na vertical como foi gravado. */
+.agent-video { display: block; width: 100%; max-width: 260px; max-height: 460px; margin-top: 8px; border-radius: 16px; background: #000; }
+.agent-go strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.agent-go:hover { background: var(--nx-brand-700, #1e40af); }
+.agent-go:focus-visible { outline: 3px solid var(--nx-brand-500, #3b82f6); outline-offset: 2px; }
 
 /* compositor */
 .agent-composer-wrap { flex: none; padding: 8px 6px calc(10px + env(safe-area-inset-bottom, 0px)); }

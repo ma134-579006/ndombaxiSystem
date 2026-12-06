@@ -67,7 +67,7 @@ export class KwanzaPublicController {
   async nif(@Body() d: NifDto) {
     const r = await this.nifs.lookup(d.nif);
     if (r.found) return { found: true, nif: r.info.nif, name: r.info.name, email: r.info.email, active: r.info.active };
-    return { found: false, reason: r.reason, message: r.reason === 'INVALID' ? 'Escreva o NIF completo (6 a 15 letras ou números).' : r.reason === 'NOT_FOUND' ? 'NIF não encontrado nas Finanças. Verifique o número.' : 'As Finanças não responderam. Pode continuar e escrever o nome.' };
+    return { found: false, reason: r.reason, message: r.reason === 'INVALID' ? 'Escreva o NIF completo (6 a 15 letras ou números).' : r.reason === 'NOT_FOUND' ? 'NIF não encontrado nas Finanças. Verifique o número.' : 'As Finanças (AGT) estão temporariamente fora do ar. Escreva o nome e continue: confirmamos o NIF automaticamente quando voltarem.' };
   }
 
   @Throttle({ default: { limit: 8, ttl: 60_000 } }) @Post('auth/register') @ApiOperation({ summary: 'Cria conta de associado' })

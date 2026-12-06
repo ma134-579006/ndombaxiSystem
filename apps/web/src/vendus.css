@@ -2172,6 +2172,7 @@ html.touch-ui .admin.nav-rail .topbar::before { display: none !important; }
 .ra > * + * { margin-top: 8px; }
 .ra-h { margin: 2px 0 0; font: 700 15px/1.35 var(--nx-font-title, inherit); color: var(--nx-gray-900, #141a33); }
 .ra-p { margin: 0; }
+.ra-link { color: var(--nx-brand-600, #1d4ed8); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
 .ra code { padding: 1px 6px; border-radius: 6px; background: var(--nx-gray-100, #f1f3f8); font-size: 12.5px; }
 .ra-path { display: flex; flex-wrap: wrap; align-items: center; padding: 8px 10px; border-radius: var(--nx-radius-md, 10px); background: var(--nx-brand-50, #eef1ff); border: 1px solid var(--nx-brand-100, #dfe4ff); }
 .ra-path > * { margin: 3px 6px 3px 0; }

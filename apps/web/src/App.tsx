@@ -444,6 +444,12 @@ function TenantPanel() {
   }, [nav]);
   const safeSection = allowed.has(section) ? section : 'overview';
   React.useEffect(() => { if (section !== safeSection) setSection(safeSection); }, [section, safeSection]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Botão «Abrir» do Assistente IA: só abre secções que este papel pode ver (as outras são ignoradas).
+  React.useEffect(() => {
+    const go = (e: Event) => { const k = (e as CustomEvent<string>).detail; if (typeof k === 'string' && allowed.has(k)) setSection(k); };
+    window.addEventListener('nx:go', go);
+    return () => window.removeEventListener('nx:go', go);
+  }, [allowed]); // eslint-disable-line react-hooks/exhaustive-deps
   // Gate: setup obrigatório → aprovação do Super Admin → plano válido → painel.
   const [gate, setGate] = useState<{ setupCompleted: boolean; approved: boolean; expired: boolean } | null>(null);
   React.useEffect(() => {
