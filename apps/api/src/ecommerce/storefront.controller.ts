@@ -66,6 +66,27 @@ export const PRIVATE_ORDER_FIELDS = [
   'admin_seen_at', 'admin_hidden_at', 'affiliate_customer_id', 'affiliate_code',
 ] as const;
 
+/** Campos da encomenda que a rota PÚBLICA de acompanhamento pode devolver (allowlist). */
+export const PUBLIC_ORDER_FIELDS = [
+  'id', 'order_number', 'customer_name', 'status', 'payment_method',
+  'net_total', 'iva_total', 'gross_total', 'prep_eta_min', 'kitchen_status', 'created_at',
+] as const;
+export const PUBLIC_ORDER_ITEM_FIELDS = ['id', 'line_number', 'product_code', 'description', 'quantity', 'unit_price', 'gross_amount'] as const;
+
+function pick(src: Record<string, unknown>, keys: readonly string[]): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const k of keys) if (k in src) out[k] = src[k];
+  return out;
+}
+
+/** Vista pública da encomenda: só campos permitidos (nunca contactos, NIF, morada ou GPS). */
+export function publicOrderView(order: Record<string, unknown>): Record<string, unknown> {
+  const view = pick(order, PUBLIC_ORDER_FIELDS);
+  const items = Array.isArray(order.items) ? order.items : [];
+  view.items = items.map((it) => (it && typeof it === 'object' ? pick(it as Record<string, unknown>, PUBLIC_ORDER_ITEM_FIELDS) : it));
+  return view;
+}
+
 /** Montra pública (sem autenticação). O tenant é resolvido pelo código da empresa. */
 @ApiTags('storefront')
 @Public()
@@ -607,8 +628,9 @@ export class StorefrontController {
     // AUD-004: esta rota é PÚBLICA (basta o id da encomenda, que circula em links).
     // Devolvia email, telefone, NIF e as coordenadas GPS do cliente e campos internos
     // da loja. O ecrã de acompanhamento só precisa do estado, artigos e totais.
-    for (const k of PRIVATE_ORDER_FIELDS) delete order[k];
-    return order;
+    // Lista de PERMISSÃO (revisão #364): só sai o que o ecrã usa, e uma coluna nova
+    // de web_orders nunca fica pública por omissão. Morada, contactos e GPS ficam de fora.
+    return publicOrderView(order);
   }
 
   @Get('orders/:orderId/invoice')
