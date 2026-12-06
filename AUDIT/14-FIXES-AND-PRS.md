@@ -25,7 +25,7 @@ Os seis branches juntam-se sem conflitos (merge local `d21c578f`: jest 466/466, 
 ## Integração (2026-12-06)
 - `main` = merge local testado `a2a85f87` (diff vazio fora de `AUDIT/`); jest 476/476; dinâmica **153/153** (`evidence/depois3/`).
 - API publicada pela Railway (último merge `4ef467eb`: sucesso). Os deploys cancelados são os substituídos pelo seguinte, no próprio workflow.
-- **Apps:** os builds (Windows, Windows 7, Android) são manuais (`workflow_dispatch`), por isso não foi lançada versão nova. A Caixa atual continua compatível: envia aprovações sem `maxRate`, e o token fica sem limite de taxa mas de uso único. Quando se lançar a Caixa nova (com a taxa no token), confirmar `/downloads/latest` nas 7 plataformas (sha256 + fileSize).
+- **Apps — versão 3.5.296 lançada** (2026-12-06, commit `4ef467eb`): Windows, Windows 7/8 e Android LPS Vendas (as que incluem a Caixa). Os builds terminaram com sucesso, e cada instalador está `uploaded` no GitHub com SHA-256 e tamanho. Loja e Kwanza não mudaram (3.5.273). A confirmação em `GET /downloads/latest` na produção não foi feita desta sessão, porque a rede bloqueia o anfitrião de produção. Antes, os builds eram manuais (`workflow_dispatch`) e não arrancavam com o merge. A Caixa atual continua compatível: envia aprovações sem `maxRate`, e o token fica sem limite de taxa mas de uso único. Quando se lançar a Caixa nova (com a taxa no token), confirmar `/downloads/latest` nas 7 plataformas (sha256 + fileSize).
 
 ## Sem PR (com motivo)
 - **AUD-012 (P4):** não é bug — tolerância de numerário < 1 Kz.
