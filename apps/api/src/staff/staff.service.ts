@@ -158,8 +158,12 @@ export class StaffService {
     id: string,
     dto: UpdateStaffDto,
   ): Promise<StaffRow> {
-    await this.repo.getStaff(schema, id); // 404 se não existir
+    const target = await this.repo.getStaff(schema, id); // 404 se não existir
     const role = dto.role ? assertAssignableRole(actor.role as Role, dto.role) : undefined;
+    // O telemóvel serve para recuperar a conta: ninguém o muda numa conta com mais poder do que a sua.
+    if (dto.phone !== undefined && id !== actor.sub && (ROLE_LEVEL[target.role as Role] ?? 99) < (ROLE_LEVEL[actor.role as Role] ?? 99)) {
+      throw new ForbiddenException('Não pode alterar o telemóvel de uma conta com mais permissões do que a sua.');
+    }
     return this.repo.updateStaff(schema, id, {
       name: dto.name,
       role,

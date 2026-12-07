@@ -74,6 +74,7 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @Get('recovery-channels')
   @ApiOperation({ summary: 'Canais disponíveis para recuperar senha/PIN (email, WhatsApp)' })
   recoveryChannels() {

@@ -171,6 +171,9 @@ export class UpdateMyProfileDto {
 export class UpdateMyNotifyDto {
   @IsOptional() @IsString() @Length(0, 30)
   phone?: string;
+  /** Senha atual — obrigatória para mudar o telemóvel (serve para recuperar a conta). */
+  @IsOptional() @IsString() @Length(0, 200)
+  password?: string;
   @IsOptional() @IsBoolean()
   notifyEmail?: boolean;
   @IsOptional() @IsBoolean()

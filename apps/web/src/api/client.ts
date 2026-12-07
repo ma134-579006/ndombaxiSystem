@@ -748,7 +748,7 @@ export const api = {
       request<{ theme: string }>('PATCH', '/auth/me/preferences', { theme }),
     /** Avisos por email/WhatsApp do próprio utilizador. */
     notify: () => request<MyNotify>('GET', '/auth/me/notify'),
-    setNotify: (dto: { phone?: string; notifyEmail?: boolean; notifyWhatsapp?: boolean }) => request<MyNotify>('PATCH', '/auth/me/notify', dto),
+    setNotify: (dto: { phone?: string; password?: string; notifyEmail?: boolean; notifyWhatsapp?: boolean }) => request<MyNotify>('PATCH', '/auth/me/notify', dto),
   },
 
   /** Credenciais offline da empresa (o que permite entrar sem rede — ver

@@ -170,6 +170,7 @@ export function Profile() {
 function NotifyCard() {
   const [n, setN] = useState<MyNotify | null>(null);
   const [phone, setPhone] = useState('');
+  const [pw, setPw] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -179,9 +180,10 @@ function NotifyCard() {
     return () => { live = false; };
   }, []);
   if (!n?.supported) return null;
-  const save = async (dto: { phone?: string; notifyEmail?: boolean; notifyWhatsapp?: boolean }) => {
+  const phoneChanged = phone.trim() !== (n.phone ?? '');
+  const save = async (dto: { phone?: string; password?: string; notifyEmail?: boolean; notifyWhatsapp?: boolean }) => {
     setBusy(true); setErr(null); setMsg(null);
-    try { const r = await api.preferences.setNotify(dto); setN(r); setPhone(r.phone ?? ''); setMsg('Guardado.'); }
+    try { const r = await api.preferences.setNotify(dto); setN(r); setPhone(r.phone ?? ''); setPw(''); setMsg('Guardado.'); }
     catch (e) { setErr(e instanceof ApiError ? e.message : 'Não foi possível guardar.'); }
     finally { setBusy(false); }
   };
@@ -194,8 +196,12 @@ function NotifyCard() {
       <div className="field"><label>Telemóvel / WhatsApp</label>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           <input style={{ flex: '1 1 180px', minWidth: 0 }} value={phone} onChange={(e) => setPhone(e.target.value)} type="tel" inputMode="tel" autoComplete="tel" placeholder="ex.: 923 000 000" />
-          <button className="btn" onClick={() => void save({ phone: phone.trim() })} disabled={busy}>Guardar</button>
+          <button className="btn" onClick={() => void save({ phone: phone.trim(), password: pw })} disabled={busy || !phoneChanged || !pw}>Guardar</button>
         </div></div>
+      {phoneChanged ? (
+        <div className="field"><label>Senha atual (para confirmar a mudança do telemóvel)</label>
+          <input type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></div>
+      ) : null}
       <div className="switch-row"><span>Receber por email{!n.channels.email ? ' (email ainda não configurado)' : ''}</span>
         <Switch checked={n.notifyEmail} onChange={(v) => void save({ notifyEmail: v })} /></div>
       <div className="switch-row"><span>Receber por WhatsApp{!n.channels.whatsapp ? ' (WhatsApp ainda não configurado)' : ''}</span>

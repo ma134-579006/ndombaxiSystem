@@ -159,12 +159,17 @@ export class AuthService {
     return { supported: true, phone: r?.phone ?? null, notifyEmail: r?.notify_email ?? true, notifyWhatsapp: r?.notify_whatsapp ?? true, channels };
   }
 
-  async setMyNotify(user: JwtPayload, p: { phone?: string; notifyEmail?: boolean; notifyWhatsapp?: boolean }) {
+  async setMyNotify(user: JwtPayload, p: { phone?: string; password?: string; notifyEmail?: boolean; notifyWhatsapp?: boolean }) {
     if (user.subjectType === 'PLATFORM' || !user.tenantSchema) throw new BadRequestException('Os avisos por email/WhatsApp são para utilizadores de empresa.');
     const sets: Prisma.Sql[] = [];
     if (p.phone !== undefined) {
       const t = p.phone.replace(/[^\d+]/g, '').slice(0, 20);
       if (t && t.replace(/\D/g, '').length < 9) throw new BadRequestException('Telemóvel inválido (ex.: 923 000 000).');
+      // O telemóvel recupera a conta: mudá-lo pede a senha atual (uma sessão roubada não chega).
+      const cur = (await this.getMyNotify(user)).phone ?? '';
+      if (t !== cur && !(await this.verifyPassword(user, p.password ?? '')).ok) {
+        throw new ForbiddenException('Confirme com a sua senha atual para mudar o telemóvel.');
+      }
       sets.push(Prisma.sql`phone = ${t || null}`);
     }
     if (p.notifyEmail !== undefined) sets.push(Prisma.sql`notify_email = ${p.notifyEmail}`);
@@ -311,8 +316,12 @@ export class AuthService {
   private get frontendCaixa(): string { return process.env.PUBLIC_CAIXA_URL || 'https://caixa.lpsvendas.com.de'; }
 
   /** Canais de recuperação ligados (o ecrã só mostra os que funcionam). */
+  private channelsCache: { at: number; v: { email: boolean; whatsapp: boolean } } | null = null;
   async recoveryChannels(): Promise<{ email: boolean; whatsapp: boolean }> {
+    // Público (ecrã de login): cache de 60 s para não consultar a BD/integração a cada pedido.
+    if (this.channelsCache && this.channelsCache.at > Date.now() - 60_000) return this.channelsCache.v;
     const [email, whatsapp] = await Promise.all([this.mail.isEnabled(), this.fanout?.whatsappReady() ?? Promise.resolve(false)]);
+    this.channelsCache = { at: Date.now(), v: { email, whatsapp } };
     return { email, whatsapp };
   }
 
