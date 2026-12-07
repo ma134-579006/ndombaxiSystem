@@ -18,7 +18,7 @@
 ## Por fazer
 - [x] Reparos da revisão automática (#362–#366) e AUD-009 (#368); todos integrados em `main` (2026-12-06); `depois3` 153/153.
 - [x] Versão 3.5.296 lançada (Windows, Windows 7/8, Android LPS Vendas); instaladores com SHA-256 e tamanho no GitHub.
-- [ ] Confirmar `GET /downloads/latest` na produção nas 7 plataformas (sha256 + fileSize) — bloqueado pela rede da sessão cloud.
+- [x] `GET /downloads/latest` confirmado em produção nas 7 plataformas (sha256 + fileSize, obrigatória).
 - [ ] Associados Kwanza dinâmico (saques concorrentes com 2FA de teste).
 - [ ] Carga prolongada (`qa/carga*.mjs`), SAF-T/XSD, fila offline real no aparelho, UI.
 
