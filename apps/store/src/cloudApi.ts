@@ -125,13 +125,17 @@ export function watchCloudApi(current: () => string, onChange: (next: string) =>
   const doCheck = async (): Promise<boolean> => {
     {
       const now = Date.now();
-      const all = await Promise.all(CLOUD_APIS.map(async (c) => {
+      const probe = async (c: string) => {
         const d = lastDown.get(c);
         if (c !== ANCHOR && c !== current() && d && now - d < 10 * 60_000) return [c, { ok: false, project: null }] as const;
         const x = await health(c);
         if (x.ok) lastDown.delete(c); else lastDown.set(c, now);
         return [c, x] as const;
-      }));
+      };
+      // A ponte (pedidos pagos ao Cloudflare) só é verificada quando os servidores diretos falham, ou se já é a atual.
+      const direct = await Promise.all(CLOUD_APIS.filter((c) => c !== PROXY).map(probe));
+      const needProxy = current() === PROXY || !direct.some(([, x]) => x.ok);
+      const all = needProxy ? [...direct, await probe(PROXY)] : [...direct, [PROXY, { ok: false, project: null }] as const];
       const h = Object.fromEntries(all) as Record<string, Health>;
       let known: string | null = null;
       try { known = localStorage.getItem(FP_KEY); } catch { /* sem armazenamento */ }

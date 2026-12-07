@@ -511,7 +511,7 @@ async function requestInner<T>(
   if (canFailover && (isGet || isPlatformDown(res)) && (res.status === 502 || res.status === 503 || res.status === 504) && await switched(startBase)) return again();
   if (res.status === 401 && auth && retry && hooks) {
     const ok = await hooks.refresh();
-    if (ok) return request<T>(method, path, body, { auth, retry: false, timeoutMs });
+    if (ok) return request<T>(method, path, body, { ...opts, retry: false });
     // O refresh termina a sessão só se o token for REJEITADO; falha de rede
     // preserva a sessão (sem logout). Devolve o erro à UI.
     throw await parseError(res);

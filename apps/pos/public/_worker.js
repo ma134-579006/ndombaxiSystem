@@ -27,6 +27,8 @@ export default {
     const body = method === 'GET' || method === 'HEAD' ? undefined : await request.arrayBuffer();
     const headers = new Headers(request.headers);
     for (const h of HOP_BY_HOP) headers.delete(h);
+    // Só o IP que o Cloudflare viu (nunca um X-Forwarded-For enviado pelo próprio cliente).
+    headers.delete('x-forwarded-for');
     const ip = request.headers.get('cf-connecting-ip');
     if (ip) headers.set('x-forwarded-for', ip);
     let last = null;
