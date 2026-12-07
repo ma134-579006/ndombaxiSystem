@@ -894,6 +894,14 @@ export const api = {
   },
 
   // ── E-mail (SMTP) — gestão pelo Super Admin ────────────────
+  /** Servidores e pagamentos (Super Admin). */
+  infra: {
+    list: () => request<{ now: string; providers: InfraProviderView[] }>('GET', '/super-admin/infra'),
+    update: (id: string, dto: Partial<{ plan: string; monthlyCost: number; currency: string; periodStart: string | null; periodEnd: string | null; billingUrl: string; dashboardUrl: string; storageLimitMb: number | null; notes: string }>) =>
+      request<{ now: string; providers: InfraProviderView[] }>('PATCH', `/super-admin/infra/${encodeURIComponent(id)}`, dto),
+    renewed: (id: string, expectedEnd: string | null) => request<{ now: string; providers: InfraProviderView[] }>('POST', `/super-admin/infra/${encodeURIComponent(id)}/renewed`, { expectedEnd }),
+  },
+
   mailAdmin: {
     get: () => request<MailConfigView>('GET', '/super-admin/mail'),
     save: (dto: MailConfigInput) => request<MailConfigView>('PUT', '/super-admin/mail', dto),
@@ -1769,3 +1777,11 @@ setSyncRefresh((rt) => request<TokenPair>('POST', '/auth/refresh', { refreshToke
 
 /** Telemóvel e canais de aviso do utilizador autenticado. */
 export interface MyNotify { supported: boolean; phone: string | null; notifyEmail: boolean; notifyWhatsapp: boolean; channels: { email: boolean; whatsapp: boolean } }
+
+/** Serviço de infraestrutura (Aiven, Railway, Render, Cloudflare) com estado ao vivo. */
+export interface InfraProviderView {
+  id: string; name: string; role: string; plan: string; monthlyCost: number; currency: string;
+  periodStart: string | null; periodEnd: string | null; billingUrl: string; dashboardUrl: string;
+  storageLimitMb: number | null; healthUrl: string; notes: string; updatedAt: string;
+  live: { status: 'OK' | 'DOWN' | 'SUSPENDED' | 'UNKNOWN'; detail: string; storageUsedMb: number | null; storagePct: number | null };
+}

@@ -328,6 +328,10 @@ export class OrdersService {
       if (updated === 0) {
         throw new BadRequestException('Encomenda já não estava PENDING ao confirmar');
       }
+      // A taxa do associado (LPS Kwanza) fica DISPONÍVEL no momento em que a encomenda é paga
+      // (o saldo deriva do estado da encomenda); aqui avisa-se cada associado — sem esperar.
+      // O UPDATE acima corre no seu próprio runInTenant, já confirmado (commit) neste ponto.
+      void this.notifyCommissionReleased(orderId, order.order_number);
 
       if (external && this.fiscalEngine) {
         // Documento fiscal no Cegid Vendus (fila com tx_id; idempotente por venda).
@@ -591,11 +595,30 @@ export class OrdersService {
     }));
   }
 
-  /** Transições logísticas simples PAID → SHIPPED → DELIVERED. */
+  /** Avisa os associados (LPS Kwanza) com taxa nesta encomenda de que a taxa foi liberada. */
+  private async notifyCommissionReleased(orderId: string, orderNumber: string): Promise<void> {
+    try {
+      const rows = await this.prisma.$queryRaw<{ a: string; amt: string; c: string }[]>(Prisma.sql`
+        SELECT k."associateId"::text AS a, SUM(k.amount)::text AS amt, MAX(co.name) AS c
+        FROM nexus_public."kwanza_commissions" k JOIN nexus_public.companies co ON co.id = k."companyId"
+        WHERE k."orderId" = ${orderId}::uuid GROUP BY k."associateId"`);
+      for (const r of rows) {
+        const v = Number(r.amt).toLocaleString('pt-PT', { maximumFractionDigits: 2 });
+        await this.prisma.$executeRaw(Prisma.sql`
+          INSERT INTO nexus_public."kwanza_notifications" (id, "associateId", kind, title, body, link, "createdAt")
+          VALUES (gen_random_uuid(), ${r.a}::uuid, 'COMMISSION_AVAILABLE', ${`Taxa liberada: ${v} Kz`},
+                  ${`${r.c} marcou a encomenda ${orderNumber} como paga — a tua taxa já está disponível para saque.`}, '#/saques', now())`);
+      }
+    } catch (e) {
+      this.logger.warn(`Aviso de taxa liberada (${orderNumber}): ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+
+  /** Transições logísticas PAID → (SHIPPED →) DELIVERED e cancelamento. */
   async setStatus(schema: string, orderId: string, next: 'SHIPPED' | 'DELIVERED' | 'CANCELLED'): Promise<void> {
     const allowed: Record<string, string[]> = {
       SHIPPED: ['PAID'],
-      DELIVERED: ['SHIPPED'],
+      DELIVERED: ['PAID', 'SHIPPED'], // «Marcar como entregue» logo a seguir a «Marcar como paga»
       CANCELLED: ['PENDING'],
     };
     await this.prisma.runInTenant(schema, async (tx) => {

@@ -32,6 +32,7 @@ import { PaymentsModule } from './payments/payments.module';
 import { FiscalModule } from './fiscal/fiscal.module';
 import { FiscalEngineModule } from './fiscal-engine/fiscal-engine.module';
 import { PlatformBackupModule } from './platform-backup/platform-backup.module';
+import { InfraBillingModule } from './infra-billing/infra-billing.module';
 import { StaffModule } from './staff/staff.module';
 import { BackupModule } from './backup/backup.module';
 import { MigrationModule } from './migration/migration.module';
@@ -110,6 +111,7 @@ import { HealthController } from './health.controller';
     FiscalModule,
     FiscalEngineModule,
     PlatformBackupModule,
+    InfraBillingModule,
     StaffModule,
     BackupModule,
     MigrationModule,
