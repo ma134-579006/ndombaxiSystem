@@ -75,7 +75,7 @@ function InfraCard({ p, now, onEdit, onRenewed, renewing }: { p: InfraProviderVi
       <div className="infra-plan"><b>{p.plan || 'Plano por indicar'}</b> · {money}</div>
       {t ? (
         <>
-          <div className="infra-count" aria-live="polite">
+          <div className="infra-count">
             {left! <= 0 ? <span className="infra-over">EXPIRADO há {t.d} d {t.h} h — pague já</span> : (
               <>
                 <span><b>{t.d}</b><small>dias</small></span>
@@ -90,7 +90,7 @@ function InfraCard({ p, now, onEdit, onRenewed, renewing }: { p: InfraProviderVi
           </div>
           <div className="infra-meta"><span>{(pct ?? 0).toFixed(1)}% do período gasto</span><span>Fim: {new Date(end!).toLocaleString('pt-PT', { dateStyle: 'medium', timeStyle: 'short' })}</span></div>
         </>
-      ) : <div className="infra-nodate">Sem data de pagamento/expiração — <a onClick={onEdit}>indicar data</a></div>}
+      ) : <div className="infra-nodate">Sem data de pagamento/expiração — <button type="button" className="btn ghost sm" onClick={onEdit}>indicar data</button></div>}
       {p.live.storagePct != null ? (
         <div style={{ marginTop: 10 }}>
           <div className="infra-meta"><span>Disco da base de dados</span><span>{p.live.storageUsedMb} MB de {p.storageLimitMb} MB ({p.live.storagePct}%)</span></div>
@@ -121,10 +121,13 @@ function EditInfra({ p, onClose, onSaved }: { p: InfraProviderView; onClose(): v
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const save = async () => {
+    const costN = Number(String(cost).replace(',', '.'));
+    if (!Number.isFinite(costN) || costN < 0) { setErr('Custo mensal inválido (ex.: 5 ou 5.50).'); return; }
+    if (limit && !(Number(limit) >= 1)) { setErr('Limite de disco inválido (MB).'); return; }
     setBusy(true); setErr(null);
     try {
       const r = await api.infra.update(p.id, {
-        plan: plan.trim(), monthlyCost: Number(cost) || 0, billingUrl: billing.trim(), notes,
+        plan: plan.trim(), monthlyCost: costN, billingUrl: billing.trim(), notes,
         periodStart: start ? new Date(start).toISOString() : null, periodEnd: end ? new Date(end).toISOString() : null,
         storageLimitMb: limit ? Math.round(Number(limit)) : null,
       });
