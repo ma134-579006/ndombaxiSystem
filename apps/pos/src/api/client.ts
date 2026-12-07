@@ -1,4 +1,5 @@
 import { API_URL } from '../config';
+import { checkCloudNow } from '../cloudApi';
 import { isNativeApp } from '../config';
 import { anotarFalhaDaLoja, anotarSucessoDaLoja, baseParaPedido } from '../offline/shopLink';
 import { sharedGet, sharedSet } from '../sharedCache';
@@ -172,6 +173,8 @@ async function request<T>(
   }
 
   let res: Response;
+  // Pode repetir noutro servidor da nuvem? (1.ª tentativa e não é o servidor da loja/local)
+  const canFailover = retry && (!isNativeApp() || baseParaPedido(API_URL) === API_URL);
   // Timeout defensivo: evita spinner infinito quando o servidor está a acordar.
   // Na app, uma leitura não espera mais de 12 s — responde a memória interna.
   const ctrl = new AbortController();
@@ -195,6 +198,10 @@ async function request<T>(
     if (eraDaLoja) anotarSucessoDaLoja();
     if (isNativeApp()) marcarComRede();
   } catch (e) {
+    // Servidor da nuvem sem resposta (ex.: suspenso): verifica já e repete UMA vez no outro.
+    // (Tempo esgotado: não repete este pedido, mas verifica a nuvem para os seguintes.)
+    if (canFailover && (e as Error)?.name === 'AbortError') void checkCloudNow();
+    if (canFailover && (e as Error)?.name !== 'AbortError' && await checkCloudNow()) return request<T>(method, path, body, { ...options, retry: false });
     if (isNativeApp()) marcarSemRede();
     // Silêncio do servidor da loja. Ao fim de algumas falhas seguidas o
     // aparelho volta à nuvem sozinho — quem saiu da loja continua a trabalhar.
@@ -210,6 +217,8 @@ async function request<T>(
       : 'Sem ligação ao servidor. Verifique a rede e o endereço da API.');
   } finally { clearTimeout(timer); }
 
+  // 502/503/504 (servidor em baixo/suspenso): troca de servidor e repete UMA vez.
+  if ((res.status === 502 || res.status === 503 || res.status === 504) && canFailover && await checkCloudNow()) return request<T>(method, path, body, { ...options, retry: false });
   if (res.status === 401 && auth && retry && doAparelho) {
     // Identidade do aparelho: renova-a (nunca toca na sessão viva) e repete uma vez.
     if (await syncAuth.renew() === 'ok') return request<T>(method, path, body, { ...options, retry: false });
@@ -309,8 +318,8 @@ function sondarServidor(): void {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 8_000);
   fetch(`${baseParaPedido(API_URL)}/health`, { signal: ctrl.signal })
-    .then((r) => { if (r.ok) marcarComRede(); })
-    .catch(() => undefined)
+    .then((r) => { if (r.ok) marcarComRede(); else void checkCloudNow().then((m) => { if (m) marcarComRede(); }); })
+    .catch(() => { void checkCloudNow().then((m) => { if (m) marcarComRede(); }); })
     .finally(() => clearTimeout(t));
 }
 

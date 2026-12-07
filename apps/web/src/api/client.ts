@@ -1,4 +1,5 @@
 import { API_URL, isNativeApp } from '../config';
+import { checkCloudNow } from '../cloudApi';
 import { mirrorStaffWrite, mirrorsToCloud } from '../offline/cloudMirror';
 import { usingLocalServer } from '../offline/localServer';
 import { syncAuth, setSyncRefresh } from '../offline/syncIdentity';
@@ -296,8 +297,8 @@ function sondarServidor(): void {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 8_000);
   fetch(`${baseParaPedido(API_URL)}/health`, { signal: ctrl.signal })
-    .then((r) => { if (r.ok) marcarComRede(); })
-    .catch(() => undefined)
+    .then((r) => { if (r.ok) marcarComRede(); else void checkCloudNow().then((m) => { if (m) marcarComRede(); }); })
+    .catch(() => { void checkCloudNow().then((m) => { if (m) marcarComRede(); }); })
     .finally(() => clearTimeout(t));
 }
 /** Caminho sem query: chave de recurso para quando a página pede outro filtro/data sem rede. */
@@ -439,6 +440,8 @@ async function requestInner<T>(
   // A deteção fiável é: tentar o fetch e, se falhar, servir a cache (catch abaixo).
 
   let res: Response;
+  // Pode repetir noutro servidor da nuvem? (1.ª tentativa e não é o servidor da loja/local)
+  const canFailover = retry && (!isNativeApp() || baseParaPedido(API_URL) === API_URL);
   // Timeout defensivo: sem ele, um servidor "a acordar" (cold start) deixava o
   // pedido pendurado para sempre (spinner infinito). 90 s cobre o arranque.
   const ctrl = new AbortController();
@@ -466,6 +469,10 @@ async function requestInner<T>(
     if (eraDaLoja) anotarSucessoDaLoja();
     if (isNativeApp()) marcarComRede();
   } catch (e) {
+    // Servidor da nuvem sem resposta (ex.: suspenso): verifica já e repete UMA vez no outro.
+    // (Tempo esgotado: não repete este pedido, mas verifica a nuvem para os seguintes.)
+    if (canFailover && (e as Error)?.name === 'AbortError') void checkCloudNow();
+    if (canFailover && (e as Error)?.name !== 'AbortError' && await checkCloudNow()) return request<T>(method, path, body, { ...opts, retry: false });
     if (isNativeApp()) marcarSemRede();
     // Silêncio do servidor da loja: ao fim de algumas falhas seguidas o
     // aparelho volta à nuvem sozinho, em vez de ficar preso a um computador
@@ -486,6 +493,8 @@ async function requestInner<T>(
       ? 'O servidor demorou demasiado a responder. Tente novamente.'
       : 'Sem ligação ao servidor.');
   } finally { clearTimeout(timer); }
+  // 502/503/504 (servidor em baixo/suspenso): troca de servidor e repete UMA vez.
+  if ((res.status === 502 || res.status === 503 || res.status === 504) && canFailover && await checkCloudNow()) return request<T>(method, path, body, { ...opts, retry: false });
   if (res.status === 401 && auth && retry && hooks) {
     const ok = await hooks.refresh();
     if (ok) return request<T>(method, path, body, { auth, retry: false, timeoutMs });

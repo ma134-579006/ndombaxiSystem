@@ -1,4 +1,5 @@
 import { API_URL } from '../config';
+import { checkCloudNow } from '../cloudApi';
 import type {
   CatalogProduct,
   CatalogResponse,
@@ -53,7 +54,7 @@ export class ApiError extends Error {
   }
 }
 
-export async function request<T>(method: string, path: string, body?: unknown, token?: string): Promise<T> {
+export async function request<T>(method: string, path: string, body?: unknown, token?: string, retry = true): Promise<T> {
   let res: Response;
   // Timeout defensivo: evita ficar pendurado quando o servidor está a acordar.
   const ctrl = new AbortController();
@@ -69,10 +70,13 @@ export async function request<T>(method: string, path: string, body?: unknown, t
       signal: ctrl.signal,
     });
   } catch (e) {
+    // Servidor da nuvem sem resposta (ex.: suspenso): verifica já e repete UMA vez no outro.
+    if (retry && (e as Error)?.name !== 'AbortError' && await checkCloudNow()) return request<T>(method, path, body, token, false);
     throw new ApiError(0, (e as Error)?.name === 'AbortError'
       ? 'A loja demorou demasiado a responder. Tente novamente.'
       : 'Sem ligação à loja. Verifique a sua internet.');
   } finally { clearTimeout(timer); }
+  if ((res.status === 502 || res.status === 503 || res.status === 504) && retry && await checkCloudNow()) return request<T>(method, path, body, token, false);
   if (!res.ok) {
     let message = `Erro ${res.status}`;
     let data: unknown;

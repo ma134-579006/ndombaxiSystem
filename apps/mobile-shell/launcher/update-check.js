@@ -240,7 +240,7 @@
     var platform = window.__NDOMBAXI_APP_PLATFORM__ || 'android';
     if (typeof installed !== 'string' || !VER.test(installed)) return;
     // O servidor do build e, se não responder, os da nuvem por ordem (Railway primeiro — o Render está suspenso).
-    var bases = [api, 'https://api-production-eb240263.up.railway.app', 'https://ndombaxi-api-bwwr.onrender.com']
+    var bases = ['https://api-production-eb240263.up.railway.app', api, 'https://ndombaxi-api-bwwr.onrender.com']
       .filter(function (b, i, all) { return typeof b === 'string' && /^https:\/\//.test(b) && all.indexOf(b) === i; });
     tryBase(0);
     function tryBase(i) {
