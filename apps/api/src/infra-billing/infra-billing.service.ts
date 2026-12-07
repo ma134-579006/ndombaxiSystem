@@ -34,7 +34,7 @@ const SEED: Omit<InfraProvider, 'updatedAt' | 'alerted'>[] = [
     id: 'aiven', name: 'Aiven — Base de dados (PostgreSQL)', role: 'Guarda TODOS os dados do sistema. Se parar, tudo para.',
     plan: 'Developer-1 (1 CPU · 1 GB RAM · 8 GB)', monthlyCost: 5, currency: 'USD', periodStart: null, periodEnd: null,
     billingUrl: 'https://console.aiven.io/account/billing', dashboardUrl: 'https://console.aiven.io/',
-    storageLimitMb: 8192, healthUrl: '', notes: 'Conta tecnopowerservicos2001. Serviço pg-22961f5a.',
+    storageLimitMb: 8192, healthUrl: '', notes: '',
   },
   {
     id: 'railway', name: 'Railway — Servidor da API (principal enquanto o Render está suspenso)', role: 'Responde às apps quando o Render não está ativo.',
@@ -202,9 +202,10 @@ export class InfraBillingService implements OnModuleInit, OnModuleDestroy {
       const out: string[] = [];
       if (p.periodEnd) {
         const days = Math.ceil((new Date(p.periodEnd).getTime() - Date.now()) / DAY);
-        const hit = ALERT_DAYS.find((d) => days <= d && !marks.has(`d${d}`));
+        const hit = [...ALERT_DAYS].reverse().find((d) => days <= d && !marks.has(`d${d}`)); // o limiar mais próximo
         if (hit !== undefined) {
-          marks.add(`d${hit}`);
+          // Marca também os limiares maiores já ultrapassados: um só e-mail, não 7/3/1/0 em horas seguidas.
+          for (const d of ALERT_DAYS) if (d >= hit) marks.add(`d${d}`);
           out.push(days <= 0 ? `O período de «${p.name}» TERMINOU. Pague já para o sistema não parar.` : `Faltam ${days} dia(s) para o fim do período de «${p.name}» (${new Date(p.periodEnd).toLocaleDateString('pt-PT')}).`);
         }
       }

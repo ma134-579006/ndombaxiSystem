@@ -594,7 +594,6 @@ export class OrdersService {
     }));
   }
 
-  /** Transições logísticas simples PAID → SHIPPED → DELIVERED. */
   /** Avisa os associados (LPS Kwanza) com taxa nesta encomenda de que a taxa foi liberada. */
   private async notifyCommissionReleased(orderId: string, orderNumber: string): Promise<void> {
     try {
@@ -614,6 +613,7 @@ export class OrdersService {
     }
   }
 
+  /** Transições logísticas PAID → (SHIPPED →) DELIVERED e cancelamento. */
   async setStatus(schema: string, orderId: string, next: 'SHIPPED' | 'DELIVERED' | 'CANCELLED'): Promise<void> {
     const allowed: Record<string, string[]> = {
       SHIPPED: ['PAID'],
