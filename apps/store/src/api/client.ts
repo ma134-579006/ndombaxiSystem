@@ -56,6 +56,8 @@ export class ApiError extends Error {
 
 export async function request<T>(method: string, path: string, body?: unknown, token?: string, retry = true): Promise<T> {
   if (retry) await cloudReady(); // 1.º pedido: espera pela escolha do servidor (≤ 3 s, depois é instantâneo)
+  const startBase = API_URL;
+  const switched = async () => (await checkCloudNow()) || API_URL !== startBase;
   let res: Response;
   // Timeout defensivo: evita ficar pendurado quando o servidor está a acordar.
   const ctrl = new AbortController();
@@ -73,7 +75,7 @@ export async function request<T>(method: string, path: string, body?: unknown, t
   } catch (e) {
     // Servidor da nuvem sem resposta (ex.: suspenso): verifica já e repete UMA vez no outro.
     const isGet = method.toUpperCase() === 'GET';
-    if (retry && isGet && (e as Error)?.name !== 'AbortError' && await checkCloudNow()) return request<T>(method, path, body, token, false);
+    if (retry && isGet && (e as Error)?.name !== 'AbortError' && await switched()) return request<T>(method, path, body, token, false);
     if (retry) void checkCloudNow(); // escrita: não repete (pode ter chegado), mas os pedidos seguintes já vão para o servidor bom
     throw new ApiError(0, (e as Error)?.name === 'AbortError'
       ? 'A loja demorou demasiado a responder. Tente novamente.'
@@ -82,7 +84,7 @@ export async function request<T>(method: string, path: string, body?: unknown, t
   // Leitura, ou página da plataforma (o pedido não chegou à API): troca de servidor e repete UMA vez.
   // Escrita: só 503 em HTML (Render suspenso) — um 502/504 de gateway pode vir depois de a API ter gravado.
   const platformDown = res.status === 503 && !(res.headers.get('content-type') || '').includes('application/json');
-  if ((res.status === 502 || res.status === 503 || res.status === 504) && retry && (method.toUpperCase() === 'GET' || platformDown) && await checkCloudNow()) return request<T>(method, path, body, token, false);
+  if ((res.status === 502 || res.status === 503 || res.status === 504) && retry && (method.toUpperCase() === 'GET' || platformDown) && await switched()) return request<T>(method, path, body, token, false);
   if (!res.ok) {
     let message = `Erro ${res.status}`;
     let data: unknown;

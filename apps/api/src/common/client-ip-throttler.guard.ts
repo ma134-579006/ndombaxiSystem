@@ -29,13 +29,20 @@ export function isCloudflareIp(ip: string | undefined | null): boolean {
 }
 
 /**
- * IP do cliente para os limites de pedidos. Pedido que chega pela ponte (IP do Cloudflare): usa o
- * IP do cliente que a ponte pôs em `X-Forwarded-For` (1.º valor) — sem isto, todos os aparelhos
- * antigos partilhavam o mesmo limite e um podia bloquear os outros. Nos restantes casos, `req.ip`.
+ * IP do cliente para os limites de pedidos. Pedido que chega pela NOSSA ponte (IP do Cloudflare e
+ * `CF-Worker` da nossa zona): usa o IP do cliente que a ponte pôs em `X-Forwarded-For` (1.º valor) —
+ * sem isto, todos os aparelhos antigos partilhavam o mesmo limite. Nos restantes casos, `req.ip`
+ * (ninguém contorna o limite forjando cabeçalhos, nem com um worker próprio no Cloudflare).
  */
+/** Workers NOSSOS (a ponte do site). O Cloudflare põe `CF-Worker: <zona>` em cada pedido que um worker faz e o
+ *  código do worker NÃO o pode mudar — um worker de outra pessoa chega com a zona dele, não com a nossa. */
+const OUR_WORKER = /^(?:lpsvendas\.com\.de|(?:[a-z0-9-]+\.)?ndombaxisystem-(?:admin|caixa|loja)\.pages\.dev)$/i;
+
 export function clientIpOf(req: { ip?: string; headers?: Record<string, string | string[] | undefined> }): string {
   const ip = req.ip ?? '';
   if (!isCloudflareIp(ip)) return ip;
+  const w = req.headers?.['cf-worker'];
+  if (!OUR_WORKER.test(String(Array.isArray(w) ? w[0] : w ?? '').trim())) return ip; // outro worker: não confia no X-Forwarded-For
   const raw = req.headers?.['x-forwarded-for'];
   const first = clean(String(Array.isArray(raw) ? raw[0] : raw ?? '').split(',')[0] ?? '');
   return isIP(first) ? first : ip;

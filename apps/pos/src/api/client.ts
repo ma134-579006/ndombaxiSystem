@@ -186,7 +186,10 @@ async function request<T>(
   // (página da plataforma) — nunca uma venda/pagamento em duplicado. As da app vão para a fila (mesmo id).
   const canFailover = options.failover !== false && (!isNativeApp() || baseParaPedido(API_URL) === API_URL);
   const again = () => request<T>(method, path, body, { ...options, failover: false });
+  // Trocou de servidor (esta verificação ou outra em paralelo) desde que este pedido começou?
+  const switched = async (from: string) => (await checkCloudNow()) || API_URL !== from;
   if (canFailover) await cloudReady(); // 1.º pedido: espera pela escolha do servidor (≤ 3 s, depois é instantâneo)
+  const startBase = API_URL;
   // Timeout defensivo: evita spinner infinito quando o servidor está a acordar.
   // Na app, uma leitura não espera mais de 12 s — responde a memória interna.
   const ctrl = new AbortController();
@@ -213,7 +216,7 @@ async function request<T>(
     // Servidor da nuvem sem resposta (ex.: suspenso): verifica já e repete UMA vez no outro.
     // Sem resposta: verifica a nuvem já. Leitura → repete no servidor que responde; escrita/tempo
     // esgotado → não repete (pode ter chegado), mas os pedidos seguintes já vão para o servidor bom.
-    if (canFailover && isGet && (e as Error)?.name !== 'AbortError' && await checkCloudNow()) return again();
+    if (canFailover && isGet && (e as Error)?.name !== 'AbortError' && await switched(startBase)) return again();
     if (canFailover) void checkCloudNow();
     if (isNativeApp()) marcarSemRede();
     // Silêncio do servidor da loja. Ao fim de algumas falhas seguidas o
@@ -231,7 +234,7 @@ async function request<T>(
   } finally { clearTimeout(timer); }
 
   // 502/503/504 (servidor em baixo/suspenso): troca de servidor e repete UMA vez.
-  if (canFailover && (isGet || isPlatformDown(res)) && (res.status === 502 || res.status === 503 || res.status === 504) && await checkCloudNow()) return again();
+  if (canFailover && (isGet || isPlatformDown(res)) && (res.status === 502 || res.status === 503 || res.status === 504) && await switched(startBase)) return again();
   if (res.status === 401 && auth && retry && doAparelho) {
     // Identidade do aparelho: renova-a (nunca toca na sessão viva) e repete uma vez.
     if (await syncAuth.renew() === 'ok') return request<T>(method, path, body, { ...options, retry: false });
