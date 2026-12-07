@@ -387,11 +387,17 @@ function emitBusy(delta: 1 | -1, kind: BusyKind) {
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('nx:busy', { detail: { delta, kind } }));
 }
 
+/** Página da PLATAFORMA (Render suspenso, Railway sem serviço…), não um erro JSON da nossa API: o pedido nunca chegou à API. */
+function isPlatformDown(res: Response): boolean {
+  return (res.status === 502 || res.status === 503 || res.status === 504)
+    && !(res.headers.get('content-type') || '').includes('application/json');
+}
+
 async function request<T>(
   method: string,
   path: string,
   body?: unknown,
-  opts: { auth?: boolean; retry?: boolean; timeoutMs?: number; queue?: boolean; silent?: boolean } = {},
+  opts: { auth?: boolean; retry?: boolean; timeoutMs?: number; queue?: boolean; silent?: boolean; failover?: boolean } = {},
 ): Promise<T> {
   const track = method.toUpperCase() !== 'GET' && !opts.silent && !SILENT_WRITE.test(path);
   const kind = busyKind(method, path);
@@ -404,7 +410,7 @@ async function requestInner<T>(
   method: string,
   path: string,
   body?: unknown,
-  opts: { auth?: boolean; retry?: boolean; timeoutMs?: number; queue?: boolean; silent?: boolean } = {},
+  opts: { auth?: boolean; retry?: boolean; timeoutMs?: number; queue?: boolean; silent?: boolean; failover?: boolean } = {},
 ): Promise<T> {
   const { auth = true, retry = true, timeoutMs = 90_000 } = opts;
   // OFFLINE-FIRST (read-through cache): as LEITURAS (GET) são guardadas na cache
@@ -440,8 +446,11 @@ async function requestInner<T>(
   // A deteção fiável é: tentar o fetch e, se falhar, servir a cache (catch abaixo).
 
   let res: Response;
-  // Pode repetir noutro servidor da nuvem? (1.ª tentativa e não é o servidor da loja/local)
-  const canFailover = retry && (!isNativeApp() || baseParaPedido(API_URL) === API_URL);
+  // Troca de servidor da nuvem quando este falha (1.ª tentativa e não é o servidor da loja/local).
+  // Só LEITURAS se repetem sozinhas; uma ESCRITA só se repete quando é CERTO que não chegou à API
+  // (página da plataforma) — nunca uma venda/pagamento em duplicado. As da app vão para a fila (mesmo id).
+  const canFailover = opts.failover !== false && (!isNativeApp() || baseParaPedido(API_URL) === API_URL);
+  const again = () => request<T>(method, path, body, { ...opts, failover: false });
   // Timeout defensivo: sem ele, um servidor "a acordar" (cold start) deixava o
   // pedido pendurado para sempre (spinner infinito). 90 s cobre o arranque.
   const ctrl = new AbortController();
@@ -470,9 +479,10 @@ async function requestInner<T>(
     if (isNativeApp()) marcarComRede();
   } catch (e) {
     // Servidor da nuvem sem resposta (ex.: suspenso): verifica já e repete UMA vez no outro.
-    // (Tempo esgotado: não repete este pedido, mas verifica a nuvem para os seguintes.)
-    if (canFailover && (e as Error)?.name === 'AbortError') void checkCloudNow();
-    if (canFailover && (e as Error)?.name !== 'AbortError' && await checkCloudNow()) return request<T>(method, path, body, { ...opts, retry: false });
+    // Sem resposta: verifica a nuvem já. Leitura → repete no servidor que responde; escrita/tempo
+    // esgotado → não repete (pode ter chegado), mas os pedidos seguintes já vão para o servidor bom.
+    if (canFailover && isGet && (e as Error)?.name !== 'AbortError' && await checkCloudNow()) return again();
+    if (canFailover) void checkCloudNow();
     if (isNativeApp()) marcarSemRede();
     // Silêncio do servidor da loja: ao fim de algumas falhas seguidas o
     // aparelho volta à nuvem sozinho, em vez de ficar preso a um computador
@@ -494,7 +504,7 @@ async function requestInner<T>(
       : 'Sem ligação ao servidor.');
   } finally { clearTimeout(timer); }
   // 502/503/504 (servidor em baixo/suspenso): troca de servidor e repete UMA vez.
-  if ((res.status === 502 || res.status === 503 || res.status === 504) && canFailover && await checkCloudNow()) return request<T>(method, path, body, { ...opts, retry: false });
+  if (canFailover && (isGet || isPlatformDown(res)) && (res.status === 502 || res.status === 503 || res.status === 504) && await checkCloudNow()) return again();
   if (res.status === 401 && auth && retry && hooks) {
     const ok = await hooks.refresh();
     if (ok) return request<T>(method, path, body, { auth, retry: false, timeoutMs });

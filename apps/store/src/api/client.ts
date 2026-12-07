@@ -71,12 +71,16 @@ export async function request<T>(method: string, path: string, body?: unknown, t
     });
   } catch (e) {
     // Servidor da nuvem sem resposta (ex.: suspenso): verifica já e repete UMA vez no outro.
-    if (retry && (e as Error)?.name !== 'AbortError' && await checkCloudNow()) return request<T>(method, path, body, token, false);
+    const isGet = method.toUpperCase() === 'GET';
+    if (retry && isGet && (e as Error)?.name !== 'AbortError' && await checkCloudNow()) return request<T>(method, path, body, token, false);
+    if (retry) void checkCloudNow(); // escrita: não repete (pode ter chegado), mas os pedidos seguintes já vão para o servidor bom
     throw new ApiError(0, (e as Error)?.name === 'AbortError'
       ? 'A loja demorou demasiado a responder. Tente novamente.'
       : 'Sem ligação à loja. Verifique a sua internet.');
   } finally { clearTimeout(timer); }
-  if ((res.status === 502 || res.status === 503 || res.status === 504) && retry && await checkCloudNow()) return request<T>(method, path, body, token, false);
+  // Leitura, ou página da plataforma (o pedido não chegou à API): troca de servidor e repete UMA vez.
+  const platformDown = !(res.headers.get('content-type') || '').includes('application/json');
+  if ((res.status === 502 || res.status === 503 || res.status === 504) && retry && (method.toUpperCase() === 'GET' || platformDown) && await checkCloudNow()) return request<T>(method, path, body, token, false);
   if (!res.ok) {
     let message = `Erro ${res.status}`;
     let data: unknown;

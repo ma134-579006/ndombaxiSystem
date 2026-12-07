@@ -69,6 +69,8 @@ interface RequestOptions {
    * a fila sobe sem ninguém ter de entrar na Caixa (ver pos/syncAuth.ts).
    */
   background?: boolean;
+  /** Interno: já é a repetição noutro servidor (não troca outra vez). */
+  failover?: boolean;
 }
 
 /** Credencial do pedido: sessão viva; no motor da fila, a do aparelho se não houver sessão viva. */
@@ -97,6 +99,12 @@ async function parseError(res: Response): Promise<ApiError> {
     /* sem corpo JSON */
   }
   return new ApiError(res.status, message, body);
+}
+
+/** Página da PLATAFORMA (Render suspenso, Railway sem serviço…), não um erro JSON da nossa API: o pedido nunca chegou à API. */
+function isPlatformDown(res: Response): boolean {
+  return (res.status === 502 || res.status === 503 || res.status === 504)
+    && !(res.headers.get('content-type') || '').includes('application/json');
 }
 
 async function request<T>(
@@ -173,8 +181,11 @@ async function request<T>(
   }
 
   let res: Response;
-  // Pode repetir noutro servidor da nuvem? (1.ª tentativa e não é o servidor da loja/local)
-  const canFailover = retry && (!isNativeApp() || baseParaPedido(API_URL) === API_URL);
+  // Troca de servidor da nuvem quando este falha (1.ª tentativa e não é o servidor da loja/local).
+  // Só LEITURAS se repetem sozinhas; uma ESCRITA só se repete quando é CERTO que não chegou à API
+  // (página da plataforma) — nunca uma venda/pagamento em duplicado. As da app vão para a fila (mesmo id).
+  const canFailover = options.failover !== false && (!isNativeApp() || baseParaPedido(API_URL) === API_URL);
+  const again = () => request<T>(method, path, body, { ...options, failover: false });
   // Timeout defensivo: evita spinner infinito quando o servidor está a acordar.
   // Na app, uma leitura não espera mais de 12 s — responde a memória interna.
   const ctrl = new AbortController();
@@ -199,9 +210,10 @@ async function request<T>(
     if (isNativeApp()) marcarComRede();
   } catch (e) {
     // Servidor da nuvem sem resposta (ex.: suspenso): verifica já e repete UMA vez no outro.
-    // (Tempo esgotado: não repete este pedido, mas verifica a nuvem para os seguintes.)
-    if (canFailover && (e as Error)?.name === 'AbortError') void checkCloudNow();
-    if (canFailover && (e as Error)?.name !== 'AbortError' && await checkCloudNow()) return request<T>(method, path, body, { ...options, retry: false });
+    // Sem resposta: verifica a nuvem já. Leitura → repete no servidor que responde; escrita/tempo
+    // esgotado → não repete (pode ter chegado), mas os pedidos seguintes já vão para o servidor bom.
+    if (canFailover && isGet && (e as Error)?.name !== 'AbortError' && await checkCloudNow()) return again();
+    if (canFailover) void checkCloudNow();
     if (isNativeApp()) marcarSemRede();
     // Silêncio do servidor da loja. Ao fim de algumas falhas seguidas o
     // aparelho volta à nuvem sozinho — quem saiu da loja continua a trabalhar.
@@ -218,7 +230,7 @@ async function request<T>(
   } finally { clearTimeout(timer); }
 
   // 502/503/504 (servidor em baixo/suspenso): troca de servidor e repete UMA vez.
-  if ((res.status === 502 || res.status === 503 || res.status === 504) && canFailover && await checkCloudNow()) return request<T>(method, path, body, { ...options, retry: false });
+  if (canFailover && (isGet || isPlatformDown(res)) && (res.status === 502 || res.status === 503 || res.status === 504) && await checkCloudNow()) return again();
   if (res.status === 401 && auth && retry && doAparelho) {
     // Identidade do aparelho: renova-a (nunca toca na sessão viva) e repete uma vez.
     if (await syncAuth.renew() === 'ok') return request<T>(method, path, body, { ...options, retry: false });

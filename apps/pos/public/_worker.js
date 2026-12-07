@@ -34,14 +34,16 @@ export default {
       const isLast = i === UPSTREAMS.length - 1;
       try {
         const res = await fetch(UPSTREAMS[i] + path + url.search, { method, headers, body, redirect: 'manual' });
-        // Servidor em baixo/suspenso (página HTML da plataforma, não um 503 JSON da própria API): tenta o seguinte.
+        // Servidor em baixo/suspenso (página HTML da plataforma, não um 503 JSON da própria API): o pedido não
+        // chegou à API, por isso pode seguir para o servidor seguinte — mesmo uma escrita.
         const ownJson = (res.headers.get('content-type') || '').includes('application/json');
         if (!isLast && !ownJson && (res.status === 502 || res.status === 503 || res.status === 504)) { last = res; continue; }
         const out = new Response(res.body, res);
         out.headers.set('x-lps-via', 'ponte');
         return out;
       } catch (e) {
-        if (isLast) break;
+        // Sem resposta: uma ESCRITA pode ter chegado — não se repete noutro servidor (nunca em duplicado).
+        if (isLast || (method !== 'GET' && method !== 'HEAD')) break;
       }
     }
     if (last) return new Response(last.body, last);
