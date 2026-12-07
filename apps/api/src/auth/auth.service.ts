@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
   UnauthorizedException,
+  Optional,
 } from '@nestjs/common';
 import type { JwtPayload, RoleName } from '@nexus/types';
 import { Prisma } from '@prisma/client';
@@ -19,6 +20,7 @@ import { GoogleAuthService } from './google-auth.service';
 import { FacebookAuthService } from './facebook-auth.service';
 import { OfflineCredentialsService, type OfflineBundle } from './offline-credentials.service';
 import { MailService } from '../common/mail/mail.service';
+import { NotifyFanoutService } from '../common/notify/notify-fanout.service';
 import { PlatformLoginDto, TenantLoginDto } from './dto/auth.dto';
 import { createHash, randomBytes } from 'crypto';
 
@@ -48,6 +50,7 @@ export class AuthService {
     private readonly mail: MailService,
     private readonly offlineCreds: OfflineCredentialsService,
     private readonly facebook: FacebookAuthService,
+    @Optional() private readonly fanout?: NotifyFanoutService,
   ) {}
 
   /**
@@ -144,6 +147,38 @@ export class AuthService {
         UPDATE users SET ${Prisma.join(sets, ', ')}, updated_at = now() WHERE id = ${user.sub}::uuid RETURNING name, photo_url`));
     if (!rows[0]) throw new NotFoundException('Utilizador não encontrado.');
     return { name: rows[0].name, photoUrl: rows[0].photo_url ?? null };
+  }
+
+  /** Telemóvel e canais de aviso do próprio utilizador (só utilizadores de empresa). */
+  async getMyNotify(user: JwtPayload): Promise<{ supported: boolean; phone: string | null; notifyEmail: boolean; notifyWhatsapp: boolean; channels: { email: boolean; whatsapp: boolean } }> {
+    const channels = await this.recoveryChannels();
+    if (user.subjectType === 'PLATFORM' || !user.tenantSchema) return { supported: false, phone: null, notifyEmail: false, notifyWhatsapp: false, channels };
+    const rows = await this.prisma.runInTenant(user.tenantSchema, (tx) => tx.$queryRaw<{ phone: string | null; notify_email: boolean | null; notify_whatsapp: boolean | null }[]>(Prisma.sql`
+      SELECT phone, notify_email, notify_whatsapp FROM users WHERE id = ${user.sub}::uuid`));
+    const r = rows[0];
+    return { supported: true, phone: r?.phone ?? null, notifyEmail: r?.notify_email ?? true, notifyWhatsapp: r?.notify_whatsapp ?? true, channels };
+  }
+
+  async setMyNotify(user: JwtPayload, p: { phone?: string; password?: string; notifyEmail?: boolean; notifyWhatsapp?: boolean }) {
+    if (user.subjectType === 'PLATFORM' || !user.tenantSchema) throw new BadRequestException('Os avisos por email/WhatsApp são para utilizadores de empresa.');
+    const sets: Prisma.Sql[] = [];
+    if (p.phone !== undefined) {
+      const t = p.phone.replace(/[^\d+]/g, '').slice(0, 20);
+      if (t && t.replace(/\D/g, '').length < 9) throw new BadRequestException('Telemóvel inválido (ex.: 923 000 000).');
+      // O telemóvel recupera a conta: mudá-lo pede a senha atual (uma sessão roubada não chega).
+      const cur = (await this.getMyNotify(user)).phone ?? '';
+      // Aceita a senha OU o PIN da caixa (quem entra por Google/Facebook pode não ter senha local).
+      const secret = p.password ?? '';
+      const ok = (await this.verifyPassword(user, secret)).ok || (/^\d{6}$/.test(secret) && (await this.verifyPin(user, secret)).ok);
+      if (t !== cur && !ok) {
+        throw new ForbiddenException('Confirme com a sua senha atual (ou o PIN da caixa) para mudar o telemóvel.');
+      }
+      sets.push(Prisma.sql`phone = ${t || null}`);
+    }
+    if (p.notifyEmail !== undefined) sets.push(Prisma.sql`notify_email = ${p.notifyEmail}`);
+    if (p.notifyWhatsapp !== undefined) sets.push(Prisma.sql`notify_whatsapp = ${p.notifyWhatsapp}`);
+    if (sets.length) await this.prisma.runInTenant(user.tenantSchema, (tx) => tx.$executeRaw(Prisma.sql`UPDATE users SET ${Prisma.join(sets, ', ')}, updated_at = now() WHERE id = ${user.sub}::uuid`));
+    return this.getMyNotify(user);
   }
 
   /** Grava o tema do utilizador (ignora valores fora da lista). */
@@ -283,23 +318,35 @@ export class AuthService {
   private get frontendWeb(): string { return process.env.PUBLIC_WEB_URL || 'https://lpsvendas.com.de'; }
   private get frontendCaixa(): string { return process.env.PUBLIC_CAIXA_URL || 'https://caixa.lpsvendas.com.de'; }
 
+  /** Canais de recuperação ligados (o ecrã só mostra os que funcionam). */
+  private channelsCache: { at: number; v: { email: boolean; whatsapp: boolean } } | null = null;
+  async recoveryChannels(): Promise<{ email: boolean; whatsapp: boolean }> {
+    // Público (ecrã de login): cache de 60 s para não consultar a BD/integração a cada pedido.
+    if (this.channelsCache && this.channelsCache.at > Date.now() - 60_000) return this.channelsCache.v;
+    const [email, whatsapp] = await Promise.all([this.mail.isEnabled(), this.fanout?.whatsappReady() ?? Promise.resolve(false)]);
+    this.channelsCache = { at: Date.now(), v: { email, whatsapp } };
+    return { email, whatsapp };
+  }
+
   /**
    * Pede a recuperação de senha (painel) ou PIN (caixa). Por segurança responde
-   * SEMPRE ok (não revela se o e-mail existe). Envia um link com token (1h).
+   * SEMPRE ok (não revela se o e-mail existe). Envia um link com token (1h) por e-mail ou WhatsApp (à escolha).
    */
-  async requestPasswordReset(email: string, kind: 'PASSWORD' | 'PIN', companyCode?: string): Promise<{ ok: true; emailConfigured: boolean }> {
+  async requestPasswordReset(email: string, kind: 'PASSWORD' | 'PIN', companyCode?: string, via: 'EMAIL' | 'WHATSAPP' = 'EMAIL'): Promise<{ ok: true; emailConfigured: boolean; channelConfigured: boolean; via: 'EMAIL' | 'WHATSAPP' }> {
     const e = email.trim().toLowerCase();
-    const emailConfigured = await this.mail.isEnabled();
-    if (!/^\S+@\S+\.\S+$/.test(e) || !emailConfigured) {
-      return { ok: true, emailConfigured };
+    const ch = await this.recoveryChannels();
+    const emailConfigured = ch.email;
+    const channelConfigured = via === 'WHATSAPP' ? ch.whatsapp : ch.email;
+    if (!/^\S+@\S+\.\S+$/.test(e) || !channelConfigured) {
+      return { ok: true, emailConfigured, channelConfigured, via };
     }
     try {
       // Super Admin (plataforma) — apenas senha
-      if (kind === 'PASSWORD') {
+      if (kind === 'PASSWORD' && via === 'EMAIL') {
         const pu = await this.prisma.platformUser.findUnique({ where: { email: e } });
         if (pu) {
-          await this.createAndSendReset({ email: e, scope: 'PLATFORM', userId: pu.id, kind });
-          return { ok: true, emailConfigured: true };
+          void this.createAndSendReset({ email: e, scope: 'PLATFORM', userId: pu.id, kind }).catch(() => undefined);
+          return { ok: true, emailConfigured, channelConfigured, via };
         }
       }
       // Utilizador de empresa (tenant)
@@ -309,17 +356,23 @@ export class AuthService {
       for (const c of companies) {
         if (!c) continue;
         const u = await this.tenantUsers.findByEmail(c.schemaName, e).catch(() => null);
+        if (u && u.is_active === false) break; // conta desativada: não recebe link (resposta igual)
         if (u) {
-          await this.createAndSendReset({ email: e, scope: 'TENANT', companyCode: c.code, tenantSchema: c.schemaName, userId: u.id, kind });
+          const phone = (u as unknown as { phone?: string | null }).phone ?? null;
+          // WhatsApp sem telemóvel registado: não envia (a resposta é a mesma — não revela a conta).
+          if (via === 'WHATSAPP' && !phone) break;
+          // Em segundo plano: o tempo de resposta é o mesmo com ou sem conta (não permite descobrir emails).
+          void this.createAndSendReset({ email: e, scope: 'TENANT', companyCode: c.code, tenantSchema: c.schemaName, userId: u.id, kind, via, phone, empresa: c.name }).catch(() => undefined);
           break;
         }
       }
     } catch { /* nunca revela o motivo */ }
-    return { ok: true, emailConfigured: true };
+    return { ok: true, emailConfigured, channelConfigured, via };
   }
 
   private async createAndSendReset(p: {
     email: string; scope: 'PLATFORM' | 'TENANT'; companyCode?: string; tenantSchema?: string; userId: string; kind: 'PASSWORD' | 'PIN';
+    via?: 'EMAIL' | 'WHATSAPP'; phone?: string | null; empresa?: string;
   }): Promise<void> {
     const token = randomBytes(32).toString('hex');
     const tokenHash = createHash('sha256').update(token).digest('hex');
@@ -332,6 +385,11 @@ export class AuthService {
     const base = p.kind === 'PIN' ? this.frontendCaixa : this.frontendWeb;
     const what = p.kind === 'PIN' ? 'PIN da caixa' : 'senha';
     const url = `${base.replace(/\/+$/, '')}/?reset=${token}&k=${p.kind === 'PIN' ? 'pin' : 'pw'}`;
+    if (p.via === 'WHATSAPP') {
+      await this.fanout?.whatsappTo(p.phone, p.empresa ?? 'LPS Vendas',
+        `Recuperar ${what}: abra ${url} (válido 1 hora). Se não foi você, ignore esta mensagem.`);
+      return;
+    }
     const html = `
       <div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;color:#16202c">
         <h2 style="color:#0f62fe">LPS Vendas</h2>

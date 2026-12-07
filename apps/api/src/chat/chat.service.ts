@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import { Optional } from '@nestjs/common';
+import { NotifyFanoutService } from '../common/notify/notify-fanout.service';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -32,7 +34,7 @@ const ONLINE = Prisma.sql`(u.last_seen_at IS NOT NULL AND u.last_seen_at > now()
  */
 @Injectable()
 export class ChatService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, @Optional() private readonly fanout?: NotifyFanoutService) {}
 
   /** Marca presença do utilizador (heartbeat). */
   private async touch(tx: Prisma.TransactionClient, meId: string): Promise<void> {
@@ -93,6 +95,11 @@ export class ChatService {
                    RETURNING id, sender_id, recipient_id, sender_name, sender_role, body, created_at`,
       );
       return rows[0];
+    }).then((row) => {
+      // A mensagem chega também ao email e ao WhatsApp do destinatário.
+      // Só o aviso — o conteúdo da conversa privada fica no sistema (não vai para o email nem para a Meta).
+      this.fanout?.toUser(schema, recipientId, { title: `Nova mensagem de ${sender.name}`, body: 'Abra o chat da equipa no painel para ler e responder.', section: 'chat', dedupeKey: `chat|${sender.id ?? sender.name}` });
+      return row;
     });
   }
 

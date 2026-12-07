@@ -20,6 +20,10 @@ export class ForgotPasswordDto {
 
   @IsOptional() @IsString()
   companyCode?: string;
+
+  /** Por onde recebe o link: EMAIL (padrão) ou WHATSAPP (telemóvel do utilizador). */
+  @IsOptional() @IsIn(['EMAIL', 'WHATSAPP'])
+  via?: string;
 }
 
 export class ResetPasswordDto {
@@ -161,6 +165,19 @@ export class UpdateMyProfileDto {
   /** null/"" = remover a foto. */
   @IsOptional() @IsString() @Matches(/^(|data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+|https:\/\/\S+)$/) @Length(0, 3_000_000)
   photoUrl?: string | null;
+}
+
+/** Avisos por email/WhatsApp do próprio utilizador. */
+export class UpdateMyNotifyDto {
+  @IsOptional() @IsString() @Length(0, 30)
+  phone?: string;
+  /** Senha atual — obrigatória para mudar o telemóvel (serve para recuperar a conta). */
+  @IsOptional() @IsString() @Length(0, 200)
+  password?: string;
+  @IsOptional() @IsBoolean()
+  notifyEmail?: boolean;
+  @IsOptional() @IsBoolean()
+  notifyWhatsapp?: boolean;
 }
 
 export class UpdateThemeDto {

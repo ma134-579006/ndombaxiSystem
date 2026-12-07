@@ -245,12 +245,19 @@ function ForgotView({ initialEmail }: { initialEmail: string }) {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [warn, setWarn] = useState<string | null>(null);
+  const [via, setVia] = useState<'EMAIL' | 'WHATSAPP'>('EMAIL');
+  const [chans, setChans] = useState<{ email: boolean; whatsapp: boolean } | null>(null);
+  useEffect(() => {
+    let live = true;
+    api.recoveryChannels().then((c) => { if (!live) return; setChans(c); if (!c.email && c.whatsapp) setVia('WHATSAPP'); }).catch(() => {});
+    return () => { live = false; };
+  }, []);
   const submit = async () => {
-    if (!/^\S+@\S+\.\S+$/.test(email.trim())) { setWarn('Indica um e-mail válido.'); return; }
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) { setWarn('Indica o e-mail da tua conta.'); return; }
     setBusy(true); setWarn(null);
     try {
-      const r = await api.forgotPassword(email.trim().toLowerCase());
-      if (!r.emailConfigured) setWarn('O envio de e-mail ainda não está configurado. Pede ao administrador para repor a tua password.');
+      const r = await api.forgotPassword(email.trim().toLowerCase(), undefined, via);
+      if (!(r.channelConfigured ?? r.emailConfigured)) setWarn(via === 'WHATSAPP' ? 'O WhatsApp ainda não está configurado. Escolhe o e-mail ou pede ao administrador.' : 'O envio de e-mail ainda não está configurado. Escolhe o WhatsApp ou pede ao administrador.');
       else setDone(true);
     } catch { setDone(true); }
     finally { setBusy(false); }
@@ -260,16 +267,19 @@ function ForgotView({ initialEmail }: { initialEmail: string }) {
       <h1 className="va-h1">Recuperar Password</h1>
       {warn ? <div className="va-error">{warn}</div> : null}
       {done ? (
-        <div className="va-ok">Se existir uma conta com esse e-mail, enviámos um link para definir uma nova Password (válido 1 hora).</div>
+        <div className="va-ok">{via === 'WHATSAPP'
+          ? 'Se existir uma conta com esse e-mail e um telemóvel registado, enviámos o link por WhatsApp (válido 1 hora).'
+          : 'Se existir uma conta com esse e-mail, enviámos um link para definir uma nova Password (válido 1 hora).'}</div>
       ) : (
         <>
           <label className="va-label" htmlFor="va-forgot">E-Mail:</label>
           <input id="va-forgot" className="va-input" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="E-Mail" inputMode="email" type="email"
             onKeyDown={(e) => { if (e.key === 'Enter') void submit(); }} />
+          <ViaPicker via={via} setVia={setVia} chans={chans} />
           <button className="va-btn" onClick={() => void submit()} disabled={busy}>{busy ? 'A enviar…' : 'Recuperar Password'}</button>
         </>
       )}
-      <p className="va-muted">Receberá um e-mail do LPS Vendas com instruções para definir uma nova Password.</p>
+      <p className="va-muted">{via === 'WHATSAPP' ? 'Receberá uma mensagem WhatsApp do LPS Vendas no telemóvel registado na sua conta.' : 'Receberá um e-mail do LPS Vendas com instruções para definir uma nova Password.'}</p>
     </>
   );
 }
@@ -335,4 +345,21 @@ function MailGlyph() {
 }
 function WaGlyph() {
   return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 11.5a8.5 8.5 0 0 1-12.6 7.4L3 20l1.2-4.2A8.5 8.5 0 1 1 20 11.5Z" /><path d="M9 9.5c.3 1.8 1.7 3.6 3.6 4.4l1.2-1.1 1.7.8-.3 1.4c-3.4.3-6.8-3-6.6-6.4l1.4-.3.8 1.6Z" /></svg>;
+}
+
+/** Escolha do canal de recuperação (só ativa os que o Super Admin configurou). */
+function ViaPicker({ via, setVia, chans }: { via: 'EMAIL' | 'WHATSAPP'; setVia: (v: 'EMAIL' | 'WHATSAPP') => void; chans: { email: boolean; whatsapp: boolean } | null }) {
+  const opt = (v: 'EMAIL' | 'WHATSAPP', label: string, on: boolean) => (
+    <label>
+      <input type="radio" name="va-via" value={v} checked={via === v} disabled={!on} onChange={() => setVia(v)} />
+      <span>{label}{!on ? <><br /><small>não configurado</small></> : null}</span>
+    </label>
+  );
+  return (
+    <fieldset className="va-via">
+      <legend>Receber o link por:</legend>
+      {opt('EMAIL', 'E-mail', chans?.email ?? true)}
+      {opt('WHATSAPP', 'WhatsApp', chans?.whatsapp ?? true)}
+    </fieldset>
+  );
 }

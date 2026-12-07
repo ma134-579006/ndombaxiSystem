@@ -6,6 +6,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../rbac/roles.enum';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantContext } from '../tenancy/tenant-context';
+import { NotifyFanoutService } from '../common/notify/notify-fanout.service';
 
 export interface AdminNotificationInput { kind: string; title: string; body?: string | null; section?: string | null; ref?: string | null }
 
@@ -16,9 +17,11 @@ export interface AdminNotificationInput { kind: string; title: string; body?: st
  */
 @Injectable()
 export class AdminNotificationsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly fanout: NotifyFanoutService) {}
 
   async push(schema: string, n: AdminNotificationInput): Promise<void> {
+    // Também por email e WhatsApp a quem tem permissão para ver as notificações (gerente de loja para cima).
+    this.fanout.toRole(schema, Role.STORE_MANAGER, { title: n.title, body: n.body, section: n.section });
     await this.prisma.runInTenant(schema, (tx) => tx.$executeRaw(Prisma.sql`
       INSERT INTO admin_notifications (kind, title, body, section, ref)
       VALUES (${n.kind.slice(0, 40)}, ${n.title.slice(0, 160)}, ${(n.body ?? '').slice(0, 400) || null}, ${n.section ?? null}, ${n.ref ?? null})`)).catch(() => undefined);

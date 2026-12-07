@@ -130,6 +130,7 @@ export class StaffService {
       storeId: dto.storeId ?? null,
       pinHash,
       mustResetPw: !dto.password || dto.mustResetPw === true, // senha gerada (ou temporária replicada) → trocar no 1.º login
+      phone: cleanPhone(dto.phone),
     });
 
     // Um funcionário criado hoje tem de conseguir entrar num posto que está sem
@@ -157,14 +158,19 @@ export class StaffService {
     id: string,
     dto: UpdateStaffDto,
   ): Promise<StaffRow> {
-    await this.repo.getStaff(schema, id); // 404 se não existir
+    const target = await this.repo.getStaff(schema, id); // 404 se não existir
     const role = dto.role ? assertAssignableRole(actor.role as Role, dto.role) : undefined;
+    // O telemóvel serve para recuperar a conta: só se muda o de contas com MENOS poder (pares e superiores, não).
+    if (dto.phone !== undefined && id !== actor.sub && (ROLE_LEVEL[target.role as Role] ?? 99) <= (ROLE_LEVEL[actor.role as Role] ?? 99)) {
+      throw new ForbiddenException('Só pode alterar o telemóvel de contas com menos permissões do que a sua (cada um muda o seu no Perfil).');
+    }
     return this.repo.updateStaff(schema, id, {
       name: dto.name,
       role,
       storeId: dto.storeId,
       isActive: dto.isActive,
       photoUrl: dto.photoUrl,
+      phone: dto.phone === undefined ? undefined : cleanPhone(dto.phone),
     });
   }
 
@@ -236,4 +242,12 @@ export class StaffService {
     });
     return user;
   }
+}
+
+/** Telemóvel: só dígitos e «+» (vazio → null; inválido → erro 400, nunca apaga o existente). */
+function cleanPhone(v: string | undefined | null): string | null {
+  const t = (v ?? '').replace(/[^\d+]/g, '').slice(0, 20);
+  if (!t) return null;
+  if (t.replace(/\D/g, '').length < 9) throw new BadRequestException('Telemóvel inválido (ex.: 923 000 000).');
+  return t;
 }

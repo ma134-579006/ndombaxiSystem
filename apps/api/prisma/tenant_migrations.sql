@@ -974,3 +974,8 @@ CREATE OR REPLACE RULE fiscal_no_update_invoices AS ON UPDATE TO "{{SCHEMA}}"."i
      OR NEW.fiscal_engine         IS DISTINCT FROM OLD.fiscal_engine
      OR NEW.source_invoice_id     IS DISTINCT FROM OLD.source_invoice_id
   DO INSTEAD NOTHING;
+
+-- Avisos por email e WhatsApp (NotifyFanoutService): telefone do utilizador e escolha de cada canal.
+ALTER TABLE "{{SCHEMA}}"."users" ADD COLUMN IF NOT EXISTS phone TEXT;
+ALTER TABLE "{{SCHEMA}}"."users" ADD COLUMN IF NOT EXISTS notify_email BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE "{{SCHEMA}}"."users" ADD COLUMN IF NOT EXISTS notify_whatsapp BOOLEAN NOT NULL DEFAULT TRUE;

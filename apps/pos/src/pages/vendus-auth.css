@@ -267,3 +267,12 @@
     .va-choices > * { opacity: 0; translate: 0 10px; }
   }
 }
+
+/* Recuperação: escolher Email ou WhatsApp */
+.va-via { border: 0; padding: 0; margin: 0 0 14px; display: flex; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.va-via legend { font-size: 13px; color: var(--nx-text, #333); margin: 0 0 8px; padding: 0; }
+.va-via label { flex: 1 1 120px; display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--nx-border, #cfd6de); border-radius: 6px; cursor: pointer; font-size: 14px; background: var(--nx-surface, #fff); }
+.va-via label:has(input:checked) { border-color: var(--nx-primary, #0f62fe); box-shadow: 0 0 0 1px var(--nx-primary, #0f62fe) inset; }
+.va-via label:has(input:disabled) { opacity: .55; cursor: not-allowed; }
+.va-via input { accent-color: var(--nx-primary, #0f62fe); margin: 0; }
+.va-via small { color: var(--nx-text-muted, #6b7686); font-size: 11px; }

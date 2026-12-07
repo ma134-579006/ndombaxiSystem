@@ -159,17 +159,19 @@ function CreateModal({ stores, onClose, onCreated }: { stores: ManagerStore[]; o
   const [role, setRole] = useState<StaffRoleName>('CASHIER');
   const [storeId, setStoreId] = useState('');
   const [pin, setPin] = useState('');
+  const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
   const submit = async () => {
     setErr(null);
     if (!name.trim()) { setErr('Indique o nome.'); return; }
+    if (phone.trim() && phone.replace(/\D/g, '').length < 9) { setErr('Telemóvel inválido (ex.: 923 000 000).'); return; }
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) { setErr('Email inválido.'); return; }
     if (pin && !/^\d{6}$/.test(pin)) { setErr('O PIN deve ter 6 dígitos.'); return; }
     setBusy(true);
     try {
-      const payload: CreateStaffInput = { name: name.trim(), email: email.trim().toLowerCase(), role, storeId: storeId || undefined, pin: pin || undefined };
+      const payload: CreateStaffInput = { name: name.trim(), email: email.trim().toLowerCase(), role, storeId: storeId || undefined, pin: pin || undefined, phone: phone.trim() || undefined };
       const r = await api.staff.createUser(payload);
       onCreated(r.temporaryPassword);
     } catch (e) { setErr(e instanceof ApiError ? e.message : 'Não foi possível criar (precisa de ser administrador).'); }
@@ -181,6 +183,7 @@ function CreateModal({ stores, onClose, onCreated }: { stores: ManagerStore[]; o
       {err ? <div className="banner danger" style={{ marginBottom: 12 }}>{err}</div> : null}
       <div className="field"><label>Nome</label><input value={name} onChange={(e) => setName(e.target.value)} /></div>
       <div className="field"><label>Email (serve de login)</label><input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="nome@empresa.ao" /></div>
+      <div className="field"><label>Telemóvel / WhatsApp (avisos e recuperação)</label><input value={phone} onChange={(e) => setPhone(e.target.value)} type="tel" inputMode="tel" autoComplete="tel" placeholder="ex.: 923 000 000" /></div>
       <div className="grid-2">
         <div className="field"><label>Papel (permissão)</label>
           <select value={role} onChange={(e) => setRole(e.target.value as StaffRoleName)}>
@@ -204,13 +207,15 @@ function EditModal({ user, stores, onClose, onSaved }: { user: ManagerStaff; sto
   const [name, setName] = useState(user.name);
   const [role, setRole] = useState<StaffRoleName>(user.role);
   const [storeId, setStoreId] = useState(user.store_id ?? '');
+  const [phone, setPhone] = useState(user.phone ?? '');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
   const submit = async () => {
+    if (phone.trim() && phone.replace(/\D/g, '').length < 9) { setErr('Telemóvel inválido (ex.: 923 000 000).'); return; }
     setBusy(true); setErr(null);
     try {
-      await api.staff.updateUser(user.id, { name: name.trim(), role, storeId: storeId || null });
+      await api.staff.updateUser(user.id, { name: name.trim(), role, storeId: storeId || null, ...(phone.trim() !== (user.phone ?? '') ? { phone: phone.trim() } : {}) });
       onSaved();
     } catch (e) { setErr(e instanceof ApiError ? e.message : 'Não foi possível guardar.'); }
     finally { setBusy(false); }
@@ -220,6 +225,7 @@ function EditModal({ user, stores, onClose, onSaved }: { user: ManagerStaff; sto
     <Modal title={`Editar — ${user.name}`} onClose={onClose}>
       {err ? <div className="banner danger" style={{ marginBottom: 12 }}>{err}</div> : null}
       <div className="field"><label>Nome</label><input value={name} onChange={(e) => setName(e.target.value)} /></div>
+      <div className="field"><label>Telemóvel / WhatsApp (avisos e recuperação)</label><input value={phone} onChange={(e) => setPhone(e.target.value)} type="tel" inputMode="tel" autoComplete="tel" placeholder="ex.: 923 000 000" /></div>
       <div className="grid-2">
         <div className="field"><label>Papel (permissão)</label>
           <select value={role} onChange={(e) => setRole(e.target.value as StaffRoleName)}>
