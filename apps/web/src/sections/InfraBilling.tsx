@@ -23,9 +23,13 @@ export function InfraBilling() {
     return () => { window.clearInterval(tick); window.clearInterval(live); };
   }, []);
 
+  const [renewing, setRenewing] = useState<string | null>(null);
   const renewed = async (p: InfraProviderView) => {
-    try { const r = await api.infra.renewed(p.id); setList(r.providers); toast.success('Período avançado um mês.'); }
+    if (renewing) return;
+    setRenewing(p.id);
+    try { const r = await api.infra.renewed(p.id, p.periodEnd); setList(r.providers); toast.success('Período avançado um mês.'); }
     catch (e) { toast.error(e instanceof ApiError ? e.message : 'Falhou.'); }
+    finally { setRenewing(null); }
   };
 
   return (
@@ -35,7 +39,7 @@ export function InfraBilling() {
       {err ? <div className="banner danger" style={{ marginBottom: 12 }}>{err}</div> : null}
       {!list ? <div className="muted">A ler…</div> : (
         <div className="infra-grid">
-          {list.map((p) => <InfraCard key={p.id} p={p} now={now} onEdit={() => setEdit(p)} onRenewed={() => void renewed(p)} />)}
+          {list.map((p) => <InfraCard key={p.id} p={p} now={now} onEdit={() => setEdit(p)} renewing={renewing === p.id} onRenewed={() => void renewed(p)} />)}
         </div>
       )}
       {edit ? <EditInfra p={edit} onClose={() => setEdit(null)} onSaved={(l) => { setList(l); setEdit(null); }} /> : null}
@@ -49,7 +53,7 @@ function split(ms: number) {
   return { d: Math.floor(s / 86400), h: Math.floor((s % 86400) / 3600), m: Math.floor((s % 3600) / 60), s: s % 60 };
 }
 
-function InfraCard({ p, now, onEdit, onRenewed }: { p: InfraProviderView; now: number; onEdit(): void; onRenewed(): void }) {
+function InfraCard({ p, now, onEdit, onRenewed, renewing }: { p: InfraProviderView; now: number; onEdit(): void; onRenewed(): void; renewing: boolean }) {
   const end = p.periodEnd ? new Date(p.periodEnd).getTime() : null;
   const start = p.periodStart ? new Date(p.periodStart).getTime() : end ? end - 30 * 86400_000 : null;
   const left = end != null ? end - now : null;
@@ -96,7 +100,7 @@ function InfraCard({ p, now, onEdit, onRenewed }: { p: InfraProviderView; now: n
       {p.live.detail ? <p className="muted" style={{ fontSize: 12, margin: '8px 0 0' }}>{p.live.detail}</p> : null}
       <footer>
         {p.billingUrl ? <a className={`btn ${tone === 'danger' ? 'danger' : ''}`} href={p.billingUrl} target="_blank" rel="noopener noreferrer">💳 Pagar / atualizar fatura</a> : null}
-        <button className="btn ghost" onClick={onRenewed} title="Já paguei: avança o período um mês">✓ Paguei</button>
+        <button className="btn ghost" onClick={onRenewed} disabled={renewing} title="Já paguei: avança o período um mês">{renewing ? 'A guardar…' : '✓ Paguei'}</button>
         <button className="btn ghost" onClick={onEdit}>Editar</button>
         {p.dashboardUrl ? <a className="btn ghost" href={p.dashboardUrl} target="_blank" rel="noopener noreferrer">Abrir painel</a> : null}
       </footer>

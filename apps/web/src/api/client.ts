@@ -899,7 +899,7 @@ export const api = {
     list: () => request<{ now: string; providers: InfraProviderView[] }>('GET', '/super-admin/infra'),
     update: (id: string, dto: Partial<{ plan: string; monthlyCost: number; currency: string; periodStart: string | null; periodEnd: string | null; billingUrl: string; dashboardUrl: string; storageLimitMb: number | null; notes: string }>) =>
       request<{ now: string; providers: InfraProviderView[] }>('PATCH', `/super-admin/infra/${encodeURIComponent(id)}`, dto),
-    renewed: (id: string) => request<{ now: string; providers: InfraProviderView[] }>('POST', `/super-admin/infra/${encodeURIComponent(id)}/renewed`),
+    renewed: (id: string, expectedEnd: string | null) => request<{ now: string; providers: InfraProviderView[] }>('POST', `/super-admin/infra/${encodeURIComponent(id)}/renewed`, { expectedEnd }),
   },
 
   mailAdmin: {

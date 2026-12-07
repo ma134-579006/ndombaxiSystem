@@ -20,6 +20,11 @@ class UpdateInfraDto {
   @IsOptional() @IsString() @Length(0, 500) notes?: string;
 }
 
+class RenewedDto {
+  /** Fim do período que o ecrã mostrava (evita avançar dois meses num duplo clique). */
+  @IsOptional() @ValidateIf((_o, v) => v !== null) @IsString() @Length(0, 40) expectedEnd?: string | null;
+}
+
 /** Servidores e pagamentos (Aiven, Railway, Render, Cloudflare) — só o Super Admin. */
 @ApiTags('super-admin')
 @ApiBearerAuth()
@@ -39,5 +44,5 @@ export class InfraBillingController {
 
   @Post(':id/renewed')
   @ApiOperation({ summary: 'Marca como pago: o período avança um mês' })
-  renewed(@Param('id') id: string) { return this.infra.renewed(id); }
+  renewed(@Param('id') id: string, @Body() dto: RenewedDto) { return this.infra.renewed(id, dto?.expectedEnd); }
 }

@@ -134,7 +134,9 @@ export class InfraBillingService implements OnModuleInit, OnModuleDestroy {
     try {
       const r = await fetch(url, { signal: AbortSignal.timeout(8000), redirect: 'follow' });
       const body = (await r.text().catch(() => '')).slice(0, 2000);
-      if (/suspended/i.test(body) || r.headers.get('x-render-routing')?.includes('suspend')) return { status: 'SUSPENDED', detail: 'Suspenso pela plataforma (pagamento/limite)' };
+      // Só o sinal da própria plataforma (cabeçalho do Render ou página de erro 5xx de suspensão),
+      // nunca uma palavra qualquer no HTML de um site que responde bem.
+      if (r.headers.get('x-render-routing')?.includes('suspend') || (r.status >= 500 && /service (has been )?suspended/i.test(body))) return { status: 'SUSPENDED', detail: 'Suspenso pela plataforma (pagamento/limite)' };
       if (!r.ok) return { status: 'DOWN', detail: `HTTP ${r.status}` };
       if (/"db":false/.test(body)) return { status: 'DOWN', detail: 'A responder, mas sem base de dados' };
       return { status: 'OK', detail: 'A responder' };
@@ -167,13 +169,23 @@ export class InfraBillingService implements OnModuleInit, OnModuleDestroy {
     return this.list();
   }
 
-  /** Paguei: o período avança um mês a partir do fim atual (ou de hoje). */
-  async renewed(id: string) {
+  /**
+   * Paguei: o período avança um mês a partir do fim atual; se esse mês novo já tiver passado
+   * (pago muito tarde), começa hoje. `expectedEnd` é o fim que o ecrã mostrava: um segundo clique
+   * (ou pedido repetido) já não coincide e não avança outro mês.
+   */
+  async renewed(id: string, expectedEnd?: string | null) {
     const p = (await this.rows()).find((x) => x.id === id);
     if (!p) throw new NotFoundException('Serviço não encontrado.');
-    const start = p.periodEnd && new Date(p.periodEnd).getTime() > Date.now() - 31 * DAY ? new Date(p.periodEnd) : new Date();
-    const end = new Date(start); end.setMonth(end.getMonth() + 1);
-    await this.prisma.$executeRaw(Prisma.sql`UPDATE ${T} SET period_start = ${start}, period_end = ${end}, alerted = '', updated_at = now() WHERE id = ${id}`);
+    const prev = expectedEnd === undefined ? (p.periodEnd ? new Date(p.periodEnd) : null) : expectedEnd ? new Date(expectedEnd) : null;
+    if (prev && Number.isNaN(prev.getTime())) throw new BadRequestException('Data inválida.');
+    // Meses em SQL (interval '1 month' não transborda: 31 jan → 28/29 fev).
+    await this.prisma.$executeRaw(Prisma.sql`
+      UPDATE ${T} SET
+        period_start = CASE WHEN period_end IS NULL OR period_end + interval '1 month' <= now() THEN date_trunc('second', now()) ELSE period_end END,
+        period_end = CASE WHEN period_end IS NULL OR period_end + interval '1 month' <= now() THEN date_trunc('second', now()) ELSE period_end END + interval '1 month',
+        alerted = '', updated_at = now()
+      WHERE id = ${id} AND date_trunc('milliseconds', period_end) IS NOT DISTINCT FROM ${prev}::timestamptz`); // o ecrã só tem milissegundos
     return this.list();
   }
 
@@ -183,8 +195,10 @@ export class InfraBillingService implements OnModuleInit, OnModuleDestroy {
     const admins = await this.prisma.platformUser.findMany({ where: { isActive: true }, select: { email: true } }).catch(() => []);
     if (!admins.length) return 0;
     let sent = 0;
+    const today = `down-${new Date().toISOString().slice(0, 10)}`;
     for (const p of providers) {
-      const marks = new Set(p.alerted.split(',').filter(Boolean));
+      // Só fica a marca «em baixo» de hoje (não acumula nem expulsa as marcas de prazo/disco).
+      const marks = new Set(p.alerted.split(',').filter((m) => m && (!m.startsWith('down-') || m === today)));
       const out: string[] = [];
       if (p.periodEnd) {
         const days = Math.ceil((new Date(p.periodEnd).getTime() - Date.now()) / DAY);
@@ -194,18 +208,28 @@ export class InfraBillingService implements OnModuleInit, OnModuleDestroy {
           out.push(days <= 0 ? `O período de «${p.name}» TERMINOU. Pague já para o sistema não parar.` : `Faltam ${days} dia(s) para o fim do período de «${p.name}» (${new Date(p.periodEnd).toLocaleDateString('pt-PT')}).`);
         }
       }
+      if (p.live.storagePct != null && p.live.storagePct < 75) marks.delete('disk80'); // desceu: volta a avisar se subir
       if (p.live.storagePct != null && p.live.storagePct >= 80 && !marks.has('disk80')) {
         marks.add('disk80');
         out.push(`O disco da base de dados está a ${p.live.storagePct}% (${p.live.storageUsedMb} MB de ${p.storageLimitMb} MB).`);
       }
-      if ((p.live.status === 'SUSPENDED' || p.live.status === 'DOWN') && p.id !== 'render' && !marks.has(`down-${new Date().toISOString().slice(0, 10)}`)) {
-        marks.add(`down-${new Date().toISOString().slice(0, 10)}`);
+      if ((p.live.status === 'SUSPENDED' || p.live.status === 'DOWN') && p.id !== 'render' && !marks.has(today)) {
+        marks.add(today);
         out.push(`«${p.name}»: ${p.live.detail}.`);
       }
-      if (!out.length) continue;
+      const next = [...marks].join(',');
+      if (!out.length) {
+        if (next !== p.alerted) await this.prisma.$executeRaw(Prisma.sql`UPDATE ${T} SET alerted = ${next} WHERE id = ${p.id} AND alerted = ${p.alerted}`);
+        continue;
+      }
+      // Reserva atómica: com duas instâncias da API (Railway e Render) só uma envia.
+      const won = await this.prisma.$executeRaw(Prisma.sql`UPDATE ${T} SET alerted = ${next} WHERE id = ${p.id} AND alerted = ${p.alerted}`);
+      if (!won) continue;
       const text = `${out.join('\n')}\n\nPagar / ver: ${p.billingUrl}\nPainel: Super Admin → Servidores e pagamentos.\n\n— LPS Vendas`;
-      for (const a of admins) await this.mail.send(a.email, `⚠️ LPS Vendas — ${p.name.split(' — ')[0]}: ação necessária`, text).catch(() => undefined);
-      await this.prisma.$executeRaw(Prisma.sql`UPDATE ${T} SET alerted = ${[...marks].slice(-20).join(',')} WHERE id = ${p.id}`);
+      let ok = 0;
+      for (const a of admins) await this.mail.send(a.email, `⚠️ LPS Vendas — ${p.name.split(' — ')[0]}: ação necessária`, text).then(() => { ok++; }, () => undefined);
+      // Nenhum envio saiu: devolve as marcas para tentar de novo na próxima hora.
+      if (!ok) { await this.prisma.$executeRaw(Prisma.sql`UPDATE ${T} SET alerted = ${p.alerted} WHERE id = ${p.id} AND alerted = ${next}`); continue; }
       sent++;
     }
     return sent;

@@ -276,6 +276,14 @@ export function Orders() {
                 ✓ Marcar como paga
               </button>
             ) : null}
+            {/* Discreto (não é um 3.º botão): o cliente que nunca paga tem de poder ser cancelado
+                para libertar o stock reservado. */}
+            {detail.status === 'PENDING' ? (
+              <button type="button" className="btn ghost sm" style={{ alignSelf: 'center' }} disabled={busy}
+                onClick={() => { if (window.confirm('Cancelar esta encomenda? O stock reservado volta a ficar disponível.')) act(() => api.orders.cancel(detail.id)); }}>
+                Cancelar encomenda
+              </button>
+            ) : null}
             {detail.status === 'PAID' || detail.status === 'SHIPPED' ? (
               <button className="btn success lg" disabled={busy || detail.kitchen_status === 'PREPARING'} onClick={() => act(() => api.orders.deliver(detail.id))}>
                 📦 Marcar como entregue
