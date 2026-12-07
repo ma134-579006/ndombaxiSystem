@@ -334,3 +334,12 @@
 /* "Lembrar-me" (igual à Caixa). */
 .va-remember { display: inline-flex; align-items: center; gap: 7px; margin-top: 14px; font-size: 13px; color: #333; cursor: pointer; user-select: none; }
 .va-remember input { width: 16px; height: 16px; margin: 0; accent-color: var(--va-primary, #1577eb); }
+
+/* Recuperação: escolher Email ou WhatsApp */
+.va-via { border: 0; padding: 0; margin: 0 0 14px; display: flex; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.va-via legend { font-size: 13px; color: #333; margin: 0 0 8px; padding: 0; }
+.va-via label { flex: 1 1 120px; display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid #cfd6de; border-radius: 6px; cursor: pointer; font-size: 14px; background: #fff; }
+.va-via label:has(input:checked) { border-color: #0f62fe; box-shadow: 0 0 0 1px #0f62fe inset; }
+.va-via label:has(input:disabled) { opacity: .55; cursor: not-allowed; }
+.va-via input { accent-color: #0f62fe; margin: 0; }
+.va-via small { color: #6b7686; font-size: 11px; }

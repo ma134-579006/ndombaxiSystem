@@ -228,12 +228,19 @@ function ForgotPinView({ defaultEmail }: { defaultEmail?: string }) {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [warn, setWarn] = useState<string | null>(null);
+  const [via, setVia] = useState<'EMAIL' | 'WHATSAPP'>('EMAIL');
+  const [chans, setChans] = useState<{ email: boolean; whatsapp: boolean } | null>(null);
+  useEffect(() => {
+    let live = true;
+    api.recoveryChannels().then((c) => { if (!live) return; setChans(c); if (!c.email && c.whatsapp) setVia('WHATSAPP'); }).catch(() => {});
+    return () => { live = false; };
+  }, []);
   const submit = async () => {
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) { setWarn('Indica o teu e-mail.'); return; }
     setBusy(true); setWarn(null);
     try {
-      const r = await api.forgotPin(email.trim().toLowerCase());
-      if (!r.emailConfigured) setWarn('O envio de e-mail ainda não está configurado. Pede ao gestor para repor o teu PIN (Funcionários → Gerir acesso).');
+      const r = await api.forgotPin(email.trim().toLowerCase(), undefined, via);
+      if (!(r.channelConfigured ?? r.emailConfigured)) setWarn(via === 'WHATSAPP' ? 'O WhatsApp ainda não está configurado. Escolhe o e-mail ou pede ao gestor para repor o teu PIN.' : 'O envio de e-mail ainda não está configurado. Escolhe o WhatsApp ou pede ao gestor para repor o teu PIN (Funcionários → Gerir acesso).');
       else setDone(true);
     } catch { setDone(true); }
     finally { setBusy(false); }
@@ -243,16 +250,19 @@ function ForgotPinView({ defaultEmail }: { defaultEmail?: string }) {
       <h1 className="va-h1">Recuperar PIN</h1>
       {warn ? <div className="auth-error">{warn}</div> : null}
       {done ? (
-        <div className="va-ok">Se existir uma conta com esse e-mail, enviámos um link para definir um novo PIN (válido 1 hora).</div>
+        <div className="va-ok">{via === 'WHATSAPP'
+          ? 'Se existir uma conta com esse e-mail e um telemóvel registado, enviámos o link por WhatsApp (válido 1 hora).'
+          : 'Se existir uma conta com esse e-mail, enviámos um link para definir um novo PIN (válido 1 hora).'}</div>
       ) : (
         <>
           <label className="va-label" htmlFor="va-forgot-pin">E-Mail:</label>
           <input id="va-forgot-pin" className="va-input" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="E-Mail" inputMode="email" type="email"
             onKeyDown={(e) => { if (e.key === 'Enter') void submit(); }} />
+          <ViaPicker via={via} setVia={setVia} chans={chans} />
           <button className="va-btn" onClick={() => void submit()} disabled={busy}>{busy ? 'A enviar…' : 'Recuperar PIN'}</button>
         </>
       )}
-      <p className="va-muted">Receberá um e-mail do LPS Vendas com instruções para definir um novo PIN.</p>
+      <p className="va-muted">{via === 'WHATSAPP' ? 'Receberá uma mensagem WhatsApp do LPS Vendas no telemóvel registado na sua conta.' : 'Receberá um e-mail do LPS Vendas com instruções para definir um novo PIN.'}</p>
     </>
   );
 }
@@ -290,5 +300,22 @@ function PinResetView({ token }: { token: string }) {
       <PasswordField value={confirm} onChange={setConfirm} digitsOnly inputMode="numeric" maxLength={6} placeholder="••••••" />
       <button className="auth-btn" onClick={() => void submit()} disabled={busy}>{busy ? 'A guardar…' : 'Definir PIN'}</button>
     </>
+  );
+}
+
+/** Escolha do canal de recuperação (só ativa os que o Super Admin configurou). */
+function ViaPicker({ via, setVia, chans }: { via: 'EMAIL' | 'WHATSAPP'; setVia: (v: 'EMAIL' | 'WHATSAPP') => void; chans: { email: boolean; whatsapp: boolean } | null }) {
+  const opt = (v: 'EMAIL' | 'WHATSAPP', label: string, on: boolean) => (
+    <label>
+      <input type="radio" name="va-via" value={v} checked={via === v} disabled={!on} onChange={() => setVia(v)} />
+      <span>{label}{!on ? <><br /><small>não configurado</small></> : null}</span>
+    </label>
+  );
+  return (
+    <fieldset className="va-via">
+      <legend>Receber o link por:</legend>
+      {opt('EMAIL', 'E-mail', chans?.email ?? true)}
+      {opt('WHATSAPP', 'WhatsApp', chans?.whatsapp ?? true)}
+    </fieldset>
   );
 }

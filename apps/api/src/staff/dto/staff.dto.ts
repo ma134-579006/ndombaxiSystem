@@ -41,6 +41,12 @@ export class CreateStaffDto {
   @IsOptional()
   @IsBoolean()
   mustResetPw?: boolean;
+
+  /** Telemóvel/WhatsApp para os avisos e a recuperação de senha/PIN (opcional). */
+  @IsOptional()
+  @IsString()
+  @Length(0, 30)
+  phone?: string;
 }
 
 export class UpdateStaffDto {
@@ -65,6 +71,12 @@ export class UpdateStaffDto {
   @IsOptional()
   @IsString()
   photoUrl?: string;
+
+  /** Telemóvel/WhatsApp (vazio = retirar). */
+  @IsOptional()
+  @IsString()
+  @Length(0, 30)
+  phone?: string;
 }
 
 export class ResetPasswordDto {

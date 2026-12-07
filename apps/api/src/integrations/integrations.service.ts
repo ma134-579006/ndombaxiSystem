@@ -58,6 +58,8 @@ export const INTEGRATION_CATALOG: IntegrationCatalogEntry[] = [
     hasBaseUrl: false, baseUrlLabel: '',
     settingsFields: [
       { name: 'phoneNumberId', label: 'Phone Number ID (Meta)' },
+      { name: 'templateName', label: 'Modelo de aviso aprovado (Meta) — 2 variáveis: {{1}} empresa, {{2}} mensagem' },
+      { name: 'templateLang', label: 'Idioma do modelo (ex.: pt_PT ou pt_BR)' },
     ],
     secretLabel: 'Access token (Meta Cloud API)',
   },

@@ -130,6 +130,7 @@ export class StaffService {
       storeId: dto.storeId ?? null,
       pinHash,
       mustResetPw: !dto.password || dto.mustResetPw === true, // senha gerada (ou temporária replicada) → trocar no 1.º login
+      phone: cleanPhone(dto.phone),
     });
 
     // Um funcionário criado hoje tem de conseguir entrar num posto que está sem
@@ -165,6 +166,7 @@ export class StaffService {
       storeId: dto.storeId,
       isActive: dto.isActive,
       photoUrl: dto.photoUrl,
+      phone: dto.phone === undefined ? undefined : cleanPhone(dto.phone),
     });
   }
 
@@ -236,4 +238,10 @@ export class StaffService {
     });
     return user;
   }
+}
+
+/** Telemóvel: só dígitos e «+» (vazio → null). */
+function cleanPhone(v: string | undefined | null): string | null {
+  const t = (v ?? '').replace(/[^\d+]/g, '').slice(0, 20);
+  return t.replace(/\D/g, '').length >= 9 ? t : null;
 }

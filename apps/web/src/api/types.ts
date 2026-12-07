@@ -841,6 +841,8 @@ export interface ManagerStaff {
   store_id: string | null; two_fa_enabled: boolean; is_active: boolean;
   must_reset_pw: boolean; has_pin: boolean; photo_url: string | null; last_login_at: string | null;
   locked_until: string | null;
+  /** Telemóvel/WhatsApp (avisos e recuperação). */
+  phone?: string | null;
 }
 /** Definições da caixa (Admin → Lojas → Caixas), aplicadas pelo POS do posto. */
 export interface DeviceSettings { defaultDocType: 'FT' | 'FS'; pricesWithTax: boolean; showReference: boolean; paperWidth: '80' | '58' | null }
@@ -850,8 +852,8 @@ export interface DeviceRow {
 }
 export interface CreateStoreInput { code: string; name: string; address?: string; isDefault?: boolean }
 export interface UpdateStoreInput { name?: string; address?: string; isActive?: boolean; isDefault?: boolean }
-export interface CreateStaffInput { name: string; email: string; role: StaffRoleName; storeId?: string; password?: string; pin?: string }
-export interface UpdateStaffInput { name?: string; role?: StaffRoleName; storeId?: string | null; isActive?: boolean; photoUrl?: string }
+export interface CreateStaffInput { name: string; email: string; role: StaffRoleName; storeId?: string; password?: string; pin?: string; phone?: string }
+export interface UpdateStaffInput { name?: string; role?: StaffRoleName; storeId?: string | null; isActive?: boolean; photoUrl?: string; phone?: string }
 export interface CreatedStaff { user: ManagerStaff; temporaryPassword?: string }
 export interface ChatMessage { id: string; sender_id: string | null; recipient_id: string | null; sender_name: string; sender_role: string; body: string; created_at: string }
 export interface ChatContact { id: string; name: string; role: string; online: boolean; last_seen_at: string | null; unread: number; last_at: string | null }

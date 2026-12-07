@@ -36,6 +36,7 @@ import {
   StaffPinLoginDto,
   TenantLoginDto,
   UpdateThemeDto,
+  UpdateMyNotifyDto,
   UpdateMyProfileDto,
   VerifyPasswordDto,
   VerifyPinDto,
@@ -69,7 +70,14 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Esqueci a senha/PIN — envia link de recuperação por e-mail' })
   forgotPassword(@Body() dto: ForgotPasswordDto) {
-    return this.auth.requestPasswordReset(dto.email, dto.kind === 'PIN' ? 'PIN' : 'PASSWORD', dto.companyCode);
+    return this.auth.requestPasswordReset(dto.email, dto.kind === 'PIN' ? 'PIN' : 'PASSWORD', dto.companyCode, dto.via === 'WHATSAPP' ? 'WHATSAPP' : 'EMAIL');
+  }
+
+  @Public()
+  @Get('recovery-channels')
+  @ApiOperation({ summary: 'Canais disponíveis para recuperar senha/PIN (email, WhatsApp)' })
+  recoveryChannels() {
+    return this.auth.recoveryChannels();
   }
 
   @Public()
@@ -207,6 +215,22 @@ export class AuthController {
   @ApiOperation({ summary: 'Grava o próprio nome/foto (qualquer utilizador, também o Super Admin)' })
   setMyProfile(@CurrentUser() user: JwtPayload, @Body() dto: UpdateMyProfileDto) {
     return this.auth.setMyProfile(user, dto);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @Get('me/notify')
+  @ApiOperation({ summary: 'Avisos por email/WhatsApp do próprio utilizador (telemóvel e canais)' })
+  getMyNotify(@CurrentUser() user: JwtPayload) {
+    return this.auth.getMyNotify(user);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @Patch('me/notify')
+  @ApiOperation({ summary: 'Grava o telemóvel e os canais de aviso do próprio utilizador' })
+  setMyNotify(@CurrentUser() user: JwtPayload, @Body() dto: UpdateMyNotifyDto) {
+    return this.auth.setMyNotify(user, dto);
   }
 
   @UseGuards(JwtAuthGuard)

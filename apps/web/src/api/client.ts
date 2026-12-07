@@ -644,8 +644,10 @@ export const api = {
   loginFacebook: (accessToken: string, companyCode?: string) =>
     request<TenantTokenPair>('POST', '/auth/login/facebook', { companyCode, accessToken }, { auth: false }),
   /** Esqueci a senha — envia link de recuperação por e-mail. */
-  forgotPassword: (email: string, companyCode?: string) =>
-    request<{ ok: boolean; emailConfigured: boolean }>('POST', '/auth/forgot-password', { email, kind: 'PASSWORD', companyCode }, { auth: false }),
+  forgotPassword: (email: string, companyCode?: string, via: 'EMAIL' | 'WHATSAPP' = 'EMAIL') =>
+    request<{ ok: boolean; emailConfigured: boolean; channelConfigured?: boolean }>('POST', '/auth/forgot-password', { email, kind: 'PASSWORD', companyCode, via }, { auth: false }),
+  /** Canais de recuperação ligados (e-mail, WhatsApp). */
+  recoveryChannels: () => request<{ email: boolean; whatsapp: boolean }>('GET', '/auth/recovery-channels', undefined, { auth: false }),
   /** Define a nova senha a partir do token recebido por e-mail. */
   resetPassword: (token: string, secret: string, twoFaCode?: string, twoFaResend?: boolean) =>
     request<{ ok: boolean; kind: string }>('POST', '/auth/reset-password', { token, secret, twoFaCode, twoFaResend }, { auth: false }),
@@ -744,6 +746,9 @@ export const api = {
       request<{ name: string | null; photoUrl: string | null }>('PATCH', '/auth/me/profile', dto),
     setTheme: (theme: string) =>
       request<{ theme: string }>('PATCH', '/auth/me/preferences', { theme }),
+    /** Avisos por email/WhatsApp do próprio utilizador. */
+    notify: () => request<MyNotify>('GET', '/auth/me/notify'),
+    setNotify: (dto: { phone?: string; notifyEmail?: boolean; notifyWhatsapp?: boolean }) => request<MyNotify>('PATCH', '/auth/me/notify', dto),
   },
 
   /** Credenciais offline da empresa (o que permite entrar sem rede — ver
@@ -1738,3 +1743,6 @@ export const api = {
 
 // Renovação da identidade de sincronização com o mesmo cliente (mesma base).
 setSyncRefresh((rt) => request<TokenPair>('POST', '/auth/refresh', { refreshToken: rt }, { auth: false, silent: true }));
+
+/** Telemóvel e canais de aviso do utilizador autenticado. */
+export interface MyNotify { supported: boolean; phone: string | null; notifyEmail: boolean; notifyWhatsapp: boolean; channels: { email: boolean; whatsapp: boolean } }

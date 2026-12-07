@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { NotifyModule } from './common/notify/notify.module';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { UploadOffloadInterceptor } from './common/storage/upload-offload.interceptor';
@@ -137,6 +138,7 @@ import { HealthController } from './health.controller';
     PharmacyModule,
     VerticalModule,
     InventoryModule,
+    NotifyModule,
   ],
   controllers: [HealthController],
   providers: [

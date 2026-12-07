@@ -10,6 +10,8 @@ import { UiIcon } from '../components/UiIcon';
 import { UserAvatar } from '../components/UserAvatar';
 import { rememberPhoto } from '../photoCache';
 import { OwnPasswordForm, TwoFactorCard } from '../components/TwoFactorCard';
+import { Switch } from '../components/ui';
+import type { MyNotify } from '../api/client';
 
 /** Nível de cada papel (0 = mais poder), igual ao backend. */
 const ROLE_LEVEL: Record<string, number> = {
@@ -155,9 +157,49 @@ export function Profile() {
         </div>
       </div>
 
+      {isTenant ? <NotifyCard /> : null}
+
       <div style={{ marginTop: 16 }}>
         <TwoFactorCard email={user?.email} onStatus={(s) => setTwoFaOn(s.enabled)} />
       </div>
+    </div>
+  );
+}
+
+/** Avisos: as notificações e mensagens chegam também ao email e ao WhatsApp do utilizador. */
+function NotifyCard() {
+  const [n, setN] = useState<MyNotify | null>(null);
+  const [phone, setPhone] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    api.preferences.notify().then((r) => { if (live) { setN(r); setPhone(r.phone ?? ''); } }).catch(() => {});
+    return () => { live = false; };
+  }, []);
+  if (!n?.supported) return null;
+  const save = async (dto: { phone?: string; notifyEmail?: boolean; notifyWhatsapp?: boolean }) => {
+    setBusy(true); setErr(null); setMsg(null);
+    try { const r = await api.preferences.setNotify(dto); setN(r); setPhone(r.phone ?? ''); setMsg('Guardado.'); }
+    catch (e) { setErr(e instanceof ApiError ? e.message : 'Não foi possível guardar.'); }
+    finally { setBusy(false); }
+  };
+  return (
+    <div className="card" style={{ marginTop: 16 }}>
+      <h3 className="acc-h"><UiIcon e="🔔" size={18} /> Avisos por email e WhatsApp</h3>
+      <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>As notificações do painel e as mensagens da equipa que pode ver chegam também ao seu email e WhatsApp. O telemóvel serve ainda para recuperar a senha ou o PIN.</p>
+      {err ? <div className="banner danger" style={{ marginBottom: 12 }}>{err}</div> : null}
+      {msg ? <div className="banner success" style={{ marginBottom: 12 }}>{msg}</div> : null}
+      <div className="field"><label>Telemóvel / WhatsApp</label>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <input style={{ flex: '1 1 180px', minWidth: 0 }} value={phone} onChange={(e) => setPhone(e.target.value)} type="tel" inputMode="tel" autoComplete="tel" placeholder="ex.: 923 000 000" />
+          <button className="btn" onClick={() => void save({ phone: phone.trim() })} disabled={busy}>Guardar</button>
+        </div></div>
+      <div className="switch-row"><span>Receber por email{!n.channels.email ? ' (email ainda não configurado)' : ''}</span>
+        <Switch checked={n.notifyEmail} onChange={(v) => void save({ notifyEmail: v })} /></div>
+      <div className="switch-row"><span>Receber por WhatsApp{!n.channels.whatsapp ? ' (WhatsApp ainda não configurado)' : ''}</span>
+        <Switch checked={n.notifyWhatsapp} onChange={(v) => void save({ notifyWhatsapp: v })} /></div>
     </div>
   );
 }

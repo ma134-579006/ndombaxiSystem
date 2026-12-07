@@ -334,8 +334,10 @@ export const api = {
   staffLogin: (email: string, pin: string) =>
     request<TokenPair & { companyCode: string }>('POST', '/auth/login/staff', { email, pin }, { auth: false }),
   /** Esqueci o PIN — envia link de recuperação por e-mail. */
-  forgotPin: (email: string, companyCode?: string) =>
-    request<{ ok: boolean; emailConfigured: boolean }>('POST', '/auth/forgot-password', { email, kind: 'PIN', companyCode }, { auth: false }),
+  forgotPin: (email: string, companyCode?: string, via: 'EMAIL' | 'WHATSAPP' = 'EMAIL') =>
+    request<{ ok: boolean; emailConfigured: boolean; channelConfigured?: boolean }>('POST', '/auth/forgot-password', { email, kind: 'PIN', companyCode, via }, { auth: false }),
+  /** Canais de recuperação ligados (e-mail, WhatsApp). */
+  recoveryChannels: () => request<{ email: boolean; whatsapp: boolean }>('GET', '/auth/recovery-channels', undefined, { auth: false }),
   /** Define o novo PIN a partir do token recebido por e-mail. */
   resetPin: (token: string, secret: string) =>
     request<{ ok: boolean; kind: string }>('POST', '/auth/reset-password', { token, secret }, { auth: false }),
