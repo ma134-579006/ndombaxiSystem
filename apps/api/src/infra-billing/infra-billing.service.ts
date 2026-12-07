@@ -61,6 +61,9 @@ export class InfraBillingService implements OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger(InfraBillingService.name);
   private timer: NodeJS.Timeout | null = null;
   private ready: Promise<void> | null = null;
+  /** Últimos destinatários lidos com a BD viva (para avisar mesmo quando a BD cai). */
+  private lastAdmins: string[] = [];
+  private lastDbDownMail = 0;
 
   constructor(private readonly prisma: PrismaService, private readonly mail: MailService) {}
 
@@ -130,7 +133,13 @@ export class InfraBillingService implements OnModuleInit, OnModuleDestroy {
     return { now: new Date().toISOString(), providers };
   }
 
+  /** Duas tentativas antes de dar como em baixo (um só timeout não é falso alarme). */
   private async probe(url: string): Promise<Pick<InfraLive, 'status' | 'detail'>> {
+    const first = await this.probeOnce(url);
+    return first.status === 'DOWN' ? this.probeOnce(url) : first;
+  }
+
+  private async probeOnce(url: string): Promise<Pick<InfraLive, 'status' | 'detail'>> {
     try {
       const r = await fetch(url, { signal: AbortSignal.timeout(8000), redirect: 'follow' });
       const body = (await r.text().catch(() => '')).slice(0, 2000);
@@ -191,9 +200,28 @@ export class InfraBillingService implements OnModuleInit, OnModuleDestroy {
 
   /** Avisos a 7/3/1/0 dias do fim do período e disco da base de dados acima de 80 %. */
   async checkAlerts(): Promise<number> {
-    const { providers } = await this.list();
+    let providers: Awaited<ReturnType<InfraBillingService['list']>>['providers'];
+    try {
+      ({ providers } = await this.list());
+    } catch (e) {
+      // A própria base de dados caiu (o incidente que motivou este painel): avisa com o que
+      // está em memória, no máximo de 6 em 6 horas.
+      if (this.lastAdmins.length && Date.now() - this.lastDbDownMail > 6 * HOUR) {
+        this.lastDbDownMail = Date.now();
+        const text = `A base de dados (Aiven) não responde: ${(e as Error).message.slice(0, 200)}
+
+Ver / pagar: https://console.aiven.io/
+
+— LPS Vendas`;
+        for (const to of this.lastAdmins) await this.mail.send(to, '⚠️ LPS Vendas — base de dados em baixo', text).catch(() => undefined);
+        return 1;
+      }
+      return 0;
+    }
     const admins = await this.prisma.platformUser.findMany({ where: { isActive: true }, select: { email: true } }).catch(() => []);
     if (!admins.length) return 0;
+    this.lastAdmins = admins.map((a) => a.email);
+    this.lastDbDownMail = 0;
     let sent = 0;
     const today = `down-${new Date().toISOString().slice(0, 10)}`;
     for (const p of providers) {
