@@ -167,8 +167,11 @@ export class AuthService {
       if (t && t.replace(/\D/g, '').length < 9) throw new BadRequestException('Telemóvel inválido (ex.: 923 000 000).');
       // O telemóvel recupera a conta: mudá-lo pede a senha atual (uma sessão roubada não chega).
       const cur = (await this.getMyNotify(user)).phone ?? '';
-      if (t !== cur && !(await this.verifyPassword(user, p.password ?? '')).ok) {
-        throw new ForbiddenException('Confirme com a sua senha atual para mudar o telemóvel.');
+      // Aceita a senha OU o PIN da caixa (quem entra por Google/Facebook pode não ter senha local).
+      const secret = p.password ?? '';
+      const ok = (await this.verifyPassword(user, secret)).ok || (/^\d{6}$/.test(secret) && (await this.verifyPin(user, secret)).ok);
+      if (t !== cur && !ok) {
+        throw new ForbiddenException('Confirme com a sua senha atual (ou o PIN da caixa) para mudar o telemóvel.');
       }
       sets.push(Prisma.sql`phone = ${t || null}`);
     }

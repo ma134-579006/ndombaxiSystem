@@ -228,6 +228,7 @@ export class AuthController {
 
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
+  @Throttle(SECRET_THROTTLE)
   @Patch('me/notify')
   @ApiOperation({ summary: 'Grava o telemóvel e os canais de aviso do próprio utilizador' })
   setMyNotify(@CurrentUser() user: JwtPayload, @Body() dto: UpdateMyNotifyDto) {

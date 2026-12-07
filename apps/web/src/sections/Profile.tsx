@@ -199,7 +199,7 @@ function NotifyCard() {
           <button className="btn" onClick={() => void save({ phone: phone.trim(), password: pw })} disabled={busy || !phoneChanged || !pw}>Guardar</button>
         </div></div>
       {phoneChanged ? (
-        <div className="field"><label>Senha atual (para confirmar a mudança do telemóvel)</label>
+        <div className="field"><label>Senha atual ou PIN da caixa (para confirmar a mudança do telemóvel)</label>
           <input type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></div>
       ) : null}
       <div className="switch-row"><span>Receber por email{!n.channels.email ? ' (email ainda não configurado)' : ''}</span>
