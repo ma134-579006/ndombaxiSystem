@@ -97,7 +97,8 @@ export class ChatService {
       return rows[0];
     }).then((row) => {
       // A mensagem chega também ao email e ao WhatsApp do destinatário.
-      this.fanout?.toUser(schema, recipientId, { title: `Mensagem de ${sender.name}`, body: text.slice(0, 300), section: 'chat' });
+      // Só o aviso — o conteúdo da conversa privada fica no sistema (não vai para o email nem para a Meta).
+      this.fanout?.toUser(schema, recipientId, { title: `Nova mensagem de ${sender.name}`, body: 'Abra o chat da equipa no painel para ler e responder.', section: 'chat', dedupeKey: `chat|${sender.id ?? sender.name}` });
       return row;
     });
   }

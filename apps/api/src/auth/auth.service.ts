@@ -333,7 +333,7 @@ export class AuthService {
       if (kind === 'PASSWORD' && via === 'EMAIL') {
         const pu = await this.prisma.platformUser.findUnique({ where: { email: e } });
         if (pu) {
-          await this.createAndSendReset({ email: e, scope: 'PLATFORM', userId: pu.id, kind });
+          void this.createAndSendReset({ email: e, scope: 'PLATFORM', userId: pu.id, kind }).catch(() => undefined);
           return { ok: true, emailConfigured, channelConfigured, via };
         }
       }
@@ -348,7 +348,8 @@ export class AuthService {
           const phone = (u as unknown as { phone?: string | null }).phone ?? null;
           // WhatsApp sem telemóvel registado: não envia (a resposta é a mesma — não revela a conta).
           if (via === 'WHATSAPP' && !phone) break;
-          await this.createAndSendReset({ email: e, scope: 'TENANT', companyCode: c.code, tenantSchema: c.schemaName, userId: u.id, kind, via, phone, empresa: c.name });
+          // Em segundo plano: o tempo de resposta é o mesmo com ou sem conta (não permite descobrir emails).
+          void this.createAndSendReset({ email: e, scope: 'TENANT', companyCode: c.code, tenantSchema: c.schemaName, userId: u.id, kind, via, phone, empresa: c.name }).catch(() => undefined);
           break;
         }
       }
