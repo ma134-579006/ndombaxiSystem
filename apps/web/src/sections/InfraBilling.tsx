@@ -128,7 +128,9 @@ function EditInfra({ p, onClose, onSaved }: { p: InfraProviderView; onClose(): v
     try {
       const r = await api.infra.update(p.id, {
         plan: plan.trim(), monthlyCost: costN, billingUrl: billing.trim(), notes,
-        periodStart: start ? new Date(start).toISOString() : null, periodEnd: end ? new Date(end).toISOString() : null,
+        // Só envia as datas que mudaram: mudar o fim reinicia os avisos (não repetir e-mails ao editar notas).
+        ...(start !== toLocal(p.periodStart) ? { periodStart: start ? new Date(start).toISOString() : null } : {}),
+        ...(end !== toLocal(p.periodEnd) ? { periodEnd: end ? new Date(end).toISOString() : null } : {}),
         storageLimitMb: limit ? Math.round(Number(limit)) : null,
       });
       onSaved(r.providers);

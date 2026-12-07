@@ -64,6 +64,8 @@ export class InfraBillingService implements OnModuleInit, OnModuleDestroy {
   /** Últimos destinatários lidos com a BD viva (para avisar mesmo quando a BD cai). */
   private lastAdmins: string[] = [];
   private lastDbDownMail = 0;
+  /** Estado das plataformas (pedidos externos) guardado 30 s: vários ecrãs abertos não multiplicam pedidos. */
+  private probeCache = new Map<string, { at: number; v: Pick<InfraLive, 'status' | 'detail'> }>();
 
   constructor(private readonly prisma: PrismaService, private readonly mail: MailService) {}
 
@@ -135,8 +137,12 @@ export class InfraBillingService implements OnModuleInit, OnModuleDestroy {
 
   /** Duas tentativas antes de dar como em baixo (um só timeout não é falso alarme). */
   private async probe(url: string): Promise<Pick<InfraLive, 'status' | 'detail'>> {
+    const c = this.probeCache.get(url);
+    if (c && Date.now() - c.at < 30_000) return c.v;
     const first = await this.probeOnce(url);
-    return first.status === 'DOWN' ? this.probeOnce(url) : first;
+    const v = first.status === 'DOWN' ? await this.probeOnce(url) : first;
+    this.probeCache.set(url, { at: Date.now(), v });
+    return v;
   }
 
   private async probeOnce(url: string): Promise<Pick<InfraLive, 'status' | 'detail'>> {

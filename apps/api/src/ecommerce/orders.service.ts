@@ -330,6 +330,7 @@ export class OrdersService {
       }
       // A taxa do associado (LPS Kwanza) fica DISPONÍVEL no momento em que a encomenda é paga
       // (o saldo deriva do estado da encomenda); aqui avisa-se cada associado — sem esperar.
+      // O UPDATE acima corre no seu próprio runInTenant, já confirmado (commit) neste ponto.
       void this.notifyCommissionReleased(orderId, order.order_number);
 
       if (external && this.fiscalEngine) {
