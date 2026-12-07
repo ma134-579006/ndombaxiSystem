@@ -100,7 +100,7 @@ export class OrdersController {
   }
 
   @Post(':id/deliver')
-  @Roles(Role.STORE_MANAGER)
+  @Roles(Role.SHIFT_SUPERVISOR) // o supervisor (e acima) que faz a entrega também marca
   @ApiOperation({ summary: 'Marca encomenda como entregue' })
   async deliver(@Param('id') id: string) {
     await this.orders.setStatus(this.ctx.requireTenantSchema(), id, 'DELIVERED');

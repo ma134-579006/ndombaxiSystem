@@ -100,6 +100,7 @@ const KwanzaAdsAdmin = lazyRetry(() => import('./sections/KwanzaAdsAdmin').then(
 const KwanzaPayoutsAdmin = lazyRetry(() => import('./sections/KwanzaPayoutsAdmin').then((m) => ({ default: m.KwanzaPayoutsAdmin })));
 const SecurityAdmin = lazyRetry(() => import('./sections/SecurityAdmin').then((m) => ({ default: m.SecurityAdmin })));
 const MailSettings = lazyRetry(() => import('./sections/MailSettings').then((m) => ({ default: m.MailSettings })));
+const InfraBilling = lazyRetry(() => import('./sections/InfraBilling').then((m) => ({ default: m.InfraBilling })));
 const Downloads = lazyRetry(() => import('./sections/Downloads').then((m) => ({ default: m.Downloads })));
 const DownloadWizard = lazyRetry(() => import('./sections/DownloadWizard').then((m) => ({ default: m.DownloadWizard })));
 const Backup = lazyRetry(() => import('./sections/Backup').then((m) => ({ default: m.Backup })));
@@ -129,6 +130,7 @@ const PLATFORM_NAV: NavItem[] = [
   { key: 'mail', label: 'E-mail (SMTP)', icon: IconMail },
   { key: 'downloads', label: 'Gestão de Downloads', icon: IconDownload },
   { key: 'db-backup', label: 'Backup da base de dados', icon: IconDatabase },
+  { key: 'infra', label: 'Servidores e pagamentos', icon: IconCard },
 ];
 
 // min: nível mínimo de papel (0=mais poder). 1=COMPANY_ADMIN, 2=REGIONAL_MANAGER,
@@ -294,6 +296,7 @@ function PlatformPanel() {
       {section === 'mail' ? <MailSettings /> : null}
       {section === 'downloads' ? <Downloads onOpenWizard={() => setSection('downloads-wizard')} /> : null}
       {section === 'db-backup' ? <PlatformBackup /> : null}
+      {section === 'infra' ? <InfraBilling /> : null}
       {section === 'downloads-wizard' ? <DownloadWizard onDone={() => setSection('downloads')} onCancel={() => setSection('downloads')} /> : null}
       {section === 'profile' ? <Profile /> : null}
       {/* Super Admin: o mesmo botão de mensagens abre as conversas de suporte. */}

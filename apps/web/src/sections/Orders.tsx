@@ -269,37 +269,19 @@ export function Orders() {
           ) : null}
 
           <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            {/* Só 2 passos (loja online e loja dos associados): 1) «Marcar como paga» — emite a
+                fatura e LIBERA logo a taxa do associado; 2) «Marcar como entregue». */}
             {detail.status === 'PENDING' ? (
-              <>
-                <button className="btn success" disabled={busy} onClick={() => act(() => api.orders.pay(detail.id))}>
-                  Confirmar pagamento
-                </button>
-                {detail.payment_reference ? (
-                  <button className="btn" disabled={busy}
-                    title="Reconhece o pagamento por referência e aprova a encomenda automaticamente"
-                    onClick={() => act(() => api.orders.confirmReference({
-                      entity: detail.payment_entity ?? undefined,
-                      reference: detail.payment_reference!,
-                      amount: Number(detail.gross_total),
-                    }))}>
-                    Confirmar referência paga
-                  </button>
-                ) : null}
-                <button className="btn ghost" disabled={busy} onClick={() => act(() => api.orders.cancel(detail.id))}>
-                  Cancelar
-                </button>
-              </>
-            ) : null}
-            {detail.status === 'PAID' ? (
-              <button className="btn" disabled={busy || detail.kitchen_status === 'PREPARING'} onClick={() => act(() => api.orders.ship(detail.id))}>
-                Marcar expedida
+              <button className="btn success lg" disabled={busy} onClick={() => act(() => api.orders.pay(detail.id))}>
+                ✓ Marcar como paga
               </button>
             ) : null}
-            {detail.status === 'SHIPPED' ? (
-              <button className="btn success" disabled={busy || detail.kitchen_status === 'PREPARING'} onClick={() => act(() => api.orders.deliver(detail.id))}>
-                Marcar entregue
+            {detail.status === 'PAID' || detail.status === 'SHIPPED' ? (
+              <button className="btn success lg" disabled={busy || detail.kitchen_status === 'PREPARING'} onClick={() => act(() => api.orders.deliver(detail.id))}>
+                📦 Marcar como entregue
               </button>
             ) : null}
+            {detail.status === 'PAID' ? <span className="muted" style={{ fontSize: 12, alignSelf: 'center' }}>Paga ✓ — taxa do associado liberada</span> : null}
             {detail.invoice_id && !detail.invoice ? <span className="muted" style={{ fontSize: 12, alignSelf: 'center' }}>Factura emitida ✓</span> : null}
           </div>
           {detail.invoice ? <OrderInvoice inv={detail.invoice} /> : null}
