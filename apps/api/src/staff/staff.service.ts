@@ -240,8 +240,10 @@ export class StaffService {
   }
 }
 
-/** Telemóvel: só dígitos e «+» (vazio → null). */
+/** Telemóvel: só dígitos e «+» (vazio → null; inválido → erro 400, nunca apaga o existente). */
 function cleanPhone(v: string | undefined | null): string | null {
   const t = (v ?? '').replace(/[^\d+]/g, '').slice(0, 20);
-  return t.replace(/\D/g, '').length >= 9 ? t : null;
+  if (!t) return null;
+  if (t.replace(/\D/g, '').length < 9) throw new BadRequestException('Telemóvel inválido (ex.: 923 000 000).');
+  return t;
 }

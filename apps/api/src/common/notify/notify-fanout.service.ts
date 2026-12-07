@@ -66,8 +66,11 @@ export class NotifyFanoutService {
     const phoneId = String(wa?.settings?.phoneNumberId ?? '').trim();
     if (!to || !wa?.secret || !phoneId) return false;
     // Recuperação de senha/PIN: no máximo 3 mensagens por número por hora (evita spam e custos na Meta).
-    if (!this.underLimit(`wa-direct|${to}`, 3)) return false;
-    return this.postWa(wa.secret, phoneId, to, String(wa.settings?.templateName ?? '').trim(), String(wa.settings?.templateLang ?? '').trim() || 'pt_PT', empresa, text, '');
+    const hk = `wa-direct|${to}`;
+    if (this.overLimit(hk, 3)) { this.log.warn('Recuperação por WhatsApp: limite de 3/h atingido para um número'); return false; }
+    const ok = await this.postWa(wa.secret, phoneId, to, String(wa.settings?.templateName ?? '').trim(), String(wa.settings?.templateLang ?? '').trim() || 'pt_PT', empresa, text, '');
+    if (ok) this.bump(hk); // só os envios aceites contam: pedidos de terceiros não esgotam o limite
+    return ok;
   }
 
   private async postWa(token: string, phoneId: string, to: string, template: string, lang: string, empresa: string, msg: string, link: string): Promise<boolean> {
@@ -96,8 +99,11 @@ export class NotifyFanoutService {
   private allow(key: string): boolean {
     const now = Date.now();
     if ((this.recent.get(key) ?? 0) > now - DEDUPE_MS) return false;
-    const h = this.hourly.get(key.split('|').slice(0, 2).join('|'));
-    return !h || h.at < now - 3600_000 || h.n < PER_HOUR;
+    if (this.overLimit(key.split('|').slice(0, 2).join('|'), PER_HOUR)) {
+      this.log.warn(`Aviso não enviado: limite de ${PER_HOUR}/h atingido (${key.split('|')[1]})`);
+      return false;
+    }
+    return true;
   }
 
   /** Marca um envio CONCLUÍDO (só depois de o email/WhatsApp ter sido aceite). */
@@ -116,12 +122,10 @@ export class NotifyFanoutService {
     return ++h.n;
   }
 
-  /** Limite simples por chave e hora (conta já este pedido). */
-  private underLimit(hk: string, max: number): boolean {
+  /** Já atingiu o limite por hora desta chave? */
+  private overLimit(hk: string, max: number): boolean {
     const h = this.hourly.get(hk);
-    if (h && h.at >= Date.now() - 3600_000 && h.n >= max) return false;
-    this.bump(hk);
-    return true;
+    return !!h && h.at >= Date.now() - 3600_000 && h.n >= max;
   }
 
   private async company(schema: string): Promise<string> {

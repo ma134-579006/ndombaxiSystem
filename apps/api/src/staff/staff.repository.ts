@@ -33,7 +33,7 @@ export interface StaffRow {
 
 /** Colunas seguras de um funcionário (nunca devolve segredos). */
 const SAFE_USER_COLS = Prisma.sql`id, email, name, role, store_id, two_fa_enabled,
-  is_active, must_reset_pw, (pin_hash IS NOT NULL) AS has_pin, photo_url, phone, last_login_at, locked_until, created_at`;
+  is_active, must_reset_pw, (pin_hash IS NOT NULL) AS has_pin, photo_url, (to_jsonb(users) ->> 'phone') AS phone, last_login_at, locked_until, created_at`;
 
 /**
  * Acesso aos dados de equipa (users) e lojas (stores) do tenant.
@@ -190,9 +190,13 @@ export class StaffRepository {
   ): Promise<StaffRow> {
     const rows = await this.prisma.runInTenant(schema, (tx) =>
       tx.$queryRaw<StaffRow[]>(
-        Prisma.sql`INSERT INTO users (id, email, password_hash, name, role, store_id, pin_hash, must_reset_pw, phone)
+        input.phone ? Prisma.sql`INSERT INTO users (id, email, password_hash, name, role, store_id, pin_hash, must_reset_pw, phone)
                    VALUES (COALESCE(${input.id ?? null}::uuid, gen_random_uuid()), ${input.email}, ${input.passwordHash}, ${input.name}, ${input.role},
                            ${input.storeId ?? null}::uuid, ${input.pinHash ?? null}, ${input.mustResetPw}, ${input.phone ?? null})
+                   RETURNING ${SAFE_USER_COLS}`
+          : Prisma.sql`INSERT INTO users (id, email, password_hash, name, role, store_id, pin_hash, must_reset_pw)
+                   VALUES (COALESCE(${input.id ?? null}::uuid, gen_random_uuid()), ${input.email}, ${input.passwordHash}, ${input.name}, ${input.role},
+                           ${input.storeId ?? null}::uuid, ${input.pinHash ?? null}, ${input.mustResetPw})
                    RETURNING ${SAFE_USER_COLS}`,
       ),
     );

@@ -344,6 +344,7 @@ export class AuthService {
       for (const c of companies) {
         if (!c) continue;
         const u = await this.tenantUsers.findByEmail(c.schemaName, e).catch(() => null);
+        if (u && u.is_active === false) break; // conta desativada: não recebe link (resposta igual)
         if (u) {
           const phone = (u as unknown as { phone?: string | null }).phone ?? null;
           // WhatsApp sem telemóvel registado: não envia (a resposta é a mesma — não revela a conta).
