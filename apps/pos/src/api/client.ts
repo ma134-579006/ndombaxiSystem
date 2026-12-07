@@ -1,5 +1,5 @@
 import { API_URL } from '../config';
-import { checkCloudNow } from '../cloudApi';
+import { checkCloudNow, cloudReady } from '../cloudApi';
 import { isNativeApp } from '../config';
 import { anotarFalhaDaLoja, anotarSucessoDaLoja, baseParaPedido } from '../offline/shopLink';
 import { sharedGet, sharedSet } from '../sharedCache';
@@ -186,6 +186,7 @@ async function request<T>(
   // (página da plataforma) — nunca uma venda/pagamento em duplicado. As da app vão para a fila (mesmo id).
   const canFailover = options.failover !== false && (!isNativeApp() || baseParaPedido(API_URL) === API_URL);
   const again = () => request<T>(method, path, body, { ...options, failover: false });
+  if (canFailover) await cloudReady(); // 1.º pedido: espera pela escolha do servidor (≤ 3 s, depois é instantâneo)
   // Timeout defensivo: evita spinner infinito quando o servidor está a acordar.
   // Na app, uma leitura não espera mais de 12 s — responde a memória interna.
   const ctrl = new AbortController();

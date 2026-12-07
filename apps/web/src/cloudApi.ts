@@ -58,6 +58,17 @@ export function checkCloudNow(): Promise<boolean> {
   return runCheck ? runCheck() : Promise.resolve(false);
 }
 
+/**
+ * O 1.º pedido espera pela 1.ª verificação (no máximo 3 s): num aparelho antigo o Railway falha por
+ * certificado e a app tem de passar para a ponte ANTES do login — senão o 1.º pedido dava «Sem ligação».
+ */
+let firstCheck: Promise<unknown> | null = null;
+let firstDone = false;
+export function cloudReady(maxMs = 3000): Promise<void> {
+  if (!firstCheck || firstDone) return Promise.resolve();
+  return Promise.race([firstCheck, new Promise((r) => setTimeout(r, maxMs))]).then(() => undefined, () => undefined);
+}
+
 interface Health { ok: boolean; project: string | null }
 
 /** Lê o /health e confirma que é o servidor do LPS Vendas, com a base de dados ligada. */
@@ -145,7 +156,7 @@ export function watchCloudApi(current: () => string, onChange: (next: string) =>
     }
   };
   runCheck = check;
-  void check();
+  firstCheck = check().finally(() => { firstDone = true; });
   window.setInterval(() => void check(), 60_000);
   window.addEventListener('online', () => void check());
 }

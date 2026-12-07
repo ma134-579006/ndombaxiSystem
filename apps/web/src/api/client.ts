@@ -1,5 +1,5 @@
 import { API_URL, isNativeApp } from '../config';
-import { checkCloudNow } from '../cloudApi';
+import { checkCloudNow, cloudReady } from '../cloudApi';
 import { mirrorStaffWrite, mirrorsToCloud } from '../offline/cloudMirror';
 import { usingLocalServer } from '../offline/localServer';
 import { syncAuth, setSyncRefresh } from '../offline/syncIdentity';
@@ -451,6 +451,7 @@ async function requestInner<T>(
   // (página da plataforma) — nunca uma venda/pagamento em duplicado. As da app vão para a fila (mesmo id).
   const canFailover = opts.failover !== false && (!isNativeApp() || baseParaPedido(API_URL) === API_URL);
   const again = () => request<T>(method, path, body, { ...opts, failover: false });
+  if (canFailover) await cloudReady(); // 1.º pedido: espera pela escolha do servidor (≤ 3 s, depois é instantâneo)
   // Timeout defensivo: sem ele, um servidor "a acordar" (cold start) deixava o
   // pedido pendurado para sempre (spinner infinito). 90 s cobre o arranque.
   const ctrl = new AbortController();

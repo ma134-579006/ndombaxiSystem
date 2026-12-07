@@ -1,5 +1,5 @@
 import { API_URL } from '../config';
-import { checkCloudNow } from '../cloudApi';
+import { checkCloudNow, cloudReady } from '../cloudApi';
 import type {
   CatalogProduct,
   CatalogResponse,
@@ -55,6 +55,7 @@ export class ApiError extends Error {
 }
 
 export async function request<T>(method: string, path: string, body?: unknown, token?: string, retry = true): Promise<T> {
+  if (retry) await cloudReady(); // 1.º pedido: espera pela escolha do servidor (≤ 3 s, depois é instantâneo)
   let res: Response;
   // Timeout defensivo: evita ficar pendurado quando o servidor está a acordar.
   const ctrl = new AbortController();
