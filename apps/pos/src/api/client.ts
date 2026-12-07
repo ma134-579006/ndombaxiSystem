@@ -1,4 +1,5 @@
 import { API_URL } from '../config';
+import { checkCloudNow, cloudReady } from '../cloudApi';
 import { isNativeApp } from '../config';
 import { anotarFalhaDaLoja, anotarSucessoDaLoja, baseParaPedido } from '../offline/shopLink';
 import { sharedGet, sharedSet } from '../sharedCache';
@@ -68,6 +69,8 @@ interface RequestOptions {
    * a fila sobe sem ninguém ter de entrar na Caixa (ver pos/syncAuth.ts).
    */
   background?: boolean;
+  /** Interno: já é a repetição noutro servidor (não troca outra vez). */
+  failover?: boolean;
 }
 
 /** Credencial do pedido: sessão viva; no motor da fila, a do aparelho se não houver sessão viva. */
@@ -96,6 +99,12 @@ async function parseError(res: Response): Promise<ApiError> {
     /* sem corpo JSON */
   }
   return new ApiError(res.status, message, body);
+}
+
+/** Página da PLATAFORMA (Render suspenso, Railway sem serviço…), não um erro JSON da nossa API: o pedido nunca chegou à API. */
+function isPlatformDown(res: Response): boolean {
+  // Só 503 em HTML (ex.: «Service Suspended» do Render): um 502/504 de gateway pode vir DEPOIS de a API ter gravado.
+  return res.status === 503 && !(res.headers.get('content-type') || '').includes('application/json');
 }
 
 async function request<T>(
@@ -172,6 +181,15 @@ async function request<T>(
   }
 
   let res: Response;
+  // Troca de servidor da nuvem quando este falha (1.ª tentativa e não é o servidor da loja/local).
+  // Só LEITURAS se repetem sozinhas; uma ESCRITA só se repete quando é CERTO que não chegou à API
+  // (página da plataforma) — nunca uma venda/pagamento em duplicado. As da app vão para a fila (mesmo id).
+  const canFailover = options.failover !== false && (!isNativeApp() || baseParaPedido(API_URL) === API_URL);
+  const again = () => request<T>(method, path, body, { ...options, failover: false });
+  // Trocou de servidor (esta verificação ou outra em paralelo) desde que este pedido começou?
+  const switched = async (from: string) => (await checkCloudNow()) || API_URL !== from;
+  if (canFailover) await cloudReady(); // 1.º pedido: espera pela escolha do servidor (≤ 3 s, depois é instantâneo)
+  const startBase = API_URL;
   // Timeout defensivo: evita spinner infinito quando o servidor está a acordar.
   // Na app, uma leitura não espera mais de 12 s — responde a memória interna.
   const ctrl = new AbortController();
@@ -195,6 +213,11 @@ async function request<T>(
     if (eraDaLoja) anotarSucessoDaLoja();
     if (isNativeApp()) marcarComRede();
   } catch (e) {
+    // Servidor da nuvem sem resposta (ex.: suspenso): verifica já e repete UMA vez no outro.
+    // Sem resposta: verifica a nuvem já. Leitura → repete no servidor que responde; escrita/tempo
+    // esgotado → não repete (pode ter chegado), mas os pedidos seguintes já vão para o servidor bom.
+    if (canFailover && isGet && (e as Error)?.name !== 'AbortError' && await switched(startBase)) return again();
+    if (canFailover) void checkCloudNow();
     if (isNativeApp()) marcarSemRede();
     // Silêncio do servidor da loja. Ao fim de algumas falhas seguidas o
     // aparelho volta à nuvem sozinho — quem saiu da loja continua a trabalhar.
@@ -210,6 +233,8 @@ async function request<T>(
       : 'Sem ligação ao servidor. Verifique a rede e o endereço da API.');
   } finally { clearTimeout(timer); }
 
+  // 502/503/504 (servidor em baixo/suspenso): troca de servidor e repete UMA vez.
+  if (canFailover && (isGet || isPlatformDown(res)) && (res.status === 502 || res.status === 503 || res.status === 504) && await switched(startBase)) return again();
   if (res.status === 401 && auth && retry && doAparelho) {
     // Identidade do aparelho: renova-a (nunca toca na sessão viva) e repete uma vez.
     if (await syncAuth.renew() === 'ok') return request<T>(method, path, body, { ...options, retry: false });
@@ -309,8 +334,8 @@ function sondarServidor(): void {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 8_000);
   fetch(`${baseParaPedido(API_URL)}/health`, { signal: ctrl.signal })
-    .then((r) => { if (r.ok) marcarComRede(); })
-    .catch(() => undefined)
+    .then((r) => { if (r.ok) marcarComRede(); else void checkCloudNow().then((m) => { if (m) marcarComRede(); }); })
+    .catch(() => { void checkCloudNow().then((m) => { if (m) marcarComRede(); }); })
     .finally(() => clearTimeout(t));
 }
 

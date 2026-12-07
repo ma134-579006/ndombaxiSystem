@@ -3,26 +3,39 @@
  *
  * Os dois usam a MESMA base de dados e os mesmos segredos (uma sessão iniciada vale
  * nos dois). A app verifica o /health de minuto a minuto:
- *  - PREFERE o Render. Quando ele sai da suspensão, a app volta SOZINHA para ele, mas só depois de
- *    2 verificações seguidas boas e só se for MESMO o servidor deste projeto: serviço «ndombaxi-api»
- *    do «LPS Vendas», base de dados ligada e a mesma impressão digital do projeto (`project`) que o Railway.
- *  - Se o Render estiver suspenso/em baixo, usa o Railway (sem esperar).
- * O último servidor bom fica guardado no aparelho para o arranque seguinte; num aparelho novo
- * arranca no Railway (sempre ativo) para os primeiros pedidos nunca falharem.
+ *  1. RENDER (preferido) — quando volta a responder, a app passa SOZINHA para ele, mas só após 2
+ *     verificações seguidas boas e se provar que é deste projeto (serviço «ndombaxi-api», base de
+ *     dados ligada, mesma impressão digital `project` que o Railway).
+ *  2. RAILWAY (sempre ativo) — usado enquanto o Render estiver suspenso/em baixo.
+ *  3. PONTE do próprio site (`https://<site>/papi`, Cloudflare) — para aparelhos ANTIGOS (Android ≤ 7,
+ *     Chrome antigo, Windows 7) que não confiam no certificado Let's Encrypt (ISRG) do Railway/Render:
+ *     o certificado do site é aceite por todos e a ponte reencaminha para o Railway (ou Render).
+ *  - O servidor atual EM BAIXO → troca IMEDIATA. Um pedido que falhe por rede/502/503/504 pede uma
+ *    verificação já e é repetido no servidor que responde (`checkCloudNow`) — o utilizador não nota.
+ * Arranca SEMPRE no Railway (nunca num servidor guardado que entretanto foi suspenso).
  *
  * Mantenha este ficheiro IGUAL em apps/web, apps/pos e apps/store.
  */
 const RENDER = 'https://ndombaxi-api-bwwr.onrender.com';
 const RAILWAY = 'https://api-production-eb240263.up.railway.app';
 
-/** Ordem de preferência: Render primeiro (quando ativo e verificado), Railway de reserva. */
-export const CLOUD_APIS = [RENDER, RAILWAY];
+/** Ponte no domínio do site (Cloudflare Pages, `public/_worker.js`): no site usa a própria origem. */
+const PROXY = (() => {
+  try {
+    const h = typeof location !== 'undefined' ? location.hostname : '';
+    if (h === 'lpsvendas.com.de' || h.endsWith('.lpsvendas.com.de')) return `${location.origin}/papi`;
+  } catch { /* fora do navegador */ }
+  return 'https://admin.lpsvendas.com.de/papi';
+})();
+
+/** Ordem de preferência: Render (quando ativo e verificado) → Railway (sempre ativo) → ponte (aparelhos antigos). */
+export const CLOUD_APIS = [RENDER, RAILWAY, PROXY];
 /** Servidor de referência (sempre ativo): arranque em aparelhos novos e origem da impressão digital. */
 const ANCHOR = RAILWAY;
 
 /** Endereços que significam «a nuvem» (atuais e antigos): seguem a troca automática. */
 export const CLOUD_HOSTS = [
-  ...CLOUD_APIS.map((u) => new URL(u).host),
+  ...[RENDER, RAILWAY].map((u) => new URL(u).host),
   'ndombaxi-api-3nmz.onrender.com',
   'lpsvendas-api.onrender.com',
 ];
@@ -33,13 +46,27 @@ const FP_KEY = 'lps.api.project';
 /** Evento lançado em `window` quando a app passa a usar outro servidor. */
 export const CLOUD_API_CHANGED = 'lps:cloud-api-changed';
 
-/** Servidor a usar no arranque: o último que respondeu neste aparelho, ou o de referência. */
+/** Servidor a usar no arranque: SEMPRE o de referência (Railway). Se estiver em baixo, a 1.ª verificação troca já. */
 export function rememberedCloudApi(): string {
-  try {
-    const v = localStorage.getItem(KEY);
-    if (v && CLOUD_APIS.includes(v)) return v;
-  } catch { /* sem armazenamento */ }
+  try { localStorage.removeItem(KEY); } catch { /* sem armazenamento */ }
   return ANCHOR;
+}
+
+/** Verificação imediata (pedido falhado): devolve `true` se a app passou a usar outro servidor. */
+let runCheck: (() => Promise<boolean>) | null = null;
+export function checkCloudNow(): Promise<boolean> {
+  return runCheck ? runCheck() : Promise.resolve(false);
+}
+
+/**
+ * O 1.º pedido espera pela 1.ª verificação (no máximo 3 s): num aparelho antigo o Railway falha por
+ * certificado e a app tem de passar para a ponte ANTES do login — senão o 1.º pedido dava «Sem ligação».
+ */
+let firstCheck: Promise<unknown> | null = null;
+let firstDone = false;
+export function cloudReady(maxMs = 3000): Promise<void> {
+  if (!firstCheck || firstDone) return Promise.resolve();
+  return Promise.race([firstCheck, new Promise((r) => setTimeout(r, maxMs))]).then(() => undefined, () => undefined);
 }
 
 interface Health { ok: boolean; project: string | null }
@@ -72,7 +99,9 @@ export function pickCloudApi(h: Record<string, Health>, known: string | null): s
     const x = h[c];
     if (!x?.ok) continue;
     if (c === ANCHOR) return c;
-    // Outro servidor (Render): só se provar que é deste projeto. Sem referência nenhuma, não arrisca.
+    // A ponte é o NOSSO domínio (reencaminha para o Railway/Render): de confiança.
+    if (c === PROXY) return c;
+    // Render: só se provar que é deste projeto. Sem referência nenhuma, não arrisca.
     if (ref && x.project === ref) return c;
   }
   return null;
@@ -84,47 +113,54 @@ export function pickCloudApi(h: Record<string, Health>, known: string | null): s
  */
 export function watchCloudApi(current: () => string, onChange: (next: string) => void): void {
   if (typeof window === 'undefined') return;
-  let busy = false;
+  let inflight: Promise<boolean> | null = null;
   let streak: { to: string; n: number } | null = null;
   // Servidores em baixo (ex.: Render suspenso) só voltam a ser verificados de 10 em 10 min: não se gasta
   // o tráfego deles nem se impede o Render de adormecer. O de referência (Railway) é sempre verificado.
   const lastDown = new Map<string, number>();
-  const check = async () => {
-    if (busy) return;
-    busy = true;
-    try {
+  const check = (): Promise<boolean> => {
+    if (!inflight) inflight = doCheck().finally(() => { inflight = null; });
+    return inflight;
+  };
+  const doCheck = async (): Promise<boolean> => {
+    {
       const now = Date.now();
-      const all = await Promise.all(CLOUD_APIS.map(async (c) => {
+      const probe = async (c: string) => {
         const d = lastDown.get(c);
         if (c !== ANCHOR && c !== current() && d && now - d < 10 * 60_000) return [c, { ok: false, project: null }] as const;
         const x = await health(c);
         if (x.ok) lastDown.delete(c); else lastDown.set(c, now);
         return [c, x] as const;
-      }));
+      };
+      // A ponte (pedidos pagos ao Cloudflare) só é verificada quando os servidores diretos falham, ou se já é a atual.
+      const direct = await Promise.all(CLOUD_APIS.filter((c) => c !== PROXY).map(probe));
+      const needProxy = current() === PROXY || !direct.some(([, x]) => x.ok);
+      const all = needProxy ? [...direct, await probe(PROXY)] : [...direct, [PROXY, { ok: false, project: null }] as const];
       const h = Object.fromEntries(all) as Record<string, Health>;
       let known: string | null = null;
       try { known = localStorage.getItem(FP_KEY); } catch { /* sem armazenamento */ }
       const a = h[ANCHOR];
       if (a?.ok && a.project && a.project !== known) { try { localStorage.setItem(FP_KEY, a.project); } catch { /* sem armazenamento */ } }
       const next = pickCloudApi(h, a?.ok && a.project ? a.project : known);
-      if (!next || next === current()) { streak = null; return; }
-      // Trocar só após 2 verificações seguidas a pedir a MESMA troca: voltar ao preferido (Render) e também
-      // sair de um servidor que falhou uma vez (ex.: arranque a frio do Render > 8 s) — sem oscilações.
-      // Exceção: o servidor atual não está na lista (endereço antigo) → troca já.
-      if (CLOUD_APIS.includes(current())) {
+      if (!next || next === current()) { streak = null; return false; }
+      // O servidor atual NÃO responde → troca já (nunca deixar o utilizador «sem ligação» à espera).
+      const currentDown = !h[current()]?.ok;
+      // Servidor atual a responder: só troca (ex.: voltar ao Railway preferido) após 2 verificações
+      // seguidas a pedir a MESMA troca — sem oscilações. Atual em baixo ou fora da lista → troca já.
+      if (CLOUD_APIS.includes(current()) && !currentDown) {
         streak = streak?.to === next ? { to: next, n: streak.n + 1 } : { to: next, n: 1 };
-        if (streak.n < 2) return;
+        if (streak.n < 2) return false;
       }
       streak = null;
       try { localStorage.setItem(KEY, next); } catch { /* sem armazenamento */ }
       onChange(next);
       // Avisa quem já pediu dados ao servidor antigo, para voltar a pedir.
       window.dispatchEvent(new Event(CLOUD_API_CHANGED));
-    } finally {
-      busy = false;
+      return true;
     }
   };
-  void check();
+  runCheck = check;
+  firstCheck = check().finally(() => { firstDone = true; });
   window.setInterval(() => void check(), 60_000);
   window.addEventListener('online', () => void check());
 }
