@@ -79,7 +79,8 @@ export async function request<T>(method: string, path: string, body?: unknown, t
       : 'Sem ligação à loja. Verifique a sua internet.');
   } finally { clearTimeout(timer); }
   // Leitura, ou página da plataforma (o pedido não chegou à API): troca de servidor e repete UMA vez.
-  const platformDown = !(res.headers.get('content-type') || '').includes('application/json');
+  // Escrita: só 503 em HTML (Render suspenso) — um 502/504 de gateway pode vir depois de a API ter gravado.
+  const platformDown = res.status === 503 && !(res.headers.get('content-type') || '').includes('application/json');
   if ((res.status === 502 || res.status === 503 || res.status === 504) && retry && (method.toUpperCase() === 'GET' || platformDown) && await checkCloudNow()) return request<T>(method, path, body, token, false);
   if (!res.ok) {
     let message = `Erro ${res.status}`;

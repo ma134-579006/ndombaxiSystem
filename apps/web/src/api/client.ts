@@ -389,8 +389,8 @@ function emitBusy(delta: 1 | -1, kind: BusyKind) {
 
 /** Página da PLATAFORMA (Render suspenso, Railway sem serviço…), não um erro JSON da nossa API: o pedido nunca chegou à API. */
 function isPlatformDown(res: Response): boolean {
-  return (res.status === 502 || res.status === 503 || res.status === 504)
-    && !(res.headers.get('content-type') || '').includes('application/json');
+  // Só 503 em HTML (ex.: «Service Suspended» do Render): um 502/504 de gateway pode vir DEPOIS de a API ter gravado.
+  return res.status === 503 && !(res.headers.get('content-type') || '').includes('application/json');
 }
 
 async function request<T>(

@@ -37,7 +37,9 @@ export default {
         // Servidor em baixo/suspenso (página HTML da plataforma, não um 503 JSON da própria API): o pedido não
         // chegou à API, por isso pode seguir para o servidor seguinte — mesmo uma escrita.
         const ownJson = (res.headers.get('content-type') || '').includes('application/json');
-        if (!isLast && !ownJson && (res.status === 502 || res.status === 503 || res.status === 504)) { last = res; continue; }
+        const isRead = method === 'GET' || method === 'HEAD';
+        // Leitura: 502/503/504 da plataforma → seguinte. Escrita: só 503 em HTML (suspenso); um 502/504 pode vir depois de gravar.
+        if (!isLast && !ownJson && (isRead ? (res.status === 502 || res.status === 503 || res.status === 504) : res.status === 503)) { last = res; continue; }
         const out = new Response(res.body, res);
         out.headers.set('x-lps-via', 'ponte');
         return out;
