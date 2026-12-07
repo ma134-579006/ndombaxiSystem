@@ -157,7 +157,8 @@ export class NotifyFanoutService {
       const to = waNumber(r.phone);
       const wk = `${r.id}|wa|${m.dedupeKey ?? `${m.title}|${body}`}`;
       if (r.notify_whatsapp && to && waToken && phoneId && this.allow(wk)) {
-        if (await this.postWa(waToken, phoneId, to, template, lang, empresa, `${m.title}${body ? ` — ${body}` : ''}`, link)) this.mark(wk);
+        // WhatsApp (Meta): só o título e o link — os detalhes (clientes, valores) ficam no painel.
+        if (await this.postWa(waToken, phoneId, to, template, lang, empresa, m.title, link)) this.mark(wk);
       }
     }
   }

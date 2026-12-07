@@ -215,7 +215,7 @@ function EditModal({ user, stores, onClose, onSaved }: { user: ManagerStaff; sto
     if (phone.trim() && phone.replace(/\D/g, '').length < 9) { setErr('Telemóvel inválido (ex.: 923 000 000).'); return; }
     setBusy(true); setErr(null);
     try {
-      await api.staff.updateUser(user.id, { name: name.trim(), role, storeId: storeId || null, phone: phone.trim() });
+      await api.staff.updateUser(user.id, { name: name.trim(), role, storeId: storeId || null, ...(phone.trim() !== (user.phone ?? '') ? { phone: phone.trim() } : {}) });
       onSaved();
     } catch (e) { setErr(e instanceof ApiError ? e.message : 'Não foi possível guardar.'); }
     finally { setBusy(false); }
