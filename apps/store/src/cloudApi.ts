@@ -3,26 +3,39 @@
  *
  * Os dois usam a MESMA base de dados e os mesmos segredos (uma sessão iniciada vale
  * nos dois). A app verifica o /health de minuto a minuto:
- *  - PREFERE o Railway (sempre ativo). O Render é só RESERVA: usado apenas se o Railway falhar e se
- *    provar que é deste projeto (serviço «ndombaxi-api», base de dados ligada, mesma impressão digital).
- *  - O servidor atual EM BAIXO → troca IMEDIATA (sem esperar verificações). Um pedido que falhe por
- *    rede/502/503/504 pede uma verificação já e é repetido no outro servidor (`checkCloudNow`).
- * Arranca SEMPRE no Railway — nunca num servidor que ficou guardado e entretanto foi suspenso
- * (era a causa do «Sem ligação ao servidor» no telemóvel com o Render suspenso).
+ *  1. RENDER (preferido) — quando volta a responder, a app passa SOZINHA para ele, mas só após 2
+ *     verificações seguidas boas e se provar que é deste projeto (serviço «ndombaxi-api», base de
+ *     dados ligada, mesma impressão digital `project` que o Railway).
+ *  2. RAILWAY (sempre ativo) — usado enquanto o Render estiver suspenso/em baixo.
+ *  3. PONTE do próprio site (`https://<site>/papi`, Cloudflare) — para aparelhos ANTIGOS (Android ≤ 7,
+ *     Chrome antigo, Windows 7) que não confiam no certificado Let's Encrypt (ISRG) do Railway/Render:
+ *     o certificado do site é aceite por todos e a ponte reencaminha para o Railway (ou Render).
+ *  - O servidor atual EM BAIXO → troca IMEDIATA. Um pedido que falhe por rede/502/503/504 pede uma
+ *    verificação já e é repetido no servidor que responde (`checkCloudNow`) — o utilizador não nota.
+ * Arranca SEMPRE no Railway (nunca num servidor guardado que entretanto foi suspenso).
  *
  * Mantenha este ficheiro IGUAL em apps/web, apps/pos e apps/store.
  */
 const RENDER = 'https://ndombaxi-api-bwwr.onrender.com';
 const RAILWAY = 'https://api-production-eb240263.up.railway.app';
 
-/** Ordem de preferência: Railway primeiro (sempre ativo), Render só de reserva. */
-export const CLOUD_APIS = [RAILWAY, RENDER];
+/** Ponte no domínio do site (Cloudflare Pages, `public/_worker.js`): no site usa a própria origem. */
+const PROXY = (() => {
+  try {
+    const h = typeof location !== 'undefined' ? location.hostname : '';
+    if (h === 'lpsvendas.com.de' || h.endsWith('.lpsvendas.com.de')) return `${location.origin}/papi`;
+  } catch { /* fora do navegador */ }
+  return 'https://admin.lpsvendas.com.de/papi';
+})();
+
+/** Ordem de preferência: Render (quando ativo e verificado) → Railway (sempre ativo) → ponte (aparelhos antigos). */
+export const CLOUD_APIS = [RENDER, RAILWAY, PROXY];
 /** Servidor de referência (sempre ativo): arranque em aparelhos novos e origem da impressão digital. */
 const ANCHOR = RAILWAY;
 
 /** Endereços que significam «a nuvem» (atuais e antigos): seguem a troca automática. */
 export const CLOUD_HOSTS = [
-  ...CLOUD_APIS.map((u) => new URL(u).host),
+  ...[RENDER, RAILWAY].map((u) => new URL(u).host),
   'ndombaxi-api-3nmz.onrender.com',
   'lpsvendas-api.onrender.com',
 ];
@@ -75,7 +88,9 @@ export function pickCloudApi(h: Record<string, Health>, known: string | null): s
     const x = h[c];
     if (!x?.ok) continue;
     if (c === ANCHOR) return c;
-    // Outro servidor (Render): só se provar que é deste projeto. Sem referência nenhuma, não arrisca.
+    // A ponte é o NOSSO domínio (reencaminha para o Railway/Render): de confiança.
+    if (c === PROXY) return c;
+    // Render: só se provar que é deste projeto. Sem referência nenhuma, não arrisca.
     if (ref && x.project === ref) return c;
   }
   return null;

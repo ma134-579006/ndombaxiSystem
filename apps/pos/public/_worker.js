@@ -1,0 +1,53 @@
+/**
+ * PONTE DA API no domínio do site (Cloudflare Pages, modo avançado).
+ *
+ * Porquê: os servidores da API (Railway e Render) usam certificados Let's Encrypt (cadeia ISRG).
+ * Aparelhos ANTIGOS — Android 7 ou anterior, Chrome antigo, Windows 7 sem atualizações — não
+ * confiam nessa cadeia: o site abria (o certificado do Cloudflare é aceite por todos), mas cada
+ * pedido à API falhava e aparecia «Sem ligação ao servidor». Aqui, `/papi/*` no PRÓPRIO site é
+ * reencaminhado pelo Cloudflare para a API (Railway; se falhar, Render). A app só usa a ponte
+ * quando a ligação direta não funciona nesse aparelho (ver `src/cloudApi.ts`).
+ *
+ * Só corre para `/papi/*` (`_routes.json`): o resto do site continua estático, com `_headers` e
+ * `_redirects` iguais. Mantenha este ficheiro IGUAL em apps/web, apps/pos e apps/store.
+ */
+const UPSTREAMS = [
+  'https://api-production-eb240263.up.railway.app',
+  'https://ndombaxi-api-bwwr.onrender.com',
+];
+const HOP_BY_HOP = ['host', 'connection', 'keep-alive', 'transfer-encoding', 'upgrade', 'proxy-connection', 'te', 'trailer'];
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.pathname !== '/papi' && !url.pathname.startsWith('/papi/')) return env.ASSETS.fetch(request);
+    const path = url.pathname.slice('/papi'.length) || '/';
+    const method = request.method.toUpperCase();
+    // O corpo é lido uma vez para poder repetir no servidor de reserva.
+    const body = method === 'GET' || method === 'HEAD' ? undefined : await request.arrayBuffer();
+    const headers = new Headers(request.headers);
+    for (const h of HOP_BY_HOP) headers.delete(h);
+    const ip = request.headers.get('cf-connecting-ip');
+    if (ip) headers.set('x-forwarded-for', ip);
+    let last = null;
+    for (let i = 0; i < UPSTREAMS.length; i++) {
+      const isLast = i === UPSTREAMS.length - 1;
+      try {
+        const res = await fetch(UPSTREAMS[i] + path + url.search, { method, headers, body, redirect: 'manual' });
+        // Servidor em baixo/suspenso (página HTML da plataforma, não um 503 JSON da própria API): tenta o seguinte.
+        const ownJson = (res.headers.get('content-type') || '').includes('application/json');
+        if (!isLast && !ownJson && (res.status === 502 || res.status === 503 || res.status === 504)) { last = res; continue; }
+        const out = new Response(res.body, res);
+        out.headers.set('x-lps-via', 'ponte');
+        return out;
+      } catch (e) {
+        if (isLast) break;
+      }
+    }
+    if (last) return new Response(last.body, last);
+    return new Response(JSON.stringify({ statusCode: 503, message: 'Servidor temporariamente indisponível. Tente novamente.' }), {
+      status: 503,
+      headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+    });
+  },
+};
