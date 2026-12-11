@@ -128,10 +128,17 @@ export function AdReel({ items, variant = 'banner', eyebrow = 'Publicidade', id,
     }
     const s = standby();
     if (s && s.dataset.src !== list[k].video) { s.dataset.src = list[k].video; s.src = list[k].video; s.load(); }
-    active()?.pause();
-    setProgress(0);
-    setIdx(k);
-    setLayer((l) => 1 - l);
+    let done = false;
+    const swap = () => {
+      if (done) return; done = true;
+      active()?.pause();
+      setProgress(0);
+      setIdx(k);
+      setLayer((l) => 1 - l);
+    };
+    // O vídeo atual fica no ecrã até o seguinte ter imagem (nunca um ecrã vazio a meio).
+    if (!s || s.readyState >= 2) swap();
+    else { s.addEventListener('loadeddata', swap, { once: true }); window.setTimeout(swap, 5000); }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idx, n, failed, list, layer]);
 

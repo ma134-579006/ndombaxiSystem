@@ -1221,3 +1221,41 @@ model MediaObject {
   @@map("media_objects")
   @@schema("nexus_public")
 }
+
+/// PASS do funcionário (QR / código de barras): só o hash do código; a versão sobe ao gerar um novo.
+model StaffPass {
+  subject   String   @id
+  kind      String
+  companyId String?  @map("company_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  version   Int      @default(1)
+  codeHash  String   @unique @map("code_hash")
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@map("staff_passes")
+  @@schema("nexus_public")
+}
+
+/// Servidores e pagamentos (Super Admin): planos, datas e avisos de Aiven, Railway, Render e Cloudflare.
+/// Tem de estar aqui: o arranque corre `prisma db push`, que recusaria uma tabela fora do esquema.
+model InfraProvider {
+  id             String    @id
+  name           String
+  role           String    @default("")
+  plan           String    @default("")
+  monthlyCost    Decimal   @default(0) @map("monthly_cost") @db.Decimal(12, 2)
+  currency       String    @default("USD")
+  periodStart    DateTime? @map("period_start") @db.Timestamptz(6)
+  periodEnd      DateTime? @map("period_end") @db.Timestamptz(6)
+  billingUrl     String    @default("") @map("billing_url")
+  dashboardUrl   String    @default("") @map("dashboard_url")
+  storageLimitMb Int?      @map("storage_limit_mb")
+  healthUrl      String    @default("") @map("health_url")
+  notes          String    @default("")
+  alerted        String    @default("")
+  sort           Int       @default(0)
+  updatedAt      DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@map("infra_providers")
+  @@schema("nexus_public")
+}
