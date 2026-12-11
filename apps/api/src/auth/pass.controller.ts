@@ -49,7 +49,7 @@ export class PassController {
     await this.audit.record({
       actorType: u.subjectType === 'PLATFORM' ? 'PLATFORM' : 'TENANT', actorId: u.sub, tenantSchema: u.tenantSchema,
       action, entity: 'User', entityId: target,
-    }).catch(() => undefined);
+    }); // falha fechado: sem registo na auditoria, o pass não é entregue
   }
 
   @Get('me')

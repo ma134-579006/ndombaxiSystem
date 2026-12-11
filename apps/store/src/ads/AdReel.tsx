@@ -47,6 +47,9 @@ export function AdReel({ items, variant = 'banner', eyebrow = 'Publicidade', id,
   const [visible, setVisible] = useState(variant === 'screen');
   const [paused, setPaused] = useState(variant === 'banner' && reducedMotion());
   const [failed, setFailed] = useState<Record<string, true>>({});
+  const failedRef = useRef<Record<string, true>>({});
+  const retryRef = useRef<number | null>(null);
+  useEffect(() => () => { if (retryRef.current) window.clearTimeout(retryRef.current); }, []);
   const n = list.length;
   const cur = list[idx % Math.max(1, n)];
   const nextIdx = n > 1 ? (idx + 1) % n : idx;
@@ -115,8 +118,14 @@ export function AdReel({ items, variant = 'banner', eyebrow = 'Publicidade', id,
   const advance = useCallback(() => {
     if (n < 2) { const v = active(); if (v) { v.currentTime = 0; void v.play().catch(() => undefined); } return; }
     // Salta os que falharam (ficheiro em falta / formato não suportado).
+    const bad = failedRef.current;
     let k = (idx + 1) % n, guard = 0;
-    while (failed[list[k].id] && guard++ < n) k = (k + 1) % n;
+    while (bad[list[k].id] && guard++ < n) k = (k + 1) % n;
+    if (bad[list[k].id]) {
+      // Todos falharam (sem rede, R2 em baixo…): não insiste em ciclo — tenta de novo daqui a 30 s.
+      if (!retryRef.current) retryRef.current = window.setTimeout(() => { retryRef.current = null; failedRef.current = {}; setFailed({}); const v = active(); if (v) { v.load(); } }, 30_000);
+      return;
+    }
     const s = standby();
     if (s && s.dataset.src !== list[k].video) { s.dataset.src = list[k].video; s.src = list[k].video; s.load(); }
     active()?.pause();
@@ -153,7 +162,8 @@ export function AdReel({ items, variant = 'banner', eyebrow = 'Publicidade', id,
   const onErr = (k: number) => () => {
     const it = list[k === layer ? idx : nextIdx];
     if (!it) return;
-    setFailed((f) => ({ ...f, [it.id]: true }));
+    failedRef.current = { ...failedRef.current, [it.id]: true };
+    setFailed(failedRef.current);
     if (k === layer) advance();
   };
 
