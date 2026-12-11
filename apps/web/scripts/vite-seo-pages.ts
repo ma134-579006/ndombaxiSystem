@@ -13,7 +13,7 @@
  *     landing a qualquer caminho inventado (soft 404) e responde 404 a sério.
  *     O sistema só usa «/» (com ?parâmetros) e «/baixar», por isso é seguro.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { Plugin } from 'vite';
 import { dict } from '../src/pages/landingI18n';
@@ -112,6 +112,8 @@ export function seoPages(): Plugin {
       },
     },
     closeBundle() {
+      // Se a compilação falhou antes, o index.html não existe: não esconder o erro verdadeiro.
+      if (!existsSync(resolve(outDir, 'index.html'))) return;
       const index = readFileSync(resolve(outDir, 'index.html'), 'utf8');
       if (!index.includes(SHELL_START)) throw new Error('[seo] resumo estático em falta no index.html');
       const baixar = index
