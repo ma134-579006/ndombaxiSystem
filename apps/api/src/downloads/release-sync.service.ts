@@ -175,9 +175,12 @@ export class ReleaseSyncService implements OnApplicationBootstrap {
       // troca; o tamanho EXACTO da API (res.ok) corrige-o na sincronização seguinte.
       const mesmo = current.version === version && current.fileUrl === asset.browser_download_url;
       const shaMudou = !!digest && current.sha256 !== digest;
-      const tamanhoMudou = res.ok && !!asset.size && current.fileSize !== asset.size;
+      // Plano B (sem a API): o HEAD só é de confiança quando o SHA-256 guardado JÁ é o do
+      // ficheiro novo (a troca acabou) — senão o tamanho podia ficar o da versão anterior.
+      const headFiavel = res.ok || (!!digest && current.sha256 === digest);
+      const tamanhoMudou = headFiavel && !!asset.size && current.fileSize !== asset.size;
       if (mesmo && (shaMudou || tamanhoMudou)) {
-        await this.prisma.appRelease.update({ where: { id: current.id }, data: { sha256: digest ?? current.sha256, fileSize: (res.ok ? asset.size : undefined) ?? current.fileSize ?? asset.size } });
+        await this.prisma.appRelease.update({ where: { id: current.id }, data: { sha256: digest ?? current.sha256, fileSize: (headFiavel ? asset.size : undefined) ?? current.fileSize ?? asset.size } });
       }
       const e = res.headers.get('etag'); if (e) this.etags.set(url, e);
       return { platform: src.platform, version, action: 'unchanged', reason: `publicada ${current.version}` };
