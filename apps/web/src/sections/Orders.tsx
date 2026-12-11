@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { UiIcon } from '../components/UiIcon';
 import { api, ApiError } from '../api/client';
 import type { OrderLocation, PublicWebcam, PublicWebcamsResult, OrderMessage, OrderStatus, WebOrder, WebOrderDetail } from '../api/types';
 import { IconCpu, IconTruck } from '../components/Icons';
@@ -273,7 +274,7 @@ export function Orders() {
                 fatura e LIBERA logo a taxa do associado; 2) «Marcar como entregue». */}
             {detail.status === 'PENDING' ? (
               <button className="btn success lg" disabled={busy} onClick={() => act(() => api.orders.pay(detail.id))}>
-                ✓ Marcar como paga
+                <UiIcon e="check" size={18} /> Marcar como paga
               </button>
             ) : null}
             {/* Discreto (não é um 3.º botão): o cliente que nunca paga tem de poder ser cancelado
@@ -286,11 +287,11 @@ export function Orders() {
             ) : null}
             {detail.status === 'PAID' || detail.status === 'SHIPPED' ? (
               <button className="btn success lg" disabled={busy || detail.kitchen_status === 'PREPARING'} onClick={() => act(() => api.orders.deliver(detail.id))}>
-                📦 Marcar como entregue
+                <UiIcon e="box" size={18} /> Marcar como entregue
               </button>
             ) : null}
-            {detail.status === 'PAID' ? <span className="muted" style={{ fontSize: 12, alignSelf: 'center' }}>Paga ✓ — taxa do associado liberada</span> : null}
-            {detail.invoice_id && !detail.invoice ? <span className="muted" style={{ fontSize: 12, alignSelf: 'center' }}>Factura emitida ✓</span> : null}
+            {detail.status === 'PAID' ? <span className="muted" style={{ fontSize: 12, alignSelf: 'center' }}>Paga — taxa do associado liberada</span> : null}
+            {detail.invoice_id && !detail.invoice ? <span className="muted" style={{ fontSize: 12, alignSelf: 'center' }}>Fatura emitida</span> : null}
           </div>
           {detail.invoice ? <OrderInvoice inv={detail.invoice} /> : null}
 
@@ -458,7 +459,7 @@ function LiveOrderMap({ orderId }: { orderId: string }) {
         </button>
         <a className="btn ghost" href={dir} target="_blank" rel="noreferrer">Como chegar (Google Maps)</a>
         <a className="btn ghost" href={waze} target="_blank" rel="noreferrer">Abrir no Waze</a>
-        <button type="button" className="btn ghost" onClick={() => void copy()}>{copied ? 'Copiado ✓' : 'Copiar coordenadas'}</button>
+        <button type="button" className="btn ghost" onClick={() => void copy()}>{copied ? 'Copiado' : 'Copiar coordenadas'}</button>
       </div>
     </div>
   );

@@ -319,7 +319,7 @@ export function SupportChat() {
                   <img className="hd-logo" src={LOGO_WIDE} alt="LPS Vendas" />
                   <button type="button" className="hd-x" onClick={close} aria-label="Fechar">{Ico.close}</button>
                 </div>
-                <h2 className="hd-hello">Olá <span aria-hidden>👋</span><br />Como podemos ajudar?</h2>
+                <h2 className="hd-hello">Olá!<br />Como podemos ajudar?</h2>
                 <div className="hd-cards">
                   <button type="button" className="hd-card" onClick={() => openChat()}>
                     <span>Envie-nos uma mensagem</span><i className="hd-card-ic">{Ico.sendFill}</i>

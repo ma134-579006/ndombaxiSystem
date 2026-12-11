@@ -97,7 +97,7 @@ export function Ai() {
   const testProvider = async (p: AiProvider) => {
     try {
       const r = await api.ai.testProvider(p.id);
-      toast.error(r.ok ? `✓ ${p.name} respondeu.` : `Resposta: ${JSON.stringify(r)}`);
+      toast.error(r.ok ? `${p.name} respondeu.` : `Resposta: ${JSON.stringify(r)}`);
     } catch (e) {
       toast.error(e instanceof ApiError ? e.message : 'Teste falhou.');
     }

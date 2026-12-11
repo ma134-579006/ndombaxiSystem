@@ -90,7 +90,7 @@ export function StockMovements() {
           </div></div>
         </div>
         <div className="vd-frow mv-actions">
-          <button type="button" className="vd-btn outline" onClick={() => { setQ(''); setWarehouseId(''); setType(''); setFrom(''); setTo(''); setPage(1); }}>✕ Limpar</button>
+          <button type="button" className="vd-btn outline" onClick={() => { setQ(''); setWarehouseId(''); setType(''); setFrom(''); setTo(''); setPage(1); }}>Limpar filtros</button>
           <button type="submit" className="vd-btn" disabled={loading}><IconSearch size={15} /> Pesquisar</button>
         </div>
       </form>

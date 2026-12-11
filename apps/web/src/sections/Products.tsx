@@ -857,7 +857,7 @@ export function Products() {
             ))}
           </div>
           <span style={{ flex: 1 }} />
-          <button type="button" className="vd-clear" onClick={clearFilters}>✕ Limpar</button>
+          <button type="button" className="vd-clear" onClick={clearFilters}>Limpar filtros</button>
           <button type="submit" className="vd-btn outline"><IconSearch size={15} /> Pesquisar</button>
         </div>
       </form>

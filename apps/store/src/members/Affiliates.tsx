@@ -43,7 +43,7 @@ export function Affiliates({ code, token, products, cod, bannerImage, tab, onTab
 
   const menu = (
     <nav className="kw-affmenu" aria-label="Área do associado">
-      <div className="kw-affmenu-g">VENDAS 🔥</div>
+      <div className="kw-affmenu-g">VENDAS</div>
       <button className={tab === 'dashboard' ? 'on' : ''} onClick={() => onTab('dashboard')}><I d={P.grid} size={17} /> Painel do associado</button>
       <button className={tab === 'sales' ? 'on' : ''} onClick={() => onTab('sales')}><I d={P.card} size={17} /> Minhas Vendas</button>
       <button className={tab === 'market' || tab === 'mine' ? 'on' : ''} onClick={() => onTab('market')}><I d={P.share} size={17} /> Para Associados <em>Venda +</em></button>
@@ -224,7 +224,7 @@ function Market({ code, products, market, me, cod, bannerImage, tab, onTab, flas
         <div className="kw-aff-banner-txt"><strong>{me ? kz(me.available + me.withdrawn) : '—'}</strong><span>ganhos confirmados</span>{me ? <em>O seu código: <b>{me.code}</b></em> : null}</div>
       </div>
       <div className="kw-aff-tabs">
-        <button className="warn" onClick={() => onTab('sales')}>Minhas Vendas 🔥</button>
+        <button className="warn" onClick={() => onTab('sales')}>Minhas vendas</button>
         <button className={tab === 'market' ? 'on' : ''} onClick={() => onTab('market')}>Associar-me</button>
         <button className={tab === 'mine' ? 'on' : ''} onClick={() => onTab('mine')}>Sou associado(a)</button>
         <button onClick={() => onTab('transactions')}>Saldo e saques</button>

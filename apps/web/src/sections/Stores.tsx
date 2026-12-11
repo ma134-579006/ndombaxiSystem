@@ -90,7 +90,7 @@ export function Stores() {
                         <td>{r.name}</td>
                         <td>{r.series}</td>
                         <td style={{ color: 'var(--primary)' }}>{fmtDT(r.last_seen_at)}</td>
-                        <td>{r.is_active ? '✓ Ativa' : 'Inativa'}</td>
+                        <td>{r.is_active ? 'Ativa' : 'Inativa'}</td>
                         <td className="num"><button className="vd-btn plain sm-opt" onClick={() => setEditReg(r)}>Editar</button></td>
                       </tr>
                     ))}
@@ -106,7 +106,7 @@ export function Stores() {
                 <thead><tr><th>Caixa</th><th>Série</th><th>Última atividade</th><th>Estado</th><th aria-label="Opções" /></tr></thead>
                 <tbody>
                   {orphan.map((r) => (
-                    <tr key={r.id}><td>{r.name}</td><td>{r.series}</td><td style={{ color: 'var(--primary)' }}>{fmtDT(r.last_seen_at)}</td><td>{r.is_active ? '✓ Ativa' : 'Inativa'}</td>
+                    <tr key={r.id}><td>{r.name}</td><td>{r.series}</td><td style={{ color: 'var(--primary)' }}>{fmtDT(r.last_seen_at)}</td><td>{r.is_active ? 'Ativa' : 'Inativa'}</td>
                       <td className="num"><button className="vd-btn plain sm-opt" onClick={() => setEditReg(r)}>Editar</button></td></tr>
                   ))}
                 </tbody>

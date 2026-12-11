@@ -329,7 +329,7 @@ export function Overview() {
       {visibleAlerts.length > 0 ? (
         <div className="vd-card vd-panel">
           <h3 className="vd-panel-h"><b>Alertas</b>
-            <button className="vd-clear" style={{ marginLeft: 'auto' }} onClick={clearAllAlerts}>✕ Limpar tudo</button>
+            <button className="vd-clear" style={{ marginLeft: 'auto' }} onClick={clearAllAlerts}>Limpar tudo</button>
           </h3>
           <ul className="vd-alerts">
             {visibleAlerts.map((a, i) => (

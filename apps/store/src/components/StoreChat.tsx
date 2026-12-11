@@ -111,7 +111,7 @@ export function StoreChat({ code }: { code: string }) {
                   <img className="hd-logo" src={logo} alt={storeName} />
                   <button type="button" className="hd-x" onClick={close} aria-label="Fechar">{Ico.close}</button>
                 </div>
-                <h2 className="hd-hello">Olá <span aria-hidden>👋</span><br />Como podemos ajudar?</h2>
+                <h2 className="hd-hello">Olá!<br />Como podemos ajudar?</h2>
                 <div className="hd-cards">
                   <button type="button" className="hd-card" onClick={() => openChat()}>
                     <span>Envie-nos uma mensagem<small className={`hd-status${online ? ' on' : ''}`}>{online ? 'Online agora' : 'Respondemos assim que possível'}</small></span>
@@ -168,7 +168,7 @@ export function StoreChat({ code }: { code: string }) {
                 <button type="button" className="hd-icbtn" onClick={close} aria-label="Fechar">{Ico.close}</button>
               </div>
               <div className="hd-body" ref={scroller}>
-                {msgs.length === 0 ? <div className="sc-msg bot">Olá! 👋 Escreva a sua mensagem — a loja responde aqui.</div> : msgs.map((m) => {
+                {msgs.length === 0 ? <div className="sc-msg bot">Olá! Escreva a sua mensagem — a loja responde aqui.</div> : msgs.map((m) => {
                   const mine = m.sender_type === 'CUSTOMER';
                   return (
                     <div key={m.id} className={`sc-msg ${mine ? 'me' : 'adm'}`}>

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { UiIcon } from '../components/UiIcon';
 import { api, ApiError, type InfraProviderView } from '../api/client';
 import { Modal } from '../components/ui';
 import { toast } from '../components/feedback';
@@ -99,8 +100,8 @@ function InfraCard({ p, now, onEdit, onRenewed, renewing }: { p: InfraProviderVi
       ) : null}
       {p.live.detail ? <p className="muted" style={{ fontSize: 12, margin: '8px 0 0' }}>{p.live.detail}</p> : null}
       <footer>
-        {p.billingUrl ? <a className={`btn ${tone === 'danger' ? 'danger' : ''}`} href={p.billingUrl} target="_blank" rel="noopener noreferrer">💳 Pagar / atualizar fatura</a> : null}
-        <button className="btn ghost" onClick={onRenewed} disabled={renewing} title="Já paguei: avança o período um mês">{renewing ? 'A guardar…' : '✓ Paguei'}</button>
+        {p.billingUrl ? <a className={`btn ${tone === 'danger' ? 'danger' : ''}`} href={p.billingUrl} target="_blank" rel="noopener noreferrer"><UiIcon e="card" size={16} /> Pagar / atualizar fatura</a> : null}
+        <button className="btn ghost" onClick={onRenewed} disabled={renewing} title="Já paguei: avança o período um mês">{renewing ? 'A guardar…' : <><UiIcon e="check" size={16} /> Paguei</>}</button>
         <button className="btn ghost" onClick={onEdit}>Editar</button>
         {p.dashboardUrl ? <a className="btn ghost" href={p.dashboardUrl} target="_blank" rel="noopener noreferrer">Abrir painel</a> : null}
       </footer>
