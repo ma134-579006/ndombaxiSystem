@@ -66,8 +66,17 @@ export class StaffPassService {
     return this.ready;
   }
 
+  /**
+   * Chave dos passes: PASS_SECRET (recomendado, ≥ 32 caracteres) ou, na falta dela, uma
+   * chave DERIVADA do segredo dos tokens (nunca a mesma chave). Sem nenhum segredo forte
+   * recusa-se a gerar/validar passes — nunca há chave previsível.
+   */
   private secret(): string {
-    return this.config.get<string>('PASS_SECRET') || `${this.config.get<string>('JWT_ACCESS_SECRET') ?? ''}:staff-pass`;
+    const own = this.config.get<string>('PASS_SECRET') ?? '';
+    if (own.length >= 32) return own;
+    const jwt = this.config.get<string>('JWT_ACCESS_SECRET') ?? '';
+    if (jwt.length < 32) throw new Error('PASS_SECRET (ou JWT_ACCESS_SECRET) em falta ou fraco: os passes estão desativados.');
+    return createHmac('sha256', jwt).update('lps-staff-pass-key-v1').digest('hex');
   }
 
   private codeFor(subject: string, version: number): string {
@@ -81,8 +90,13 @@ export class StaffPassService {
   async codeOf(s: PassSubject): Promise<string> {
     await this.ensure();
     const key = subjectKey(s);
-    const rows = await this.prisma.$queryRaw<{ version: number }[]>(Prisma.sql`SELECT version FROM ${T} WHERE subject = ${key}`);
-    if (rows[0]) return this.codeFor(key, rows[0].version);
+    const rows = await this.prisma.$queryRaw<{ version: number; code_hash: string }[]>(Prisma.sql`SELECT version, code_hash FROM ${T} WHERE subject = ${key}`);
+    if (rows[0]) {
+      const code = this.codeFor(key, rows[0].version);
+      // A chave mudou (rotação do segredo): o cartão antigo deixa de valer e o hash acerta-se.
+      if (rows[0].code_hash !== sha(code)) await this.prisma.$executeRaw(Prisma.sql`UPDATE ${T} SET code_hash = ${sha(code)}, updated_at = now() WHERE subject = ${key}`);
+      return code;
+    }
     const code = this.codeFor(key, 1);
     await this.prisma.$executeRaw(Prisma.sql`
       INSERT INTO ${T} (subject, kind, company_id, user_id, version, code_hash)
@@ -92,16 +106,18 @@ export class StaffPassService {
     return this.codeFor(key, again[0]?.version ?? 1);
   }
 
-  /** Gera um pass novo: o anterior deixa de abrir o sistema. */
+  /** Gera um pass novo: o anterior deixa de abrir o sistema (numa transação: dois pedidos
+   *  simultâneos nunca dão o mesmo código). */
   async regenerate(s: PassSubject): Promise<string> {
     await this.codeOf(s);
     const key = subjectKey(s);
-    const rows = await this.prisma.$queryRaw<{ version: number }[]>(Prisma.sql`SELECT version FROM ${T} WHERE subject = ${key} FOR UPDATE`);
-    const next = (rows[0]?.version ?? 1) + 1;
-    const code = this.codeFor(key, next);
-    await this.prisma.$executeRaw(Prisma.sql`UPDATE ${T} SET version = ${next}, code_hash = ${sha(code)}, updated_at = now() WHERE subject = ${key}`);
-    this.log.log(`Pass regenerado (${s.kind})`);
-    return code;
+    return this.prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<{ version: number }[]>(Prisma.sql`SELECT version FROM ${T} WHERE subject = ${key} FOR UPDATE`);
+      const next = (rows[0]?.version ?? 1) + 1;
+      const code = this.codeFor(key, next);
+      await tx.$executeRaw(Prisma.sql`UPDATE ${T} SET version = ${next}, code_hash = ${sha(code)}, updated_at = now() WHERE subject = ${key}`);
+      return code;
+    });
   }
 
   /** Encontra a conta dona do código lido (ou null). */

@@ -8,6 +8,7 @@ import { StaffPassService, type PassSubject } from './staff-pass.service';
 import { TenantUserRepository } from '../tenancy/tenant-user.repository';
 import { PrismaService } from '../prisma/prisma.service';
 import { ROLE_LEVEL, Role } from '../rbac/roles.enum';
+import { AuditService } from '../audit/audit.service';
 
 /** Dados do cartão (o PDF e o ecrã desenham-no no browser). */
 export interface PassCard {
@@ -40,7 +41,16 @@ export class PassController {
     private readonly passes: StaffPassService,
     private readonly users: TenantUserRepository,
     private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
   ) {}
+
+  /** Ver ou substituir o pass de OUTRA pessoa fica na auditoria (quem o vê pode entrar como ela). */
+  private async trail(u: JwtPayload, target: string, action: 'PASS_VIEWED' | 'PASS_REGENERATED') {
+    await this.audit.record({
+      actorType: u.subjectType === 'PLATFORM' ? 'PLATFORM' : 'TENANT', actorId: u.sub, tenantSchema: u.tenantSchema,
+      action, entity: 'User', entityId: target,
+    }).catch(() => undefined);
+  }
 
   @Get('me')
   @ApiOperation({ summary: 'O meu pass (código, nome, cargo e empresa)' })
@@ -52,6 +62,7 @@ export class PassController {
   @ApiOperation({ summary: 'Gera um pass novo para mim (o anterior deixa de funcionar)' })
   async regenerateMe(@CurrentUser() u: JwtPayload) {
     await this.passes.regenerate(this.subject(u, u.sub));
+    await this.trail(u, u.sub, 'PASS_REGENERATED');
     return this.card(u, u.sub);
   }
 
@@ -59,6 +70,7 @@ export class PassController {
   @ApiOperation({ summary: 'Pass de um funcionário da minha equipa' })
   async staff(@CurrentUser() u: JwtPayload, @Param('id', ParseUUIDPipe) id: string) {
     await this.canManage(u, id);
+    if (id !== u.sub) await this.trail(u, id, 'PASS_VIEWED');
     return this.card(u, id);
   }
 
@@ -69,6 +81,7 @@ export class PassController {
   async regenerateStaff(@CurrentUser() u: JwtPayload, @Param('id', ParseUUIDPipe) id: string) {
     await this.canManage(u, id);
     await this.passes.regenerate(this.subject(u, id));
+    await this.trail(u, id, 'PASS_REGENERATED');
     return this.card(u, id);
   }
 
@@ -87,8 +100,8 @@ export class PassController {
     const t = await this.users.findById(u.tenantSchema, id).catch(() => null);
     if (!t) throw new NotFoundException('Funcionário não encontrado.');
     if ((ROLE_LEVEL[t.role as Role] ?? 99) <= mine) throw new ForbiddenException('Só pode ver o pass de quem tem um cargo abaixo do seu.');
-    // Gerente de loja: só a equipa da sua loja.
-    if (u.role === Role.STORE_MANAGER && u.storeId && t.store_id && t.store_id !== u.storeId) throw new ForbiddenException('Funcionário de outra loja.');
+    // Gerente de loja: só a equipa da SUA loja — sem loja (dele ou do funcionário), recusa.
+    if (u.role === Role.STORE_MANAGER && (!u.storeId || !t.store_id || t.store_id !== u.storeId)) throw new ForbiddenException('Só pode ver o pass da equipa da sua loja.');
   }
 
   private async card(u: JwtPayload, userId: string): Promise<PassCard> {

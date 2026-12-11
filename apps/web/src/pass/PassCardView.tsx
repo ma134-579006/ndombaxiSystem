@@ -89,7 +89,7 @@ export function PassPanel({ load, regenerate, confirm }: {
         <button type="button" className="btn" onClick={() => void print()} disabled={!!busy}>🖨 Imprimir</button>
         {regenerate ? <button type="button" className="btn ghost" onClick={() => void renew()} disabled={!!busy}>{busy === 'new' ? 'A gerar…' : '↻ Gerar novo pass'}</button> : null}
       </div>
-      <p className="pass-note">Imprima em cartão (tamanho de cartão bancário). Serve para entrar e desbloquear o ecrã: na câmara (telemóvel/PC tátil) ou no leitor de código de barras. Se o perder, gere um novo — o antigo deixa de funcionar.</p>
+      <p className="pass-note">Imprima em cartão (tamanho de cartão bancário). Serve para entrar e desbloquear o ecrã: na câmara (telemóvel/PC tátil) ou no leitor de código de barras. Mudar a senha ou o PIN não muda o pass: se o cartão se perder, gere um novo — o antigo deixa de funcionar de imediato.</p>
     </div>
   );
 }
