@@ -5,6 +5,8 @@ import { LOGO_SRC, SYSTEM_NAME } from '../brand';
 import { LS_PREV_ACCESS, LS_PREV_REFRESH, useAuth } from '../auth/AuthContext';
 import { API_URL } from '../config';
 import { verifyOffline } from '../offline/session';
+import { PassButton, PassScanDialog } from '../pass/PassScanDialog';
+import { usePassWedge } from '../pass/usePassWedge';
 
 const IDLE_MS = 5 * 60 * 1000; // 5 min sem atividade no painel de gestão (empresa e super admin) → ecrã de bloqueio
 const LOCK_KEY = 'ndombaxi.admin.idle';
@@ -80,6 +82,7 @@ export function IdleLock({ photo, name, role }: { photo: string | null; name: st
   const [locked, setLockedRaw] = useState(() => lockedAfterUpdate() || (!!saved && (saved.locked || Date.now() - saved.last >= IDLE_MS)));
   const [now, setNow] = useState(() => new Date());
   const [pw, setPw] = useState('');
+  const [passOpen, setPassOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const timer = useRef<number | null>(null);
@@ -181,6 +184,18 @@ export function IdleLock({ photo, name, role }: { photo: string | null; name: st
     } finally { setBusy(false); }
   };
 
+  const unlockWithPass = async (code: string): Promise<string | void> => {
+    const r = await api.verifyPass(code).catch((e) => { throw new Error(e instanceof ApiError ? e.message : 'Sem ligação ao servidor.'); });
+    if (!r.ok) return 'Este pass não é da conta com a sessão aberta.';
+    window.setTimeout(() => { setPassOpen(false); try { localStorage.removeItem('lps.lockAfterUpdate'); } catch { /* ignora */ } setLocked(false); setPw(''); }, 450);
+  };
+
+  // Passar o pass no leitor USB desbloqueia logo (sem abrir a janela do pass).
+  usePassWedge(locked && !passOpen && !shadow, (code) => {
+    setPw('');
+    void unlockWithPass(code).then((m) => { if (m) setErr(m); }).catch((e) => setErr(e instanceof Error ? e.message : 'Não foi possível validar o pass.'));
+  });
+
   if (!locked) return null;
 
   const hh = String(now.getHours()).padStart(2, '0');
@@ -215,6 +230,7 @@ export function IdleLock({ photo, name, role }: { photo: string | null; name: st
               className="lock-pin"
               type="password"
               autoComplete="current-password"
+              data-pass-wedge="1"
               placeholder={shadow ? 'Senha do Super Admin' : 'Senha'} aria-label={shadow ? 'Senha do Super Admin' : 'Senha'}
               value={pw}
               onChange={(e) => setPw(e.target.value)}
@@ -227,6 +243,8 @@ export function IdleLock({ photo, name, role }: { photo: string | null; name: st
           </div>
         </form>
         {err ? <div className="lock-err" role="alert">{err}</div> : null}
+        {!shadow ? <div className="lock-pass"><PassButton label="Desbloquear com o pass" onClick={() => setPassOpen(true)} disabled={busy} /></div> : null}
+        <PassScanDialog open={passOpen} onClose={() => setPassOpen(false)} onCode={unlockWithPass} title="Desbloquear com o pass" />
         <button className="lock-other" type="button" onClick={() => { clearLockState(); setLockedRaw(false); logout(); }}>
           <svg width="15" height="15" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M7 6a1 1 0 0 0 0-2H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h2a1 1 0 0 0 0-2H6V6z" /><path d="M20.82 11.42l-2.82-4a1 1 0 0 0-1.39-.24 1 1 0 0 0-.24 1.4L18.09 11H10a1 1 0 0 0 0 2h8l-1.8 2.4a1 1 0 0 0 .2 1.4 1 1 0 0 0 .6.2 1 1 0 0 0 .8-.4l3-4a1 1 0 0 0 .02-1.18z" /></svg>
           Terminar sessão

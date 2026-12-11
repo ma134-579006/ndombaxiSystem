@@ -8,6 +8,7 @@ import {
 import { IconPlus } from '../components/Icons';
 import { PermissionsTable, type PermArea } from '../components/PermissionsTable';
 import { Modal } from '../components/ui';
+import { PassPanel } from '../pass/PassCardView';
 
 /** Configuração › Utilizadores (como no Vendus): contas de acesso com Nome, Email,
  *  Perfil, Estado e «Opções» (editar, PIN da caixa, repor senha, desbloquear,
@@ -21,6 +22,7 @@ export function Team() {
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<ManagerStaff | null>(null);
   const [pinFor, setPinFor] = useState<ManagerStaff | null>(null);
+  const [passFor, setPassFor] = useState<ManagerStaff | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [q, setQ] = useState('');
   const [perms, setPerms] = useState<PermArea[] | null>(null);
@@ -109,6 +111,7 @@ export function Team() {
                       <Options disabled={busyId === u.id} items={[
                         { label: 'Editar', act: () => setEditing(u) },
                         { label: 'PIN da caixa', act: () => setPinFor(u) },
+                        { label: 'Pass (ver / PDF)', act: () => setPassFor(u) },
                         { label: 'Repor senha', act: () => void resetPwd(u) },
                         ...(locked(u) ? [{ label: 'Desbloquear', act: () => void run(u, () => api.staff.unlock(u.id), `Acesso de ${u.name} desbloqueado.`) }] : []),
                         u.is_active
@@ -126,6 +129,12 @@ export function Team() {
       {perms ? <PermissionsTable areas={perms} onClose={() => setPerms(null)} /> : null}
       {creating ? <CreateModal stores={stores} onClose={() => setCreating(false)} onCreated={(temp) => { setCreating(false); if (temp) setInfo(`Senha temporária: ${temp} — entregue ao utilizador (só aparece agora).`); void load(); }} /> : null}
       {editing ? <EditModal user={editing} stores={stores} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void load(); }} /> : null}
+      {passFor ? (
+        <Modal title={`Pass — ${passFor.name}`} onClose={() => setPassFor(null)}>
+          <PassPanel load={() => api.passes.staff(passFor.id)} regenerate={() => api.passes.regenerateStaff(passFor.id)}
+            confirm={(m) => confirmDialog({ title: 'Gerar novo pass', message: m, confirmLabel: 'Gerar novo', danger: true })} />
+        </Modal>
+      ) : null}
       {pinFor ? <PinModal user={pinFor} onClose={() => setPinFor(null)} onSaved={() => { setPinFor(null); setInfo('PIN definido.'); void load(); }} /> : null}
     </div>
   );

@@ -23,6 +23,7 @@ import { MailService } from '../common/mail/mail.service';
 import { NotifyFanoutService } from '../common/notify/notify-fanout.service';
 import { PlatformLoginDto, TenantLoginDto } from './dto/auth.dto';
 import { createHash, randomBytes } from 'crypto';
+import { StaffPassService } from './staff-pass.service';
 
 interface RequestCtx {
   ip?: string | null;
@@ -50,8 +51,59 @@ export class AuthService {
     private readonly mail: MailService,
     private readonly offlineCreds: OfflineCredentialsService,
     private readonly facebook: FacebookAuthService,
+    private readonly passes: StaffPassService,
     @Optional() private readonly fanout?: NotifyFanoutService,
   ) {}
+
+  /**
+   * ENTRAR COM O PASS (cartão com QR/código de barras): serve funcionários, gestores e
+   * Super Admin. O pass substitui a senha/PIN; quem tem verificação em 2 passos continua
+   * a ter de pôr o código (o mesmo pedido «TwoFaRequired» do login normal).
+   */
+  async passLogin(
+    dto: { code: string; twoFaToken?: string; twoFaResend?: boolean },
+    ctx: RequestCtx,
+  ): Promise<TokenPair & { kind: 'TENANT' | 'PLATFORM'; companyCode?: string; companyName?: string }> {
+    const p = await this.passes.resolve(dto.code);
+    if (!p) {
+      await this.audit.record({ actorType: 'TENANT', actorId: null, action: 'LOGIN_FAILED_PASS', entity: 'Pass', entityId: null, ip: ctx.ip });
+      throw new UnauthorizedException('Pass inválido ou já substituído. Peça um pass novo ao gestor.');
+    }
+    if (p.kind === 'PLATFORM') {
+      const user = await this.prisma.platformUser.findUnique({ where: { id: p.userId } });
+      if (!user || !user.isActive) throw new UnauthorizedException('Pass inválido ou conta inativa.');
+      const twoFaVerified = (await this.twoFactor.gate(TwoFactorService.platform(user.id), 'LOGIN', dto.twoFaToken, dto.twoFaResend === true))
+        || this.checkTwoFa(user.twoFaEnabled, user.twoFaSecret, dto.twoFaToken);
+      await this.prisma.platformUser.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+      await this.audit.record({ actorType: 'PLATFORM', actorId: user.id, action: 'LOGIN_SUCCESS_PASS', entity: 'PlatformUser', entityId: user.id, ip: ctx.ip });
+      const pair = await this.tokens.issuePair({ sub: user.id, email: user.email, role: user.role as RoleName, subjectType: 'PLATFORM', twoFaVerified }, ctx);
+      return { ...pair, kind: 'PLATFORM' };
+    }
+    const company = p.companyId ? await this.prisma.company.findUnique({ where: { id: p.companyId } }) : null;
+    if (!company) throw new UnauthorizedException('Pass inválido.');
+    if (company.status === 'SUSPENDED' || company.status === 'CANCELLED') throw new ForbiddenException(`Empresa ${company.status.toLowerCase()}`);
+    const user = await this.tenantUsers.findById(company.schemaName, p.userId);
+    if (!user || !user.is_active) throw new UnauthorizedException('Pass inválido ou funcionário inativo.');
+    if (user.locked_until && user.locked_until > new Date()) throw new ForbiddenException(lockMessage(user.locked_until));
+    const twoFaVerified = (await this.twoFactor.gate(TwoFactorService.tenant(company.schemaName, user.id), 'LOGIN', dto.twoFaToken, dto.twoFaResend === true))
+      || this.checkTwoFa(user.two_fa_enabled, user.two_fa_secret, dto.twoFaToken);
+    await this.tenantUsers.markLoginSuccess(company.schemaName, user.id);
+    await this.audit.record({ actorType: 'TENANT', actorId: user.id, tenantSchema: company.schemaName, action: 'LOGIN_SUCCESS_PASS', entity: 'User', entityId: user.id, ip: ctx.ip });
+    const pair = await this.tokens.issuePair({
+      sub: user.id, email: user.email, name: user.name, role: user.role, subjectType: 'TENANT',
+      tenantId: company.id, tenantSchema: company.schemaName,
+      storeId: user.store_id ?? undefined, storeName: user.store_name ?? undefined, twoFaVerified,
+    }, ctx);
+    return { ...pair, kind: 'TENANT', companyCode: company.code, companyName: company.name };
+  }
+
+  /** Desbloqueio do ecrã com o pass: só aceita o pass da PRÓPRIA conta com sessão aberta. */
+  async verifyPass(user: JwtPayload, code: string): Promise<{ ok: boolean }> {
+    const p = await this.passes.resolve(code).catch(() => null);
+    if (!p || p.userId !== user.sub) return { ok: false };
+    if (user.subjectType === 'PLATFORM') return { ok: p.kind === 'PLATFORM' };
+    return { ok: p.kind === 'TENANT' && !!user.tenantId && p.companyId === user.tenantId };
+  }
 
   /**
    * Pacote de credenciais offline da empresa do utilizador autenticado.

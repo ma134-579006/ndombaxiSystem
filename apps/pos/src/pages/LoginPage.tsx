@@ -6,12 +6,21 @@ import { useAuth } from '../auth/AuthContext';
 import { PasswordField } from '../components/PasswordField';
 import { cachedPhoto, rememberPhoto } from '../photoCache';
 import { LangPicker } from '../components/LangPicker';
+import { PassButton, PassScanDialog } from '../pass/PassScanDialog';
 import {
   btnStyle, FacebookSquare, facebookToken, GoogleGlyph, googleToken, lookVars, useAuthPublic, useFitHeight, usePreloadSocial,
 } from './vendusAuth';
 
 export function LoginPage() {
-  const { loginStaff, loginGoogle, loginFacebook } = useAuth();
+  const { loginStaff, loginGoogle, loginFacebook, loginPass } = useAuth();
+  const [passOpen, setPassOpen] = useState(false);
+  const passLogin = async (code: string): Promise<string | void> => {
+    try { await loginPass(code); }
+    catch (e) {
+      if (e instanceof ApiError && /verifica|two-factor/i.test(e.message)) return 'Esta conta tem verificação em 2 passos: entre com o e-mail e o PIN.';
+      return e instanceof Error ? e.message : 'Não foi possível entrar com o pass.';
+    }
+  };
   const [email, setEmail] = useState(() => { try { return localStorage.getItem('ndx:caixa_remember_email') ?? ''; } catch { return ''; } });
   const [remember, setRemember] = useState(() => { try { return !!localStorage.getItem('ndx:caixa_remember_email'); } catch { return false; } });
   const [pin, setPin] = useState('');
@@ -125,6 +134,8 @@ export function LoginPage() {
                 <button className="va-btn" onClick={() => void submit()} disabled={loading}>
                   {loading ? 'A entrar…' : 'Iniciar Sessão'}
                 </button>
+                <PassButton onClick={() => setPassOpen(true)} disabled={loading} />
+                <PassScanDialog open={passOpen} onClose={() => setPassOpen(false)} onCode={passLogin} />
               </>
             )}
           </div>

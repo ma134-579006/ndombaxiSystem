@@ -20,6 +20,8 @@ export function useBarcodeScanner(onScan: (code: string) => void, enabled = true
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) {
         return;
       }
+      // Ecrã bloqueado ou janela modal aberta (ex.: leitor do pass): não é venda.
+      if (document.querySelector('.lock-screen, dialog[open]')) { buffer.current = ''; return; }
       const now = Date.now();
       const gap = now - lastTime.current;
       lastTime.current = now;

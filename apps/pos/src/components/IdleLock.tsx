@@ -5,6 +5,8 @@ import { LOGO_SRC, SYSTEM_NAME } from '../brand';
 import { useAuth } from '../auth/AuthContext';
 import { isNativeApp } from '../config';
 import { verifyOffline } from '../offline/session';
+import { PassButton, PassScanDialog } from '../pass/PassScanDialog';
+import { usePassWedge } from '../pass/usePassWedge';
 
 const IDLE_MS = 5 * 60 * 1000; // 5 min sem atividade → bloqueia (não faz logout)
 const WEEKDAYS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
@@ -29,6 +31,17 @@ export function IdleLock({ photo, name, role }: { photo: string | null; name: st
   });
   const [now, setNow] = useState(() => new Date());
   const [pin, setPin] = useState('');
+  const [passOpen, setPassOpen] = useState(false);
+  const unlockWithPass = async (code: string): Promise<string | void> => {
+    const r = await api.verifyPass(code).catch((e) => { throw new Error(e instanceof ApiError ? e.message : 'Sem ligação ao servidor.'); });
+    if (!r.ok) return 'Este pass não é do operador com a sessão aberta.';
+    window.setTimeout(() => { setPassOpen(false); setLocked(false); setPin(''); }, 450);
+  };
+  // Passar o pass no leitor USB desbloqueia logo (sem abrir a janela do pass).
+  usePassWedge(locked && !passOpen, (code) => {
+    setPin('');
+    void unlockWithPass(code).then((m) => { if (m) setErr(m); }).catch((e) => setErr(e instanceof Error ? e.message : 'Não foi possível validar o pass.'));
+  });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const timer = useRef<number | null>(null);
@@ -160,6 +173,7 @@ export function IdleLock({ photo, name, role }: { photo: string | null; name: st
               inputMode="numeric"
               autoComplete="off"
               placeholder="PIN" aria-label="PIN"
+              data-pass-wedge="1"
               value={pin}
               maxLength={8}
               onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
@@ -172,6 +186,8 @@ export function IdleLock({ photo, name, role }: { photo: string | null; name: st
           </div>
         </form>
         {err ? <div className="lock-err" role="alert">{err}</div> : null}
+        <div className="lock-pass"><PassButton label="Desbloquear com o pass" onClick={() => setPassOpen(true)} disabled={busy} /></div>
+        <PassScanDialog open={passOpen} onClose={() => setPassOpen(false)} onCode={unlockWithPass} title="Desbloquear com o pass" />
         <button className="lock-other" type="button" onClick={() => { setLocked(false); logout(); }}>
           <svg width="15" height="15" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M7 6a1 1 0 0 0 0-2H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h2a1 1 0 0 0 0-2H6V6z" /><path d="M20.82 11.42l-2.82-4a1 1 0 0 0-1.39-.24 1 1 0 0 0-.24 1.4L18.09 11H10a1 1 0 0 0 0 2h8l-1.8 2.4a1 1 0 0 0 .2 1.4 1 1 0 0 0 .6.2 1 1 0 0 0 .8-.4l3-4a1 1 0 0 0 .02-1.18z" /></svg>
           Terminar sessão

@@ -55,6 +55,8 @@ interface AuthContextValue {
   loginFacebook(accessToken: string): Promise<void>;
   /** Login do operador por nome (id) + PIN (estilo Vendus). */
   loginPin(companyCode: string, userId: string, pin: string): Promise<void>;
+  /** Entrar com o pass (QR / código de barras). */
+  loginPass(code: string): Promise<void>;
   loginStaff(email: string, pin: string): Promise<void>;
   logout(): Promise<void>;
   /** Multi-loja: troca a loja do funcionário (sessão nova com a loja escolhida). */
@@ -307,6 +309,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [applyTokens],
   );
 
+  const loginPass = useCallback(
+    async (code: string) => {
+      const r = await api.loginPass(code);
+      if (r.kind !== 'TENANT' || !r.companyCode) {
+        throw new ApiError(403, 'Este pass é do Super Admin: use-o no painel de gestão. Na caixa entra o pass de um funcionário.');
+      }
+      companyRef.current = r.companyCode;
+      setCompanyCode(r.companyCode);
+      localStorage.setItem(LS_COMPANY, r.companyCode);
+      applyTokens(r);
+      setStatus('authed');
+      void syncCredentials(r.companyCode, true);
+      void registerDevice();
+    },
+    [applyTokens],
+  );
+
   const loginStaff = useCallback(
     async (email: string, pin: string) => {
       const em = email.trim().toLowerCase();
@@ -389,8 +408,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   setCatalogStore(user?.storeId);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ status, user, companyCode, login, loginGoogle, loginFacebook, loginPin, loginStaff, logout, switchStore }),
-    [status, user, companyCode, login, loginGoogle, loginFacebook, loginPin, loginStaff, logout, switchStore],
+    () => ({ status, user, companyCode, login, loginGoogle, loginFacebook, loginPin, loginPass, loginStaff, logout, switchStore }),
+    [status, user, companyCode, login, loginGoogle, loginFacebook, loginPin, loginPass, loginStaff, logout, switchStore],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

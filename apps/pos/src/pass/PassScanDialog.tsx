@@ -1,0 +1,209 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import './pass.css';
+import { passFromScan } from './passCode';
+
+/**
+ * «Entrar com o pass»: lê o QR code OU o código de barras do cartão.
+ *   • Telemóvel / PC tátil → abre logo a câmara.
+ *   • PC normal → pronto para o leitor de código de barras USB (que «escreve» o código
+ *     e carrega Enter); a câmara fica a um clique.
+ * Ao ler um código válido chama `onCode`; se devolver uma mensagem, mostra o erro e
+ * volta a ler.
+ */
+
+interface NativeDetector { detect(src: unknown): Promise<{ rawValue: string }[]> }
+type Detect = (v: HTMLVideoElement) => Promise<string | null>;
+
+async function makePassDetector(): Promise<Detect> {
+  const BD = (window as unknown as { BarcodeDetector?: new (o?: unknown) => NativeDetector }).BarcodeDetector;
+  if (BD) {
+    const d = new BD({ formats: ['qr_code', 'code_128'] } as unknown);
+    return async (v) => { try { const c = await d.detect(v); return c?.length ? String(c[0].rawValue) : null; } catch { return null; } };
+  }
+  // iPhone / Safari: ZXing (só carregado quando é preciso).
+  const [{ BrowserMultiFormatReader }, zx] = await Promise.all([import('@zxing/browser'), import('@zxing/library')]);
+  const hints = new Map();
+  hints.set(zx.DecodeHintType.POSSIBLE_FORMATS, [zx.BarcodeFormat.QR_CODE, zx.BarcodeFormat.CODE_128]);
+  hints.set(zx.DecodeHintType.TRY_HARDER, true);
+  const reader = new BrowserMultiFormatReader(hints);
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  let last = 0;
+  return async (v) => {
+    const now = Date.now();
+    if (now - last < 160 || !v.videoWidth || !ctx) return null;
+    last = now;
+    canvas.width = v.videoWidth; canvas.height = v.videoHeight;
+    ctx.drawImage(v, 0, 0);
+    try { return String(reader.decodeFromCanvas(canvas).getText()); } catch { return null; }
+  };
+}
+
+const isTouch = () => { try { return window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 1; } catch { return false; } };
+
+export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pass', hint }: {
+  open: boolean;
+  onClose(): void;
+  /** Devolve uma mensagem de erro para continuar a ler, ou nada quando correu bem. */
+  onCode(code: string): Promise<string | void>;
+  title?: string;
+  hint?: string;
+}) {
+  const ref = useRef<HTMLDialogElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const loopRef = useRef<number | null>(null);
+  const busyRef = useRef(false);
+  const [cam, setCam] = useState(false);
+  const [facing, setFacing] = useState<'environment' | 'user'>('environment');
+  const [typed, setTyped] = useState('');
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [ok, setOk] = useState(false);
+
+  const stopCam = useCallback(() => {
+    if (loopRef.current) cancelAnimationFrame(loopRef.current);
+    loopRef.current = null;
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+    setCam(false);
+  }, []);
+
+  const submit = useCallback(async (raw: string) => {
+    if (busyRef.current) return;
+    const code = passFromScan(raw);
+    if (!code) { setErr('Este código não é um pass do LPS Vendas.'); return; }
+    busyRef.current = true; setBusy(true); setErr(null);
+    try {
+      const msg = await onCode(code);
+      if (msg) { setErr(msg); setTyped(''); }
+      else { setOk(true); navigator.vibrate?.(60); }
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Não foi possível entrar com o pass.');
+    } finally {
+      busyRef.current = false; setBusy(false);
+      // O campo esteve desativado enquanto verificava: devolve-lhe o cursor para o leitor
+      // USB poder ler outra vez sem ninguém clicar (só se a câmara não estiver aberta).
+      window.setTimeout(() => { if (!streamRef.current) inputRef.current?.focus(); }, 0);
+    }
+  }, [onCode]);
+
+  const startCam = useCallback(async (mode: 'environment' | 'user') => {
+    setErr(null);
+    stopCam();
+    try {
+      const detect = await makePassDetector();
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: mode }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      streamRef.current = stream;
+      setCam(true);
+      await new Promise((r) => requestAnimationFrame(r));
+      const v = videoRef.current;
+      if (!v) return;
+      v.srcObject = stream;
+      await v.play().catch(() => undefined);
+      const tick = async () => {
+        if (!streamRef.current) return;
+        if (!busyRef.current) {
+          const code = await detect(v);
+          if (code && passFromScan(code)) { await submit(code); if (!streamRef.current) return; }
+        }
+        loopRef.current = requestAnimationFrame(() => void tick());
+      };
+      void tick();
+    } catch {
+      setErr('Não foi possível abrir a câmara. Autorize o acesso à câmara ou use o leitor de código de barras.');
+      stopCam();
+    }
+  }, [stopCam, submit]);
+
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    if (open && !d.open) {
+      setErr(null); setTyped(''); setOk(false);
+      d.showModal();
+      if (isTouch()) void startCam(facing);
+      else requestAnimationFrame(() => inputRef.current?.focus());
+    }
+    if (!open && d.open) { stopCam(); d.close(); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  useEffect(() => () => stopCam(), [stopCam]);
+  useEffect(() => { if (ok) stopCam(); }, [ok, stopCam]);
+
+  return (
+    <dialog ref={ref} className="pass-dlg" aria-labelledby="pass-dlg-title" onClose={() => { stopCam(); onClose(); }}>
+      <header className="pass-dlg-h">
+        <span className="pass-dlg-ic" aria-hidden><PassGlyph /></span>
+        <div>
+          <h1 id="pass-dlg-title">{title}</h1>
+          <p>{hint ?? 'Aponte o QR code ou o código de barras do seu pass para a câmara, ou passe-o no leitor.'}</p>
+        </div>
+        <button type="button" className="pass-dlg-x" aria-label="Fechar" onClick={() => ref.current?.close()}>×</button>
+      </header>
+
+      <div className={`pass-stage${cam ? ' live' : ''}${ok ? ' ok' : ''}`}>
+        {cam ? (
+          <>
+            <video ref={videoRef} playsInline muted className={facing === 'user' ? 'mirror' : undefined} />
+            <div className="pass-frame" aria-hidden><i /><i /><i /><i /><span className="pass-laser" /></div>
+          </>
+        ) : (
+          <div className="pass-idle" aria-hidden>
+            <svg viewBox="0 0 120 80" width="150"><rect x="6" y="6" width="108" height="68" rx="10" fill="none" stroke="currentColor" strokeWidth="3" /><rect x="18" y="18" width="26" height="26" rx="3" fill="currentColor" opacity=".9" /><g fill="currentColor">{[54, 58, 60, 65, 67, 70, 75, 77, 81, 84, 86, 90, 93, 97, 99].map((x, i) => <rect key={x} x={x} y="20" width={i % 3 ? 1.6 : 3} height="22" />)}</g><rect x="18" y="52" width="60" height="5" rx="2" fill="currentColor" opacity=".45" /><rect x="18" y="61" width="40" height="4" rx="2" fill="currentColor" opacity=".3" /></svg>
+          </div>
+        )}
+        {ok ? <div className="pass-ok" role="status"><span>✓</span>Pass aceite</div> : null}
+        {busy && !ok ? <div className="pass-busy" role="status">A verificar…</div> : null}
+      </div>
+
+      {err ? <div className="pass-err" role="alert">{err}</div> : null}
+
+      <form className="pass-manual" onSubmit={(e) => { e.preventDefault(); void submit(typed); }}>
+        <label htmlFor="pass-dlg-input">Leitor de código de barras / código do pass</label>
+        <div className="pass-manual-row">
+          <input id="pass-dlg-input" ref={inputRef} value={typed} onChange={(e) => setTyped(e.target.value)}
+            placeholder="Passe o pass no leitor…" autoComplete="off" autoCapitalize="characters" spellCheck={false} inputMode="text" disabled={busy || ok} />
+          <button type="submit" className="pass-btn-sm" disabled={busy || ok || !typed.trim()}>Entrar</button>
+        </div>
+      </form>
+
+      <footer className="pass-dlg-f">
+        {cam ? (
+          <>
+            <button type="button" className="pass-btn-ghost" onClick={() => { const n = facing === 'user' ? 'environment' : 'user'; setFacing(n); void startCam(n); }}>Trocar câmara</button>
+            <button type="button" className="pass-btn-ghost" onClick={() => { stopCam(); requestAnimationFrame(() => inputRef.current?.focus()); }}>Usar o leitor</button>
+          </>
+        ) : (
+          <button type="button" className="pass-btn-cam" onClick={() => void startCam(facing)} disabled={ok}>
+            <CamGlyph /> Abrir a câmara
+          </button>
+        )}
+      </footer>
+    </dialog>
+  );
+}
+
+/** Botão «Entrar com o pass» (o mesmo nos logins e nos ecrãs de bloqueio). */
+export function PassButton({ onClick, label = 'Entrar com o pass', disabled }: { onClick(): void; label?: string; disabled?: boolean }) {
+  return (
+    <button type="button" className="pass-cta" onClick={onClick} disabled={disabled}>
+      <span className="pass-cta-ic" aria-hidden><PassGlyph /></span>
+      <span className="pass-cta-t"><b>{label}</b><small>QR code ou código de barras</small></span>
+      <span className="pass-cta-arrow" aria-hidden>›</span>
+    </button>
+  );
+}
+
+export function PassGlyph() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="4" width="18" height="16" rx="3" /><path d="M7 9h3v3H7z" fill="currentColor" /><path d="M13 9v6M15 9v6M17.5 9v6M7 15.5h3.5" />
+    </svg>
+  );
+}
+function CamGlyph() {
+  return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M3 8a2 2 0 0 1 2-2h2l1.5-2h7L17 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><circle cx="12" cy="13" r="3.5" /></svg>;
+}

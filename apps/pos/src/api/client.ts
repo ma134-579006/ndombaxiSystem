@@ -514,6 +514,10 @@ export const api = {
 
   // ── Desbloqueio do ecrã de bloqueio (re-verifica o PIN do próprio caixa) ──
   verifyPin: (pin: string) => request<{ ok: boolean }>('POST', '/auth/verify-pin', { pin }),
+  /** Pass do funcionário (QR / código de barras). */
+  loginPass: (code: string) =>
+    request<TokenPair & { kind: 'TENANT' | 'PLATFORM'; companyCode?: string; companyName?: string }>('POST', '/auth/login/pass', { code }, { auth: false }),
+  verifyPass: (code: string) => request<{ ok: boolean }>('POST', '/auth/verify-pass', { code }),
   /** Foto do utilizador autenticado (utilizador ou ficha de funcionário ligada). */
   myPhoto: () => request<{ photoUrl: string | null }>('GET', '/auth/me/photo'),
 

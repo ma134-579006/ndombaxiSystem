@@ -51,6 +51,8 @@ interface AuthContextValue {
   shadow: string | null;
   loginPlatform(input: PlatformLoginInput): Promise<void>;
   loginTenant(input: TenantLoginInput): Promise<void>;
+  /** Entrar com o pass (QR / código de barras): empresa ou Super Admin. */
+  loginPass(code: string, twoFaToken?: string, twoFaResend?: boolean): Promise<void>;
   loginGoogle(idToken: string, companyCode?: string): Promise<void>;
   loginFacebook(accessToken: string, companyCode?: string): Promise<void>;
   adoptSession(tokens: TokenPair, companyCode: string): void;
@@ -465,6 +467,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [applyTokens],
   );
 
+  const loginPass = useCallback(
+    async (code: string, twoFaToken?: string, twoFaResend?: boolean) => {
+      const r = await api.loginPass({ code, twoFaToken, twoFaResend });
+      if (r.kind === 'PLATFORM' || !r.companyCode) {
+        companyRef.current = undefined;
+        setCompanyCode(null);
+        sess.removeItem(LS_COMPANY);
+      } else {
+        companyRef.current = r.companyCode;
+        setCompanyCode(r.companyCode);
+        sess.setItem(LS_COMPANY, r.companyCode);
+      }
+      sess.setItem(LS_SESSION_START, String(Date.now()));
+      applyTokens(r);
+      setStatus('authed');
+    },
+    [applyTokens],
+  );
+
   const loginFacebook = useCallback(
     (accessToken: string, companyCode?: string) => loginGoogle(accessToken, companyCode, 'facebook'),
     [loginGoogle],
@@ -527,6 +548,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       shadow,
       loginPlatform,
       loginTenant,
+      loginPass,
       loginGoogle,
       loginFacebook,
       adoptSession,
@@ -534,7 +556,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       exitShadow,
       logout,
     }),
-    [status, user, companyCode, shadow, loginPlatform, loginTenant, loginGoogle, loginFacebook, adoptSession, enterShadow, exitShadow, logout],
+    [status, user, companyCode, shadow, loginPlatform, loginTenant, loginPass, loginGoogle, loginFacebook, adoptSession, enterShadow, exitShadow, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

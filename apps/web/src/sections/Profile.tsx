@@ -12,6 +12,8 @@ import { rememberPhoto } from '../photoCache';
 import { OwnPasswordForm, TwoFactorCard } from '../components/TwoFactorCard';
 import { Switch } from '../components/ui';
 import type { MyNotify } from '../api/client';
+import { PassPanel } from '../pass/PassCardView';
+import { confirmDialog } from '../components/feedback';
 
 /** Nível de cada papel (0 = mais poder), igual ao backend. */
 const ROLE_LEVEL: Record<string, number> = {
@@ -158,6 +160,13 @@ export function Profile() {
       </div>
 
       {isTenant ? <NotifyCard /> : null}
+
+      <div className="card" id="o-meu-pass" style={{ marginTop: 16, scrollMarginTop: 80 }}>
+        <h3 className="acc-h"><UiIcon e="🪪" size={18} /> O meu pass</h3>
+        <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>Cartão com QR code e código de barras para entrar no sistema e desbloquear o ecrã sem escrever a senha.</p>
+        <PassPanel load={() => api.passes.me()} regenerate={() => api.passes.regenerateMe()}
+          confirm={(m) => confirmDialog({ title: 'Gerar novo pass', message: m, confirmLabel: 'Gerar novo', danger: true })} />
+      </div>
 
       <div style={{ marginTop: 16 }}>
         <TwoFactorCard email={user?.email} onStatus={(s) => setTwoFaOn(s.enabled)} />
