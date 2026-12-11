@@ -1,3 +1,4 @@
+import { AdReel, type ReelItem } from '../ads/AdReel';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import './vitrine.css';
 import { I, P, Pic } from '../members/parts';
@@ -347,6 +348,23 @@ export function Skeleton({ n = 6 }: { n?: number }) {
 let tutorialAt = 0;
 /** `#/tutorial` (ligação partilhada pela IA ou pelo suporte) → a página inicial vai ao vídeo (válido 5 s; também se já lá estiver). */
 export const askTutorialFocus = () => { tutorialAt = Date.now(); window.dispatchEvent(new Event('kv:tutorial')); };
+
+/** Publicidade e tutoriais em vídeo: carrossel automático, a toda a largura. */
+export function VideoAds({ items }: { items: ReelItem[] }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const go = () => {
+      if (Date.now() - tutorialAt > 5000) return;
+      tutorialAt = 0;
+      const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      box.current?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
+    };
+    go();
+    window.addEventListener('kv:tutorial', go);
+    return () => window.removeEventListener('kv:tutorial', go);
+  }, []);
+  return <div ref={box} id="kv-tutorial" className="kv-reel"><AdReel items={items} variant="banner" eyebrow="Publicidade · LPS Kwanza" /></div>;
+}
 
 export function VideoTutorial({ src, poster, title, subtitle, cta, onCta }: { src: string; poster: string | null; title: string; subtitle: string; cta: string; onCta(): void }) {
   const box = useRef<HTMLElement>(null);

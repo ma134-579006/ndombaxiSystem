@@ -6,7 +6,7 @@ import { Switch } from '../components/ui';
 import { API_URL } from '../config';
 
 /** Super Admin → Publicidade LPS Kwanza: topo, carrossel e faixas do marketplace. */
-const SLOTS: Record<KwanzaAdSlot, string> = { HERO: 'Topo (fundo)', MAIN: 'Carrossel', MID: 'Faixa a meio', VIDEO: 'Vídeo tutorial' };
+const SLOTS: Record<KwanzaAdSlot, string> = { HERO: 'Topo (fundo)', MAIN: 'Carrossel', MID: 'Faixa a meio', VIDEO: 'Vídeo (publicidade / tutorial — carrossel automático)' };
 const TONES: Record<string, [string, string]> = {
   blue: ['Azul', '#1a24c4'], navy: ['Marinho', '#0b1846'], gold: ['Dourado', '#b7791f'], green: ['Verde', '#0f766e'], wine: ['Vinho', '#831843'],
 };

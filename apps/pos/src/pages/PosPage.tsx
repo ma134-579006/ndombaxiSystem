@@ -7,6 +7,7 @@ import { api, ApiError } from '../api/client';
 import type { CashSession, Customer, DocumentIdentity, EmittedInvoice, PaymentType, Product, ReceiptFiscalInfo } from '../api/types';
 import { IVA_RATE } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
+import { AdsToggle, useAutoCustomerScreen } from '../ads/AdsToggle';
 import { LOGO_ROUND, LOGO_SRC, SYSTEM_SHORT } from '../brand';
 import { CustomerModal } from '../components/CustomerModal';
 import { FooterCredit } from '../components/FooterCredit';
@@ -183,6 +184,7 @@ function OperatorMenu({ photo, name, email, role, unread, custUnread, canCustCha
             <LangChoice compact />
           </div>
           <div className="acct2-group">
+            <AdsToggle />
             <button role="menuitem" className="acct2-item" onClick={go(() => window.dispatchEvent(new Event('ndx-lock')))}>
               <MenuIcon d={OP_ICONS.lock} /> Bloquear ecrã
             </button>
@@ -243,6 +245,7 @@ export function PosPage() {
   // "Permitir vender produtos sem stock" (escolha do gestor no painel).
   const sellNoStock = useSellWithoutStock();
   const { user, logout, companyCode, switchStore } = useAuth();
+  useAutoCustomerScreen(); // «Ativar publicidade»: reabre o ecrã do cliente ao entrar
   const kbd = useKeyboard();
   const sync = useSync();
   const [operatorPhoto, setOperatorPhoto] = useState<string | null>(null);

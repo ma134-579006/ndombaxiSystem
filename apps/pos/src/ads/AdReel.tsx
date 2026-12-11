@@ -1,0 +1,212 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import './adreel.css';
+
+/**
+ * CARROSSEL DE PUBLICIDADE EM VÍDEO (loja dos associados e ecrã do cliente da caixa).
+ *
+ *  • Começa sozinho (sem botão de play), sem som, e passa de vídeo em vídeo com
+ *    transição suave; barras de progresso no topo, como as «stories».
+ *  • Qualidade original: o ficheiro é o que foi carregado (vai tal e qual para o
+ *    Cloudflare R2, sem recompressão) e o <video> mostra-o à resolução nativa.
+ *  • Ocupa o ecrã todo: quando o formato do vídeo é parecido com o do ecrã, enche
+ *    (cover); quando é muito diferente (ex.: vídeo vertical de telemóvel num ecrã
+ *    largo), o vídeo aparece inteiro e o resto do ecrã é preenchido com uma versão
+ *    desfocada do próprio vídeo — nada fica cortado nem com barras pretas.
+ *  • Duas camadas A/B: o próximo vídeo já está a carregar enquanto o atual passa.
+ */
+export interface ReelItem {
+  id: string;
+  video: string;
+  poster?: string | null;
+  title?: string;
+  subtitle?: string;
+  cta?: string;
+  onCta?(): void;
+}
+
+type Variant = 'banner' | 'screen';
+
+const reducedMotion = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
+
+export function AdReel({ items, variant = 'banner', eyebrow = 'Publicidade', id, labelledBy }: {
+  items: ReelItem[];
+  variant?: Variant;
+  eyebrow?: string;
+  id?: string;
+  labelledBy?: string;
+}) {
+  const list = useMemo(() => items.filter((i) => !!i.video), [items]);
+  const box = useRef<HTMLElement | null>(null);
+  const vids = [useRef<HTMLVideoElement | null>(null), useRef<HTMLVideoElement | null>(null)];
+  const amb = useRef<HTMLCanvasElement | null>(null);
+  const [layer, setLayer] = useState(0); // camada visível (0 | 1)
+  const [idx, setIdx] = useState(0); // vídeo atual
+  const [progress, setProgress] = useState(0);
+  const [fit, setFit] = useState<'cover' | 'contain'>('cover');
+  const [muted, setMuted] = useState(true);
+  const [visible, setVisible] = useState(variant === 'screen');
+  const [paused, setPaused] = useState(variant === 'banner' && reducedMotion());
+  const [failed, setFailed] = useState<Record<string, true>>({});
+  const n = list.length;
+  const cur = list[idx % Math.max(1, n)];
+  const nextIdx = n > 1 ? (idx + 1) % n : idx;
+
+  const active = () => vids[layer].current;
+  const standby = () => vids[1 - layer].current;
+
+  // Encher ou mostrar inteiro (com fundo desfocado), conforme o formato do vídeo e da caixa.
+  const decideFit = useCallback(() => {
+    const v = active();
+    const b = box.current;
+    if (!v || !b || !v.videoWidth) return;
+    const rv = v.videoWidth / v.videoHeight;
+    const rb = b.clientWidth / Math.max(1, b.clientHeight);
+    setFit(Math.abs(Math.log(rv / rb)) < 0.3 ? 'cover' : 'contain');
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layer]);
+
+  // Visível no ecrã? (a faixa da loja pausa fora de vista; o ecrã do cliente está sempre visível)
+  useEffect(() => {
+    if (variant === 'screen') return;
+    const el = box.current;
+    if (!el || typeof IntersectionObserver === 'undefined') { setVisible(true); return; }
+    const io = new IntersectionObserver((es) => setVisible(es.some((e) => e.isIntersecting)), { threshold: 0.25 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [variant]);
+
+  // Separador escondido → pausa (poupa dados e bateria).
+  const [hidden, setHidden] = useState(typeof document !== 'undefined' && document.hidden);
+  useEffect(() => {
+    const on = () => setHidden(document.hidden);
+    document.addEventListener('visibilitychange', on);
+    return () => document.removeEventListener('visibilitychange', on);
+  }, []);
+
+  const shouldPlay = n > 0 && visible && !hidden && !paused;
+
+  // Primeiro vídeo na camada 0.
+  useEffect(() => {
+    const v = vids[0].current;
+    if (!v || !list[0]) return;
+    if (v.dataset.src !== list[0].video) { v.dataset.src = list[0].video; v.src = list[0].video; v.load(); }
+    setIdx(0); setLayer(0);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [list.map((i) => i.video).join('|')]);
+
+  // Toca / pausa a camada ativa.
+  useEffect(() => {
+    const v = active();
+    if (!v) return;
+    if (shouldPlay) { v.muted = muted; void v.play().catch(() => { v.muted = true; setMuted(true); void v.play().catch(() => undefined); }); }
+    else v.pause();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shouldPlay, layer, idx, muted]);
+
+  // Prepara o próximo vídeo na camada escondida.
+  useEffect(() => {
+    const s = standby();
+    const next = list[nextIdx];
+    if (!s || !next || n < 2) return;
+    if (s.dataset.src !== next.video) { s.dataset.src = next.video; s.src = next.video; s.preload = 'auto'; s.load(); }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nextIdx, layer, n]);
+
+  const advance = useCallback(() => {
+    if (n < 2) { const v = active(); if (v) { v.currentTime = 0; void v.play().catch(() => undefined); } return; }
+    // Salta os que falharam (ficheiro em falta / formato não suportado).
+    let k = (idx + 1) % n, guard = 0;
+    while (failed[list[k].id] && guard++ < n) k = (k + 1) % n;
+    const s = standby();
+    if (s && s.dataset.src !== list[k].video) { s.dataset.src = list[k].video; s.src = list[k].video; s.load(); }
+    active()?.pause();
+    setProgress(0);
+    setIdx(k);
+    setLayer((l) => 1 - l);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [idx, n, failed, list, layer]);
+
+  // Barra de progresso + fundo desfocado (amostra pequena do frame, ~6 por segundo).
+  useEffect(() => {
+    if (!shouldPlay) return;
+    let raf = 0, lastAmb = 0;
+    const ctx = amb.current?.getContext('2d', { alpha: false });
+    const tick = (t: number) => {
+      const v = active();
+      if (v && v.duration) setProgress(Math.min(1, v.currentTime / v.duration));
+      if (ctx && v && v.readyState >= 2 && t - lastAmb > 160) { lastAmb = t; try { ctx.drawImage(v, 0, 0, 48, 27); } catch { /* frame indisponível */ } }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shouldPlay, layer]);
+
+  useEffect(() => {
+    const on = () => decideFit();
+    window.addEventListener('resize', on);
+    return () => window.removeEventListener('resize', on);
+  }, [decideFit]);
+
+  if (!n) return null;
+
+  const onErr = (k: number) => () => {
+    const it = list[k === layer ? idx : nextIdx];
+    if (!it) return;
+    setFailed((f) => ({ ...f, [it.id]: true }));
+    if (k === layer) advance();
+  };
+
+  return (
+    <section ref={box} id={id} className={`adr adr-${variant} fit-${fit}${paused ? ' is-paused' : ''}`}
+      aria-roledescription="carrossel" aria-label={labelledBy ? undefined : eyebrow} aria-labelledby={labelledBy}>
+      <canvas ref={amb} className="adr-amb" width={48} height={27} aria-hidden="true" />
+      {[0, 1].map((k) => (
+        <video key={k} ref={vids[k]} className={`adr-v${k === layer ? ' on' : ''}`}
+          width={1280} height={720} muted={muted || k !== layer} playsInline disablePictureInPicture
+          preload={k === layer ? 'auto' : 'metadata'}
+          onLoadedMetadata={k === layer ? decideFit : undefined}
+          onPlaying={k === layer ? decideFit : undefined}
+          onCanPlay={k === layer ? (e) => { const v = e.currentTarget; if (shouldPlay && v.paused) { v.muted = muted; void v.play().catch(() => undefined); } } : undefined}
+          onEnded={k === layer ? advance : undefined}
+          onError={onErr(k)}
+          aria-hidden={k !== layer} tabIndex={-1} />
+      ))}
+      <div className="adr-shade" aria-hidden="true" />
+
+      {n > 1 ? (
+        <div className="adr-bars" aria-hidden="true">
+          {list.map((it, k) => <i key={it.id}><b style={{ transform: `scaleX(${k < idx ? 1 : k === idx ? progress : 0})` }} /></i>)}
+        </div>
+      ) : null}
+
+      {variant === 'banner' ? (
+        <>
+          <div className="adr-copy">
+            <span className="adr-eye"><i aria-hidden="true" />{eyebrow}</span>
+            {cur?.title ? <h2>{cur.title}</h2> : null}
+            {cur?.subtitle ? <p>{cur.subtitle}</p> : null}
+            {cur?.cta && cur.onCta ? <button type="button" className="adr-cta" onClick={cur.onCta}>{cur.cta} <span aria-hidden="true">→</span></button> : null}
+          </div>
+          <div className="adr-tools">
+            <button type="button" className="adr-tool" onClick={() => setMuted((m) => !m)} aria-pressed={!muted} aria-label={muted ? 'Ligar o som' : 'Tirar o som'}>
+              {muted ? <SoundOff /> : <SoundOn />}
+            </button>
+            <button type="button" className="adr-tool" onClick={() => setPaused((p) => !p)} aria-pressed={paused} aria-label={paused ? 'Continuar' : 'Pausar'}>
+              {paused ? <PlayIc /> : <PauseIc />}
+            </button>
+            {n > 1 ? <button type="button" className="adr-tool" onClick={advance} aria-label="Vídeo seguinte"><NextIc /></button> : null}
+          </div>
+        </>
+      ) : (cur?.title ? <div className="adr-lower"><b>{cur.title}</b>{cur.subtitle ? <span>{cur.subtitle}</span> : null}</div> : null)}
+      <span className="adr-live" aria-live="polite" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{cur?.title ? `A mostrar: ${cur.title}` : ''}</span>
+    </section>
+  );
+}
+
+const Svg = ({ children }: { children: React.ReactNode }) => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>;
+const SoundOff = () => <Svg><path d="M11 5 6 9H3v6h3l5 4z" /><path d="m22 9-6 6M16 9l6 6" /></Svg>;
+const SoundOn = () => <Svg><path d="M11 5 6 9H3v6h3l5 4z" /><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" /></Svg>;
+const PauseIc = () => <Svg><path d="M8 5v14M16 5v14" /></Svg>;
+const PlayIc = () => <Svg><path d="M7 5v14l12-7z" fill="currentColor" /></Svg>;
+const NextIc = () => <Svg><path d="M5 5v14l10-7zM19 5v14" /></Svg>;

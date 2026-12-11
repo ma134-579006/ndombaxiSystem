@@ -1,0 +1,54 @@
+/* ═══ Carrossel de publicidade em vídeo ═══ */
+.adr {
+  position: relative; overflow: hidden; isolation: isolate; color: #fff;
+  background: #05070f; contain: layout paint;
+}
+.adr-banner {
+  width: 100%; aspect-ratio: 16 / 9; max-height: min(78vh, 720px);
+  border-radius: clamp(14px, 2.2vw, 26px);
+  box-shadow: 0 30px 60px -28px rgba(2, 6, 23, .55), 0 0 0 1px rgba(255, 255, 255, .04) inset;
+}
+@media (max-width: 640px) { .adr-banner { aspect-ratio: 4 / 5; max-height: 82vh; } }
+.adr-screen { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; border-radius: 0; cursor: none; }
+
+/* Fundo desfocado (amostra do próprio vídeo) — só se vê quando o vídeo não enche. */
+.adr-amb { position: absolute; inset: -8%; width: 116%; height: 116%; filter: blur(42px) saturate(1.35) brightness(.72); transform: scale(1.05); z-index: 0; }
+
+.adr-v {
+  position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1;
+  opacity: 0; transition: opacity .9s cubic-bezier(.2, .7, .2, 1);
+  object-fit: cover; background: transparent;
+}
+.adr-v.on { opacity: 1; }
+.fit-contain .adr-v { object-fit: contain; filter: drop-shadow(0 20px 50px rgba(0, 0, 0, .55)); }
+@media (prefers-reduced-motion: reduce) { .adr-v { transition: none; } }
+
+.adr-shade { position: absolute; inset: 0; z-index: 2; pointer-events: none; background:
+  linear-gradient(180deg, rgba(2, 6, 23, .45) 0%, transparent 18%, transparent 52%, rgba(2, 6, 23, .82) 100%); }
+.adr-screen .adr-shade { background: linear-gradient(180deg, rgba(2, 6, 23, .35) 0%, transparent 12%, transparent 80%, rgba(2, 6, 23, .55) 100%); }
+
+/* Barras de progresso (uma por vídeo) */
+.adr-bars { position: absolute; z-index: 3; top: clamp(10px, 1.6vw, 18px); left: clamp(12px, 2vw, 22px); right: clamp(12px, 2vw, 22px); display: flex; gap: 6px; }
+.adr-bars i { flex: 1; height: 3px; border-radius: 3px; background: rgba(255, 255, 255, .28); overflow: hidden; }
+.adr-bars b { display: block; height: 100%; background: #fff; transform-origin: left; box-shadow: 0 0 10px rgba(255, 255, 255, .6); }
+
+/* Texto (faixa da loja) */
+.adr-copy { position: absolute; z-index: 3; left: clamp(16px, 3.4vw, 44px); right: clamp(16px, 3.4vw, 44px); bottom: clamp(16px, 3.2vw, 40px); max-width: 640px; }
+.adr-eye { display: inline-flex; align-items: center; gap: 8px; padding: 5px 11px; border-radius: 999px; font: 700 11px/1 var(--nx-font-title, system-ui); letter-spacing: .14em; text-transform: uppercase; background: rgba(255, 255, 255, .14); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, .22); }
+.adr-eye i { width: 7px; height: 7px; border-radius: 50%; background: #ef4444; box-shadow: 0 0 0 3px rgba(239, 68, 68, .3); animation: adr-pulse 1.6s ease-in-out infinite; }
+@keyframes adr-pulse { 50% { box-shadow: 0 0 0 7px rgba(239, 68, 68, 0); } }
+@media (prefers-reduced-motion: reduce) { .adr-eye i { animation: none; } }
+.adr-copy h2 { margin: 12px 0 0; font: 800 clamp(22px, 3.4vw, 42px)/1.08 var(--nx-font-title, system-ui); letter-spacing: -.02em; text-wrap: balance; text-shadow: 0 2px 18px rgba(0, 0, 0, .45); }
+.adr-copy p { margin: 8px 0 0; font-size: clamp(14px, 1.5vw, 17px); line-height: 1.45; opacity: .92; max-width: 52ch; text-shadow: 0 1px 10px rgba(0, 0, 0, .5); }
+.adr-cta { margin-top: 16px; display: inline-flex; align-items: center; gap: 8px; height: 46px; padding: 0 22px; border-radius: 999px; border: 0; cursor: pointer; font: 700 15px/1 var(--nx-font-title, system-ui); color: #0b1846; background: #fff; box-shadow: 0 12px 30px -12px rgba(0, 0, 0, .6); transition: transform .18s ease, box-shadow .18s ease; }
+.adr-cta:hover { transform: translateY(-1px); box-shadow: 0 16px 34px -12px rgba(0, 0, 0, .7); }
+.adr-cta:focus-visible, .adr-tool:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+
+.adr-tools { position: absolute; z-index: 3; right: clamp(12px, 2vw, 22px); top: clamp(24px, 3.2vw, 34px); display: flex; gap: 8px; }
+.adr-tool { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .25); background: rgba(2, 6, 23, .35); color: #fff; backdrop-filter: blur(10px); cursor: pointer; transition: background .15s ease; }
+.adr-tool:hover { background: rgba(2, 6, 23, .6); }
+
+/* Ecrã do cliente: legenda discreta em baixo */
+.adr-lower { position: absolute; z-index: 3; left: 4vw; bottom: 4vh; display: grid; gap: 4px; max-width: 70vw; }
+.adr-lower b { font: 800 clamp(22px, 3vw, 46px)/1.1 var(--nx-font-title, system-ui); letter-spacing: -.01em; text-shadow: 0 2px 20px rgba(0, 0, 0, .5); }
+.adr-lower span { font-size: clamp(14px, 1.6vw, 22px); opacity: .9; text-shadow: 0 1px 12px rgba(0, 0, 0, .5); }
