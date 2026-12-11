@@ -552,8 +552,13 @@ function createWindow(): BrowserWindow {
 
   scheduleUpdateCheck(win);
   scheduleOldCopyCleanup(win);
+  // Fechar a caixa fecha também o ecrã do cliente (senão a app ficava aberta no 2.º ecrã).
+  win.on('closed', () => { if (customerWin && !customerWin.isDestroyed()) customerWin.close(); customerWin = null; });
   return win;
 }
+
+/** Janela do ecrã do cliente (2.º monitor), quando aberta. */
+let customerWin: BrowserWindow | null = null;
 
 function openModule(id: ModuleId): void {
   writeSettings({ module: id });
@@ -654,6 +659,41 @@ function registerIpc(): void {
     else if (action === 'fullscreen') w.setFullScreen(!w.isFullScreen());
     else if (action === 'close') w.close();
     return w.isFullScreen();
+  });
+
+  /**
+   * ECRÃ DO CLIENTE (PC tátil de 2 ecrãs): janela sem moldura, em ecrã inteiro, no ecrã
+   * SECUNDÁRIO, com a publicidade em vídeo. Sem preload (não precisa da ponte) e sem
+   * foco: a caixa continua a receber o toque e o teclado normalmente.
+   */
+  handleTrusted('ndombaxi:customer-display', (_e, action: string) => {
+    if (action === 'close') {
+      if (customerWin && !customerWin.isDestroyed()) customerWin.close();
+      customerWin = null;
+      return { ok: true };
+    }
+    const primary = screen.getPrimaryDisplay();
+    const host = mainWindow && !mainWindow.isDestroyed() ? screen.getDisplayMatching(mainWindow.getBounds()) : primary;
+    const other = screen.getAllDisplays().find((d) => d.id !== host.id);
+    if (!other) return { ok: false, error: 'Só há um ecrã ligado. Ligue o ecrã do cliente (o do lado do cliente) e tente de novo.' };
+    if (customerWin && !customerWin.isDestroyed()) { customerWin.setBounds(other.bounds); customerWin.setFullScreen(true); customerWin.showInactive(); return { ok: true }; }
+    customerWin = new BrowserWindow({
+      ...other.bounds,
+      frame: false,
+      show: false,
+      backgroundColor: '#05070f',
+      title: 'LPS Vendas — Ecrã do cliente',
+      autoHideMenuBar: true,
+      skipTaskbar: true,
+      focusable: false,
+      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, spellcheck: false, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' },
+    });
+    customerWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    customerWin.webContents.on('will-navigate', (ev, url) => { if (!url.startsWith(`${SCHEME}://`)) ev.preventDefault(); });
+    customerWin.once('ready-to-show', () => { if (!customerWin || customerWin.isDestroyed()) return; customerWin.setBounds(other.bounds); customerWin.setFullScreen(true); customerWin.showInactive(); });
+    customerWin.on('closed', () => { customerWin = null; });
+    void customerWin.loadURL(`${moduleUrl('caixa')}#/ecra-cliente`);
+    return { ok: true };
   });
 
   // Voltar ao lançador (seta de voltar dentro de cada módulo).

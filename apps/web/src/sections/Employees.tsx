@@ -9,6 +9,8 @@ import {
 } from '../api/types';
 import { IconBadge, IconCheck, IconChevronDown, IconEdit, IconMail, IconImage, IconPlus, IconSearch, IconShield, IconUser, IconUsers, IconWallet } from '../components/Icons';
 import { Modal } from '../components/ui';
+import { PassPanel } from '../pass/PassCardView';
+import { PassGlyph } from '../pass/PassScanDialog';
 import { formatDate, formatKz } from '../format';
 
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
@@ -56,6 +58,7 @@ export function Employees() {
   const [editing, setEditing] = useState<ManagerEmployee | null>(null);
   const [creating, setCreating] = useState(false);
   const [accessFor, setAccessFor] = useState<ManagerEmployee | null>(null);
+  const [passFor, setPassFor] = useState<{ id: string; name: string } | null>(null);
   const [manageFor, setManageFor] = useState<{ user: ManagerStaff; name: string } | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY);
   const [showPwd, setShowPwd] = useState(false);
@@ -304,7 +307,8 @@ export function Employees() {
                             </div>
                           </div>
                         </td>
-                        <td>{email ? <a className="vd-link" href={`mailto:${email}`}>{email}</a> : <span className="sub">Sem acesso ao sistema</span>}</td>
+                        <td>{email ? <a className="vd-link" href={`mailto:${email}`}>{email}</a> : <span className="sub">Sem acesso ao sistema</span>}
+                          {u ? <button type="button" className="emp-pass-btn" onClick={() => setPassFor({ id: u.id, name: e.full_name })} title={`Pass de ${e.full_name}`}><PassGlyph /> Pass</button> : null}</td>
                         <td>{roleKey ? <>{STAFF_ROLE_LABELS[roleKey as StaffRoleName] ?? roleKey}{hasPin ? <span className="sub">com PIN da Caixa</span> : null}</> : '—'}</td>
                         <td className="num">{formatKz(Number(e.base_salary))}</td>
                         <td><span className={`vd-tag ${active ? 'ok' : e.status === 'TERMINATED' ? 'bad' : 'warn'}`}>{active ? 'Ativo' : e.status === 'TERMINATED' ? 'Cessado' : 'Suspenso'}</span></td>
@@ -314,6 +318,7 @@ export function Employees() {
                             {rowMenu === e.id ? (
                               <div className="vd-drop" role="menu">
                                 <button role="menuitem" onClick={() => { setRowMenu(null); openEdit(e); }}><IconEdit size={15} /> Editar</button>
+                                {u ? <button role="menuitem" onClick={() => { setRowMenu(null); setPassFor({ id: u.id, name: e.full_name }); }}><PassGlyph /> Pass (ver / PDF)</button> : null}
                                 {u ? <button role="menuitem" onClick={() => { setRowMenu(null); setManageFor({ user: u, name: e.full_name }); }}><IconShield size={15} /> Alterar PIN/Password</button>
                                   : active ? <button role="menuitem" onClick={() => { setRowMenu(null); setAccessFor(e); }}><IconShield size={15} /> Dar acesso ao sistema</button> : null}
                                 {active
@@ -435,6 +440,12 @@ export function Employees() {
         />
       ) : null}
 
+      {passFor ? (
+        <Modal title={`Pass — ${passFor.name}`} onClose={() => setPassFor(null)}>
+          <PassPanel load={() => api.passes.staff(passFor.id)} regenerate={() => api.passes.regenerateStaff(passFor.id)}
+            confirm={(m) => confirmDialog({ title: 'Gerar novo pass', message: m, confirmLabel: 'Gerar novo', danger: true })} />
+        </Modal>
+      ) : null}
       {manageFor ? (
         <ManageAccessModal
           user={manageFor.user}

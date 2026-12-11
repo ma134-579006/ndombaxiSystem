@@ -91,6 +91,11 @@ const api = {
       ipcRenderer.invoke('ndombaxi:google-signin'),
   },
 
+  /** Ecrã do cliente no 2.º monitor (publicidade em vídeo). */
+  customerDisplay: {
+    open: (): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('ndombaxi:customer-display', 'open'),
+    close: (): Promise<void> => ipcRenderer.invoke('ndombaxi:customer-display', 'close'),
+  },
   update: {
     check: (): Promise<unknown> => ipcRenderer.invoke('ndombaxi:update-check'),
     openDownloadPage: (): Promise<void> => ipcRenderer.invoke('ndombaxi:update-open'),

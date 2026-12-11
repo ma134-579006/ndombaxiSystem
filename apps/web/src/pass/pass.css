@@ -1,0 +1,110 @@
+/* ═══ PASS do funcionário: botão, leitor (câmara/USB) e cartão ═══ */
+
+/* Botão «Entrar com o pass» */
+.pass-cta {
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  margin-top: 10px; padding: 11px 14px; border-radius: var(--nx-radius-md, 12px);
+  border: 1px solid color-mix(in oklab, var(--nx-brand-600, #1a24c4) 22%, transparent);
+  background: linear-gradient(135deg, color-mix(in oklab, var(--nx-brand-600, #1a24c4) 7%, #fff), #fff 60%);
+  color: var(--nx-gray-900, #0f172a); text-align: left; cursor: pointer; font: inherit;
+  transition: border-color var(--nx-dur-micro, .15s) var(--nx-ease-out, ease), box-shadow var(--nx-dur-micro, .15s) var(--nx-ease-out, ease), transform var(--nx-dur-micro, .15s) var(--nx-ease-out, ease);
+}
+.pass-cta:hover:not(:disabled) { border-color: var(--nx-brand-600, #1a24c4); box-shadow: 0 6px 20px -10px color-mix(in oklab, var(--nx-brand-600, #1a24c4) 60%, transparent); }
+.pass-cta:active:not(:disabled) { transform: translateY(1px); }
+.pass-cta:focus-visible { outline: 3px solid var(--nx-focus-ring, color-mix(in oklab, #1a24c4 40%, transparent)); outline-offset: 2px; }
+.pass-cta:disabled { opacity: .6; cursor: default; }
+.pass-cta-ic {
+  flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px;
+  color: #fff; background: linear-gradient(135deg, #0b1846, var(--nx-brand-600, #1a24c4));
+  box-shadow: 0 4px 12px -4px color-mix(in oklab, var(--nx-brand-600, #1a24c4) 70%, transparent);
+}
+.pass-cta-t { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+.pass-cta-t b { font-size: 14.5px; font-weight: 700; }
+.pass-cta-t small { font-size: 12px; color: var(--nx-gray-500, #64748b); }
+.pass-cta-arrow { font-size: 22px; color: var(--nx-brand-600, #1a24c4); line-height: 1; }
+
+/* Leitor */
+.pass-dlg {
+  width: min(460px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 0;
+  border: 0; border-radius: 20px; background: #fff; color: #0f172a;
+  box-shadow: 0 30px 80px -20px rgba(2, 6, 23, .55);
+}
+.pass-dlg:modal { overscroll-behavior: contain; }
+.pass-dlg::backdrop { background: rgba(2, 6, 23, .62); backdrop-filter: blur(4px); overflow: hidden; overscroll-behavior: contain; }
+.pass-dlg-h { display: flex; gap: 12px; align-items: flex-start; padding: 18px 18px 12px; }
+.pass-dlg-h h1 { margin: 0; font-size: 18px; font-weight: 800; letter-spacing: -.01em; }
+.pass-dlg-h p { margin: 3px 0 0; font-size: 13px; color: #64748b; }
+.pass-dlg-ic { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; color: #fff; background: linear-gradient(135deg, #0b1846, var(--nx-brand-600, #1a24c4)); }
+.pass-dlg-x { margin-left: auto; flex: none; width: 34px; height: 34px; border-radius: 10px; border: 0; background: #f1f5f9; color: #334155; font-size: 22px; line-height: 1; cursor: pointer; }
+.pass-dlg-x:hover { background: #e2e8f0; }
+
+.pass-stage {
+  position: relative; margin: 0 18px; aspect-ratio: 4 / 3; border-radius: 16px; overflow: hidden;
+  background: radial-gradient(120% 90% at 50% 0%, #1e293b, #020617); display: grid; place-items: center;
+}
+.pass-stage video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.pass-stage video.mirror { transform: scaleX(-1); }
+.pass-idle { color: #94a3b8; opacity: .8; }
+.pass-frame { position: absolute; inset: 16% 14%; }
+.pass-frame i { position: absolute; width: 26px; height: 26px; border: 3px solid #fff; filter: drop-shadow(0 0 6px rgba(0, 0, 0, .5)); }
+.pass-frame i:nth-child(1) { top: 0; left: 0; border-right: 0; border-bottom: 0; border-top-left-radius: 10px; }
+.pass-frame i:nth-child(2) { top: 0; right: 0; border-left: 0; border-bottom: 0; border-top-right-radius: 10px; }
+.pass-frame i:nth-child(3) { bottom: 0; left: 0; border-right: 0; border-top: 0; border-bottom-left-radius: 10px; }
+.pass-frame i:nth-child(4) { bottom: 0; right: 0; border-left: 0; border-top: 0; border-bottom-right-radius: 10px; }
+.pass-laser { position: absolute; left: 6%; right: 6%; height: 2px; top: 50%; background: linear-gradient(90deg, transparent, #38bdf8, transparent); box-shadow: 0 0 14px #38bdf8; animation: pass-scan 2.2s ease-in-out infinite alternate; }
+@keyframes pass-scan { from { top: 8%; } to { top: 92%; } }
+@media (prefers-reduced-motion: reduce) { .pass-laser { animation: none; } }
+.pass-ok, .pass-busy { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 6px; color: #fff; font-weight: 700; background: rgba(2, 6, 23, .55); }
+.pass-ok { background: color-mix(in oklab, #16a34a 82%, transparent); font-size: 17px; }
+.pass-ok span { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: #fff; color: #16a34a; font-size: 30px; }
+
+.pass-err { margin: 12px 18px 0; padding: 10px 12px; border-radius: 10px; background: #fef2f2; color: #b91c1c; font-size: 13px; border: 1px solid #fecaca; }
+.pass-manual { padding: 14px 18px 0; }
+.pass-manual label { display: block; font-size: 12px; font-weight: 600; color: #475569; margin-bottom: 6px; }
+.pass-manual-row { display: flex; gap: 8px; }
+.pass-manual input { flex: 1; min-width: 0; height: 42px; padding: 0 12px; border-radius: 10px; border: 1px solid #cbd5e1; font: 600 14px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .04em; text-transform: uppercase; }
+.pass-manual input:focus { outline: none; border-color: var(--nx-brand-600, #1a24c4); box-shadow: 0 0 0 3px color-mix(in oklab, var(--nx-brand-600, #1a24c4) 20%, transparent); }
+.pass-btn-sm { height: 42px; padding: 0 16px; border-radius: 10px; border: 0; background: var(--nx-brand-600, #1a24c4); color: #fff; font-weight: 700; cursor: pointer; }
+.pass-btn-sm:disabled { opacity: .5; cursor: default; }
+.pass-dlg-f { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; padding: 14px 18px 18px; }
+.pass-btn-cam { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px; border-radius: 12px; border: 0; color: #fff; font-weight: 700; cursor: pointer; background: linear-gradient(135deg, #0b1846, var(--nx-brand-600, #1a24c4)); }
+.pass-btn-cam:disabled { opacity: .5; }
+.pass-btn-ghost { height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid #e2e8f0; background: #fff; color: #0f172a; font-weight: 600; cursor: pointer; }
+.pass-btn-ghost:hover { background: #f8fafc; }
+
+/* Cartão (ecrã) — proporção CR80 (54 × 85,6 mm) */
+.pass-card {
+  --c1: #0b1846; --c2: var(--nx-brand-600, #1a24c4);
+  position: relative; width: min(300px, 100%); aspect-ratio: 54 / 85.6; margin-inline: auto;
+  border-radius: 18px; overflow: hidden; background: #fff; color: #0f172a; container-type: inline-size;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .6) inset, 0 24px 50px -22px rgba(2, 6, 23, .45), 0 0 0 1px rgba(15, 23, 42, .06);
+  display: flex; flex-direction: column; align-items: center; text-align: center;
+}
+.pass-card-top { position: relative; width: 100%; height: 37%; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding-top: 6cqw; color: #fff; background: linear-gradient(120deg, var(--c1), var(--c2)); }
+.pass-card-top::after { content: ''; position: absolute; left: -25%; right: -25%; bottom: -7cqw; height: 14cqw; border-radius: 50%; background: #fff; }
+.pass-card-top::before { content: ''; position: absolute; inset: 0; background: radial-gradient(60% 80% at 85% 0%, rgba(255, 255, 255, .22), transparent 60%); }
+.pass-card-logo { position: relative; z-index: 1; display: grid; place-items: center; width: 26cqw; height: 26cqw; border-radius: 50%; background: #fff; box-shadow: 0 6px 16px -6px rgba(0, 0, 0, .4); overflow: hidden; color: var(--c2); font: 800 9cqw/1 var(--nx-font-title, inherit); }
+.pass-card-logo img { width: 78%; height: 78%; object-fit: contain; }
+.pass-card-co { position: relative; z-index: 1; margin-top: 2.2cqw; font: 800 4.2cqw/1.12 var(--nx-font-title, inherit); letter-spacing: .03em; text-transform: uppercase; max-width: 90%; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; text-wrap: balance; }
+.pass-card-kind { position: relative; z-index: 1; margin-top: 1cqw; font-size: 2.9cqw; letter-spacing: .28em; opacity: .85; }
+.pass-card-name { margin-top: 8cqw; font: 800 6.6cqw/1.15 var(--nx-font-title, inherit); letter-spacing: -.01em; max-width: 90%; }
+.pass-card-role { margin-top: 1.4cqw; font-size: 3.6cqw; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--c2); }
+.pass-card-store { margin-top: .8cqw; font-size: 3.3cqw; color: #64748b; }
+.pass-card-qr { margin-top: 3.6cqw; padding: 1.8cqw; border-radius: 3.6cqw; border: 1px solid #e2e8f0; background: #fff; line-height: 0; }
+.pass-card-qr img { width: 38cqw; height: 38cqw; image-rendering: pixelated; }
+.pass-card-bar { margin-top: auto; width: 86%; height: 11cqw; }
+.pass-card-bar svg { width: 100%; height: 100%; display: block; }
+.pass-card-code { margin: 1.2cqw 0 4.4cqw; font: 700 3.2cqw/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .12em; color: #334155; }
+.pass-card-strip { position: absolute; left: 0; right: 0; bottom: 0; height: 1.6cqw; background: linear-gradient(90deg, var(--c1), var(--c2)); }
+
+.pass-panel { display: grid; gap: 16px; justify-items: center; }
+.pass-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.pass-note { font-size: 12.5px; color: #64748b; max-width: 340px; text-align: center; margin: 0; }
+
+/* Ecrã de bloqueio */
+.lock-pass { width: 100%; max-width: 340px; margin: 6px auto 0; }
+
+/* Lista de funcionários: botão do pass */
+.emp-pass-btn { display: inline-flex; align-items: center; gap: 5px; margin-left: 8px; padding: 3px 9px; border-radius: 999px; border: 1px solid color-mix(in oklab, var(--nx-brand-600, #1a24c4) 25%, transparent); background: color-mix(in oklab, var(--nx-brand-600, #1a24c4) 7%, #fff); color: var(--nx-brand-600, #1a24c4); font: 600 12px/1.2 inherit; cursor: pointer; vertical-align: middle; }
+.emp-pass-btn:hover { background: color-mix(in oklab, var(--nx-brand-600, #1a24c4) 14%, #fff); }
+.emp-pass-btn svg { width: 15px; height: 15px; }

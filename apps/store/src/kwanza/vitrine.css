@@ -667,3 +667,6 @@
   .kv-vt-act > * { flex: 1 1 auto; justify-content: center; }
 }
 @media (prefers-reduced-motion: reduce) { .kv-vt-eye i { animation: none; } .kv-vt-phone, .kv-vt:hover .kv-vt-phone { transform: none; transition: none; } }
+
+/* Publicidade em vídeo (carrossel) */
+.kv-reel { margin: clamp(18px, 3vw, 34px) 0; }

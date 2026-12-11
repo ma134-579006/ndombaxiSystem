@@ -154,7 +154,7 @@ export function CompanySetup({ onDone }: { onDone(): void }) {
 
       <header className="vw-mhead">
         <img src={LOGO_WIDE} alt="LPS Vendas" />
-        <button type="button" onClick={() => setMobileSteps((v) => !v)}>☰ Etapas</button>
+        <button type="button" onClick={() => setMobileSteps((v) => !v)}>Etapas</button>
       </header>
       {mobileSteps ? <div className="vw-mpanel">{stepList}<a onClick={() => void later()}>↗ Preencher Mais Tarde</a></div> : null}
 
@@ -237,7 +237,7 @@ export function CompanySetup({ onDone }: { onDone(): void }) {
               ))}
               <div className="vw-actions">
                 <button type="button" className="vw-btn ghost" onClick={prev} disabled={busy}>Anterior</button>
-                <button type="button" className="vw-btn" onClick={() => void finish()} disabled={busy}>{busy ? 'A concluir…' : '✓ Terminar'}</button>
+                <button type="button" className="vw-btn" onClick={() => void finish()} disabled={busy}>{busy ? 'A concluir…' : 'Terminar'}</button>
               </div>
               <p className="vw-reqnote"><Req /> Campos de preenchimento obrigatório</p>
             </section>

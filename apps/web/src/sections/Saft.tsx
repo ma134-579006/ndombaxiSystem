@@ -180,7 +180,7 @@ export function Saft() {
           <div className="vd-agt-card cfg">
             <div className="hd"><h3>Estado da Configuração</h3><p>{feActive ? 'Comunicação ativa.' : 'Comunicação inativa.'}</p></div>
             <div className="bd">
-              <span className={`vd-state ${feActive ? 'ok' : 'off'}`}>{feActive ? '✓ Estado: Ativo' : '! Estado: Inativo'}</span>
+              <span className={`vd-state ${feActive ? 'ok' : 'off'}`}>{feActive ? 'Estado: Ativo' : 'Estado: Inativo'}</span>
               {feErr ? <p className="bad">{feErr}</p> : !fe ? <p>—</p> : (
                 <p>
                   Ambiente: <b>{fe.environment === 'PRODUCTION' ? 'Produção' : 'Testes'}</b> · Estabelecimento n.º <b>{fe.establishmentNumber}</b><br />

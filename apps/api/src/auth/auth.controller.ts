@@ -28,6 +28,7 @@ import {
   ForgotPasswordDto,
   GoogleLoginDto,
   FacebookLoginDto,
+  PassLoginDto,
   PinLoginDto,
   PlatformLoginDto,
   RefreshDto,
@@ -129,6 +130,15 @@ export class AuthController {
   ) {
     if (!dto.companyCode && headerCode) dto.companyCode = headerCode.toLowerCase();
     return this.auth.pinLogin(dto, { ip, userAgent: ua });
+  }
+
+  @Public()
+  @Throttle(SECRET_THROTTLE)
+  @Post('login/pass')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Entrar com o pass (QR / código de barras): funcionário, gestor ou Super Admin' })
+  passLogin(@Body() dto: PassLoginDto, @Ip() ip: string, @Headers('user-agent') ua?: string) {
+    return this.auth.passLogin(dto, { ip, userAgent: ua });
   }
 
   @Public()
@@ -283,6 +293,16 @@ export class AuthController {
   @ApiOperation({ summary: 'Re-verifica o PIN do próprio utilizador (desbloqueio do POS)' })
   verifyPin(@CurrentUser() user: JwtPayload, @Body() dto: VerifyPinDto) {
     return this.auth.verifyPin(user, dto.pin);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @Throttle(SECRET_THROTTLE)
+  @Post('verify-pass')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Desbloqueia o ecrã com o pass da própria conta (QR / código de barras)' })
+  verifyPass(@CurrentUser() user: JwtPayload, @Body() dto: PassLoginDto) {
+    return this.auth.verifyPass(user, dto.code);
   }
 
   @UseGuards(JwtAuthGuard)

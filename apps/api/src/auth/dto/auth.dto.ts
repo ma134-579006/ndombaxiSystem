@@ -109,6 +109,21 @@ export class EnableTwoFaDto {
   token!: string;
 }
 
+/** Pass do funcionário (QR / código de barras). */
+export class PassLoginDto {
+  @IsString()
+  @Length(10, 200)
+  code!: string;
+
+  @IsOptional()
+  @IsString()
+  twoFaToken?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  twoFaResend?: boolean;
+}
+
 export class PinLoginDto {
   @IsString()
   @Matches(/^[a-z0-9-]{2,40}$/)

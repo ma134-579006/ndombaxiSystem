@@ -113,7 +113,7 @@ export function Payables() {
         </div>
         <div className="vd-frow">
           <button type="submit" className="vd-btn"><IconSearch size={15} /> Pesquisar</button>
-          <button type="button" className="vd-btn outline" onClick={clearFilters}>✕ Limpar Filtro</button>
+          <button type="button" className="vd-btn outline" onClick={clearFilters}>Limpar filtros</button>
         </div>
       </form>
 

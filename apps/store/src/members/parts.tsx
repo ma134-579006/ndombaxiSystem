@@ -114,7 +114,7 @@ export function Card({ p, onOpen, onAdd, cod, hot }: { p: CatalogProduct; onOpen
           <b>{kz(p.grossPrice)}</b>
         </div>
         <div className="kw-card-ship">
-          <span className={`kw-card-tag${ok ? '' : ' out'}`}>{ok ? 'Disponível ⚡' : 'Esgotado'}</span>
+          <span className={`kw-card-tag${ok ? '' : ' out'}`}>{ok ? 'Disponível' : 'Esgotado'}</span>
           {ok ? <small>{p.stockQty != null && !p.madeToOrder && p.stockQty <= 10 ? <>Restam <b>{Math.floor(p.stockQty)}</b></> : <>Pronto para <b>envio</b></>}</small> : null}
         </div>
       </button>

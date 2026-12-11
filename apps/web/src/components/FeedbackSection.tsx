@@ -62,7 +62,7 @@ export function FeedbackSection() {
           <div className="fb-form-f">
             <small>{body.length}/1200</small>
             <button className="lp-btn primary" onClick={() => void submit()} disabled={busy || body.trim().length < 3}>
-              {busy ? 'A publicar…' : done ? '✓ Publicado!' : 'Publicar sugestão'}
+              {busy ? 'A publicar…' : done ? 'Publicado' : 'Publicar sugestão'}
             </button>
           </div>
         </div>

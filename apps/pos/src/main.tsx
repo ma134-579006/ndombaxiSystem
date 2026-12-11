@@ -18,6 +18,10 @@ import { mandatoryUpdate } from './update/mandatoryUpdate';
 import { syncController } from './offline/sync';
 import { isSaleInProgress } from './pos/saleActivity';
 import { startI18n } from '@nexus/i18n';
+import { CustomerDisplay, isCustomerDisplay } from './ads/CustomerDisplay';
+
+// Ecrã do cliente (2.º monitor): só a publicidade — sem sessão, sync nem atualizações.
+const DISPLAY = isCustomerDisplay();
 
 initTheme();
 void startI18n(); // idioma do sistema (PT/EN/FR/ES), o mesmo da gestão
@@ -28,15 +32,15 @@ initPaper();
 // uma venda a meio. O sinal vem do ESTADO do carrinho (bandeira escrita pelo
 // ecrã de vendas) e não do DOM: contar `.cart-line` amarrava a regra a uma
 // classe de estilo reutilizável noutras listas.
-initAutoUpdate({ canReload: () => !isSaleInProgress() });
+if (!DISPLAY) initAutoUpdate({ canReload: () => !isSaleInProgress() });
 // Verificação da versão INSTALADA (app Windows/Android) contra o servidor
 // oficial. Corre em segundo plano e, sem internet, não faz nada — a Caixa abre
 // e vende na mesma.
-mandatoryUpdate.start();
+if (!DISPLAY) mandatoryUpdate.start();
 // Sincronização das vendas/turnos/alterações feitas sem rede: arranca JÁ, com a
 // app, e não só quando o ecrã da caixa abre — o que ficou por subir sobe sozinho
 // assim que a rede volta (só nas apps instaladas; no navegador não há fila).
-syncController.start();
+if (!DISPLAY) syncController.start();
 
 const container = document.getElementById('root');
 if (!container) throw new Error('Elemento #root não encontrado');
@@ -47,8 +51,7 @@ installBigScreen();
 createRoot(container).render(
   <React.StrictMode>
     <ErrorBoundary>
-      <App />
-      <TransferHost />
+      {DISPLAY ? <CustomerDisplay /> : <><App /><TransferHost /></>}
     </ErrorBoundary>
   </React.StrictMode>,
 );

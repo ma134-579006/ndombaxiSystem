@@ -181,6 +181,7 @@ const ICON_PATHS = {
   logout: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
   lock: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4M12 15v2',
   hash: 'M4 9h16M4 15h16M10 3 8 21M16 3l-2 18',
+  pass: 'M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM7 9h3v3H7zM14 9v6M16.5 9v6M7 15.5h3.5',
   building: 'M4 21V5l8-2v18M12 21V9l8 2v10M2 21h20M7 8h2M7 12h2M7 16h2M15 13h2M15 17h2',
   card: 'M3 6h18v12H3zM3 10h18M7 15h4',
 } as const;
@@ -250,6 +251,9 @@ function ManagerMenu({ photo, name, email, role, unread, custUnread, canCustChat
             </button>
             <button role="menuitem" className="vd-prof-item" onClick={go(onSettings)}>
               <MenuIcon d={ICON_PATHS.hash} /> Alterar PIN
+            </button>
+            <button role="menuitem" className="vd-prof-item" onClick={go(() => { onSettings?.(); window.setTimeout(() => document.getElementById('o-meu-pass')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 450); })}>
+              <MenuIcon d={ICON_PATHS.pass} /> O meu pass
             </button>
             <button role="menuitem" className="vd-prof-item" onClick={go(() => setThemeOpen(true))}>
               <MenuIcon d={ICON_PATHS.palette} /> Tema do painel

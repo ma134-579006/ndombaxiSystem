@@ -6,6 +6,7 @@ import { useAuth } from '../auth/AuthContext';
 import { PasswordField } from '../components/PasswordField';
 import { openCaixaTerminal } from '../config';
 import { LangPicker } from '../components/LangPicker';
+import { PassButton, PassScanDialog } from '../pass/PassScanDialog';
 import {
   appKind, btnStyle, FacebookSquare, facebookToken, GoogleGlyph, googleToken, lookVars, useAuthPublic, usePreloadSocial, useFitHeight,
 } from './vendusAuth';
@@ -27,7 +28,7 @@ function choicesFrom(e: unknown): CompanyChoice[] | null {
  * sociais vêm do Super Admin (Login & Registo).
  */
 export function Login({ onBack, onRegister }: { onBack?: () => void; onRegister?: () => void }) {
-  const { loginTenant, loginPlatform, loginGoogle, loginFacebook } = useAuth();
+  const { loginTenant, loginPlatform, loginGoogle, loginFacebook, loginPass } = useAuth();
   const pub = useAuthPublic();
   const fitRef = useFitHeight<HTMLDivElement>();
   const look = pub?.look;
@@ -113,6 +114,25 @@ export function Login({ onBack, onRegister }: { onBack?: () => void; onRegister?
     } finally { setLoading(false); }
   };
 
+  // ── Entrar com o pass (QR / código de barras) ──
+  const [passOpen, setPassOpen] = useState(false);
+  const [passCode, setPassCode] = useState<string | null>(null);
+  const passLogin = async (code: string, resend = false): Promise<string | void> => {
+    setError(null);
+    try {
+      await loginPass(code, resend ? undefined : (passCode === code ? twoFa.trim() || undefined : undefined), resend || undefined);
+    } catch (e) {
+      const d = e instanceof ApiError ? (e.data as { error?: string; channel?: string; to?: string } | undefined) : undefined;
+      if (d?.error === 'TwoFaRequired') {
+        // A conta tem verificação em 2 passos: fecha o leitor e pede o código aqui.
+        setPassCode(code); setSentTo(d.channel ? { channel: d.channel, to: d.to ?? '' } : null); setShow2fa(true); setTwoFa(''); setResendAt(Date.now() + 30_000);
+        setPassOpen(false);
+        return;
+      }
+      return e instanceof ApiError ? e.message : 'Não foi possível entrar com o pass.';
+    }
+  };
+
   const pickCompany = async (code: string) => {
     setChoices(null);
     if (pending && pending.kind !== 'password' && pending.token) await social(pending.kind, pending.token, code);
@@ -194,9 +214,11 @@ export function Login({ onBack, onRegister }: { onBack?: () => void; onRegister?
 
                     <label className="va-remember"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Lembrar-me</label>
 
-                    <button className="va-btn" onClick={() => void submit()} disabled={loading}>
+                    <button className="va-btn" onClick={() => void (passCode && show2fa ? passLogin(passCode).then((m) => { if (m) setError(m); }) : submit())} disabled={loading}>
                       {loading ? 'A entrar…' : 'Iniciar Sessão'}
                     </button>
+                    <PassButton onClick={() => { setPassCode(null); setShow2fa(false); setPassOpen(true); }} disabled={loading} />
+                    <PassScanDialog open={passOpen} onClose={() => setPassOpen(false)} onCode={(c) => passLogin(c)} />
                     {k.native ? (
                       <p className="va-center">Não tem uma conta? <a onClick={openSignupInBrowser}>Criar Conta</a></p>
                     ) : onRegister ? (

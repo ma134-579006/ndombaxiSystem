@@ -99,7 +99,7 @@ export class KwanzaAdsService {
       if (!/\.(png|jpe?g|webp)$/i.test(d.image) || !(await this.r2.isOwnUrl(d.image))) throw new BadRequestException('Imagem inválida: use PNG, JPEG ou WebP.');
       img = { imageMime: '', imageData: null, imageUrl: d.image };
     } else if (d.image) { const p = parseAdImage(d.image); img = { imageMime: p.mime, imageData: p.data, imageUrl: '' }; }
-    if (d.video && d.slot !== 'VIDEO') throw new BadRequestException('Vídeos só na posição «Vídeo tutorial».');
+    if (d.video && d.slot !== 'VIDEO') throw new BadRequestException('Vídeos só na posição «Vídeo (publicidade / tutorial)».');
     const vid = await this.videoUrl(d.video);
     return { slot: d.slot, title: d.title.trim(), subtitle: (d.subtitle ?? '').trim(), buttonLabel: (d.buttonLabel ?? '').trim(), link: cleanAdLink(d.link), tone: d.tone, sortOrder: d.sortOrder, active: d.active, ...img, ...vid };
   }

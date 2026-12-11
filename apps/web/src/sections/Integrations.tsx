@@ -70,7 +70,7 @@ function IntegrationCard({ it, onSaved }: { it: Integration; onSaved(u: Integrat
       });
       setSecret('');
       onSaved(u);
-      setMsg('Guardado ✓');
+      setMsg('Guardado.');
     } catch (e) {
       setMsg(e instanceof ApiError ? e.message : 'Erro ao guardar.');
     } finally { setBusy(false); }
@@ -78,7 +78,7 @@ function IntegrationCard({ it, onSaved }: { it: Integration; onSaved(u: Integrat
 
   const runTest = async () => {
     setBusy(true); setTest('A testar…');
-    try { const r = await api.integrations.test(it.key); setTest(`${r.ok ? '✓' : '✗'} ${r.status}`); }
+    try { const r = await api.integrations.test(it.key); setTest(`${r.ok ? 'Ligação OK' : 'Falhou'} · ${r.status}`); }
     catch (e) { setTest(e instanceof ApiError ? e.message : 'Falha no teste.'); }
     finally { setBusy(false); }
   };

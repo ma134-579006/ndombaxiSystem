@@ -11,10 +11,12 @@ import { FacebookAuthService } from './facebook-auth.service';
 import { IntegrationsModule } from '../integrations/integrations.module';
 import { OfflineCredentialsService } from './offline-credentials.service';
 import { JwtStrategy } from './strategies/jwt.strategy';
+import { StaffPassService } from './staff-pass.service';
+import { PassController } from './pass.controller';
 
 @Module({
   imports: [PassportModule, JwtModule.register({}), IntegrationsModule],
-  controllers: [AuthController],
+  controllers: [AuthController, PassController],
   providers: [
     AuthService,
     PasswordService,
@@ -24,6 +26,7 @@ import { JwtStrategy } from './strategies/jwt.strategy';
     FacebookAuthService,
     OfflineCredentialsService,
     JwtStrategy,
+    StaffPassService,
   ],
   exports: [AuthService, PasswordService, TokenService, GoogleAuthService, FacebookAuthService, OfflineCredentialsService],
 })

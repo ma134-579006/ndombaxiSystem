@@ -235,6 +235,9 @@ function qs(params: Record<string, string | undefined>): string {
   return s ? `?${s}` : '';
 }
 
+import type { PassCard } from '../pass/passPdf';
+export type { PassCard };
+
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
@@ -782,6 +785,16 @@ export const api = {
   // Desbloqueio do ecrã de bloqueio do painel (re-verifica a palavra-passe do próprio).
   verifyPassword: (password: string) =>
     request<{ ok: boolean }>('POST', '/auth/verify-password', { password }),
+  /** Pass do funcionário (QR / código de barras). */
+  loginPass: (dto: { code: string; twoFaToken?: string; twoFaResend?: boolean }) =>
+    request<TokenPair & { kind: 'TENANT' | 'PLATFORM'; companyCode?: string; companyName?: string }>('POST', '/auth/login/pass', dto, { auth: false }),
+  verifyPass: (code: string) => request<{ ok: boolean }>('POST', '/auth/verify-pass', { code }),
+  passes: {
+    me: () => request<PassCard>('GET', '/passes/me'),
+    regenerateMe: () => request<PassCard>('POST', '/passes/me/regenerate'),
+    staff: (id: string) => request<PassCard>('GET', `/passes/staff/${encodeURIComponent(id)}`),
+    regenerateStaff: (id: string) => request<PassCard>('POST', `/passes/staff/${encodeURIComponent(id)}/regenerate`),
+  },
 
   // ── AGENTE IA (ferramentas reais + eventos em tempo real) ──
   /**
