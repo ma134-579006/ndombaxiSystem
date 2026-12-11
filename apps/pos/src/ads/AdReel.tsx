@@ -138,11 +138,11 @@ export function AdReel({ items, variant = 'banner', eyebrow = 'Publicidade', id,
   // Barra de progresso + fundo desfocado (amostra pequena do frame, ~6 por segundo).
   useEffect(() => {
     if (!shouldPlay) return;
-    let raf = 0, lastAmb = 0;
+    let raf = 0, lastAmb = 0, lastBar = 0;
     const ctx = amb.current?.getContext('2d', { alpha: false });
     const tick = (t: number) => {
       const v = active();
-      if (v && v.duration) setProgress(Math.min(1, v.currentTime / v.duration));
+      if (v && v.duration && t - lastBar > 100) { lastBar = t; setProgress(Math.min(1, v.currentTime / v.duration)); } // ~10×/s chega
       if (ctx && v && v.readyState >= 2 && t - lastAmb > 160) { lastAmb = t; try { ctx.drawImage(v, 0, 0, 48, 27); } catch { /* frame indisponível */ } }
       raf = requestAnimationFrame(tick);
     };

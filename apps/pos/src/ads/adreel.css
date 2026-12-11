@@ -30,7 +30,7 @@
 /* Barras de progresso (uma por vídeo) */
 .adr-bars { position: absolute; z-index: 3; top: clamp(10px, 1.6vw, 18px); left: clamp(12px, 2vw, 22px); right: clamp(12px, 2vw, 22px); display: flex; gap: 6px; }
 .adr-bars i { flex: 1; height: 3px; border-radius: 3px; background: rgba(255, 255, 255, .28); overflow: hidden; }
-.adr-bars b { display: block; height: 100%; background: #fff; transform-origin: left; box-shadow: 0 0 10px rgba(255, 255, 255, .6); }
+.adr-bars b { display: block; height: 100%; background: #fff; transform-origin: left; transition: transform .1s linear; box-shadow: 0 0 10px rgba(255, 255, 255, .6); }
 
 /* Texto (faixa da loja) */
 .adr-copy { position: absolute; z-index: 3; left: clamp(16px, 3.4vw, 44px); right: clamp(16px, 3.4vw, 44px); bottom: clamp(16px, 3.2vw, 40px); max-width: 640px; }

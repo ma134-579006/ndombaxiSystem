@@ -55,6 +55,8 @@ export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pa
   const streamRef = useRef<MediaStream | null>(null);
   const loopRef = useRef<number | null>(null);
   const busyRef = useRef(false);
+  // Último código recusado: a câmara não o reenvia em cada fotograma (poupa o limite de tentativas).
+  const rejectedRef = useRef<{ code: string; at: number } | null>(null);
   const [cam, setCam] = useState(false);
   const [facing, setFacing] = useState<'environment' | 'user'>('environment');
   const [typed, setTyped] = useState('');
@@ -77,10 +79,11 @@ export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pa
     busyRef.current = true; setBusy(true); setErr(null);
     try {
       const msg = await onCode(code);
-      if (msg) { setErr(msg); setTyped(''); }
+      if (msg) { setErr(msg); setTyped(''); rejectedRef.current = { code, at: Date.now() }; }
       else { setOk(true); navigator.vibrate?.(60); }
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Não foi possível entrar com o pass.');
+      rejectedRef.current = { code, at: Date.now() };
     } finally {
       busyRef.current = false; setBusy(false);
       // O campo esteve desativado enquanto verificava: devolve-lhe o cursor para o leitor
@@ -106,7 +109,9 @@ export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pa
         if (!streamRef.current) return;
         if (!busyRef.current) {
           const code = await detect(v);
-          if (code && passFromScan(code)) { await submit(code); if (!streamRef.current) return; }
+          const r = rejectedRef.current;
+          const pc = code ? passFromScan(code) : null;
+          if (pc && !(r && r.code === pc && Date.now() - r.at < 4000)) { await submit(code as string); if (!streamRef.current) return; }
         }
         loopRef.current = requestAnimationFrame(() => void tick());
       };
