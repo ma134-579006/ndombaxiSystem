@@ -79,7 +79,9 @@ export class TenantLoginDto {
   @Matches(/^[a-z0-9-]{2,40}$/)
   companyCode?: string;
 
-  @IsEmail()
+  /** E-mail OU telemóvel (9 dígitos) — os dois servem para entrar. */
+  @IsString()
+  @Length(3, 254)
   email!: string;
 
   @IsString()
@@ -139,8 +141,9 @@ export class PinLoginDto {
 }
 
 export class StaffPinLoginDto {
-  /** E-mail do FUNCIONÁRIO (não da empresa). O sistema descobre a empresa+loja. */
-  @IsEmail()
+  /** E-mail OU telemóvel do FUNCIONÁRIO (não da empresa). O sistema descobre a empresa+loja. */
+  @IsString()
+  @Length(3, 254)
   email!: string;
 
   @IsString()

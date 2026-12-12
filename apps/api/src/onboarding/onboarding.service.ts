@@ -1,3 +1,4 @@
+import { aoPhone, PHONE_HELP } from '../common/phone';
 import {
   BadRequestException,
   ConflictException,
@@ -201,9 +202,12 @@ export class OnboardingService {
    * (auto-login) para a empresa concluir o setup.
    */
   async registerSimple(
-    dto: { email?: string; password?: string; googleIdToken?: string; facebookAccessToken?: string; nif?: string; marketingOptIn?: boolean; planTier: string; businessType?: string },
+    dto: { email?: string; phone?: string; password?: string; googleIdToken?: string; facebookAccessToken?: string; nif?: string; marketingOptIn?: boolean; planTier: string; businessType?: string },
     ctx: { ip?: string | null; userAgent?: string | null },
   ): Promise<{ tokens: TokenPair; companyCode: string; setupCompleted: false }> {
+    // Telemóvel OBRIGATÓRIO: avisos por WhatsApp, recuperação da conta e login com o número.
+    const phone = aoPhone(dto.phone);
+    if (!phone) throw new BadRequestException(PHONE_HELP);
     let email: string;
     let displayName: string;
     let passwordHash: string;
@@ -268,7 +272,7 @@ export class OnboardingService {
       });
       const admin = await this.tenantUsers.createUser(schemaName, {
         email, passwordHash, name: displayName, role: Role.COMPANY_ADMIN,
-        storeId: store.id, mustResetPw: false,
+        storeId: store.id, mustResetPw: false, phone,
       });
       adminUserId = admin.id;
       // Só há segredo a memorizar quando a conta nasceu com palavra-passe; no

@@ -1,3 +1,4 @@
+import { aoPhone } from '../phone';
 import React, { useEffect, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
@@ -55,6 +56,7 @@ export function Register({ onBack }: { onBack?: () => void }) {
   const [businessType, setBusinessType] = useState('RETAIL');
   const [nif, setNif] = useState('');
   const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [optIn, setOptIn] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -76,11 +78,13 @@ export function Register({ onBack }: { onBack?: () => void }) {
   const level = !password ? LEVELS[0] : met === 4 ? (password.length >= 14 ? LEVELS[5] : LEVELS[4]) : LEVELS[Math.max(1, met)];
 
   const finish = (r: { tokens: { accessToken: string; refreshToken: string }; companyCode: string }) => adoptSession(r.tokens, r.companyCode);
-  const base = () => ({ planTier: planTier || plans[0]?.tier || 'STARTER', businessType, nif: nif.trim() || undefined, marketingOptIn: optIn });
+  const base = () => ({ planTier: planTier || plans[0]?.tier || 'STARTER', businessType, nif: nif.trim() || undefined, marketingOptIn: optIn, phone: aoPhone(phone) ?? '' });
+  const PHONE_MSG = 'Indique o seu telemóvel (9 dígitos, ex.: 923 456 789). Serve para receber avisos por WhatsApp, recuperar a conta e entrar.';
 
   const submitEmail = async () => {
     setError(null);
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) { setError('Indique um e-mail válido.'); return; }
+    if (!aoPhone(phone)) { setError(PHONE_MSG); return; }
     if (met < 4) { setError('A password tem de ter pelo menos 10 caracteres, uma letra, um número e um símbolo.'); return; }
     setLoading(true);
     try { finish(await api.registerSimple({ ...base(), email: email.trim(), password })); }
@@ -90,6 +94,7 @@ export function Register({ onBack }: { onBack?: () => void }) {
 
   const viaSocial = async (kind: 'google' | 'facebook') => {
     setError(null);
+    if (!aoPhone(phone)) { setError(PHONE_MSG); document.getElementById('va-phone')?.focus(); return; }
     try {
       const t = kind === 'google' ? await googleToken() : await facebookToken(pub?.facebookAppId ?? null);
       if (!t) { setError(`Registo com ${kind === 'google' ? 'Google' : 'Facebook'} cancelado.`); return; }
@@ -166,6 +171,12 @@ export function Register({ onBack }: { onBack?: () => void }) {
                 onKeyDown={(e) => { if (e.key === 'Enter') void submitEmail(); }} />
               <label htmlFor="va-email">Email</label>
             </div>
+            <div className="va-fl">
+              <input id="va-phone" type="tel" inputMode="tel" placeholder="Telemóvel (9 dígitos)" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel-national"
+                required aria-describedby="va-phone-help" onKeyDown={(e) => { if (e.key === 'Enter') void submitEmail(); }} />
+              <label htmlFor="va-phone">Telemóvel / WhatsApp</label>
+            </div>
+            <p id="va-phone-help" className="va-help">Obrigatório. Recebe os avisos por WhatsApp e pode usá-lo para entrar.</p>
             <div className="va-fl pw">
               <PasswordField id="va-pass" value={password} onChange={setPassword} placeholder="Password" autoComplete="new-password"
                 onEnter={() => void submitEmail()} inputClass="" wrapClass="va-pw" label={<label htmlFor="va-pass">Password</label>} />

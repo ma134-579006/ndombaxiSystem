@@ -21,7 +21,7 @@ export function useBarcodeScanner(onScan: (code: string) => void, enabled = true
         return;
       }
       // Ecrã bloqueado ou leitor do pass aberto: não é venda.
-      if (document.querySelector('.lock-screen, dialog.pass-dlg[open]')) { buffer.current = ''; return; }
+      if (document.querySelector('.lock-screen, dialog.pass-dlg[open], dialog.phone-req[open]')) { buffer.current = ''; return; }
       const now = Date.now();
       const gap = now - lastTime.current;
       lastTime.current = now;

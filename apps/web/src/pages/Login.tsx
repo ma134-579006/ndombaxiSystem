@@ -1,3 +1,4 @@
+import { aoPhone } from '../phone';
 import { isRememberSession, setRememberSession } from '../auth/sessionStore';
 import React, { useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '../api/client';
@@ -84,8 +85,10 @@ export function Login({ onBack, onRegister }: { onBack?: () => void; onRegister?
   const submit = async (companyCode?: string, resend = false) => {
     setError(null); setChoices(null);
     const mail = email.trim().toLowerCase();
-    if (!mail || !password) { setError('Indica o e-mail e a password.'); return; }
-    if (!/^\S+@\S+\.\S+$/.test(mail)) { setError('E-mail inválido.'); return; }
+    if (!mail || !password) { setError('Indica o e-mail (ou telemóvel) e a password.'); return; }
+    // Entrar com o TELEMÓVEL (9 dígitos) também é possível.
+    const byPhone = !mail.includes('@') && !!aoPhone(mail);
+    if (!byPhone && !/^\S+@\S+\.\S+$/.test(mail)) { setError('Escreva um e-mail válido ou o telemóvel (9 dígitos).'); return; }
     try { if (remember) localStorage.setItem('ndx:remember_email', mail); else localStorage.removeItem('ndx:remember_email'); } catch { /* storage indisponível */ }
     setRememberSession(remember);
     setLoading(true);
@@ -104,6 +107,8 @@ export function Login({ onBack, onRegister }: { onBack?: () => void; onRegister?
       if (c) { setChoices(c); setPending({ kind: 'password' }); setLoading(false); return; }
       if (askCode(e)) return;
       if (e instanceof ApiError && e.status === 401 && (e.data as { error?: string } | undefined)?.error === 'TwoFaInvalid') { setError(e.message); return; }
+      // A conta da plataforma (Super Admin) só entra com o e-mail.
+      if (byPhone) { setError(e instanceof ApiError ? e.message : 'Telemóvel ou password incorretos.'); return; }
       try {
         await loginPlatform({ email: mail, password, twoFaToken, twoFaResend: resend || undefined });
       } catch (pe) {
@@ -177,9 +182,9 @@ export function Login({ onBack, onRegister }: { onBack?: () => void; onRegister?
                   </div>
                 ) : (
                   <>
-                    <label className="va-label" htmlFor="ndx_field_acct">E-Mail:</label>
+                    <label className="va-label" htmlFor="ndx_field_acct">E-mail ou telemóvel:</label>
                     <input className="va-input" value={email} onChange={(e) => setEmail(e.target.value)}
-                      placeholder="E-Mail" inputMode="email" type="text"
+                      placeholder="E-mail ou telemóvel (9 dígitos)" inputMode="email" type="text"
                       autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
                       name="ndx_field_acct" id="ndx_field_acct"
                       data-lpignore="true" data-1p-ignore data-form-type="other" data-bwignore="true"

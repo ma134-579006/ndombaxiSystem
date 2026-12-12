@@ -1,4 +1,6 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { PHONE9_SQL } from '../phone';
+import { assertValidSchemaName } from '../../prisma/prisma.service';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
@@ -31,16 +33,65 @@ export function waNumber(raw: string | null | undefined): string | null {
  *   • WhatsApp: Meta Cloud API (Super Admin → Integrações → WhatsApp). Mensagens iniciadas pela
  *     empresa exigem um MODELO aprovado pela Meta (campo «Modelo»); sem modelo só chegam a quem
  *     falou com o número nas últimas 24 h.
- * Cada utilizador pode desligar cada canal (perfil). Nunca bloqueia nem falha o pedido original.
+ * OBRIGATÓRIO: cada notificação vai SEMPRE pelos dois canais (email e WhatsApp), mesmo sem ninguém
+ * com sessão aberta (é o servidor que envia). Nunca bloqueia nem falha o pedido original.
  */
 @Injectable()
-export class NotifyFanoutService {
+export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger(NotifyFanoutService.name);
   private readonly recent = new Map<string, number>();
   private readonly hourly = new Map<string, { at: number; n: number }>();
   private readonly companyName = new Map<string, string>();
 
   constructor(private readonly prisma: PrismaService, private readonly mail: MailService, private readonly integrations: IntegrationsService) {}
+
+  // ── Lembrete «adicione o seu telemóvel» (obrigatório) ──
+  // O SERVIDOR envia (não depende de ninguém ter o painel aberto): de 6 em 6 horas procura
+  // utilizadores ativos sem telemóvel válido e manda um email a cada um, no máximo a cada 3 dias,
+  // até o número ser guardado no perfil.
+  private nudgeTimer: NodeJS.Timeout | null = null;
+  onModuleInit(): void {
+    if (process.env.NODE_ENV === 'test') return;
+    const run = () => void this.nudgeMissingPhones().catch((e) => this.log.warn(`lembrete telemóvel: ${(e as Error).message}`));
+    this.nudgeTimer = setInterval(run, 6 * 3600_000);
+    setTimeout(run, 3 * 60_000).unref?.();
+    this.nudgeTimer.unref?.();
+  }
+  onModuleDestroy(): void { if (this.nudgeTimer) clearInterval(this.nudgeTimer); }
+
+  async nudgeMissingPhones(): Promise<number> {
+    if (!(await this.mail.isEnabled())) return 0;
+    const companies = await this.prisma.company.findMany({ where: { status: { notIn: ['SUSPENDED', 'CANCELLED'] } }, select: { schemaName: true, name: true } });
+    let sent = 0;
+    for (const c of companies) {
+      try { assertValidSchemaName(c.schemaName); } catch { continue; }
+      const rows = await this.prisma.runInTenant(c.schemaName, (tx) => tx.$queryRaw<{ id: string; name: string; email: string }[]>(Prisma.sql`
+        SELECT id::text AS id, name, email FROM users
+        WHERE is_active = TRUE AND email IS NOT NULL
+          AND ${Prisma.raw(PHONE9_SQL)} !~ '^9[0-9]{8}$'
+          AND (phone_nudged_at IS NULL OR phone_nudged_at < now() - interval '3 days')
+        LIMIT 200`)).catch(() => [] as { id: string; name: string; email: string }[]);
+      for (const u of rows) {
+        // Reserva atómica: com várias réplicas da API só uma envia este lembrete.
+        const claimed = await this.prisma.runInTenant(c.schemaName, (tx) => tx.$executeRaw(Prisma.sql`UPDATE users SET phone_nudged_at = now()
+          WHERE id = ${u.id}::uuid AND (phone_nudged_at IS NULL OR phone_nudged_at < now() - interval '3 days')`)).catch(() => 0);
+        if (!claimed) continue;
+        const link = `${PANEL_URL}/?s=profile&telemovel=1`;
+        const text = `Olá ${u.name},\n\nFalta o seu número de telemóvel na conta da ${c.name} no LPS Vendas — é obrigatório.\n\n` +
+          `Com ele recebe os avisos por WhatsApp, recupera a senha ou o PIN e pode entrar com o número.\n\n` +
+          `Adicione-o agora (1 minuto): ${link}\n\n— ${c.name} · LPS Vendas`;
+        const ok = await this.mail.send(u.email, `${c.name}: adicione o seu número de telemóvel`, text).then(() => true, () => false);
+        if (!ok) {
+          // Falhou: liberta a reserva para tentar na próxima volta.
+          await this.prisma.runInTenant(c.schemaName, (tx) => tx.$executeRaw(Prisma.sql`UPDATE users SET phone_nudged_at = NULL WHERE id = ${u.id}::uuid`)).catch(() => undefined);
+          continue;
+        }
+        sent++;
+      }
+    }
+    if (sent) this.log.log(`Lembrete de telemóvel enviado a ${sent} utilizador(es).`);
+    return sent;
+  }
 
   /** Para todos os utilizadores ativos com pelo menos este papel (ex.: notificações do painel = gerente de loja). */
   toRole(schema: string, minRole: Role, m: FanoutMessage): void {
@@ -91,7 +142,7 @@ export class NotifyFanoutService {
 
   private recipients(schema: string, where: Prisma.Sql): Promise<Recipient[]> {
     return this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<Recipient[]>(Prisma.sql`
-      SELECT id::text AS id, name, email, phone, COALESCE(notify_email, TRUE) AS notify_email, COALESCE(notify_whatsapp, TRUE) AS notify_whatsapp
+      SELECT id::text AS id, name, email, phone, TRUE AS notify_email, TRUE AS notify_whatsapp
       FROM users WHERE is_active = TRUE AND ${where} LIMIT 50`));
   }
 
@@ -150,7 +201,7 @@ export class NotifyFanoutService {
     for (const r of rs) {
       const mk = `${r.id}|mail|${m.dedupeKey ?? `${m.title}|${body}`}`;
       if (r.notify_email && r.email && this.allow(mk)) {
-        const text = `Olá ${r.name},\n\n${m.title}${body ? `\n${body}` : ''}\n\nAbrir no painel: ${link}\n\n— ${empresa} · LPS Vendas\n(Pode desligar estes avisos no seu perfil do painel.)`;
+        const text = `Olá ${r.name},\n\n${m.title}${body ? `\n${body}` : ''}\n\nAbrir no painel: ${link}\n\n— ${empresa} · LPS Vendas`;
         const ok = await this.mail.send(r.email, `${empresa}: ${m.title}`.slice(0, 150), text).then(() => true, (e) => { this.log.warn(`email: ${(e as Error).message}`); return false; });
         if (ok) this.mark(mk);
       }

@@ -1,3 +1,4 @@
+import { aoPhone } from '../phone';
 import { setRememberSession } from '../auth/sessionStore';
 import React, { useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '../api/client';
@@ -46,7 +47,8 @@ export function LoginPage() {
 
   const submit = async () => {
     setError(null);
-    if (!/^\S+@\S+\.\S+$/.test(email.trim())) { setError('Indica o teu e-mail de funcionário.'); return; }
+    // E-mail OU telemóvel (9 dígitos) do funcionário.
+    if (!/^\S+@\S+\.\S+$/.test(email.trim()) && !aoPhone(email)) { setError('Indica o teu e-mail ou telemóvel (9 dígitos).'); return; }
     if (!/^\d{4,8}$/.test(pin)) { setError('Digite o seu PIN de 6 dígitos.'); return; }
     try { if (remember) localStorage.setItem('ndx:caixa_remember_email', email.trim()); else localStorage.removeItem('ndx:caixa_remember_email'); } catch { /* */ }
     // "Lembrar-me" também mantém a sessão ao fechar e reabrir a Caixa.
@@ -55,7 +57,7 @@ export function LoginPage() {
     try {
       await loginStaff(email, pin);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'E-mail ou PIN incorretos.');
+      setError(e instanceof ApiError ? e.message : 'E-mail/telemóvel ou PIN incorretos.');
       setPin('');
     } finally { setLoading(false); }
   };
@@ -113,11 +115,11 @@ export function LoginPage() {
                 <h1 className="va-h1">Entrar na Caixa</h1>
                 {error ? <div className="auth-error" role="alert">{error}</div> : null}
 
-                <label className="va-label" htmlFor="ndx_field_acct">E-Mail:</label>
+                <label className="va-label" htmlFor="ndx_field_acct">E-mail ou telemóvel:</label>
                 <input className="va-input" value={email} onChange={(e) => setEmail(e.target.value)}
-                  placeholder="E-Mail" inputMode="email" type="text"
+                  placeholder="E-mail ou telemóvel (9 dígitos)" inputMode="email" type="text"
                   autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
-                  name="ndx_field_acct" id="ndx_field_acct" aria-label="E-mail do funcionário"
+                  name="ndx_field_acct" id="ndx_field_acct" aria-label="E-mail ou telemóvel do funcionário"
                   data-lpignore="true" data-1p-ignore data-form-type="other" data-bwignore="true"
                   readOnly={emailRO} onFocus={() => setEmailRO(false)} onPointerDown={() => setEmailRO(false)}
                   onKeyDown={(e) => { if (e.key === 'Enter') void submit(); }} />

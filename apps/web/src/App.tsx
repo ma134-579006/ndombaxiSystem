@@ -256,7 +256,17 @@ function navForRole(items: NavItem[], role: string | undefined): NavItem[] {
 function useWorkspace(defaultSection: string): [string, (s: string) => void] {
   const { user } = useAuth();
   const uid = user?.sub ?? 'anon';
-  const [section, setSectionState] = useState(() => loadSection(uid) ?? defaultSection);
+  // Ligações dos avisos (email/WhatsApp): «/?s=<página>» abre essa página; «&telemovel=1» leva ao campo do telemóvel.
+  const [section, setSectionState] = useState(() => {
+    try {
+      const q = new URLSearchParams(window.location.search);
+      const s = q.get('s');
+      if (q.get('telemovel') === '1') sessionStorage.setItem('lps.focusPhone', '1');
+      if (s || q.has('telemovel')) window.history.replaceState(null, '', window.location.pathname + window.location.hash);
+      if (s && /^[a-z0-9_-]{2,40}$/i.test(s)) return s;
+    } catch { /* sem URL */ }
+    return loadSection(uid) ?? defaultSection;
+  });
   const setSection = (s: string) => { setSectionState(s); saveSection(uid, s); };
   // A secção ATUAL (ref): antes a captura ficava presa à secção do arranque e
   // os rascunhos das outras páginas eram guardados com a chave errada.

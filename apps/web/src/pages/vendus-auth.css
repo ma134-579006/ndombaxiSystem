@@ -343,3 +343,4 @@
 .va-via label:has(input:disabled) { opacity: .55; cursor: not-allowed; }
 .va-via input { accent-color: var(--nx-primary, #0f62fe); margin: 0; }
 .va-via small { color: var(--nx-text-muted, #6b7686); font-size: 11px; }
+.va-help { margin: -4px 0 12px; font-size: 12px; line-height: 1.4; color: #6b7280; }

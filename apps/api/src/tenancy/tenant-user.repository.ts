@@ -1,3 +1,4 @@
+import { PHONE9_SQL } from '../common/phone';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService, assertValidSchemaName } from '../prisma/prisma.service';
@@ -54,6 +55,8 @@ export interface CreateTenantUserInput {
   role: RoleName;
   storeId?: string | null;
   mustResetPw?: boolean;
+  /** Telemóvel (9 dígitos) — obrigatório no registo de novas contas. */
+  phone?: string | null;
 }
 
 /**
@@ -84,6 +87,40 @@ export class TenantUserRepository {
       Prisma.join(parts, ' UNION ALL '),
     );
     return new Set(rows.map((r) => r.schema_name));
+  }
+
+  /** Em que tenants existe um utilizador ATIVO com este telemóvel (9 dígitos)? Uma só query. */
+  async schemasWithPhone(schemas: string[], phone9: string): Promise<Set<string>> {
+    if (schemas.length === 0) return new Set();
+    for (const s of schemas) assertValidSchemaName(s);
+    const parts = schemas.map((s) =>
+      Prisma.sql`SELECT ${s}::text AS schema_name
+                 WHERE EXISTS (SELECT 1 FROM ${Prisma.raw(`"${s}"`)}.users u
+                               WHERE ${Prisma.raw(PHONE9_SQL.replace('coalesce(phone', 'coalesce(u.phone'))} = ${phone9} AND u.is_active = TRUE)`,
+    );
+    const rows = await this.prisma.$queryRaw<{ schema_name: string }[]>(Prisma.join(parts, ' UNION ALL '));
+    return new Set(rows.map((r) => r.schema_name));
+  }
+
+  /** E-mails dos utilizadores ATIVOS com este telemóvel neste tenant (para entrar com o telemóvel). */
+  async emailsByPhone(schema: string, phone9: string): Promise<string[]> {
+    const rows = await this.prisma.runInTenant(schema, (tx) =>
+      tx.$queryRaw<{ email: string }[]>(
+        Prisma.sql`SELECT email FROM users WHERE ${Prisma.raw(PHONE9_SQL)} = ${phone9} AND is_active = TRUE AND email IS NOT NULL LIMIT 3`,
+      ),
+    );
+    return rows.map((r) => r.email);
+  }
+
+  /** Outro utilizador desta empresa já usa este telemóvel? (o telemóvel serve para entrar) */
+  async phoneTakenByOther(schema: string, phone9: string, exceptUserId: string | null): Promise<boolean> {
+    const rows = await this.prisma.runInTenant(schema, (tx) =>
+      tx.$queryRaw<{ id: string }[]>(
+        Prisma.sql`SELECT id FROM users WHERE ${Prisma.raw(PHONE9_SQL)} = ${phone9} AND is_active = TRUE
+                   AND (${exceptUserId}::uuid IS NULL OR id <> ${exceptUserId}::uuid) LIMIT 1`,
+      ),
+    );
+    return rows.length > 0;
   }
 
   /** Sonda LEVE: o e-mail existe (ativo) neste tenant? Colunas explícitas —
@@ -175,9 +212,9 @@ export class TenantUserRepository {
   ): Promise<{ id: string }> {
     return this.prisma.runInTenant(schema, async (tx) => {
       const rows = await tx.$queryRaw<{ id: string }[]>(
-        Prisma.sql`INSERT INTO users (email, password_hash, name, role, store_id, must_reset_pw)
+        Prisma.sql`INSERT INTO users (email, password_hash, name, role, store_id, must_reset_pw, phone)
                    VALUES (${input.email}, ${input.passwordHash}, ${input.name},
-                           ${input.role}, ${input.storeId ?? null}::uuid, ${input.mustResetPw ?? true})
+                           ${input.role}, ${input.storeId ?? null}::uuid, ${input.mustResetPw ?? true}, ${input.phone ?? null})
                    RETURNING id`,
       );
       return rows[0];

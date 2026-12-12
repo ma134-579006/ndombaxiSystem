@@ -1,3 +1,4 @@
+import { FOCUS_PHONE_KEY } from '../components/PhoneNudge';
 import { LangChoice, IconGlobe } from '../components/LangPicker';
 import React, { useEffect, useRef, useState } from 'react';
 import { readFileProgress } from '../components/feedback';
@@ -10,8 +11,8 @@ import { UiIcon } from '../components/UiIcon';
 import { UserAvatar } from '../components/UserAvatar';
 import { rememberPhoto } from '../photoCache';
 import { OwnPasswordForm, TwoFactorCard } from '../components/TwoFactorCard';
-import { Switch } from '../components/ui';
 import type { MyNotify } from '../api/client';
+import { aoPhone, fmtPhone } from '../phone';
 import { PassPanel } from '../pass/PassCardView';
 import { confirmDialog } from '../components/feedback';
 
@@ -175,7 +176,7 @@ export function Profile() {
   );
 }
 
-/** Avisos: as notificações e mensagens chegam também ao email e ao WhatsApp do utilizador. */
+/** Telemóvel (obrigatório) e avisos: TODAS as notificações chegam ao email e ao WhatsApp do utilizador. */
 function NotifyCard() {
   const [n, setN] = useState<MyNotify | null>(null);
   const [phone, setPhone] = useState('');
@@ -183,38 +184,63 @@ function NotifyCard() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const box = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     let live = true;
-    api.preferences.notify().then((r) => { if (live) { setN(r); setPhone(r.phone ?? ''); } }).catch(() => {});
+    api.preferences.notify().then((r) => { if (live) { setN(r); setPhone(fmtPhone(r.phone)); } }).catch(() => {});
     return () => { live = false; };
   }, []);
+  // Vindo do aviso «Adicione o seu telemóvel»: leva o utilizador a este cartão e põe o cursor no campo.
+  useEffect(() => {
+    if (!n?.supported) return;
+    const go = () => {
+      let want = false;
+      try { want = sessionStorage.getItem(FOCUS_PHONE_KEY) === '1'; sessionStorage.removeItem(FOCUS_PHONE_KEY); } catch { /* */ }
+      if (!want) return;
+      box.current?.scrollIntoView({ block: 'center' });
+      box.current?.querySelector('input')?.focus();
+    };
+    go();
+    window.addEventListener('lps:focus-phone', go);
+    return () => window.removeEventListener('lps:focus-phone', go);
+  }, [n?.supported]);
   if (!n?.supported) return null;
-  const phoneChanged = phone.trim() !== (n.phone ?? '');
-  const save = async (dto: { phone?: string; password?: string; notifyEmail?: boolean; notifyWhatsapp?: boolean }) => {
-    setBusy(true); setErr(null); setMsg(null);
-    try { const r = await api.preferences.setNotify(dto); setN(r); setPhone(r.phone ?? ''); setPw(''); setMsg('Guardado.'); }
+  const missing = !aoPhone(n.phone ?? '');
+  // Só o 1.º número dispensa confirmação; um antigo (mesmo inválido) pede a senha/PIN para mudar.
+  const firstPhone = !/\d/.test(n.phone ?? '');
+  const phoneChanged = (aoPhone(phone) ?? phone.trim()) !== (aoPhone(n.phone ?? '') ?? (n.phone ?? ''));
+  const save = async () => {
+    setErr(null); setMsg(null);
+    if (!aoPhone(phone)) { setErr('Escreva um telemóvel de 9 dígitos (ex.: 923 456 789).'); return; }
+    // Só se pede confirmação para MUDAR um número já guardado (o 1.º basta a sessão).
+    if (!firstPhone && !pw) { setErr('Confirme com a sua senha atual ou o PIN da caixa.'); return; }
+    setBusy(true);
+    try {
+      const r = await api.preferences.setNotify({ phone: aoPhone(phone) ?? '', password: pw || undefined });
+      setN(r); setPhone(fmtPhone(r.phone)); setPw(''); setMsg('Telemóvel guardado.');
+      window.dispatchEvent(new Event('lps:phone-saved'));
+    }
     catch (e) { setErr(e instanceof ApiError ? e.message : 'Não foi possível guardar.'); }
     finally { setBusy(false); }
   };
   return (
-    <div className="card" style={{ marginTop: 16 }}>
-      <h3 className="acc-h"><UiIcon e="🔔" size={18} /> Avisos por email e WhatsApp</h3>
-      <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>As notificações do painel e as mensagens da equipa que pode ver chegam também ao seu email e WhatsApp. O telemóvel serve ainda para recuperar a senha ou o PIN.</p>
+    <div ref={box} id="telemovel" className={`card notify-card${missing ? ' is-missing' : ''}`} style={{ marginTop: 16 }}>
+      <h3 className="acc-h"><UiIcon e="🔔" size={18} /> Telemóvel e avisos</h3>
+      <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>Todas as notificações do sistema chegam ao seu <b>email</b> e ao seu <b>WhatsApp</b>, mesmo quando não está no painel. O telemóvel serve também para entrar e para recuperar a senha ou o PIN.</p>
+      {missing ? <div className="banner warn" style={{ marginBottom: 12 }}>Falta o seu número de telemóvel — é obrigatório.</div> : null}
       {err ? <div className="banner danger" style={{ marginBottom: 12 }}>{err}</div> : null}
       {msg ? <div className="banner success" style={{ marginBottom: 12 }}>{msg}</div> : null}
-      <div className="field"><label>Telemóvel / WhatsApp</label>
-        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-          <input style={{ flex: '1 1 180px', minWidth: 0 }} value={phone} onChange={(e) => setPhone(e.target.value)} type="tel" inputMode="tel" autoComplete="tel" placeholder="ex.: 923 000 000" />
-          <button className="btn" onClick={() => void save({ phone: phone.trim(), password: pw })} disabled={busy || !phoneChanged || !pw}>Guardar</button>
-        </div></div>
+      <div className="field"><label htmlFor="my-phone">Telemóvel / WhatsApp (9 dígitos)</label>
+        <input id="my-phone" value={phone} onChange={(e) => setPhone(e.target.value)} type="tel" inputMode="tel" autoComplete="tel-national" placeholder="923 456 789" required /></div>
       {phoneChanged ? (
-        <div className="field"><label>Senha atual ou PIN da caixa (para confirmar a mudança do telemóvel)</label>
-          <input type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></div>
+        <div className="field"><label htmlFor="my-phone-pw">Senha atual ou PIN da caixa (para confirmar){firstPhone ? ' — se entra só com Google/Facebook, deixe vazio' : ''}</label>
+          <input id="my-phone-pw" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void save(); }} /></div>
       ) : null}
-      <div className="switch-row"><span>Receber por email{!n.channels.email ? ' (email ainda não configurado)' : ''}</span>
-        <Switch checked={n.notifyEmail} onChange={(v) => void save({ notifyEmail: v })} /></div>
-      <div className="switch-row"><span>Receber por WhatsApp{!n.channels.whatsapp ? ' (WhatsApp ainda não configurado)' : ''}</span>
-        <Switch checked={n.notifyWhatsapp} onChange={(v) => void save({ notifyWhatsapp: v })} /></div>
+      {phoneChanged ? <button className="btn" onClick={() => void save()} disabled={busy}>{busy ? 'A guardar…' : 'Guardar telemóvel'}</button> : null}
+      <div className="notify-chans">
+        <span className={`chip ${n.channels.email ? 'ok' : ''}`}>Email {n.channels.email ? 'ativo' : '— a configurar pelo administrador'}</span>
+        <span className={`chip ${n.channels.whatsapp ? 'ok' : ''}`}>WhatsApp {n.channels.whatsapp ? 'ativo' : '— a configurar pelo administrador'}</span>
+      </div>
     </div>
   );
 }
