@@ -64,7 +64,10 @@ export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pa
   const [busy, setBusy] = useState(false);
   const [ok, setOk] = useState(false);
 
+  /** Cada pedido à câmara tem um número: um pedido antigo (diálogo já fechado / câmara trocada) é descartado. */
+  const camReq = useRef(0);
   const stopCam = useCallback(() => {
+    camReq.current += 1;
     if (loopRef.current) cancelAnimationFrame(loopRef.current);
     loopRef.current = null;
     streamRef.current?.getTracks().forEach((t) => t.stop());
@@ -95,9 +98,12 @@ export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pa
   const startCam = useCallback(async (mode: 'environment' | 'user') => {
     setErr(null);
     stopCam();
+    const req = camReq.current;
     try {
       const detect = await makePassDetector();
       const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: mode }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      // Entretanto o diálogo fechou ou pediu-se outra câmara: desliga já (LED apagado, sem ciclo de leitura).
+      if (req !== camReq.current || !ref.current?.open) { stream.getTracks().forEach((t) => t.stop()); return; }
       streamRef.current = stream;
       setCam(true);
       await new Promise((r) => requestAnimationFrame(r));
@@ -117,10 +123,15 @@ export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pa
       };
       void tick();
     } catch (e) {
+      if (req !== camReq.current) return;
       const name = (e as { name?: string } | null)?.name;
-      setErr(name === 'NotFoundError' || name === 'OverconstrainedError'
-        ? 'Sem câmara neste aparelho — passe o pass no leitor de código de barras.'
-        : 'Não foi possível abrir a câmara. Autorize o acesso à câmara ou use o leitor de código de barras.');
+      const noCam = name === 'NotFoundError' || name === 'OverconstrainedError';
+      // PC sem câmara (caixa com leitor USB): sem aviso — o campo do leitor fica pronto.
+      if (!(noCam && !isTouch())) {
+        setErr(noCam
+          ? 'Sem câmara neste aparelho — passe o pass no leitor de código de barras.'
+          : 'Não foi possível abrir a câmara. Autorize o acesso à câmara ou use o leitor de código de barras.');
+      }
       stopCam();
       if (!isTouch()) requestAnimationFrame(() => inputRef.current?.focus());
     }

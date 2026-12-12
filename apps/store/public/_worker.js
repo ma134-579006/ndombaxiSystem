@@ -35,7 +35,9 @@ export default {
     for (let i = 0; i < UPSTREAMS.length; i++) {
       const isLast = i === UPSTREAMS.length - 1;
       try {
-        const res = await fetch(UPSTREAMS[i] + path + url.search, { method, headers, body, redirect: 'manual' });
+        // Leitura num servidor que não é o último: no máximo 10 s (ex.: a acordar) e segue para o seguinte.
+        const signal = !isLast && (method === 'GET' || method === 'HEAD') && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(10000) : undefined;
+        const res = await fetch(UPSTREAMS[i] + path + url.search, { method, headers, body, redirect: 'manual', signal });
         // Servidor em baixo/suspenso (página HTML da plataforma, não um 503 JSON da própria API): o pedido não
         // chegou à API, por isso pode seguir para o servidor seguinte — mesmo uma escrita.
         const ownJson = (res.headers.get('content-type') || '').includes('application/json');
