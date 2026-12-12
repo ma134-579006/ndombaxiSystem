@@ -123,6 +123,8 @@ export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pa
       } catch { /* sem enumerateDevices */ }
       if (req !== camReq.current) { stream.getTracks().forEach((t) => t.stop()); return; }
       streamRef.current = stream;
+      // Webcam desligada com a imagem aberta: fecha (o vigia de câmaras reabre outra se aparecer).
+      stream.getVideoTracks().forEach((t) => { t.onended = () => { if (streamRef.current === stream) stopCam(); }; });
       // Índice da câmara realmente aberta (para «trocar câmara» passar mesmo à outra).
       try { const did = stream.getVideoTracks()[0]?.getSettings().deviceId; const i = did ? camsRef.current.indexOf(did) : -1; if (i >= 0) camIdxRef.current = i; } catch { /* sem getSettings */ }
       setCam(true);
@@ -192,7 +194,10 @@ export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pa
     const count = async (): Promise<number> => {
       try {
         const ids = (await md.enumerateDevices()).filter((d) => d.kind === 'videoinput').map((d) => d.deviceId);
+        const live = streamRef.current?.getVideoTracks()[0]?.getSettings().deviceId;
         camsRef.current = ids.filter(Boolean);
+        const at = live ? camsRef.current.indexOf(live) : -1;
+        camIdxRef.current = at >= 0 ? at : 0;
         if (alive) setMultiCam(ids.length > 1);
         const prev = camCountRef.current;
         camCountRef.current = ids.length;
@@ -223,7 +228,11 @@ export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pa
       </header>
 
       <div className={`pass-stage${cam ? ' live' : ''}${ok ? ' ok' : ''}`}
-        onClick={() => { if (!cam && !ok && err && !busyRef.current) { blockedRef.current = false; void startCam(facing); } }}>
+        {...(!cam && !ok && err ? {
+          role: 'button', tabIndex: 0, 'aria-label': 'Tentar abrir a câmara de novo',
+          onClick: () => { if (!busyRef.current) { blockedRef.current = false; void startCam(facing); } },
+          onKeyDown: (e: React.KeyboardEvent) => { if ((e.key === 'Enter' || e.key === ' ') && !busyRef.current) { e.preventDefault(); blockedRef.current = false; void startCam(facing); } },
+        } : {})}>
         {cam ? (
           <>
             <video ref={videoRef} playsInline muted className={facing === 'user' ? 'mirror' : undefined} />
