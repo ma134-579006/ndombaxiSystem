@@ -170,7 +170,15 @@ export function LoginPage() {
  * o e-mail — entra direto na caixa com o próprio perfil. Bonito e responsivo.
  */
 function OpenCashHandoff({ email, name }: { email: string; name: string }) {
-  const { loginStaff } = useAuth();
+  const { loginStaff, loginPass } = useAuth();
+  const [passOpen, setPassOpen] = useState(false);
+  const passLogin = async (code: string): Promise<string | void> => {
+    try { await loginPass(code); }
+    catch (e) {
+      if (e instanceof ApiError && /verifica|two-factor/i.test(e.message)) return 'Esta conta tem verificação em 2 passos: entre com o PIN.';
+      return e instanceof Error ? e.message : 'Não foi possível entrar com o pass.';
+    }
+  };
   const [pin, setPin] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -224,6 +232,8 @@ function OpenCashHandoff({ email, name }: { email: string; name: string }) {
       <button className="va-btn" onClick={() => void submit()} disabled={loading}>
         {loading ? 'A entrar…' : 'Entrar na caixa'}
       </button>
+      <PassButton onClick={() => setPassOpen(true)} disabled={loading} />
+      <PassScanDialog open={passOpen} onClose={() => setPassOpen(false)} onCode={passLogin} />
 
       <div className="auth-sublinks" style={{ justifyContent: 'center', marginTop: 14 }}>
         <a onClick={otherAccount}>Entrar com outra conta</a>
