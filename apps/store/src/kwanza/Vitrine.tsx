@@ -1,5 +1,5 @@
 import { AdReel, type ReelItem } from '../ads/AdReel';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './vitrine.css';
 import { I, P, Pic } from '../members/parts';
 import type { CatalogProduct } from '../api/types';
@@ -203,6 +203,123 @@ export function PromoCarousel({ posters }: { posters: Poster[] }) {
       <dialog ref={dlg} className="kv-lightbox" onClose={() => setFull(null)} onClick={() => setFull(null)} aria-label="Anúncio em ecrã inteiro">
         {full ? <><img src={full} alt="" /><button aria-label="Fechar"><I d={P.close} size={22} /></button></> : null}
       </dialog>
+    </section>
+  );
+}
+
+/**
+ * PUBLICIDADE — UM SÓ CARROSSEL: primeiro os cartazes (imagem/montra), depois os vídeos
+ * (publicidade e tutoriais), e volta ao início. Mesma moldura para todos, barras de
+ * progresso no topo (uma por anúncio), setas, deslizar no telemóvel e transição suave.
+ * Os cartazes ficam ~6,5 s; cada vídeo passa até ao fim (o seguinte já está a carregar).
+ */
+/** Poupança de dados ligada ou rede lenta: não pré-carrega o vídeo seguinte. */
+const saveData = () => { try { const c = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection; return !!c?.saveData || /(^|-)2g|3g/.test(c?.effectiveType ?? ''); } catch { return false; } };
+type Slide = { kind: 'poster'; key: string; p: Poster } | { kind: 'video'; key: string; v: ReelItem };
+const POSTER_MS = 6500;
+
+export function AdStage({ posters, videos }: { posters: Poster[]; videos: ReelItem[] }) {
+  // Vídeos que não carregaram (sem rede, ficheiro em falta): saem do carrossel e voltam a ser
+  // tentados daqui a 30 s — nunca um ciclo de pedidos falhados.
+  const [bad, setBad] = useState<Record<string, true>>({});
+  useEffect(() => {
+    if (!Object.keys(bad).length) return;
+    const t = window.setTimeout(() => setBad({}), 30_000);
+    return () => window.clearTimeout(t);
+  }, [bad]);
+  const slides = useMemo<Slide[]>(() => [
+    ...posters.map((p) => ({ kind: 'poster' as const, key: `p:${p.id}`, p })),
+    ...videos.filter((v) => !!v.video && !bad[v.id]).map((v) => ({ kind: 'video' as const, key: `v:${v.id}`, v })),
+  ], [posters, videos, bad]);
+  const n = slides.length;
+  const [i, setI] = useState(0);
+  const [prog, setProg] = useState(0);
+  const [hold, setHold] = useState(false);
+  const [visible, setVisible] = useState(true);
+  const box = useRef<HTMLElement | null>(null);
+  const touch = useRef<number | null>(null);
+  const spent = useRef(0); // tempo já mostrado do cartaz atual (não volta a 0 ao pausar)
+  const idx = n ? i % n : 0;
+  const cur = slides[idx];
+  const go = useCallback((k: number) => { spent.current = 0; setProg(0); setI(((k % n) + n) % n); }, [n]);
+  const next = useCallback(() => go(idx + 1), [go, idx]);
+
+  // Fora de vista: pára (poupa dados e bateria).
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver((es) => setVisible(es.some((e) => e.isIntersecting)), { threshold: 0.2 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  // Cartaz: avança sozinho ao fim de POSTER_MS (com barra de progresso). Vídeo: avança quando termina.
+  useEffect(() => {
+    if (!cur || cur.kind !== 'poster' || n < 2 || hold || !visible || still()) return;
+    let raf = 0; let last = performance.now();
+    const tick = (t: number) => {
+      if (!document.hidden) spent.current += t - last;
+      last = t;
+      const p = Math.min(1, spent.current / POSTER_MS);
+      setProg(p);
+      if (p >= 1) { next(); return; }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [cur, n, hold, visible, next]);
+
+  // «#/tutorial»: vai ao 1.º vídeo e mostra-o.
+  useEffect(() => {
+    const first = slides.findIndex((s) => s.kind === 'video');
+    const focus = () => {
+      if (Date.now() - tutorialAt > 5000 || first < 0) return;
+      tutorialAt = 0;
+      go(first);
+      box.current?.scrollIntoView({ behavior: still() ? 'auto' : 'smooth', block: 'center' });
+    };
+    focus();
+    window.addEventListener('kv:tutorial', focus);
+    return () => window.removeEventListener('kv:tutorial', focus);
+  }, [slides, go]);
+
+  if (!n || !cur) return null;
+  // Próximo vídeo: pré-carrega enquanto o anúncio atual está no ecrã (sem esperas ao trocar).
+  const after = slides[(idx + 1) % n];
+  return (
+    <section ref={box} id="kv-tutorial" className="kv-stage" aria-roledescription="carrossel" aria-label="Publicidade"
+      onPointerEnter={(e) => { if (e.pointerType === 'mouse') setHold(true); }} onPointerLeave={(e) => { if (e.pointerType === 'mouse') setHold(false); }}
+      onTouchStart={(e) => { touch.current = e.touches[0].clientX; }}
+      onTouchEnd={(e) => { const s = touch.current; touch.current = null; if (s == null) return; const d = e.changedTouches[0].clientX - s; if (Math.abs(d) > 50) go(idx + (d < 0 ? 1 : -1)); }}>
+      <div className="kv-stage-view">
+        {slides.map((s, k) => s.kind === 'poster' ? (
+          <div key={s.key} className={`kv-stage-it${k === idx ? ' on' : ''}`} aria-hidden={k !== idx}>
+            {s.p.image ? <img className="kv-promo-blur" src={s.p.image} alt="" aria-hidden="true" loading="lazy" /> : null}
+            <PosterCard p={s.p} tabIndex={k === idx ? 0 : -1} />
+          </div>
+        ) : k === idx ? (
+          <div key={s.key} className="kv-stage-it on">
+            <AdReel items={[s.v]} variant="banner" eyebrow="Publicidade · LPS Kwanza" embedded
+              onEnded={n > 1 ? next : undefined} onProgress={setProg}
+              onFailed={() => setBad((b) => ({ ...b, [s.v.id]: true }))} />
+          </div>
+        ) : null)}
+        {after?.kind === 'video' && after.key !== cur.key && prog > 0.6 && !saveData() ? <video className="kv-stage-pre" src={after.v.video} preload="auto" muted playsInline aria-hidden="true" tabIndex={-1} /> : null}
+      </div>
+      {n > 1 ? (
+        <>
+          <div className="kv-stage-bars" role="group" aria-label="Anúncios">
+            {slides.map((s, k) => (
+              <button key={s.key} type="button" aria-current={k === idx ? 'true' : undefined} className={s.kind === 'video' ? 'is-video' : undefined}
+                aria-label={`Anúncio ${k + 1} de ${n}${s.kind === 'video' ? ' (vídeo)' : ''}`} onClick={() => go(k)}>
+                <b style={{ transform: `scaleX(${k < idx ? 1 : k === idx ? prog : 0})` }} />
+              </button>
+            ))}
+          </div>
+          <button type="button" className="kv-arrow l" onClick={() => go(idx - 1)} aria-label="Anterior"><I d={P.back} size={20} /></button>
+          <button type="button" className="kv-arrow r" onClick={() => go(idx + 1)} aria-label="Seguinte"><I d={P.next} size={20} /></button>
+        </>
+      ) : null}
     </section>
   );
 }

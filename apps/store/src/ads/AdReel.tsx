@@ -8,7 +8,10 @@ import './adreel.css';
  *    transição suave; barras de progresso no topo, como as «stories».
  *  • Qualidade original: o ficheiro é o que foi carregado (vai tal e qual para o
  *    Cloudflare R2, sem recompressão) e o <video> mostra-o à resolução nativa.
- *  • Ocupa o ecrã todo: quando o formato do vídeo é parecido com o do ecrã, enche
+ *  • Faixa da loja (banner): painel de texto à esquerda e vídeo à direita — o texto
+ *    NUNCA tapa o vídeo; o vídeo aparece sempre inteiro (sem cortes), com contador,
+ *    segmentos de progresso clicáveis e controlos discretos.
+ *  • Ecrã do cliente (screen): ocupa o ecrã todo: quando o formato do vídeo é parecido com o do ecrã, enche
  *    (cover); quando é muito diferente (ex.: vídeo vertical de telemóvel num ecrã
  *    largo), o vídeo aparece inteiro e o resto do ecrã é preenchido com uma versão
  *    desfocada do próprio vídeo — nada fica cortado nem com barras pretas.
@@ -28,15 +31,24 @@ type Variant = 'banner' | 'screen';
 
 const reducedMotion = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
 
-export function AdReel({ items, variant = 'banner', eyebrow = 'Publicidade', id, labelledBy }: {
+export function AdReel({ items, variant = 'banner', eyebrow = 'Publicidade', id, labelledBy, onEnded, onProgress, embedded, onFailed }: {
   items: ReelItem[];
   variant?: Variant;
   eyebrow?: string;
   id?: string;
   labelledBy?: string;
+  /** Dentro de outro carrossel: no fim do (único) vídeo avisa em vez de repetir. */
+  onEnded?(): void;
+  /** Progresso do vídeo atual (0–1), ~10×/s — para a barra do carrossel exterior. */
+  onProgress?(p: number): void;
+  /** Ocupa a caixa do carrossel exterior (sem cantos nem sombra próprios). */
+  embedded?: boolean;
+  /** Dentro de outro carrossel: o (único) vídeo não carregou — o exterior salta-o. */
+  onFailed?(): void;
 }) {
   const list = useMemo(() => items.filter((i) => !!i.video), [items]);
   const box = useRef<HTMLElement | null>(null);
+  const media = useRef<HTMLDivElement | null>(null);
   const vids = [useRef<HTMLVideoElement | null>(null), useRef<HTMLVideoElement | null>(null)];
   const amb = useRef<HTMLCanvasElement | null>(null);
   const [layer, setLayer] = useState(0); // camada visível (0 | 1)
@@ -60,7 +72,7 @@ export function AdReel({ items, variant = 'banner', eyebrow = 'Publicidade', id,
   // Encher ou mostrar inteiro (com fundo desfocado), conforme o formato do vídeo e da caixa.
   const decideFit = useCallback(() => {
     const v = active();
-    const b = box.current;
+    const b = media.current ?? box.current;
     if (!v || !b || !v.videoWidth) return;
     const rv = v.videoWidth / v.videoHeight;
     const rb = b.clientWidth / Math.max(1, b.clientHeight);
@@ -115,11 +127,15 @@ export function AdReel({ items, variant = 'banner', eyebrow = 'Publicidade', id,
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nextIdx, layer, n]);
 
-  const advance = useCallback(() => {
-    if (n < 2) { const v = active(); if (v) { v.currentTime = 0; void v.play().catch(() => undefined); } return; }
+  const advance = useCallback((target?: number) => {
+    if (n < 2) {
+      if (onEnded && typeof target !== 'number') { onEnded(); return; }
+      const v = active(); if (v) { v.currentTime = 0; void v.play().catch(() => undefined); } return;
+    }
+    if (typeof target === 'number' && target === idx) return;
     // Salta os que falharam (ficheiro em falta / formato não suportado).
     const bad = failedRef.current;
-    let k = (idx + 1) % n, guard = 0;
+    let k = typeof target === 'number' ? ((target % n) + n) % n : (idx + 1) % n, guard = 0;
     while (bad[list[k].id] && guard++ < n) k = (k + 1) % n;
     if (bad[list[k].id]) {
       // Todos falharam (sem rede, R2 em baixo…): não insiste em ciclo — tenta de novo daqui a 30 s.
@@ -140,7 +156,7 @@ export function AdReel({ items, variant = 'banner', eyebrow = 'Publicidade', id,
     if (!s || s.readyState >= 2) swap();
     else { s.addEventListener('loadeddata', swap, { once: true }); window.setTimeout(swap, 5000); }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [idx, n, failed, list, layer]);
+  }, [idx, n, failed, list, layer, onEnded]);
 
   // Barra de progresso + fundo desfocado (amostra pequena do frame, ~6 por segundo).
   useEffect(() => {
@@ -149,7 +165,7 @@ export function AdReel({ items, variant = 'banner', eyebrow = 'Publicidade', id,
     const ctx = amb.current?.getContext('2d', { alpha: false });
     const tick = (t: number) => {
       const v = active();
-      if (v && v.duration && t - lastBar > 100) { lastBar = t; setProgress(Math.min(1, v.currentTime / v.duration)); } // ~10×/s chega
+      if (v && v.duration && t - lastBar > 100) { lastBar = t; const pr = Math.min(1, v.currentTime / v.duration); setProgress(pr); onProgress?.(pr); } // ~10×/s chega
       if (ctx && v && v.readyState >= 2 && t - lastAmb > 160) { lastAmb = t; try { ctx.drawImage(v, 0, 0, 48, 27); } catch { /* frame indisponível */ } }
       raf = requestAnimationFrame(tick);
     };
@@ -171,12 +187,12 @@ export function AdReel({ items, variant = 'banner', eyebrow = 'Publicidade', id,
     if (!it) return;
     failedRef.current = { ...failedRef.current, [it.id]: true };
     setFailed(failedRef.current);
+    if (n < 2 && onFailed && k === layer) { onFailed(); return; }
     if (k === layer) advance();
   };
 
-  return (
-    <section ref={box} id={id} className={`adr adr-${variant} fit-${fit}${paused ? ' is-paused' : ''}`}
-      aria-roledescription="carrossel" aria-label={labelledBy ? undefined : eyebrow} aria-labelledby={labelledBy}>
+  const videos = (
+    <>
       <canvas ref={amb} className="adr-amb" width={48} height={27} aria-hidden="true" />
       {[0, 1].map((k) => (
         <video key={k} ref={vids[k]} className={`adr-v${k === layer ? ' on' : ''}`}
@@ -185,38 +201,69 @@ export function AdReel({ items, variant = 'banner', eyebrow = 'Publicidade', id,
           onLoadedMetadata={k === layer ? decideFit : undefined}
           onPlaying={k === layer ? decideFit : undefined}
           onCanPlay={k === layer ? (e) => { const v = e.currentTarget; if (shouldPlay && v.paused) { v.muted = muted; void v.play().catch(() => undefined); } } : undefined}
-          onEnded={k === layer ? advance : undefined}
+          onEnded={k === layer ? () => advance() : undefined}
           onError={onErr(k)}
           aria-hidden={k !== layer} tabIndex={-1} />
       ))}
-      <div className="adr-shade" aria-hidden="true" />
+    </>
+  );
+  const live = <span className="adr-live" aria-live="polite">{cur?.title ? `A mostrar: ${cur.title}` : ''}</span>;
+  const pad = (x: number) => String(x).padStart(2, '0');
 
+  if (variant === 'banner') {
+    return (
+      <section ref={box} id={id} className={`adr adr-banner${embedded ? ' adr-embedded' : ''}${paused ? ' is-paused' : ''}`}
+        aria-roledescription="carrossel" aria-label={labelledBy ? undefined : eyebrow} aria-labelledby={labelledBy}>
+        <div className="adr-panel">
+          <div className="adr-top">
+            <span className="adr-eye">{eyebrow}</span>
+            {n > 1 ? <span className="adr-count" aria-hidden="true"><b>{pad((idx % n) + 1)}</b> / {pad(n)}</span> : null}
+          </div>
+          <div className="adr-body" key={cur?.id}>
+            {cur?.title ? <h2>{cur.title}</h2> : null}
+            {cur?.subtitle ? <p>{cur.subtitle}</p> : null}
+            {cur?.cta && cur.onCta ? <button type="button" className="adr-cta" onClick={cur.onCta}>{cur.cta}<ArrowIc /></button> : null}
+          </div>
+          <div className="adr-foot">
+            {n > 1 ? (
+              <div className="adr-segs" role="tablist" aria-label="Vídeos">
+                {list.map((it, k) => (
+                  <button key={it.id} type="button" role="tab" aria-selected={k === idx} aria-label={`Vídeo ${k + 1}${it.title ? `: ${it.title}` : ''}`}
+                    className="adr-seg" onClick={() => advance(k)}>
+                    <b style={{ transform: `scaleX(${k < idx ? 1 : k === idx ? progress : 0})` }} />
+                  </button>
+                ))}
+              </div>
+            ) : <span />}
+            <div className="adr-tools">
+              <button type="button" className="adr-tool" onClick={() => setMuted((m) => !m)} aria-pressed={!muted} aria-label={muted ? 'Ligar o som' : 'Tirar o som'}>
+                {muted ? <SoundOff /> : <SoundOn />}
+              </button>
+              <button type="button" className="adr-tool" onClick={() => setPaused((p) => !p)} aria-pressed={paused} aria-label={paused ? 'Continuar' : 'Pausar'}>
+                {paused ? <PlayIc /> : <PauseIc />}
+              </button>
+              {n > 1 ? <button type="button" className="adr-tool" onClick={() => advance()} aria-label="Vídeo seguinte"><NextIc /></button> : null}
+            </div>
+          </div>
+        </div>
+        <div ref={media} className={`adr-media fit-${fit}`}>{videos}</div>
+        {live}
+      </section>
+    );
+  }
+
+  return (
+    <section ref={box} id={id} className={`adr adr-screen fit-${fit}`}
+      aria-roledescription="carrossel" aria-label={labelledBy ? undefined : eyebrow} aria-labelledby={labelledBy}>
+      {videos}
+      <div className="adr-shade" aria-hidden="true" />
       {n > 1 ? (
         <div className="adr-bars" aria-hidden="true">
           {list.map((it, k) => <i key={it.id}><b style={{ transform: `scaleX(${k < idx ? 1 : k === idx ? progress : 0})` }} /></i>)}
         </div>
       ) : null}
-
-      {variant === 'banner' ? (
-        <>
-          <div className="adr-copy">
-            <span className="adr-eye"><i aria-hidden="true" />{eyebrow}</span>
-            {cur?.title ? <h2>{cur.title}</h2> : null}
-            {cur?.subtitle ? <p>{cur.subtitle}</p> : null}
-            {cur?.cta && cur.onCta ? <button type="button" className="adr-cta" onClick={cur.onCta}>{cur.cta} <span aria-hidden="true">→</span></button> : null}
-          </div>
-          <div className="adr-tools">
-            <button type="button" className="adr-tool" onClick={() => setMuted((m) => !m)} aria-pressed={!muted} aria-label={muted ? 'Ligar o som' : 'Tirar o som'}>
-              {muted ? <SoundOff /> : <SoundOn />}
-            </button>
-            <button type="button" className="adr-tool" onClick={() => setPaused((p) => !p)} aria-pressed={paused} aria-label={paused ? 'Continuar' : 'Pausar'}>
-              {paused ? <PlayIc /> : <PauseIc />}
-            </button>
-            {n > 1 ? <button type="button" className="adr-tool" onClick={advance} aria-label="Vídeo seguinte"><NextIc /></button> : null}
-          </div>
-        </>
-      ) : (cur?.title ? <div className="adr-lower"><b>{cur.title}</b>{cur.subtitle ? <span>{cur.subtitle}</span> : null}</div> : null)}
-      <span className="adr-live" aria-live="polite" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{cur?.title ? `A mostrar: ${cur.title}` : ''}</span>
+      {cur?.title ? <div className="adr-lower"><b>{cur.title}</b>{cur.subtitle ? <span>{cur.subtitle}</span> : null}</div> : null}
+      {live}
     </section>
   );
 }
@@ -227,3 +274,4 @@ const SoundOn = () => <Svg><path d="M11 5 6 9H3v6h3l5 4z" /><path d="M15.5 8.5a5
 const PauseIc = () => <Svg><path d="M8 5v14M16 5v14" /></Svg>;
 const PlayIc = () => <Svg><path d="M7 5v14l12-7z" fill="currentColor" /></Svg>;
 const NextIc = () => <Svg><path d="M5 5v14l10-7zM19 5v14" /></Svg>;
+const ArrowIc = () => <Svg><path d="M5 12h14M13 6l6 6-6 6" /></Svg>;

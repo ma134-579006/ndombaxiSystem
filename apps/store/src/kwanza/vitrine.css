@@ -670,3 +670,46 @@
 
 /* Publicidade em vídeo (carrossel) */
 .kv-reel { margin: clamp(18px, 3vw, 34px) 0; }
+
+/* ═══ Publicidade: um só carrossel (cartazes → vídeos → repete) ═══ */
+.kv-stage { position: relative; margin: clamp(14px, 2.4vw, 26px) 0; border-radius: var(--kv-r); overflow: hidden; isolation: isolate;
+  background: #0a1030; box-shadow: 0 22px 44px -30px rgba(2, 6, 23, .6), 0 0 0 1px rgba(15, 23, 42, .06); }
+.kv-stage-view { position: relative; height: clamp(300px, 36vw, 480px); }
+.kv-stage-it { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .7s var(--kv-ease), visibility 0s linear .7s; }
+.kv-stage-it.on { opacity: 1; visibility: visible; transition: opacity .7s var(--kv-ease), visibility 0s; z-index: 1; }
+.kv-stage-it .kv-poster { height: 100%; padding-top: 28px; }
+.kv-stage-pre { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.kv-stage .adr-embedded { height: 100%; border-radius: 0; box-shadow: none; }
+.kv-stage .adr-embedded .adr-panel { padding-top: clamp(34px, 3.6vw, 46px); }
+
+/* Barras de progresso (uma por anúncio; as dos vídeos têm a cor da marca) */
+.kv-stage-bars { position: absolute; z-index: 5; top: 0; left: 0; right: 0; display: flex; gap: 6px; padding: 12px clamp(14px, 2.2vw, 24px) 0; }
+.kv-stage-bars button { position: relative; flex: 1; height: 16px; padding: 0; border: 0; background: none; cursor: pointer; }
+.kv-stage-bars button::after { content: ''; position: absolute; left: 0; right: 0; top: 2px; height: 3px; border-radius: 3px; background: rgba(255, 255, 255, .3); }
+.kv-stage-bars button:hover::after { background: rgba(255, 255, 255, .5); }
+.kv-stage-bars b { position: absolute; z-index: 1; left: 0; right: 0; top: 2px; height: 3px; border-radius: 3px; background: #fff; transform-origin: left; }
+.kv-stage-bars .is-video b { background: var(--kv-gold); }
+.kv-stage-bars button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; border-radius: 4px; }
+/* Setas: par compacto no canto inferior direito (nunca por cima do texto) */
+.kv-stage .kv-arrow { z-index: 5; top: auto; bottom: 16px; margin-top: 0; width: 40px; height: 40px; opacity: 0; transition: opacity .2s, background .2s;
+  background: rgba(7, 13, 52, .55); border: 1px solid rgba(255, 255, 255, .2); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.kv-stage .kv-arrow.l { left: auto; right: 64px; }
+.kv-stage .kv-arrow.r { right: 16px; }
+.kv-stage:hover .kv-arrow, .kv-stage .kv-arrow:focus-visible { opacity: 1; }
+@media (hover: none) { .kv-stage .kv-arrow { opacity: .9; } }
+@media (max-width: 760px) {
+  /* Altura fixa (sem saltos ao trocar): vídeo em cima, texto em baixo */
+  .kv-stage-view { height: clamp(560px, 165vw, 720px); }
+  .kv-stage .adr-embedded { grid-template-rows: minmax(0, 1fr) auto; }
+  .kv-stage .adr-embedded .adr-media { aspect-ratio: auto; max-height: none; }
+  .kv-stage .adr-embedded .adr-panel { padding: 14px 20px 20px; }
+  .kv-stage .adr-embedded .adr-body { padding: 8px 0 0; }
+  .kv-stage .adr-embedded .adr-body h2 { font-size: 22px; }
+  .kv-stage .adr-embedded .adr-body p { margin-top: 6px; }
+  .kv-stage .adr-embedded .adr-cta { margin-top: 14px; height: 44px; }
+  /* Som / pausa: sobre o vídeo, canto superior direito */
+  .kv-stage .adr-embedded .adr-panel { position: static; }
+  .kv-stage .adr-embedded .adr-foot { position: absolute; z-index: 4; top: 26px; right: 12px; }
+  .kv-stage-it .kv-poster { flex-direction: column; justify-content: center; padding: 40px 22px 24px; }
+}
+@media (prefers-reduced-motion: reduce) { .kv-stage-it, .kv-stage-it.on { transition: none; } }

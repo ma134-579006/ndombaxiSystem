@@ -15,7 +15,7 @@ import { VerifyProgress, type VerifyState } from './VerifyProgress';
 import { Claims, ProductSocial } from './Trust';
 import { CodeBox, TwoFaCard, codeAsk, leftText, useNow, type CodeAsk } from './Security';
 import { CartDrawer, Checkout, ORDER_LABEL, Orders, cart, useCart } from './Shop';
-import { askTutorialFocus, VideoAds, CatStrip, HeroSearch, HowItWorks, KwLogo, LensButton, type LensResult, PHOTOS, PassField, SaveButton, Skeleton, useSaved, PageTools, PosterCard, PromoCarousel, SecHead, Shops, ThemeButton, useTheme, type HeroSlide, type Poster } from './Vitrine';
+import { askTutorialFocus, AdStage, CatStrip, HeroSearch, HowItWorks, KwLogo, LensButton, type LensResult, PHOTOS, PassField, SaveButton, Skeleton, useSaved, PageTools, PosterCard, SecHead, Shops, ThemeButton, useTheme, type HeroSlide, type Poster } from './Vitrine';
 import { banners as loadBanners, platformAds as loadPlatformAds, KW_PROVINCES, kw, type PlatformAd, session, shareLink, type Affiliation, type Associate, type Dashboard, type KBanner, type Listing, type PayoutAccount } from './api';
 
 /* LPS Kwanza — marketplace de associados com a estrutura do Kikolo Online (cabeçalho por cima
@@ -542,8 +542,8 @@ function Home({ products, cats, own, ads, adGo, go, card, buyer, onType, lens }:
   return (
     <div className="kk-wrap kv-page">
       <HeroSearch slides={hero.length ? hero : PHOTOS} cats={cats.map(([n]) => n)} popular={cats.slice(0, 5).map(([n]) => n)} onSearch={(q, cat) => go({ n: 'search', s: { q, cat } })} onType={onType} lens={lens} />
-      <PromoCarousel posters={posters} />
-      {reel.length ? <VideoAds items={reel} /> : null}
+      {/* Publicidade: cartazes e vídeos num só carrossel (imagens → vídeos → repete) */}
+      <AdStage posters={posters} videos={reel} />
       {deal ? <DealOfDay p={deal} left={[hh, mm, ss]} onOpen={() => { const [c, pc, a] = deal.code.split('::'); go({ n: 'product', c, p: pc, a }); }} onMore={() => go({ n: 'search', s: { q: '', promo: true } })} /> : null}
       <section className="kv-sec kw-reveal"><SecHead icon={P.grid} title="Categorias" sub="Por área de interesse" more={all} /><CatStrip items={catItems} onPick={pickCat} /></section>
       {products === null ? <Skeleton /> : !list.length ? <div className="kk-empty">Ainda sem produtos no marketplace</div> : (
