@@ -110,13 +110,39 @@ export function AdReel({ items, variant = 'banner', eyebrow = 'Publicidade', id,
   }, [list.map((i) => i.video).join('|')]);
 
   // Toca / pausa a camada ativa.
+  // Telemóveis e navegadores antigos só deixam tocar sozinho um vídeo SEM SOM e «inline» — e exigem
+  // os ATRIBUTOS no HTML (o React só muda a propriedade `muted`). Se mesmo assim o navegador bloquear
+  // (poupança de bateria/dados), o vídeo arranca no 1.º toque/tecla em qualquer sítio — sem botão.
+  const shouldPlayRef = useRef(shouldPlay);
+  shouldPlayRef.current = shouldPlay;
+  const tryPlay = useCallback((v: HTMLVideoElement | null) => {
+    if (!v || !shouldPlayRef.current) return;
+    v.muted = muted;
+    const p = v.play();
+    if (!p || typeof p.catch !== 'function') return;
+    p.catch(() => {
+      // Bloqueado com som → tenta sem som; bloqueado mesmo sem som → espera pelo 1.º gesto.
+      v.muted = true; setMuted(true);
+      const again = v.play();
+      if (again && typeof again.catch === 'function') again.catch(() => {
+        const go = () => { ['pointerdown', 'touchstart', 'keydown'].forEach((e) => document.removeEventListener(e, go, true)); if (shouldPlayRef.current) void v.play().catch(() => undefined); };
+        ['pointerdown', 'touchstart', 'keydown'].forEach((e) => document.addEventListener(e, go, { capture: true, passive: true }));
+      });
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [muted]);
   useEffect(() => {
     const v = active();
     if (!v) return;
-    if (shouldPlay) { v.muted = muted; void v.play().catch(() => { v.muted = true; setMuted(true); void v.play().catch(() => undefined); }); }
+    if (shouldPlay) tryPlay(v);
     else v.pause();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shouldPlay, layer, idx, muted]);
+  const inlineMuted = useCallback((el: HTMLVideoElement | null) => {
+    if (!el) return;
+    el.setAttribute('muted', ''); el.setAttribute('playsinline', ''); el.setAttribute('webkit-playsinline', '');
+    el.defaultMuted = true;
+  }, []);
 
   // Prepara o próximo vídeo na camada escondida.
   useEffect(() => {
@@ -195,12 +221,14 @@ export function AdReel({ items, variant = 'banner', eyebrow = 'Publicidade', id,
     <>
       <canvas ref={amb} className="adr-amb" width={48} height={27} aria-hidden="true" />
       {[0, 1].map((k) => (
-        <video key={k} ref={vids[k]} className={`adr-v${k === layer ? ' on' : ''}`}
+        <video key={k} ref={(el) => { vids[k].current = el; inlineMuted(el); }} className={`adr-v${k === layer ? ' on' : ''}`}
           width={1280} height={720} muted={muted || k !== layer} playsInline disablePictureInPicture
           preload={k === layer ? 'auto' : 'metadata'}
           onLoadedMetadata={k === layer ? decideFit : undefined}
           onPlaying={k === layer ? decideFit : undefined}
-          onCanPlay={k === layer ? (e) => { const v = e.currentTarget; if (shouldPlay && v.paused) { v.muted = muted; void v.play().catch(() => undefined); } } : undefined}
+          autoPlay={k === layer && shouldPlay}
+          onLoadedData={k === layer ? (e) => { if (e.currentTarget.paused) tryPlay(e.currentTarget); } : undefined}
+          onCanPlay={k === layer ? (e) => { if (e.currentTarget.paused) tryPlay(e.currentTarget); } : undefined}
           onEnded={k === layer ? () => advance() : undefined}
           onError={onErr(k)}
           aria-hidden={k !== layer} tabIndex={-1} />
