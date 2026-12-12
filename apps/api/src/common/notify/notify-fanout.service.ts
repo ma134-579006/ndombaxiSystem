@@ -61,7 +61,7 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
 
   async nudgeMissingPhones(): Promise<number> {
     if (!(await this.mail.isEnabled())) return 0;
-    const companies = await this.prisma.company.findMany({ where: { status: { notIn: ['SUSPENDED', 'CANCELLED'] } }, select: { schemaName: true, name: true }, take: 1000 });
+    const companies = await this.prisma.company.findMany({ where: { status: { notIn: ['SUSPENDED', 'CANCELLED'] } }, select: { schemaName: true, name: true } });
     let sent = 0;
     for (const c of companies) {
       try { assertValidSchemaName(c.schemaName); } catch { continue; }
@@ -72,14 +72,21 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
           AND (phone_nudged_at IS NULL OR phone_nudged_at < now() - interval '3 days')
         LIMIT 200`)).catch(() => [] as { id: string; name: string; email: string }[]);
       for (const u of rows) {
+        // Reserva atómica: com várias réplicas da API só uma envia este lembrete.
+        const claimed = await this.prisma.runInTenant(c.schemaName, (tx) => tx.$executeRaw(Prisma.sql`UPDATE users SET phone_nudged_at = now()
+          WHERE id = ${u.id}::uuid AND (phone_nudged_at IS NULL OR phone_nudged_at < now() - interval '3 days')`)).catch(() => 0);
+        if (!claimed) continue;
         const link = `${PANEL_URL}/?s=profile&telemovel=1`;
         const text = `Olá ${u.name},\n\nFalta o seu número de telemóvel na conta da ${c.name} no LPS Vendas — é obrigatório.\n\n` +
           `Com ele recebe os avisos por WhatsApp, recupera a senha ou o PIN e pode entrar com o número.\n\n` +
           `Adicione-o agora (1 minuto): ${link}\n\n— ${c.name} · LPS Vendas`;
         const ok = await this.mail.send(u.email, `${c.name}: adicione o seu número de telemóvel`, text).then(() => true, () => false);
-        if (!ok) continue;
+        if (!ok) {
+          // Falhou: liberta a reserva para tentar na próxima volta.
+          await this.prisma.runInTenant(c.schemaName, (tx) => tx.$executeRaw(Prisma.sql`UPDATE users SET phone_nudged_at = NULL WHERE id = ${u.id}::uuid`)).catch(() => undefined);
+          continue;
+        }
         sent++;
-        await this.prisma.runInTenant(c.schemaName, (tx) => tx.$executeRaw(Prisma.sql`UPDATE users SET phone_nudged_at = now() WHERE id = ${u.id}::uuid`)).catch(() => undefined);
       }
     }
     if (sent) this.log.log(`Lembrete de telemóvel enviado a ${sent} utilizador(es).`);

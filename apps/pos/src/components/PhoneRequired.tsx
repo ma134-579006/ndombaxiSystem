@@ -7,13 +7,12 @@ const LATER_MS = 60 * 60_000; // «Mais tarde» volta a perguntar ao fim de 1 ho
 
 /**
  * TELEMÓVEL OBRIGATÓRIO na caixa: quem ainda não tem número vê este pedido ao entrar (e de hora a
- * hora se escolher «Mais tarde») até o guardar. Confirma-se com o PIN da caixa — os operadores
- * podem não ter senha do painel. O número serve para avisos por WhatsApp, recuperar o PIN e entrar.
+ * hora se escolher «Mais tarde») até o guardar. Só aparece a quem ainda não tem número, por isso
+ * basta a sessão (mudar um número já guardado pede confirmação, no perfil). O número serve para avisos por WhatsApp, recuperar o PIN e entrar.
  */
 export function PhoneRequired() {
   const [need, setNeed] = useState(false);
   const [phone, setPhone] = useState('');
-  const [pin, setPin] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [ok, setOk] = useState(false);
@@ -41,10 +40,9 @@ export function PhoneRequired() {
     setErr(null);
     const p = aoPhone(phone);
     if (!p) { setErr('Escreva um telemóvel de 9 dígitos (ex.: 923 456 789).'); return; }
-    if (!/^\d{4,8}$/.test(pin)) { setErr('Confirme com o seu PIN da caixa.'); return; }
     setBusy(true);
     try {
-      await api.preferences.setNotify({ phone: p, password: pin });
+      await api.preferences.setNotify({ phone: p });
       setOk(true);
       window.setTimeout(() => setNeed(false), 1200);
     } catch (e) { setErr(e instanceof ApiError ? e.message : 'Não foi possível guardar.'); }
@@ -62,10 +60,8 @@ export function PhoneRequired() {
         <>
           {err ? <div className="phone-req-err" role="alert">{err}</div> : null}
           <label htmlFor="phone-req-n">Telemóvel / WhatsApp (9 dígitos)</label>
-          <input id="phone-req-n" type="tel" inputMode="tel" autoComplete="tel-national" placeholder="923 456 789" value={phone} onChange={(e) => setPhone(e.target.value)} />
-          <label htmlFor="phone-req-p">PIN da caixa (para confirmar)</label>
-          <input id="phone-req-p" type="password" inputMode="numeric" autoComplete="off" maxLength={8} value={pin}
-            onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} onKeyDown={(e) => { if (e.key === 'Enter') void save(); }} />
+          <input id="phone-req-n" type="tel" inputMode="tel" autoComplete="tel-national" placeholder="923 456 789" value={phone}
+            onChange={(e) => setPhone(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void save(); }} />
           <div className="phone-req-actions">
             <button type="button" className="phone-req-later" onClick={later}>Mais tarde</button>
             <button type="button" className="phone-req-save" onClick={() => void save()} disabled={busy}>{busy ? 'A guardar…' : 'Guardar'}</button>

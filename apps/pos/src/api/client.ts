@@ -376,7 +376,7 @@ export const api = {
       request<{ theme: string }>('PATCH', '/auth/me/preferences', { theme }),
     /** Telemóvel (obrigatório) e canais de aviso do próprio utilizador. */
     notify: () => request<{ supported: boolean; phone: string | null }>('GET', '/auth/me/notify'),
-    setNotify: (dto: { phone: string; password: string }) => request<{ supported: boolean; phone: string | null }>('PATCH', '/auth/me/notify', dto),
+    setNotify: (dto: { phone: string; password?: string }) => request<{ supported: boolean; phone: string | null }>('PATCH', '/auth/me/notify', dto),
   },
 
   /** Página/pesquisa do catálogo (q: código/barras exatos, nome, marca). Nunca a lista inteira. */

@@ -42,6 +42,9 @@ if (tok) {
   check('perfil não deixa apagar o telemóvel', s1.status === 400, String(s1.body?.message ?? s1.status));
   const s2 = await call('PATCH', '/auth/me/notify', { token: tok, body: { phone: '812345678', password: 'Senha!Forte2026' } });
   check('perfil recusa número que não começa por 9', s2.status === 400, String(s2.body?.message ?? s2.status));
+  const alt = '9' + String(Date.now()).slice(-8);
+  const s3 = await call('PATCH', '/auth/me/notify', { token: tok, body: { phone: alt } });
+  check('mudar o telemóvel sem senha é recusado', s3.status === 403, String(s3.body?.message ?? s3.status));
 }
 // 6) utilizador antigo (sem telemóvel) da empresa de teste: login com e-mail continua a funcionar
 const a = await call('POST', '/auth/login', { body: { email: 'admin@grupo-kwanza.qa.test', password: PASS } });

@@ -227,8 +227,10 @@ export class AuthService {
       const cur = aoPhone((await this.getMyNotify(user)).phone) ?? '';
       // Aceita a senha OU o PIN da caixa (quem entra por Google/Facebook pode não ter senha local).
       const secret = p.password ?? '';
-      const ok = (await this.verifyPassword(user, secret)).ok || (/^\d{6}$/.test(secret) && (await this.verifyPin(user, secret)).ok);
-      if (t !== cur && !ok) {
+      // 1.ª vez (sem número guardado): basta a sessão — contas sociais sem senha/PIN também o conseguem pôr.
+      const needsProof = !!cur && t !== cur;
+      const ok = !needsProof || (await this.verifyPassword(user, secret)).ok || (/^\d{4,8}$/.test(secret) && (await this.verifyPin(user, secret)).ok);
+      if (!ok) {
         throw new ForbiddenException('Confirme com a sua senha atual (ou o PIN da caixa) para mudar o telemóvel.');
       }
       sets.push(Prisma.sql`phone = ${t}`);
@@ -515,9 +517,14 @@ export class AuthService {
       if (!c) throw notFound();
       companies = [c];
     } else {
-      const all = await this.prisma.company.findMany({ where: { status: { notIn: ['SUSPENDED', 'CANCELLED'] } }, take: 500 });
-      const hits = await this.tenantUsers.schemasWithPhone(all.map((c) => c.schemaName), phone).catch(() => new Set<string>());
-      companies = all.filter((c) => hits.has(c.schemaName));
+      // Todas as empresas ativas, em lotes de 200 (uma query por lote, sem teto de empresas).
+      const all = await this.prisma.company.findMany({ where: { status: { notIn: ['SUSPENDED', 'CANCELLED'] } }, select: { id: true, code: true, name: true, schemaName: true } });
+      const hits = new Set<string>();
+      for (let i = 0; i < all.length; i += 200) {
+        const part = await this.tenantUsers.schemasWithPhone(all.slice(i, i + 200).map((c) => c.schemaName), phone).catch(() => new Set<string>());
+        part.forEach((s) => hits.add(s));
+      }
+      companies = all.filter((c) => hits.has(c.schemaName)) as typeof companies;
     }
     if (companies.length === 0) throw notFound();
     if (companies.length > 1) {
@@ -529,7 +536,7 @@ export class AuthService {
     }
     const emails = await this.tenantUsers.emailsByPhone(companies[0].schemaName, phone);
     if (emails.length === 0) throw notFound();
-    if (emails.length > 1) throw new UnauthorizedException('Este telemóvel está em mais de uma conta desta empresa. Entre com o e-mail.');
+    if (emails.length > 1) throw notFound();
     return { email: emails[0], companyCode: companies[0].code };
   }
 
