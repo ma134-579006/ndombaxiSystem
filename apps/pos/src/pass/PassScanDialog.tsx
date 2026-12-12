@@ -58,6 +58,8 @@ export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pa
   // Último código recusado: a câmara não o reenvia em cada fotograma (poupa o limite de tentativas).
   const rejectedRef = useRef<{ code: string; at: number } | null>(null);
   const [cam, setCam] = useState(false);
+  /** Mais de uma câmara (telemóvel frente/trás): mostra o ícone «trocar câmara» sobre a imagem. */
+  const [multiCam, setMultiCam] = useState(false);
   const [facing, setFacing] = useState<'environment' | 'user'>('environment');
   const [typed, setTyped] = useState('');
   const [err, setErr] = useState<string | null>(null);
@@ -95,20 +97,46 @@ export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pa
     }
   }, [onCode]);
 
-  const startCam = useCallback(async (mode: 'environment' | 'user') => {
+  /** Câmaras do aparelho (para «trocar câmara» por deviceId) e estado que o vigia de câmaras consulta. */
+  const camsRef = useRef<string[]>([]);
+  const camIdxRef = useRef(0);
+  const blockedRef = useRef(false); // permissão recusada: não insistir sozinho
+  const okRef = useRef(false);
+  const startingRef = useRef(false); // getUserMedia em curso: o vigia de câmaras não lança outro
+  const camCountRef = useRef(0);
+  okRef.current = ok;
+
+  const startCam = useCallback(async (mode: 'environment' | 'user', deviceId?: string) => {
     setErr(null);
     stopCam();
     const req = camReq.current;
+    startingRef.current = true;
     try {
       const detect = await makePassDetector();
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: mode }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: mode } }), width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
       // Entretanto o diálogo fechou ou pediu-se outra câmara: desliga já (LED apagado, sem ciclo de leitura).
       if (req !== camReq.current || !ref.current?.open) { stream.getTracks().forEach((t) => t.stop()); return; }
+      // Com a permissão dada, a lista de câmaras já traz os deviceId (antes vinham vazios).
+      try {
+        const ids = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput').map((d) => d.deviceId).filter(Boolean);
+        if (ids.length) { camsRef.current = ids; camCountRef.current = Math.max(camCountRef.current, ids.length); setMultiCam(ids.length > 1); }
+      } catch { /* sem enumerateDevices */ }
+      if (req !== camReq.current) { stream.getTracks().forEach((t) => t.stop()); return; }
       streamRef.current = stream;
+      // Webcam desligada com a imagem aberta: fecha (o vigia de câmaras reabre outra se aparecer).
+      stream.getVideoTracks().forEach((t) => { t.onended = () => { if (streamRef.current === stream) { stopCam(); setErr('A câmara foi interrompida. Toque na imagem para a abrir de novo, ou use o leitor.'); } }; });
+      // Índice da câmara realmente aberta (para «trocar câmara» passar mesmo à outra).
+      try { const did = stream.getVideoTracks()[0]?.getSettings().deviceId; const i = did ? camsRef.current.indexOf(did) : -1; if (i >= 0) camIdxRef.current = i; } catch { /* sem getSettings */ }
       setCam(true);
-      await new Promise((r) => requestAnimationFrame(r));
-      const v = videoRef.current;
-      if (!v) return;
+      // O <video> só existe depois de o React mostrar o modo câmara: espera por ele (até ~2 s).
+      // Antes esperava-se 1 quadro só — às vezes o vídeo ainda não existia e a imagem ficava preta.
+      let v: HTMLVideoElement | null = null;
+      for (let i = 0; i < 120 && !v; i++) {
+        await new Promise((r) => window.setTimeout(r, 16)); // setTimeout: continua mesmo em 2.º plano
+        if (req !== camReq.current) return;
+        v = videoRef.current;
+      }
+      if (!v) { stopCam(); setErr('A câmara não respondeu. Feche e volte a abrir esta janela, ou use o leitor de código de barras.'); return; }
       v.srcObject = stream;
       await v.play().catch(() => undefined);
       const tick = async () => {
@@ -125,15 +153,21 @@ export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pa
     } catch (e) {
       if (req !== camReq.current) return;
       const name = (e as { name?: string } | null)?.name;
+      // Câmara escolhida já não existe (webcam desligada): tenta com qualquer outra.
+      if (deviceId && (name === 'OverconstrainedError' || name === 'NotFoundError')) { startingRef.current = false; void startCam(mode); return; }
       const noCam = name === 'NotFoundError' || name === 'OverconstrainedError';
+      if (name === 'NotAllowedError' || name === 'SecurityError') blockedRef.current = true;
       // PC sem câmara (caixa com leitor USB): sem aviso — o campo do leitor fica pronto.
       if (!(noCam && !isTouch())) {
         setErr(noCam
           ? 'Sem câmara neste aparelho — passe o pass no leitor de código de barras.'
-          : 'Não foi possível abrir a câmara. Autorize o acesso à câmara ou use o leitor de código de barras.');
+          : 'Não foi possível abrir a câmara. Autorize o acesso e toque na imagem para tentar de novo, ou use o leitor de código de barras.');
       }
       stopCam();
       if (!isTouch()) requestAnimationFrame(() => inputRef.current?.focus());
+    } finally {
+      // Só o pedido mais recente liberta a marca (um pedido substituído não a apaga ao novo).
+      if (req === camReq.current) startingRef.current = false;
     }
   }, [stopCam, submit]);
 
@@ -141,7 +175,7 @@ export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pa
     const d = ref.current;
     if (!d) return;
     if (open && !d.open) {
-      setErr(null); setTyped(''); setOk(false);
+      setErr(null); setTyped(''); setOk(false); blockedRef.current = false; startingRef.current = false;
       d.showModal();
       // Abre logo a câmara (telemóvel, tablet ou PC). O leitor USB continua a funcionar ao mesmo tempo:
       // num PC o foco fica no campo do leitor.
@@ -149,6 +183,33 @@ export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pa
       if (!isTouch()) requestAnimationFrame(() => inputRef.current?.focus());
     }
     if (!open && d.open) { stopCam(); d.close(); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  // Enquanto o leitor está aberto: se ligarem uma câmara (ex.: webcam USB), abre-a sozinha — sem botões.
+  useEffect(() => {
+    const md = typeof navigator !== 'undefined' ? navigator.mediaDevices : undefined;
+    if (!open || !md?.enumerateDevices) return;
+    let alive = true;
+    const count = async (): Promise<number> => {
+      try {
+        const ids = (await md.enumerateDevices()).filter((d) => d.kind === 'videoinput').map((d) => d.deviceId);
+        const live = streamRef.current?.getVideoTracks()[0]?.getSettings().deviceId;
+        camsRef.current = ids.filter(Boolean);
+        const at = live ? camsRef.current.indexOf(live) : -1;
+        camIdxRef.current = at >= 0 ? at : 0;
+        if (alive) setMultiCam(ids.length > 1);
+        const prev = camCountRef.current;
+        camCountRef.current = ids.length;
+        return ids.length > prev ? ids.length : 0; // só reage quando aparece uma câmara nova
+      }
+      catch { return 0; }
+    };
+    camCountRef.current = 0;
+    void count();
+    const onChange = () => { void count().then((n) => { if (alive && n > 0 && ref.current?.open && !streamRef.current && !busyRef.current && !okRef.current && !blockedRef.current && !startingRef.current) void startCam('environment'); }); };
+    md.addEventListener?.('devicechange', onChange);
+    return () => { alive = false; md.removeEventListener?.('devicechange', onChange); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -166,11 +227,29 @@ export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pa
         <button type="button" className="pass-dlg-x" aria-label="Fechar" onClick={() => ref.current?.close()}>×</button>
       </header>
 
-      <div className={`pass-stage${cam ? ' live' : ''}${ok ? ' ok' : ''}`}>
+      <div className={`pass-stage${cam ? ' live' : ''}${ok ? ' ok' : ''}`}
+        {...(!cam && !ok && err ? {
+          role: 'button', tabIndex: 0, 'aria-label': 'Tentar abrir a câmara de novo',
+          onClick: () => { if (!busyRef.current) { blockedRef.current = false; void startCam(facing); } },
+          onKeyDown: (e: React.KeyboardEvent) => { if ((e.key === 'Enter' || e.key === ' ') && !busyRef.current) { e.preventDefault(); blockedRef.current = false; void startCam(facing); } },
+        } : {})}>
         {cam ? (
           <>
             <video ref={videoRef} playsInline muted className={facing === 'user' ? 'mirror' : undefined} />
             <div className="pass-frame" aria-hidden><i /><i /><i /><i /><span className="pass-laser" /></div>
+            {multiCam && !ok ? (
+              <button type="button" className="pass-flip" aria-label="Trocar câmara" title="Trocar câmara"
+                onClick={() => {
+                  const n = facing === 'user' ? 'environment' : 'user';
+                  setFacing(n);
+                  // Com a lista de câmaras: passa à seguinte (PC com 2 webcams); senão alterna frente/trás.
+                  const ids = camsRef.current;
+                  if (ids.length > 1) { camIdxRef.current = (camIdxRef.current + 1) % ids.length; void startCam(n, ids[camIdxRef.current]); }
+                  else void startCam(n);
+                }}>
+                <FlipGlyph />
+              </button>
+            ) : null}
           </>
         ) : (
           <div className="pass-idle" aria-hidden>
@@ -192,18 +271,6 @@ export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pa
         </div>
       </form>
 
-      <footer className="pass-dlg-f">
-        {cam ? (
-          <>
-            <button type="button" className="pass-btn-ghost" onClick={() => { const n = facing === 'user' ? 'environment' : 'user'; setFacing(n); void startCam(n); }}>Trocar câmara</button>
-            <button type="button" className="pass-btn-ghost" onClick={() => { stopCam(); requestAnimationFrame(() => inputRef.current?.focus()); }}>Usar o leitor</button>
-          </>
-        ) : (
-          <button type="button" className="pass-btn-cam" onClick={() => void startCam(facing)} disabled={ok}>
-            <CamGlyph /> Abrir a câmara
-          </button>
-        )}
-      </footer>
     </dialog>
   );
 }
@@ -229,6 +296,11 @@ export function PassGlyph() {
     </svg>
   );
 }
-function CamGlyph() {
-  return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M3 8a2 2 0 0 1 2-2h2l1.5-2h7L17 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><circle cx="12" cy="13" r="3.5" /></svg>;
+function FlipGlyph() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M20 7h-3.2l-1.6-2H8.8L7.2 7H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1Z" />
+      <path d="M9 13a3 3 0 0 1 5.2-2M15 13a3 3 0 0 1-5.2 2M14.6 9.2v1.9h-1.9M9.4 16.8v-1.9h1.9" />
+    </svg>
+  );
 }
