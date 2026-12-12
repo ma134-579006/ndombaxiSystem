@@ -124,7 +124,7 @@ export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pa
       if (req !== camReq.current) { stream.getTracks().forEach((t) => t.stop()); return; }
       streamRef.current = stream;
       // Webcam desligada com a imagem aberta: fecha (o vigia de câmaras reabre outra se aparecer).
-      stream.getVideoTracks().forEach((t) => { t.onended = () => { if (streamRef.current === stream) stopCam(); }; });
+      stream.getVideoTracks().forEach((t) => { t.onended = () => { if (streamRef.current === stream) { stopCam(); setErr('A câmara foi interrompida. Toque na imagem para a abrir de novo, ou use o leitor.'); } }; });
       // Índice da câmara realmente aberta (para «trocar câmara» passar mesmo à outra).
       try { const did = stream.getVideoTracks()[0]?.getSettings().deviceId; const i = did ? camsRef.current.indexOf(did) : -1; if (i >= 0) camIdxRef.current = i; } catch { /* sem getSettings */ }
       setCam(true);
