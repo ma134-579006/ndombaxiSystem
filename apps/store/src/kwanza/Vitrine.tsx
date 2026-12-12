@@ -304,7 +304,7 @@ export function AdStage({ posters, videos }: { posters: Poster[]; videos: ReelIt
               onFailed={() => setBad((b) => ({ ...b, [s.v.id]: true }))} />
           </div>
         ) : null)}
-        {after?.kind === 'video' && after.key !== cur.key && prog > 0.6 && !saveData() ? <video className="kv-stage-pre" src={after.v.video} preload="auto" muted playsInline aria-hidden="true" tabIndex={-1} /> : null}
+        {after?.kind === 'video' && after.key !== cur.key && prog > 0.5 && !saveData() ? <video className="kv-stage-pre" src={after.v.video} preload="auto" muted playsInline aria-hidden="true" tabIndex={-1} /> : null}
       </div>
       {n > 1 ? (
         <>

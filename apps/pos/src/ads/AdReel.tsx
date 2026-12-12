@@ -110,13 +110,56 @@ export function AdReel({ items, variant = 'banner', eyebrow = 'Publicidade', id,
   }, [list.map((i) => i.video).join('|')]);
 
   // Toca / pausa a camada ativa.
+  // Telemóveis e navegadores antigos só deixam tocar sozinho um vídeo SEM SOM e «inline» — e exigem
+  // os ATRIBUTOS no HTML (o React só muda a propriedade `muted`). Se mesmo assim o navegador bloquear
+  // (poupança de bateria/dados), o vídeo arranca no 1.º toque/tecla em qualquer sítio — sem botão.
+  const shouldPlayRef = useRef(shouldPlay);
+  shouldPlayRef.current = shouldPlay;
+  const layerRef = useRef(layer);
+  layerRef.current = layer;
+  // Um só «à espera do 1.º gesto» de cada vez; toca a camada ATIVA nesse momento (nunca uma antiga).
+  const gestureRef = useRef<(() => void) | null>(null);
+  const EVTS = ['pointerdown', 'touchstart', 'keydown'] as const;
+  const dropGesture = useCallback(() => {
+    const g = gestureRef.current;
+    if (g) EVTS.forEach((e) => document.removeEventListener(e, g, true));
+    gestureRef.current = null;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => dropGesture, [dropGesture]);
+  const tryPlay = useCallback((v: HTMLVideoElement | null) => {
+    if (!v || !shouldPlayRef.current) return;
+    v.muted = muted;
+    const blocked = (e: unknown) => (e as { name?: string } | null)?.name === 'NotAllowedError';
+    const p = v.play();
+    if (!p || typeof p.catch !== 'function') return;
+    p.then(dropGesture, (e) => {
+      if (!blocked(e)) return; // AbortError (vídeo trocado/pausado a meio): não mexe no som
+      // Bloqueado com som → tenta sem som; bloqueado mesmo sem som → espera pelo 1.º gesto.
+      v.muted = true; setMuted(true);
+      const again = v.play();
+      if (!again || typeof again.catch !== 'function') return;
+      again.then(dropGesture, (e2) => {
+        if (!blocked(e2) || gestureRef.current) return;
+        const go = () => { dropGesture(); const cur = vids[layerRef.current].current; if (cur && shouldPlayRef.current) { cur.muted = true; void cur.play().catch(() => undefined); } };
+        gestureRef.current = go;
+        EVTS.forEach((ev) => document.addEventListener(ev, go, { capture: true, passive: true }));
+      });
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [muted]);
   useEffect(() => {
     const v = active();
     if (!v) return;
-    if (shouldPlay) { v.muted = muted; void v.play().catch(() => { v.muted = true; setMuted(true); void v.play().catch(() => undefined); }); }
+    if (shouldPlay) tryPlay(v);
     else v.pause();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shouldPlay, layer, idx, muted]);
+  const inlineMuted = useCallback((el: HTMLVideoElement | null) => {
+    if (!el) return;
+    el.setAttribute('muted', ''); el.setAttribute('playsinline', ''); el.setAttribute('webkit-playsinline', '');
+    el.defaultMuted = true;
+  }, []);
 
   // Prepara o próximo vídeo na camada escondida.
   useEffect(() => {
@@ -195,12 +238,14 @@ export function AdReel({ items, variant = 'banner', eyebrow = 'Publicidade', id,
     <>
       <canvas ref={amb} className="adr-amb" width={48} height={27} aria-hidden="true" />
       {[0, 1].map((k) => (
-        <video key={k} ref={vids[k]} className={`adr-v${k === layer ? ' on' : ''}`}
+        <video key={k} ref={(el) => { vids[k].current = el; inlineMuted(el); }} className={`adr-v${k === layer ? ' on' : ''}`}
           width={1280} height={720} muted={muted || k !== layer} playsInline disablePictureInPicture
           preload={k === layer ? 'auto' : 'metadata'}
           onLoadedMetadata={k === layer ? decideFit : undefined}
           onPlaying={k === layer ? decideFit : undefined}
-          onCanPlay={k === layer ? (e) => { const v = e.currentTarget; if (shouldPlay && v.paused) { v.muted = muted; void v.play().catch(() => undefined); } } : undefined}
+          autoPlay={k === layer && shouldPlay}
+          onLoadedData={k === layer ? (e) => { if (e.currentTarget.paused) tryPlay(e.currentTarget); } : undefined}
+          onCanPlay={k === layer ? (e) => { if (e.currentTarget.paused) tryPlay(e.currentTarget); } : undefined}
           onEnded={k === layer ? () => advance() : undefined}
           onError={onErr(k)}
           aria-hidden={k !== layer} tabIndex={-1} />
