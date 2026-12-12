@@ -151,13 +151,15 @@ export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pa
     } catch (e) {
       if (req !== camReq.current) return;
       const name = (e as { name?: string } | null)?.name;
+      // Câmara escolhida já não existe (webcam desligada): tenta com qualquer outra.
+      if (deviceId && (name === 'OverconstrainedError' || name === 'NotFoundError')) { startingRef.current = false; void startCam(mode); return; }
       const noCam = name === 'NotFoundError' || name === 'OverconstrainedError';
       if (name === 'NotAllowedError' || name === 'SecurityError') blockedRef.current = true;
       // PC sem câmara (caixa com leitor USB): sem aviso — o campo do leitor fica pronto.
       if (!(noCam && !isTouch())) {
         setErr(noCam
           ? 'Sem câmara neste aparelho — passe o pass no leitor de código de barras.'
-          : 'Não foi possível abrir a câmara. Autorize o acesso à câmara e volte a abrir esta janela, ou use o leitor de código de barras.');
+          : 'Não foi possível abrir a câmara. Autorize o acesso e toque na imagem para tentar de novo, ou use o leitor de código de barras.');
       }
       stopCam();
       if (!isTouch()) requestAnimationFrame(() => inputRef.current?.focus());
@@ -220,7 +222,8 @@ export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pa
         <button type="button" className="pass-dlg-x" aria-label="Fechar" onClick={() => ref.current?.close()}>×</button>
       </header>
 
-      <div className={`pass-stage${cam ? ' live' : ''}${ok ? ' ok' : ''}`}>
+      <div className={`pass-stage${cam ? ' live' : ''}${ok ? ' ok' : ''}`}
+        onClick={() => { if (!cam && !ok && err && !busyRef.current) { blockedRef.current = false; void startCam(facing); } }}>
         {cam ? (
           <>
             <video ref={videoRef} playsInline muted className={facing === 'user' ? 'mirror' : undefined} />
