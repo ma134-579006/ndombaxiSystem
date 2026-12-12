@@ -80,7 +80,7 @@ export function MailSettings() {
         <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>
           Recomendado: <strong>Gmail</strong> — host <code>smtp.gmail.com</code>, porta <code>465</code>, seguro. A senha tem de ser uma
           <strong> palavra-passe de app</strong> (16 letras) gerada na conta Google com verificação em 2 passos ativa.
-          Se o alojamento bloquear o SMTP, cole no «Servidor» o URL da <strong>ponte Google</strong> (Apps Script <code>…/exec</code>) — envia por HTTPS.
+          Se o alojamento bloquear o SMTP, cole no «Servidor» o URL da <strong>ponte Google</strong> (Apps Script <code>…/exec</code>) e na «Senha» a chave da ponte — envia por HTTPS.
         </p>
         <div className="grid-2">
           <div className="field"><label>Servidor (host)</label>

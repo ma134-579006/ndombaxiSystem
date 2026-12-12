@@ -44,14 +44,14 @@ export function isRelayUrl(host: string | null | undefined): boolean {
   return /^https:\/\/script\.google\.com\/macros\/s\/[\w-]{20,}\/exec$/.test(String(host ?? '').trim());
 }
 
-function relaySender(url: string): Sender {
+function relaySender(url: string, key: string): Sender {
   return {
     async sendMail(m) {
       const name = /^\s*"?([^"<]+?)"?\s*</.exec(m.from)?.[1]?.trim() || 'LPS Vendas';
       const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ to: m.to, subject: m.subject, text: m.text ?? '', html: m.html ?? '', name }),
+        body: JSON.stringify({ key, to: m.to, subject: m.subject, text: m.text ?? '', html: m.html ?? '', name }),
         redirect: 'follow',
         signal: AbortSignal.timeout(30_000),
       });
@@ -83,10 +83,12 @@ export class MailService {
     { host: string; port: number; secure: boolean; user: string; pass: string; from: string; source: 'db' | 'env'; cacheKey: string } | null
   > {
     const row = await this.prisma.mailConfig.findFirst().catch(() => null);
-    if (row && row.enabled && isRelayUrl(row.host)) {
-      // Ponte Google (HTTPS): não precisa de senha SMTP.
-      return {
-        host: row.host!.trim(), port: 443, secure: true, user: row.username ?? '', pass: '',
+    if (row && row.enabled && isRelayUrl(row.host) && row.passwordEnc) {
+      // Ponte Google (HTTPS): a «senha» é a chave secreta que o script exige.
+      let key = '';
+      try { key = decryptSecret(row.passwordEnc, this.key); } catch { key = ''; }
+      if (key) return {
+        host: row.host!.trim(), port: 443, secure: true, user: row.username ?? '', pass: key,
         from: row.fromAddr || (row.username ? `LPS Vendas <${row.username}>` : 'LPS Vendas'),
         source: 'db', cacheKey: `relay:${row.updatedAt.getTime()}`,
       };
@@ -122,7 +124,7 @@ export class MailService {
     if (!p) { this.cache = null; return null; }
     if (this.cache?.key === p.cacheKey) return this.cache.resolved;
     if (isRelayUrl(p.host)) {
-      this.cache = { key: p.cacheKey, resolved: { transporter: relaySender(p.host), from: p.from } };
+      this.cache = { key: p.cacheKey, resolved: { transporter: relaySender(p.host, p.pass), from: p.from } };
       this.logger.log('E-mail pronto pela ponte Google (Apps Script, HTTPS).');
       return this.cache.resolved;
     }
@@ -182,7 +184,7 @@ export class MailService {
       return {
         host: row.host, port: row.port, secure: row.secure, username: row.username,
         fromAddr: row.fromAddr, enabled: row.enabled, hasPassword: !!row.passwordEnc,
-        passwordMask: mask, source: (row.enabled && (isRelayUrl(row.host) || (row.host && row.username && row.passwordEnc))) ? 'db' : (process.env.SMTP_HOST ? 'env' : 'none'),
+        passwordMask: mask, source: (row.enabled && row.passwordEnc && (isRelayUrl(row.host) || (row.host && row.username))) ? 'db' : (process.env.SMTP_HOST ? 'env' : 'none'),
       };
     }
     return {
