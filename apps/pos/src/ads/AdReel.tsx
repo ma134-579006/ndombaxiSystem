@@ -31,7 +31,7 @@ type Variant = 'banner' | 'screen';
 
 const reducedMotion = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
 
-export function AdReel({ items, variant = 'banner', eyebrow = 'Publicidade', id, labelledBy, onEnded, onProgress, embedded }: {
+export function AdReel({ items, variant = 'banner', eyebrow = 'Publicidade', id, labelledBy, onEnded, onProgress, embedded, onFailed }: {
   items: ReelItem[];
   variant?: Variant;
   eyebrow?: string;
@@ -43,6 +43,8 @@ export function AdReel({ items, variant = 'banner', eyebrow = 'Publicidade', id,
   onProgress?(p: number): void;
   /** Ocupa a caixa do carrossel exterior (sem cantos nem sombra próprios). */
   embedded?: boolean;
+  /** Dentro de outro carrossel: o (único) vídeo não carregou — o exterior salta-o. */
+  onFailed?(): void;
 }) {
   const list = useMemo(() => items.filter((i) => !!i.video), [items]);
   const box = useRef<HTMLElement | null>(null);
@@ -185,6 +187,7 @@ export function AdReel({ items, variant = 'banner', eyebrow = 'Publicidade', id,
     if (!it) return;
     failedRef.current = { ...failedRef.current, [it.id]: true };
     setFailed(failedRef.current);
+    if (n < 2 && onFailed && k === layer) { onFailed(); return; }
     if (k === layer) advance();
   };
 

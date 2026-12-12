@@ -219,10 +219,18 @@ type Slide = { kind: 'poster'; key: string; p: Poster } | { kind: 'video'; key: 
 const POSTER_MS = 6500;
 
 export function AdStage({ posters, videos }: { posters: Poster[]; videos: ReelItem[] }) {
+  // Vídeos que não carregaram (sem rede, ficheiro em falta): saem do carrossel e voltam a ser
+  // tentados daqui a 30 s — nunca um ciclo de pedidos falhados.
+  const [bad, setBad] = useState<Record<string, true>>({});
+  useEffect(() => {
+    if (!Object.keys(bad).length) return;
+    const t = window.setTimeout(() => setBad({}), 30_000);
+    return () => window.clearTimeout(t);
+  }, [bad]);
   const slides = useMemo<Slide[]>(() => [
     ...posters.map((p) => ({ kind: 'poster' as const, key: `p:${p.id}`, p })),
-    ...videos.filter((v) => !!v.video).map((v) => ({ kind: 'video' as const, key: `v:${v.id}`, v })),
-  ], [posters, videos]);
+    ...videos.filter((v) => !!v.video && !bad[v.id]).map((v) => ({ kind: 'video' as const, key: `v:${v.id}`, v })),
+  ], [posters, videos, bad]);
   const n = slides.length;
   const [i, setI] = useState(0);
   const [prog, setProg] = useState(0);
@@ -292,10 +300,11 @@ export function AdStage({ posters, videos }: { posters: Poster[]; videos: ReelIt
         ) : k === idx ? (
           <div key={s.key} className="kv-stage-it on">
             <AdReel items={[s.v]} variant="banner" eyebrow="Publicidade · LPS Kwanza" embedded
-              onEnded={n > 1 ? next : undefined} onProgress={setProg} />
+              onEnded={n > 1 ? next : undefined} onProgress={setProg}
+              onFailed={() => setBad((b) => ({ ...b, [s.v.id]: true }))} />
           </div>
         ) : null)}
-        {after?.kind === 'video' && after.key !== cur.key && !saveData() ? <video className="kv-stage-pre" src={after.v.video} preload="auto" muted playsInline aria-hidden="true" tabIndex={-1} /> : null}
+        {after?.kind === 'video' && after.key !== cur.key && prog > 0.6 && !saveData() ? <video className="kv-stage-pre" src={after.v.video} preload="auto" muted playsInline aria-hidden="true" tabIndex={-1} /> : null}
       </div>
       {n > 1 ? (
         <>
