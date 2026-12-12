@@ -115,18 +115,35 @@ export function AdReel({ items, variant = 'banner', eyebrow = 'Publicidade', id,
   // (poupança de bateria/dados), o vídeo arranca no 1.º toque/tecla em qualquer sítio — sem botão.
   const shouldPlayRef = useRef(shouldPlay);
   shouldPlayRef.current = shouldPlay;
+  const layerRef = useRef(layer);
+  layerRef.current = layer;
+  // Um só «à espera do 1.º gesto» de cada vez; toca a camada ATIVA nesse momento (nunca uma antiga).
+  const gestureRef = useRef<(() => void) | null>(null);
+  const EVTS = ['pointerdown', 'touchstart', 'keydown'] as const;
+  const dropGesture = useCallback(() => {
+    const g = gestureRef.current;
+    if (g) EVTS.forEach((e) => document.removeEventListener(e, g, true));
+    gestureRef.current = null;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => dropGesture, [dropGesture]);
   const tryPlay = useCallback((v: HTMLVideoElement | null) => {
     if (!v || !shouldPlayRef.current) return;
     v.muted = muted;
+    const blocked = (e: unknown) => (e as { name?: string } | null)?.name === 'NotAllowedError';
     const p = v.play();
     if (!p || typeof p.catch !== 'function') return;
-    p.catch(() => {
+    p.then(dropGesture, (e) => {
+      if (!blocked(e)) return; // AbortError (vídeo trocado/pausado a meio): não mexe no som
       // Bloqueado com som → tenta sem som; bloqueado mesmo sem som → espera pelo 1.º gesto.
       v.muted = true; setMuted(true);
       const again = v.play();
-      if (again && typeof again.catch === 'function') again.catch(() => {
-        const go = () => { ['pointerdown', 'touchstart', 'keydown'].forEach((e) => document.removeEventListener(e, go, true)); if (shouldPlayRef.current) void v.play().catch(() => undefined); };
-        ['pointerdown', 'touchstart', 'keydown'].forEach((e) => document.addEventListener(e, go, { capture: true, passive: true }));
+      if (!again || typeof again.catch !== 'function') return;
+      again.then(dropGesture, (e2) => {
+        if (!blocked(e2) || gestureRef.current) return;
+        const go = () => { dropGesture(); const cur = vids[layerRef.current].current; if (cur && shouldPlayRef.current) { cur.muted = true; void cur.play().catch(() => undefined); } };
+        gestureRef.current = go;
+        EVTS.forEach((ev) => document.addEventListener(ev, go, { capture: true, passive: true }));
       });
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
