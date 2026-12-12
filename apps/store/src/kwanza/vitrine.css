@@ -696,7 +696,7 @@
 .kv-stage .kv-arrow.l { left: auto; right: 64px; }
 .kv-stage .kv-arrow.r { right: 16px; }
 .kv-stage:hover .kv-arrow, .kv-stage .kv-arrow:focus-visible { opacity: 1; }
-@media (hover: none) { .kv-stage .kv-arrow { display: none; } }
+@media (hover: none) { .kv-stage .kv-arrow { opacity: .9; } }
 @media (max-width: 760px) {
   /* Altura fixa (sem saltos ao trocar): vídeo em cima, texto em baixo */
   .kv-stage-view { height: clamp(560px, 165vw, 720px); }

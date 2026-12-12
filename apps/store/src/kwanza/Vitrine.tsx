@@ -213,6 +213,8 @@ export function PromoCarousel({ posters }: { posters: Poster[] }) {
  * progresso no topo (uma por anúncio), setas, deslizar no telemóvel e transição suave.
  * Os cartazes ficam ~6,5 s; cada vídeo passa até ao fim (o seguinte já está a carregar).
  */
+/** Poupança de dados ligada ou rede lenta: não pré-carrega o vídeo seguinte. */
+const saveData = () => { try { const c = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection; return !!c?.saveData || /(^|-)2g|3g/.test(c?.effectiveType ?? ''); } catch { return false; } };
 type Slide = { kind: 'poster'; key: string; p: Poster } | { kind: 'video'; key: string; v: ReelItem };
 const POSTER_MS = 6500;
 
@@ -228,9 +230,10 @@ export function AdStage({ posters, videos }: { posters: Poster[]; videos: ReelIt
   const [visible, setVisible] = useState(true);
   const box = useRef<HTMLElement | null>(null);
   const touch = useRef<number | null>(null);
+  const spent = useRef(0); // tempo já mostrado do cartaz atual (não volta a 0 ao pausar)
   const idx = n ? i % n : 0;
   const cur = slides[idx];
-  const go = useCallback((k: number) => { setProg(0); setI(((k % n) + n) % n); }, [n]);
+  const go = useCallback((k: number) => { spent.current = 0; setProg(0); setI(((k % n) + n) % n); }, [n]);
   const next = useCallback(() => go(idx + 1), [go, idx]);
 
   // Fora de vista: pára (poupa dados e bateria).
@@ -245,11 +248,11 @@ export function AdStage({ posters, videos }: { posters: Poster[]; videos: ReelIt
   // Cartaz: avança sozinho ao fim de POSTER_MS (com barra de progresso). Vídeo: avança quando termina.
   useEffect(() => {
     if (!cur || cur.kind !== 'poster' || n < 2 || hold || !visible || still()) return;
-    let raf = 0; let last = performance.now(); let acc = 0;
+    let raf = 0; let last = performance.now();
     const tick = (t: number) => {
-      if (!document.hidden) acc += t - last;
+      if (!document.hidden) spent.current += t - last;
       last = t;
-      const p = Math.min(1, acc / POSTER_MS);
+      const p = Math.min(1, spent.current / POSTER_MS);
       setProg(p);
       if (p >= 1) { next(); return; }
       raf = requestAnimationFrame(tick);
@@ -277,7 +280,7 @@ export function AdStage({ posters, videos }: { posters: Poster[]; videos: ReelIt
   const after = slides[(idx + 1) % n];
   return (
     <section ref={box} id="kv-tutorial" className="kv-stage" aria-roledescription="carrossel" aria-label="Publicidade"
-      onMouseEnter={() => setHold(true)} onMouseLeave={() => setHold(false)}
+      onPointerEnter={(e) => { if (e.pointerType === 'mouse') setHold(true); }} onPointerLeave={(e) => { if (e.pointerType === 'mouse') setHold(false); }}
       onTouchStart={(e) => { touch.current = e.touches[0].clientX; }}
       onTouchEnd={(e) => { const s = touch.current; touch.current = null; if (s == null) return; const d = e.changedTouches[0].clientX - s; if (Math.abs(d) > 50) go(idx + (d < 0 ? 1 : -1)); }}>
       <div className="kv-stage-view">
@@ -292,13 +295,13 @@ export function AdStage({ posters, videos }: { posters: Poster[]; videos: ReelIt
               onEnded={n > 1 ? next : undefined} onProgress={setProg} />
           </div>
         ) : null)}
-        {after?.kind === 'video' && after.key !== cur.key ? <video className="kv-stage-pre" src={after.v.video} preload="auto" muted playsInline aria-hidden="true" tabIndex={-1} /> : null}
+        {after?.kind === 'video' && after.key !== cur.key && !saveData() ? <video className="kv-stage-pre" src={after.v.video} preload="auto" muted playsInline aria-hidden="true" tabIndex={-1} /> : null}
       </div>
       {n > 1 ? (
         <>
-          <div className="kv-stage-bars" role="tablist" aria-label="Anúncios">
+          <div className="kv-stage-bars" role="group" aria-label="Anúncios">
             {slides.map((s, k) => (
-              <button key={s.key} type="button" role="tab" aria-selected={k === idx} className={s.kind === 'video' ? 'is-video' : undefined}
+              <button key={s.key} type="button" aria-current={k === idx ? 'true' : undefined} className={s.kind === 'video' ? 'is-video' : undefined}
                 aria-label={`Anúncio ${k + 1} de ${n}${s.kind === 'video' ? ' (vídeo)' : ''}`} onClick={() => go(k)}>
                 <b style={{ transform: `scaleX(${k < idx ? 1 : k === idx ? prog : 0})` }} />
               </button>
