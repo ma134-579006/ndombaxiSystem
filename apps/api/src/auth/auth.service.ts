@@ -554,8 +554,9 @@ export class AuthService {
           const hash = proof.kind === 'pin' ? u?.pin_hash : u?.password_hash;
           if (!u?.is_active || !hash) continue;
           if (u.locked_until && u.locked_until > new Date()) continue; // conta bloqueada: não testa
+          // Sem contar falhas aqui: o número não é verificado, e contar bloquearia contas de terceiros
+          // (alguém regista o número da vítima). As tentativas ficam limitadas pelo throttle do login por IP.
           if (await this.passwords.verify(hash, proof.secret).catch(() => false)) proven.push(c);
-          else await this.tenantUsers.markLoginFailure(c.schemaName, u.id).catch(() => null); // conta para o bloqueio
         }
       }
       if (proven.length === 0) throw notFound();
