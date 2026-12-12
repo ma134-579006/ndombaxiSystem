@@ -58,6 +58,8 @@ export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pa
   // Último código recusado: a câmara não o reenvia em cada fotograma (poupa o limite de tentativas).
   const rejectedRef = useRef<{ code: string; at: number } | null>(null);
   const [cam, setCam] = useState(false);
+  /** Mais de uma câmara (telemóvel frente/trás): mostra o ícone «trocar câmara» sobre a imagem. */
+  const [multiCam, setMultiCam] = useState(false);
   const [facing, setFacing] = useState<'environment' | 'user'>('environment');
   const [typed, setTyped] = useState('');
   const [err, setErr] = useState<string | null>(null);
@@ -106,9 +108,15 @@ export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pa
       if (req !== camReq.current || !ref.current?.open) { stream.getTracks().forEach((t) => t.stop()); return; }
       streamRef.current = stream;
       setCam(true);
-      await new Promise((r) => requestAnimationFrame(r));
-      const v = videoRef.current;
-      if (!v) return;
+      // O <video> só existe depois de o React mostrar o modo câmara: espera por ele (até ~2 s).
+      // Antes esperava-se 1 quadro só — às vezes o vídeo ainda não existia e a imagem ficava preta.
+      let v: HTMLVideoElement | null = null;
+      for (let i = 0; i < 120 && !v; i++) {
+        await new Promise((r) => requestAnimationFrame(r));
+        if (req !== camReq.current) return;
+        v = videoRef.current;
+      }
+      if (!v) { stopCam(); return; }
       v.srcObject = stream;
       await v.play().catch(() => undefined);
       const tick = async () => {
@@ -152,6 +160,22 @@ export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pa
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
+  // Enquanto o leitor está aberto: se ligarem uma câmara (ex.: webcam USB), abre-a sozinha — sem botões.
+  useEffect(() => {
+    const md = typeof navigator !== 'undefined' ? navigator.mediaDevices : undefined;
+    if (!open || !md?.enumerateDevices) return;
+    let alive = true;
+    const count = async (): Promise<number> => {
+      try { const n = (await md.enumerateDevices()).filter((d) => d.kind === 'videoinput').length; if (alive) setMultiCam(n > 1); return n; }
+      catch { return 0; }
+    };
+    void count();
+    const onChange = () => { void count().then((n) => { if (alive && n > 0 && !streamRef.current && !busyRef.current) void startCam(facing); }); };
+    md.addEventListener?.('devicechange', onChange);
+    return () => { alive = false; md.removeEventListener?.('devicechange', onChange); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
   useEffect(() => () => stopCam(), [stopCam]);
   useEffect(() => { if (ok) stopCam(); }, [ok, stopCam]);
 
@@ -171,6 +195,12 @@ export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pa
           <>
             <video ref={videoRef} playsInline muted className={facing === 'user' ? 'mirror' : undefined} />
             <div className="pass-frame" aria-hidden><i /><i /><i /><i /><span className="pass-laser" /></div>
+            {multiCam && !ok ? (
+              <button type="button" className="pass-flip" aria-label="Trocar câmara" title="Trocar câmara"
+                onClick={() => { const n = facing === 'user' ? 'environment' : 'user'; setFacing(n); void startCam(n); }}>
+                <FlipGlyph />
+              </button>
+            ) : null}
           </>
         ) : (
           <div className="pass-idle" aria-hidden>
@@ -192,18 +222,6 @@ export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pa
         </div>
       </form>
 
-      <footer className="pass-dlg-f">
-        {cam ? (
-          <>
-            <button type="button" className="pass-btn-ghost" onClick={() => { const n = facing === 'user' ? 'environment' : 'user'; setFacing(n); void startCam(n); }}>Trocar câmara</button>
-            <button type="button" className="pass-btn-ghost" onClick={() => { stopCam(); requestAnimationFrame(() => inputRef.current?.focus()); }}>Usar o leitor</button>
-          </>
-        ) : (
-          <button type="button" className="pass-btn-cam" onClick={() => void startCam(facing)} disabled={ok}>
-            <CamGlyph /> Abrir a câmara
-          </button>
-        )}
-      </footer>
     </dialog>
   );
 }
@@ -229,6 +247,11 @@ export function PassGlyph() {
     </svg>
   );
 }
-function CamGlyph() {
-  return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M3 8a2 2 0 0 1 2-2h2l1.5-2h7L17 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><circle cx="12" cy="13" r="3.5" /></svg>;
+function FlipGlyph() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M20 7h-3.2l-1.6-2H8.8L7.2 7H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1Z" />
+      <path d="M9 13a3 3 0 0 1 5.2-2M15 13a3 3 0 0 1-5.2 2M14.6 9.2v1.9h-1.9M9.4 16.8v-1.9h1.9" />
+    </svg>
+  );
 }

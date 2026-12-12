@@ -64,18 +64,19 @@
 .pass-ok span { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: #fff; color: #16a34a; font-size: 30px; }
 
 .pass-err { margin: 12px 18px 0; padding: 10px 12px; border-radius: 10px; background: #fef2f2; color: #b91c1c; font-size: 13px; border: 1px solid #fecaca; }
-.pass-manual { padding: 14px 18px 0; }
+.pass-manual { padding: 14px 18px 20px; }
 .pass-manual label { display: block; font-size: 12px; font-weight: 600; color: #475569; margin-bottom: 6px; }
 .pass-manual-row { display: flex; gap: 8px; }
 .pass-manual input { flex: 1; min-width: 0; height: 42px; padding: 0 12px; border-radius: 10px; border: 1px solid #cbd5e1; font: 600 14px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .04em; text-transform: uppercase; }
 .pass-manual input:focus { outline: none; border-color: var(--nx-brand-600, #1a24c4); box-shadow: 0 0 0 3px color-mix(in oklab, var(--nx-brand-600, #1a24c4) 20%, transparent); }
 .pass-btn-sm { height: 42px; padding: 0 16px; border-radius: 10px; border: 0; background: var(--nx-brand-600, #1a24c4); color: #fff; font-weight: 700; cursor: pointer; }
 .pass-btn-sm:disabled { opacity: .5; cursor: default; }
-.pass-dlg-f { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; padding: 14px 18px 18px; }
-.pass-btn-cam { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px; border-radius: 12px; border: 0; color: #fff; font-weight: 700; cursor: pointer; background: linear-gradient(135deg, #0b1846, var(--nx-brand-600, #1a24c4)); }
-.pass-btn-cam:disabled { opacity: .5; }
-.pass-btn-ghost { height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid #e2e8f0; background: #fff; color: #0f172a; font-weight: 600; cursor: pointer; }
-.pass-btn-ghost:hover { background: #f8fafc; }
+/* Trocar câmara: ícone discreto sobre a imagem (só com mais de uma câmara) */
+.pass-flip { position: absolute; top: 10px; right: 10px; z-index: 2; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, .28); background: rgba(15, 23, 42, .45); color: #fff; cursor: pointer;
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); transition: background-color .15s ease; }
+.pass-flip:hover { background: rgba(15, 23, 42, .65); }
+.pass-flip:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
 /* Cartão (ecrã) — proporção CR80 (54 × 85,6 mm) */
 .pass-card {
