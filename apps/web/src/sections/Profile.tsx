@@ -206,15 +206,17 @@ function NotifyCard() {
   }, [n?.supported]);
   if (!n?.supported) return null;
   const missing = !aoPhone(n.phone ?? '');
+  // Só o 1.º número dispensa confirmação; um antigo (mesmo inválido) pede a senha/PIN para mudar.
+  const firstPhone = !/\d/.test(n.phone ?? '');
   const phoneChanged = (aoPhone(phone) ?? phone.trim()) !== (aoPhone(n.phone ?? '') ?? (n.phone ?? ''));
   const save = async () => {
     setErr(null); setMsg(null);
     if (!aoPhone(phone)) { setErr('Escreva um telemóvel de 9 dígitos (ex.: 923 456 789).'); return; }
     // Só se pede confirmação para MUDAR um número já guardado (o 1.º basta a sessão).
-    if (!missing && !pw) { setErr('Confirme com a sua senha atual ou o PIN da caixa.'); return; }
+    if (!firstPhone && !pw) { setErr('Confirme com a sua senha atual ou o PIN da caixa.'); return; }
     setBusy(true);
     try {
-      const r = await api.preferences.setNotify({ phone: aoPhone(phone) ?? '', password: missing ? undefined : pw });
+      const r = await api.preferences.setNotify({ phone: aoPhone(phone) ?? '', password: firstPhone ? undefined : pw });
       setN(r); setPhone(fmtPhone(r.phone)); setPw(''); setMsg('Telemóvel guardado.');
       window.dispatchEvent(new Event('lps:phone-saved'));
     }
@@ -230,7 +232,7 @@ function NotifyCard() {
       {msg ? <div className="banner success" style={{ marginBottom: 12 }}>{msg}</div> : null}
       <div className="field"><label htmlFor="my-phone">Telemóvel / WhatsApp (9 dígitos)</label>
         <input id="my-phone" value={phone} onChange={(e) => setPhone(e.target.value)} type="tel" inputMode="tel" autoComplete="tel-national" placeholder="923 456 789" required /></div>
-      {phoneChanged && !missing ? (
+      {phoneChanged && !firstPhone ? (
         <div className="field"><label htmlFor="my-phone-pw">Senha atual ou PIN da caixa (para confirmar)</label>
           <input id="my-phone-pw" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void save(); }} /></div>
       ) : null}

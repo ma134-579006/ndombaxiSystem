@@ -224,11 +224,13 @@ export class AuthService {
         throw new BadRequestException('Este telemóvel já está noutra conta desta empresa.');
       }
       // O telemóvel recupera a conta: mudá-lo pede a senha atual (uma sessão roubada não chega).
-      const cur = aoPhone((await this.getMyNotify(user)).phone) ?? '';
+      const stored = (await this.getMyNotify(user)).phone ?? '';
+      const cur = aoPhone(stored) ?? '';
       // Aceita a senha OU o PIN da caixa (quem entra por Google/Facebook pode não ter senha local).
       const secret = p.password ?? '';
       // 1.ª vez (sem número guardado): basta a sessão — contas sociais sem senha/PIN também o conseguem pôr.
-      const needsProof = !!cur && t !== cur;
+      // Um número antigo (mesmo inválido) também só muda com prova.
+      const needsProof = /\d/.test(stored) && t !== cur;
       const ok = !needsProof || (await this.verifyPassword(user, secret)).ok || (/^\d{4,8}$/.test(secret) && (await this.verifyPin(user, secret)).ok);
       if (!ok) {
         throw new ForbiddenException('Confirme com a sua senha atual (ou o PIN da caixa) para mudar o telemóvel.');
@@ -505,7 +507,11 @@ export class AuthService {
    * Vários resultados → o ecrã escolhe a empresa (ChooseCompany), como com o e-mail.
    * Devolve null quando o identificador é um e-mail (segue o fluxo normal).
    */
-  private async identifyByPhone(identifier: string, companyCode?: string): Promise<{ email: string; companyCode: string } | null> {
+  private async identifyByPhone(
+    identifier: string,
+    companyCode?: string,
+    proof?: { kind: 'password' | 'pin'; secret: string },
+  ): Promise<{ email: string; companyCode: string } | null> {
     const raw = identifier.trim();
     if (raw.includes('@')) return null;
     const phone = aoPhone(raw);
@@ -528,6 +534,22 @@ export class AuthService {
     }
     if (companies.length === 0) throw notFound();
     if (companies.length > 1) {
+      // Número em várias empresas: só se revelam as empresas onde a senha/PIN dada confere
+      // (nada de listar empresas a quem só sabe o número).
+      const proven: typeof companies = [];
+      if (proof?.secret) {
+        for (const c of companies) {
+          const em = await this.tenantUsers.emailsByPhone(c.schemaName, phone).catch(() => [] as string[]);
+          if (em.length !== 1) continue;
+          const u = await this.tenantUsers.findByEmail(c.schemaName, em[0]).catch(() => null);
+          const hash = proof.kind === 'pin' ? u?.pin_hash : u?.password_hash;
+          if (u?.is_active && hash && (await this.passwords.verify(hash, proof.secret).catch(() => false))) proven.push(c);
+        }
+      }
+      if (proven.length === 0) throw notFound();
+      companies = proven;
+    }
+    if (companies.length > 1) {
       throw new BadRequestException({
         message: 'Este telemóvel existe em várias empresas. Escolhe a empresa.',
         error: 'ChooseCompany',
@@ -544,7 +566,7 @@ export class AuthService {
     dto: TenantLoginDto,
     ctx: RequestCtx,
   ): Promise<TokenPair & { companyCode: string; companyName: string }> {
-    const viaPhone = await this.identifyByPhone(dto.email, dto.companyCode);
+    const viaPhone = await this.identifyByPhone(dto.email, dto.companyCode, { kind: 'password', secret: dto.password });
     if (viaPhone) dto = { ...dto, email: viaPhone.email, companyCode: viaPhone.companyCode };
     else if (!/^\S+@\S+\.\S+$/.test(dto.email.trim())) throw new UnauthorizedException('E-mail ou palavra-passe incorretos.');
     const company = await this.resolveCompany(dto.companyCode, dto.email);
@@ -791,8 +813,11 @@ export class AuthService {
   ): Promise<TokenPair & { companyCode: string }> {
     // Telemóvel → e-mail da conta (o funcionário pode entrar na caixa com o número).
     let viaPhone: { email: string; companyCode: string } | null = null;
-    try { viaPhone = await this.identifyByPhone(dto.email); }
-    catch { throw new UnauthorizedException('Funcionário não encontrado ou sem PIN definido. Fala com o gestor.'); }
+    try { viaPhone = await this.identifyByPhone(dto.email, undefined, { kind: 'pin', secret: dto.pin }); }
+    catch (e) {
+      // Número em várias empresas onde este PIN confere: o ecrã escolhe a empresa.
+      if (e instanceof BadRequestException) throw e;
+      throw new UnauthorizedException('Funcionário não encontrado ou sem PIN definido. Fala com o gestor.'); }
     const email = (viaPhone?.email ?? dto.email).trim().toLowerCase();
     const companies = viaPhone
       ? (await this.prisma.company.findMany({ where: { code: viaPhone.companyCode } }))

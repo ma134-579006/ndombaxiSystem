@@ -982,3 +982,5 @@ ALTER TABLE "{{SCHEMA}}"."users" ADD COLUMN IF NOT EXISTS notify_whatsapp BOOLEA
 
 -- Lembrete «adicione o seu telemóvel» (obrigatório): último envio, para repetir só a cada 3 dias.
 ALTER TABLE "{{SCHEMA}}"."users" ADD COLUMN IF NOT EXISTS phone_nudged_at TIMESTAMPTZ;
+-- Entrar com o telemóvel: índice nos 9 últimos dígitos (mesma expressão de PHONE9_SQL).
+CREATE INDEX IF NOT EXISTS users_phone9_idx ON "{{SCHEMA}}"."users" ((right(regexp_replace(coalesce(phone, ''), '\D', '', 'g'), 9)));
