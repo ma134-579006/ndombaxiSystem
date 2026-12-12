@@ -5,15 +5,15 @@
  * Aparelhos ANTIGOS — Android 7 ou anterior, Chrome antigo, Windows 7 sem atualizações — não
  * confiam nessa cadeia: o site abria (o certificado do Cloudflare é aceite por todos), mas cada
  * pedido à API falhava e aparecia «Sem ligação ao servidor». Aqui, `/papi/*` no PRÓPRIO site é
- * reencaminhado pelo Cloudflare para a API (Railway; se falhar, Render). A app só usa a ponte
+ * reencaminhado pelo Cloudflare para a API (Render; se falhar, Railway). A app só usa a ponte
  * quando a ligação direta não funciona nesse aparelho (ver `src/cloudApi.ts`).
  *
  * Só corre para `/papi/*` (`_routes.json`): o resto do site continua estático, com `_headers` e
  * `_redirects` iguais. Mantenha este ficheiro IGUAL em apps/web, apps/pos e apps/store.
  */
 const UPSTREAMS = [
-  'https://api-production-eb240263.up.railway.app',
   'https://ndombaxi-api-bwwr.onrender.com',
+  'https://api-production-eb240263.up.railway.app',
 ];
 const HOP_BY_HOP = ['host', 'connection', 'keep-alive', 'transfer-encoding', 'upgrade', 'proxy-connection', 'te', 'trailer'];
 
@@ -35,7 +35,9 @@ export default {
     for (let i = 0; i < UPSTREAMS.length; i++) {
       const isLast = i === UPSTREAMS.length - 1;
       try {
-        const res = await fetch(UPSTREAMS[i] + path + url.search, { method, headers, body, redirect: 'manual' });
+        // Leitura num servidor que não é o último: no máximo 10 s (ex.: a acordar) e segue para o seguinte.
+        const signal = !isLast && (method === 'GET' || method === 'HEAD') && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(10000) : undefined;
+        const res = await fetch(UPSTREAMS[i] + path + url.search, { method, headers, body, redirect: 'manual', signal });
         // Servidor em baixo/suspenso (página HTML da plataforma, não um 503 JSON da própria API): o pedido não
         // chegou à API, por isso pode seguir para o servidor seguinte — mesmo uma escrita.
         const ownJson = (res.headers.get('content-type') || '').includes('application/json');

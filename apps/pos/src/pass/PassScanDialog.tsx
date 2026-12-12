@@ -64,7 +64,10 @@ export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pa
   const [busy, setBusy] = useState(false);
   const [ok, setOk] = useState(false);
 
+  /** Cada pedido à câmara tem um número: um pedido antigo (diálogo já fechado / câmara trocada) é descartado. */
+  const camReq = useRef(0);
   const stopCam = useCallback(() => {
+    camReq.current += 1;
     if (loopRef.current) cancelAnimationFrame(loopRef.current);
     loopRef.current = null;
     streamRef.current?.getTracks().forEach((t) => t.stop());
@@ -88,16 +91,19 @@ export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pa
       busyRef.current = false; setBusy(false);
       // O campo esteve desativado enquanto verificava: devolve-lhe o cursor para o leitor
       // USB poder ler outra vez sem ninguém clicar (só se a câmara não estiver aberta).
-      window.setTimeout(() => { if (!streamRef.current) inputRef.current?.focus(); }, 0);
+      window.setTimeout(() => { if (!streamRef.current || !isTouch()) inputRef.current?.focus(); }, 0);
     }
   }, [onCode]);
 
   const startCam = useCallback(async (mode: 'environment' | 'user') => {
     setErr(null);
     stopCam();
+    const req = camReq.current;
     try {
       const detect = await makePassDetector();
       const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: mode }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      // Entretanto o diálogo fechou ou pediu-se outra câmara: desliga já (LED apagado, sem ciclo de leitura).
+      if (req !== camReq.current || !ref.current?.open) { stream.getTracks().forEach((t) => t.stop()); return; }
       streamRef.current = stream;
       setCam(true);
       await new Promise((r) => requestAnimationFrame(r));
@@ -116,9 +122,18 @@ export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pa
         loopRef.current = requestAnimationFrame(() => void tick());
       };
       void tick();
-    } catch {
-      setErr('Não foi possível abrir a câmara. Autorize o acesso à câmara ou use o leitor de código de barras.');
+    } catch (e) {
+      if (req !== camReq.current) return;
+      const name = (e as { name?: string } | null)?.name;
+      const noCam = name === 'NotFoundError' || name === 'OverconstrainedError';
+      // PC sem câmara (caixa com leitor USB): sem aviso — o campo do leitor fica pronto.
+      if (!(noCam && !isTouch())) {
+        setErr(noCam
+          ? 'Sem câmara neste aparelho — passe o pass no leitor de código de barras.'
+          : 'Não foi possível abrir a câmara. Autorize o acesso à câmara ou use o leitor de código de barras.');
+      }
       stopCam();
+      if (!isTouch()) requestAnimationFrame(() => inputRef.current?.focus());
     }
   }, [stopCam, submit]);
 
@@ -128,8 +143,10 @@ export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pa
     if (open && !d.open) {
       setErr(null); setTyped(''); setOk(false);
       d.showModal();
-      if (isTouch()) void startCam(facing);
-      else requestAnimationFrame(() => inputRef.current?.focus());
+      // Abre logo a câmara (telemóvel, tablet ou PC). O leitor USB continua a funcionar ao mesmo tempo:
+      // num PC o foco fica no campo do leitor.
+      void startCam(facing);
+      if (!isTouch()) requestAnimationFrame(() => inputRef.current?.focus());
     }
     if (!open && d.open) { stopCam(); d.close(); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -194,18 +211,21 @@ export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pa
 /** Botão «Entrar com o pass» (o mesmo nos logins e nos ecrãs de bloqueio). */
 export function PassButton({ onClick, label = 'Entrar com o pass', disabled }: { onClick(): void; label?: string; disabled?: boolean }) {
   return (
-    <button type="button" className="pass-cta" onClick={onClick} disabled={disabled}>
-      <span className="pass-cta-ic" aria-hidden><PassGlyph /></span>
-      <span className="pass-cta-t"><b>{label}</b><small>QR code ou código de barras</small></span>
-      <span className="pass-cta-arrow" aria-hidden>›</span>
-    </button>
+    <div className="pass-alt">
+      <div className="pass-or" aria-hidden><span>ou</span></div>
+      <button type="button" className="pass-cta" onClick={onClick} disabled={disabled} title="Ler o QR code ou o código de barras do pass">
+        <PassGlyph />
+        <span>{label}</span>
+      </button>
+    </div>
   );
 }
 
 export function PassGlyph() {
   return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="3" y="4" width="18" height="16" rx="3" /><path d="M7 9h3v3H7z" fill="currentColor" /><path d="M13 9v6M15 9v6M17.5 9v6M7 15.5h3.5" />
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M3 7.5V6a3 3 0 0 1 3-3h1.5M16.5 3H18a3 3 0 0 1 3 3v1.5M21 16.5V18a3 3 0 0 1-3 3h-1.5M7.5 21H6a3 3 0 0 1-3-3v-1.5" />
+      <path d="M7.5 8v8M10.5 8v8M13 8v8M16.5 8v8" />
     </svg>
   );
 }

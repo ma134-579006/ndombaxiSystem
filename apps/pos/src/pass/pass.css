@@ -1,27 +1,32 @@
 /* ═══ PASS do funcionário: botão, leitor (câmara/USB) e cartão ═══ */
 
-/* Botão «Entrar com o pass» */
+/* Botão «Entrar com o pass» — secundário: mesmo formato do «Iniciar Sessão», contorno fino, uma linha */
+.pass-alt { width: 100%; }
+.pass-or { display: flex; align-items: center; gap: 12px; margin: 18px 0 12px; color: var(--nx-gray-500, #6b7280); font-size: 13px; line-height: 1; }
+.pass-or::before, .pass-or::after { content: ''; flex: 1; height: 1px; background: currentColor; opacity: .28; }
 .pass-cta {
-  display: flex; align-items: center; gap: 12px; width: 100%;
-  margin-top: 10px; padding: 11px 14px; border-radius: var(--nx-radius-md, 12px);
-  border: 1px solid color-mix(in oklab, var(--nx-brand-600, #1a24c4) 22%, transparent);
-  background: linear-gradient(135deg, color-mix(in oklab, var(--nx-brand-600, #1a24c4) 7%, #fff), #fff 60%);
-  color: var(--nx-gray-900, #0f172a); text-align: left; cursor: pointer; font: inherit;
-  transition: border-color var(--nx-dur-micro, .15s) var(--nx-ease-out, ease), box-shadow var(--nx-dur-micro, .15s) var(--nx-ease-out, ease), transform var(--nx-dur-micro, .15s) var(--nx-ease-out, ease);
+  display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 48px;
+  padding: 10px 20px; border-radius: 50px; border: 1px solid var(--nx-gray-300, #d0d5dd);
+  background: var(--nx-surface, #fff); color: var(--nx-gray-800, #1f2937);
+  font: inherit; font-size: 16px; font-weight: 600; line-height: 1.2; cursor: pointer;
+  transition: border-color .15s ease, background-color .15s ease, color .15s ease;
 }
-.pass-cta:hover:not(:disabled) { border-color: var(--nx-brand-600, #1a24c4); box-shadow: 0 6px 20px -10px color-mix(in oklab, var(--nx-brand-600, #1a24c4) 60%, transparent); }
-.pass-cta:active:not(:disabled) { transform: translateY(1px); }
-.pass-cta:focus-visible { outline: 3px solid var(--nx-focus-ring, color-mix(in oklab, #1a24c4 40%, transparent)); outline-offset: 2px; }
-.pass-cta:disabled { opacity: .6; cursor: default; }
-.pass-cta-ic {
-  flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px;
-  color: #fff; background: linear-gradient(135deg, #0b1846, var(--nx-brand-600, #1a24c4));
-  box-shadow: 0 4px 12px -4px color-mix(in oklab, var(--nx-brand-600, #1a24c4) 70%, transparent);
-}
-.pass-cta-t { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
-.pass-cta-t b { font-size: 14.5px; font-weight: 700; }
-.pass-cta-t small { font-size: 12px; color: var(--nx-gray-500, #64748b); }
-.pass-cta-arrow { font-size: 22px; color: var(--nx-brand-600, #1a24c4); line-height: 1; }
+.pass-cta svg { flex: none; width: 20px; height: 20px; color: var(--nx-brand-600, #1a24c4); }
+.pass-cta:hover:not(:disabled) { border-color: var(--nx-brand-600, #1a24c4); color: var(--nx-brand-600, #1a24c4); background: color-mix(in oklab, var(--nx-brand-600, #1a24c4) 4%, var(--nx-surface, #fff)); }
+.pass-cta:active:not(:disabled) { background: color-mix(in oklab, var(--nx-brand-600, #1a24c4) 8%, var(--nx-surface, #fff)); }
+.pass-cta:focus-visible { outline: 3px solid color-mix(in oklab, var(--nx-brand-600, #1a24c4) 35%, transparent); outline-offset: 2px; }
+.pass-cta:disabled { opacity: .55; cursor: default; }
+/* No ecrã de bloqueio: opção discreta de início de sessão (como «Terminar sessão»), sem moldura nem «ou» */
+.lock-pass { width: 100%; max-width: none; margin: 14px 0 -8px; display: flex; justify-content: center; }
+.lock-pass .pass-alt { width: auto; }
+.lock-pass .pass-or { display: none; }
+.lock-pass .pass-cta { width: auto; min-height: 0; gap: 7px; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent;
+  color: rgba(243, 246, 252, .65); font-size: 13px; font-weight: 500; }
+.lock-pass .pass-cta svg { width: 16px; height: 16px; color: currentColor; }
+.lock-pass .pass-cta:hover:not(:disabled) { color: #fff; background: rgba(255, 255, 255, .06); border: 0; }
+.lock-pass .pass-cta:active:not(:disabled) { background: rgba(255, 255, 255, .12); }
+.lock-pass .pass-cta:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .pass-cta { transition: none; } }
 
 /* Leitor */
 .pass-dlg {
@@ -102,4 +107,3 @@
 .pass-note { font-size: 12.5px; color: #64748b; max-width: 340px; text-align: center; margin: 0; }
 
 /* Ecrã de bloqueio */
-.lock-pass { width: 100%; max-width: 340px; margin: 6px auto 0; }
