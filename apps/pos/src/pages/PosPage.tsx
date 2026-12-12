@@ -1,3 +1,4 @@
+import { PhoneRequired } from '../components/PhoneRequired';
 import { sellWithoutStockNow, useSellWithoutStock } from '../stockPolicy';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SubscriptionRing } from '../components/SubscriptionRing';
@@ -1714,6 +1715,7 @@ export function PosPage() {
           onClose={() => setShowPayment(false)}
         />
       ) : null}
+      <PhoneRequired />
     </div>
   );
 }

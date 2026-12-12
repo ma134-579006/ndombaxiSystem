@@ -1,3 +1,4 @@
+import { PhoneNudge } from './PhoneNudge';
 import { LangChoice, IconGlobe } from './LangPicker';
 import React, { useEffect, useRef, useState } from 'react';
 import { LOGO_SRC, SYSTEM_NAME, copyrightLine } from '../brand';
@@ -380,7 +381,7 @@ export function Shell({
   subtitle: string;
   children: React.ReactNode;
 }) {
-  const { user, logout, companyCode } = useAuth();
+  const { user, logout, companyCode, shadow } = useAuth();
   // Branding por empresa (tenant): logo + nome da própria empresa. Para o
   // super-admin (plataforma) mantém-se a marca do sistema.
   const isTenant = user?.subjectType === 'TENANT';
@@ -818,6 +819,7 @@ export function Shell({
             onLogout={logout}
           />
         </header>
+        <PhoneNudge enabled={isTenant && !shadow} onGo={() => { setSection('profile'); window.setTimeout(() => window.dispatchEvent(new Event('lps:focus-phone')), 60); }} />
         <div className="content"><div className="page-anim" key={section} data-sec={section}>
           {/* Breadcrumb do padrão de referência ("Grupo / Página"); as ações do
               cabeçalho da página ficam na mesma linha, à direita. */}

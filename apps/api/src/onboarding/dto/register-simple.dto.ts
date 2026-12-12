@@ -9,6 +9,11 @@ export class RegisterSimpleDto {
   @IsEmail()
   email?: string;
 
+  /** Telemóvel (9 dígitos, ex.: 923 456 789) — OBRIGATÓRIO: avisos por WhatsApp, recuperação e login. */
+  @IsString()
+  @Length(9, 20)
+  phone!: string;
+
   @IsOptional()
   @IsString()
   @MinLength(8)

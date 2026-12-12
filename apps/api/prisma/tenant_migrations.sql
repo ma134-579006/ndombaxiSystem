@@ -979,3 +979,6 @@ CREATE OR REPLACE RULE fiscal_no_update_invoices AS ON UPDATE TO "{{SCHEMA}}"."i
 ALTER TABLE "{{SCHEMA}}"."users" ADD COLUMN IF NOT EXISTS phone TEXT;
 ALTER TABLE "{{SCHEMA}}"."users" ADD COLUMN IF NOT EXISTS notify_email BOOLEAN NOT NULL DEFAULT TRUE;
 ALTER TABLE "{{SCHEMA}}"."users" ADD COLUMN IF NOT EXISTS notify_whatsapp BOOLEAN NOT NULL DEFAULT TRUE;
+
+-- Lembrete «adicione o seu telemóvel» (obrigatório): último envio, para repetir só a cada 3 dias.
+ALTER TABLE "{{SCHEMA}}"."users" ADD COLUMN IF NOT EXISTS phone_nudged_at TIMESTAMPTZ;

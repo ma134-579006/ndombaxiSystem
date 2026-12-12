@@ -1,3 +1,4 @@
+import { aoPhone, PHONE_HELP } from '../common/phone';
 import {
   BadRequestException,
   ForbiddenException,
@@ -208,27 +209,32 @@ export class AuthService {
     const rows = await this.prisma.runInTenant(user.tenantSchema, (tx) => tx.$queryRaw<{ phone: string | null; notify_email: boolean | null; notify_whatsapp: boolean | null }[]>(Prisma.sql`
       SELECT phone, notify_email, notify_whatsapp FROM users WHERE id = ${user.sub}::uuid`));
     const r = rows[0];
-    return { supported: true, phone: r?.phone ?? null, notifyEmail: r?.notify_email ?? true, notifyWhatsapp: r?.notify_whatsapp ?? true, channels };
+    // Avisos OBRIGATÓRIOS pelos dois canais (já não se desligam no perfil).
+    return { supported: true, phone: r?.phone ?? null, notifyEmail: true, notifyWhatsapp: true, channels };
   }
 
   async setMyNotify(user: JwtPayload, p: { phone?: string; password?: string; notifyEmail?: boolean; notifyWhatsapp?: boolean }) {
     if (user.subjectType === 'PLATFORM' || !user.tenantSchema) throw new BadRequestException('Os avisos por email/WhatsApp são para utilizadores de empresa.');
     const sets: Prisma.Sql[] = [];
     if (p.phone !== undefined) {
-      const t = p.phone.replace(/[^\d+]/g, '').slice(0, 20);
-      if (t && t.replace(/\D/g, '').length < 9) throw new BadRequestException('Telemóvel inválido (ex.: 923 000 000).');
+      // Obrigatório e com 9 dígitos (serve para entrar, recuperar a conta e receber avisos por WhatsApp).
+      const t = aoPhone(p.phone);
+      if (!t) throw new BadRequestException(PHONE_HELP);
+      if (await this.tenantUsers.phoneTakenByOther(user.tenantSchema, t, user.sub)) {
+        throw new BadRequestException('Este telemóvel já está noutra conta desta empresa.');
+      }
       // O telemóvel recupera a conta: mudá-lo pede a senha atual (uma sessão roubada não chega).
-      const cur = (await this.getMyNotify(user)).phone ?? '';
+      const cur = aoPhone((await this.getMyNotify(user)).phone) ?? '';
       // Aceita a senha OU o PIN da caixa (quem entra por Google/Facebook pode não ter senha local).
       const secret = p.password ?? '';
       const ok = (await this.verifyPassword(user, secret)).ok || (/^\d{6}$/.test(secret) && (await this.verifyPin(user, secret)).ok);
       if (t !== cur && !ok) {
         throw new ForbiddenException('Confirme com a sua senha atual (ou o PIN da caixa) para mudar o telemóvel.');
       }
-      sets.push(Prisma.sql`phone = ${t || null}`);
+      sets.push(Prisma.sql`phone = ${t}`);
     }
-    if (p.notifyEmail !== undefined) sets.push(Prisma.sql`notify_email = ${p.notifyEmail}`);
-    if (p.notifyWhatsapp !== undefined) sets.push(Prisma.sql`notify_whatsapp = ${p.notifyWhatsapp}`);
+    // Os dois canais são obrigatórios: repõe-nos ligados (contas que os tinham desligado).
+    sets.push(Prisma.sql`notify_email = TRUE`, Prisma.sql`notify_whatsapp = TRUE`);
     if (sets.length) await this.prisma.runInTenant(user.tenantSchema, (tx) => tx.$executeRaw(Prisma.sql`UPDATE users SET ${Prisma.join(sets, ', ')}, updated_at = now() WHERE id = ${user.sub}::uuid`));
     return this.getMyNotify(user);
   }
@@ -492,10 +498,48 @@ export class AuthService {
   }
 
   // ─── Login de utilizador de empresa (tenant) ────────────────
+  /**
+   * Entrar com o TELEMÓVEL: descobre a empresa e o e-mail da conta com esse número.
+   * Vários resultados → o ecrã escolhe a empresa (ChooseCompany), como com o e-mail.
+   * Devolve null quando o identificador é um e-mail (segue o fluxo normal).
+   */
+  private async identifyByPhone(identifier: string, companyCode?: string): Promise<{ email: string; companyCode: string } | null> {
+    const raw = identifier.trim();
+    if (raw.includes('@')) return null;
+    const phone = aoPhone(raw);
+    if (!phone) throw new UnauthorizedException('Escreva o e-mail ou o telemóvel (9 dígitos) e a palavra-passe.');
+    const notFound = () => new UnauthorizedException('Telemóvel ou palavra-passe incorretos.');
+    let companies: Awaited<ReturnType<typeof this.prisma.company.findMany>>;
+    if (companyCode) {
+      const c = await this.prisma.company.findUnique({ where: { code: companyCode.toLowerCase() } });
+      if (!c) throw notFound();
+      companies = [c];
+    } else {
+      const all = await this.prisma.company.findMany({ where: { status: { notIn: ['SUSPENDED', 'CANCELLED'] } }, take: 500 });
+      const hits = await this.tenantUsers.schemasWithPhone(all.map((c) => c.schemaName), phone).catch(() => new Set<string>());
+      companies = all.filter((c) => hits.has(c.schemaName));
+    }
+    if (companies.length === 0) throw notFound();
+    if (companies.length > 1) {
+      throw new BadRequestException({
+        message: 'Este telemóvel existe em várias empresas. Escolhe a empresa.',
+        error: 'ChooseCompany',
+        companies: companies.map((c) => ({ code: c.code, name: c.name })),
+      });
+    }
+    const emails = await this.tenantUsers.emailsByPhone(companies[0].schemaName, phone);
+    if (emails.length === 0) throw notFound();
+    if (emails.length > 1) throw new UnauthorizedException('Este telemóvel está em mais de uma conta desta empresa. Entre com o e-mail.');
+    return { email: emails[0], companyCode: companies[0].code };
+  }
+
   async tenantLogin(
     dto: TenantLoginDto,
     ctx: RequestCtx,
   ): Promise<TokenPair & { companyCode: string; companyName: string }> {
+    const viaPhone = await this.identifyByPhone(dto.email, dto.companyCode);
+    if (viaPhone) dto = { ...dto, email: viaPhone.email, companyCode: viaPhone.companyCode };
+    else if (!/^\S+@\S+\.\S+$/.test(dto.email.trim())) throw new UnauthorizedException('E-mail ou palavra-passe incorretos.');
     const company = await this.resolveCompany(dto.companyCode, dto.email);
     // PENDING é permitido entrar (vê o ecrã de "aguarda aprovação" + chat);
     // só SUSPENDED/CANCELLED é que bloqueiam totalmente.
@@ -738,8 +782,14 @@ export class AuthService {
     dto: { email: string; pin: string },
     ctx: RequestCtx,
   ): Promise<TokenPair & { companyCode: string }> {
-    const email = dto.email.trim().toLowerCase();
-    const companies = await this.companiesForEmail(email);
+    // Telemóvel → e-mail da conta (o funcionário pode entrar na caixa com o número).
+    let viaPhone: { email: string; companyCode: string } | null = null;
+    try { viaPhone = await this.identifyByPhone(dto.email); }
+    catch { throw new UnauthorizedException('Funcionário não encontrado ou sem PIN definido. Fala com o gestor.'); }
+    const email = (viaPhone?.email ?? dto.email).trim().toLowerCase();
+    const companies = viaPhone
+      ? (await this.prisma.company.findMany({ where: { code: viaPhone.companyCode } }))
+      : await this.companiesForEmail(email);
     // Encontra a empresa onde este e-mail é um utilizador COM PIN (operador).
     let match: { company: (typeof companies)[number]; user: TenantUser } | null = null;
     for (const c of companies) {
