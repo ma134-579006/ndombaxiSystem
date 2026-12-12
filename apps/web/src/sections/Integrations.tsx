@@ -121,6 +121,8 @@ function IntegrationCard({ it, onSaved }: { it: Integration; onSaved(u: Integrat
         <input type="password" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder={it.hasSecret ? '••••••••' : ''} autoComplete="new-password" />
       </div>
 
+      {it.key === 'WHATSAPP' ? <WaWebhookInfo /> : null}
+
       {test ? <div className="muted" style={{ fontSize: 12 }}>Último teste: {test}</div> : null}
       {msg ? <div className="muted" style={{ fontSize: 12 }}>{msg}</div> : null}
 
@@ -130,6 +132,30 @@ function IntegrationCard({ it, onSaved }: { it: Integration; onSaved(u: Integrat
         <span className="spacer" />
         <span className={`pill ${enabled ? 'on' : 'off'}`}>{enabled ? 'Ligada' : 'Desligada'}</span>
       </div>
+    </div>
+  );
+}
+
+/** WhatsApp ↔ chat: o que colar na Meta (WhatsApp → Configuração → Webhook) para as respostas voltarem ao sistema. */
+function WaWebhookInfo() {
+  const [w, setW] = useState<{ url: string; verifyToken: string; signed: boolean } | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
+  useEffect(() => { api.integrations.whatsappWebhook().then(setW).catch(() => undefined); }, []);
+  if (!w) return null;
+  const copy = (k: string, v: string) => { void navigator.clipboard?.writeText(v).then(() => { setCopied(k); window.setTimeout(() => setCopied(null), 1500); }); };
+  return (
+    <div className="wa-webhook" style={{ border: '1px solid var(--nx-border, #e2e8f0)', borderRadius: 10, padding: 12, display: 'grid', gap: 8 }}>
+      <strong style={{ fontSize: 13 }}>Webhook (respostas pelo WhatsApp voltam ao sistema)</strong>
+      <div className="muted" style={{ fontSize: 12 }}>Na Meta: WhatsApp → Configuração → Webhook → Editar. Cole estes dois valores e subscreva o campo «messages».</div>
+      <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+        <code id="wa-webhook-url" style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere', fontSize: 12 }}>{w.url}</code>
+        <button type="button" className="btn sm ghost" onClick={() => copy('url', w.url)}>{copied === 'url' ? 'Copiado' : 'Copiar URL'}</button>
+      </div>
+      <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+        <code id="wa-webhook-token" style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere', fontSize: 12 }}>{w.verifyToken}</code>
+        <button type="button" className="btn sm ghost" onClick={() => copy('tok', w.verifyToken)}>{copied === 'tok' ? 'Copiado' : 'Copiar token'}</button>
+      </div>
+      <div className="muted" style={{ fontSize: 12 }}>{w.signed ? 'Assinatura da Meta verificada (App Secret configurado).' : 'Opcional: defina WHATSAPP_APP_SECRET no servidor para verificar a assinatura da Meta.'}</div>
     </div>
   );
 }

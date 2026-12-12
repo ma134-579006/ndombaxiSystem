@@ -861,6 +861,11 @@ export const api = {
       request<{ reply: string; imageSvg: string | null; escalated: boolean }>('POST', `/public/support/chats/${chatId}/messages`, { body, history }, { auth: false }),
     messages: (chatId: string, after?: string) =>
       request<SupportMsg[]>('GET', `/public/support/chats/${chatId}/messages${after ? `?after=${encodeURIComponent(after)}` : ''}`, undefined, { auth: false }),
+    /** O visitante deixa o WhatsApp para receber as respostas da equipa também lá. */
+    whatsapp: (chatId: string, phone: string) =>
+      request<{ ok: true; phone: string }>('POST', `/public/support/chats/${chatId}/whatsapp`, { phone }, { auth: false }),
+    /** Número do WhatsApp da equipa (botão «Falar no WhatsApp»); null se não estiver configurado. */
+    whatsappNumber: () => request<{ number: string | null }>('GET', '/public/support/whatsapp', undefined, { auth: false, silent: true }),
     feedbackList: () => request<SiteFeedback[]>('GET', '/public/support/feedback', undefined, { auth: false }),
     feedbackAdd: (name: string, body: string) =>
       request<{ id: string }>('POST', '/public/support/feedback', { name, body }, { auth: false }),
@@ -1101,6 +1106,8 @@ export const api = {
     update: (key: string, dto: UpdateIntegrationInput) =>
       request<Integration>('PATCH', `/super-admin/integrations/${key}`, dto),
     test: (key: string) => request<{ ok: boolean; status: string }>('POST', `/super-admin/integrations/${key}/test`),
+    /** Dados para configurar o webhook do WhatsApp na Meta (URL + token de verificação). */
+    whatsappWebhook: () => request<{ url: string; verifyToken: string; signed: boolean }>('GET', '/webhooks/whatsapp/setup'),
   },
   gateways: {
     list: () => request<Gateway[]>('GET', '/super-admin/payment-gateways'),

@@ -10,6 +10,7 @@ import { Compass, useNavigation } from '../components/RouteCompass';
 import { PublicCams, PublicCamView } from '../components/PublicCams';
 import { formatDate, formatKz, statusLabel } from '../format';
 import { pollEvery, stopPoll } from '../poll';
+import { takeDeepRef } from '../deeplink';
 
 const CHATTABLE = ['PAID', 'SHIPPED', 'DELIVERED'];
 
@@ -95,7 +96,12 @@ export function Orders() {
     } finally {
       setDetailLoading(false);
     }
-  };
+  };  // Veio de um aviso (e-mail/WhatsApp) com «?s=orders&ref=<encomenda>»: abre logo o detalhe.
+  useEffect(() => {
+    const ref = takeDeepRef('orders');
+    if (ref && /^[0-9a-f-]{36}$/i.test(ref)) void open(ref);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
 
   const act = async (fn: () => Promise<unknown>) => {
     if (!detail) return;

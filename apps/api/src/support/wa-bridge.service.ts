@@ -1,0 +1,178 @@
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { MailService } from '../common/mail/mail.service';
+import { NotifyFanoutService, waNumber } from '../common/notify/notify-fanout.service';
+
+const PANEL = (process.env.PANEL_URL || 'https://admin.lpsvendas.com.de').replace(/\/$/, '');
+const chatLink = (id: string) => `${PANEL}/?s=support&chat=${encodeURIComponent(id)}`;
+
+/**
+ * Ponte chat do site ↔ WhatsApp (Meta Cloud API).
+ *
+ *  - Visitante pede um humano (ou escreve numa conversa já com humano) → o Super Admin recebe
+ *    e-mail E WhatsApp, com link direto para a conversa no painel.
+ *  - O admin responde no painel OU responde à mensagem no WhatsApp → a resposta entra na
+ *    conversa do site e, se o visitante deixou o número, segue também para o WhatsApp dele.
+ *  - O visitante responde no WhatsApp → a mensagem entra na conversa do site.
+ *  - Alguém escreve diretamente para o número do WhatsApp → abre-se uma conversa nova no painel.
+ *
+ * Cada mensagem enviada fica ligada à conversa (wa_threads: wamid → conversa), por isso a
+ * resposta com «Responder» (citação) vai sempre para a conversa certa.
+ */
+@Injectable()
+export class WaBridgeService implements OnModuleInit {
+  private readonly log = new Logger(WaBridgeService.name);
+  /** Último e-mail por conversa (as mensagens seguintes não enchem a caixa: 1 e-mail / 10 min). */
+  private readonly lastMail = new Map<string, number>();
+  /** Mensagens recebidas já tratadas (a Meta pode repetir o webhook). */
+  private readonly seen = new Map<string, number>();
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly mail: MailService,
+    private readonly fanout: NotifyFanoutService,
+  ) {}
+
+  async onModuleInit(): Promise<void> {
+    try {
+      await this.prisma.$executeRawUnsafe(`ALTER TABLE public.support_chats ADD COLUMN IF NOT EXISTS visitor_phone TEXT`);
+      await this.prisma.$executeRawUnsafe(`
+        CREATE TABLE IF NOT EXISTS public.wa_threads (
+          wamid TEXT PRIMARY KEY,
+          chat_id UUID NOT NULL REFERENCES public.support_chats(id) ON DELETE CASCADE,
+          phone TEXT NOT NULL,
+          role TEXT NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )`);
+      await this.prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS wa_threads_phone_idx ON public.wa_threads (phone, created_at DESC)`);
+    } catch (e) {
+      this.log.error('Falha a garantir as tabelas da ponte WhatsApp', e instanceof Error ? e.stack : undefined);
+    }
+  }
+
+  private async chat(id: string): Promise<{ id: string; visitor_name: string | null; visitor_phone: string | null; status: string } | null> {
+    const r = await this.prisma.$queryRaw<{ id: string; visitor_name: string | null; visitor_phone: string | null; status: string }[]>(
+      Prisma.sql`SELECT id::text AS id, visitor_name, visitor_phone, status FROM public.support_chats WHERE id = ${id}::uuid`).catch(() => []);
+    return r[0] ?? null;
+  }
+
+  private async remember(wamid: string | null, chatId: string, phone: string, role: 'ADMIN' | 'VISITOR'): Promise<void> {
+    if (!wamid || wamid === 'ok') return;
+    await this.prisma.$executeRaw(Prisma.sql`
+      INSERT INTO public.wa_threads (wamid, chat_id, phone, role) VALUES (${wamid}, ${chatId}::uuid, ${phone}, ${role})
+      ON CONFLICT (wamid) DO NOTHING`).catch(() => undefined);
+  }
+
+  /** O visitante deixou o WhatsApp para receber as respostas lá. */
+  async setVisitorPhone(chatId: string, raw: string): Promise<{ ok: true; phone: string }> {
+    const phone = waNumber(raw);
+    if (!phone) throw new Error('Número de WhatsApp inválido.');
+    await this.prisma.$executeRaw(Prisma.sql`UPDATE public.support_chats SET visitor_phone = ${phone} WHERE id = ${chatId}::uuid`);
+    return { ok: true, phone };
+  }
+
+  /** Visitante escreveu (pediu humano ou já está com humano) → avisa o Super Admin por e-mail e WhatsApp. */
+  async onVisitorMessage(chatId: string, text: string, isNew: boolean): Promise<void> {
+    const c = await this.chat(chatId);
+    if (!c) return;
+    const name = c.visitor_name?.trim() || (c.visitor_phone ? `+${c.visitor_phone}` : 'Visitante do site');
+    const link = chatLink(chatId);
+    const title = isNew ? 'Novo pedido de atendimento' : 'Nova mensagem no chat';
+    // WhatsApp: todas as mensagens (é uma conversa) — o admin responde citando a mensagem.
+    for (const admin of await this.fanout.waAdminNumbers()) {
+      const id = await this.fanout.waConverse(admin, 'Suporte',
+        `${title}\nDe: ${name}${c.visitor_phone ? ` (WhatsApp +${c.visitor_phone})` : ''}\n\n«${text.slice(0, 700)}»\n\nResponda a esta mensagem para responder ao visitante, ou abra a conversa:`, link);
+      await this.remember(id, chatId, admin, 'ADMIN');
+    }
+    // E-mail: o pedido e depois no máximo 1 a cada 10 minutos por conversa.
+    const last = this.lastMail.get(chatId) ?? 0;
+    if (!isNew && last > Date.now() - 10 * 60_000) return;
+    this.lastMail.set(chatId, Date.now());
+    const admins = await this.prisma.platformUser.findMany({ where: { isActive: true }, select: { email: true, name: true } }).catch(() => []);
+    for (const a of admins) {
+      await this.mail.sendRich(a.email, `Suporte: ${title} — ${name}`, {
+        greeting: `Olá ${a.name},`,
+        intro: isNew ? 'Um visitante pediu para falar com uma pessoa no chat do site. Responda o quanto antes.' : 'O visitante enviou uma nova mensagem na conversa.',
+        rich: { details: [['Visitante', name], ['WhatsApp', c.visitor_phone ? `+${c.visitor_phone}` : 'não indicado'], ['Mensagem', text.slice(0, 600)]] },
+        link, cta: 'Responder agora', signature: 'LPS Vendas · Suporte',
+      }).catch((e) => this.log.warn(`e-mail suporte: ${(e as Error).message}`));
+    }
+  }
+
+  /** Resposta do admin (painel ou WhatsApp) → segue para o WhatsApp do visitante, se o deixou. */
+  async onAdminReply(chatId: string, text: string): Promise<void> {
+    const c = await this.chat(chatId);
+    if (!c?.visitor_phone) return;
+    const id = await this.fanout.waConverse(c.visitor_phone, 'Suporte', `Resposta da equipa LPS Vendas:\n${text.slice(0, 3000)}`);
+    await this.remember(id, chatId, c.visitor_phone, 'VISITOR');
+  }
+
+  /**
+   * Mensagem recebida no WhatsApp (webhook da Meta). Decide a conversa:
+   *  1) resposta citada a uma mensagem nossa → a conversa dessa mensagem;
+   *  2) vinda do número do admin → a última conversa avisada a esse admin;
+   *  3) visitante com conversa aberta → essa conversa;
+   *  4) número novo → conversa nova (alguém escreveu diretamente para o WhatsApp).
+   */
+  async ingest(m: { from: string; text: string; wamid: string; contextId?: string | null; profileName?: string | null }): Promise<void> {
+    const now = Date.now();
+    if (this.seen.has(m.wamid)) return;
+    this.seen.set(m.wamid, now);
+    if (this.seen.size > 5000) for (const [k, t] of this.seen) if (t < now - 3600_000) this.seen.delete(k);
+    const from = waNumber(m.from);
+    const text = m.text.trim().slice(0, 3000);
+    if (!from || !text) return;
+    void this.fanout.waMarkRead(m.wamid);
+    const admins = await this.fanout.waAdminNumbers();
+    const isAdmin = admins.includes(from);
+
+    let chatId: string | null = null;
+    let role: 'ADMIN' | 'VISITOR' | null = null;
+    if (m.contextId) {
+      const t = await this.prisma.$queryRaw<{ chat_id: string; role: string }[]>(
+        Prisma.sql`SELECT chat_id::text AS chat_id, role FROM public.wa_threads WHERE wamid = ${m.contextId}`).catch(() => []);
+      if (t[0]) { chatId = t[0].chat_id; role = t[0].role === 'ADMIN' && isAdmin ? 'ADMIN' : 'VISITOR'; }
+    }
+    // Resposta a uma mensagem do chat da equipa (colega ↔ colega) → volta ao chat do painel.
+    if (!chatId && !isAdmin && await this.fanout.staffReplyFromWa(from, text, m.contextId ?? null).catch(() => false)) return;
+    if (!chatId && isAdmin) {
+      const t = await this.prisma.$queryRaw<{ chat_id: string }[]>(Prisma.sql`
+        SELECT chat_id::text AS chat_id FROM public.wa_threads WHERE phone = ${from} AND role = 'ADMIN' AND created_at > now() - interval '48 hours'
+        ORDER BY created_at DESC LIMIT 1`).catch(() => []);
+      if (t[0]) { chatId = t[0].chat_id; role = 'ADMIN'; }
+      else {
+        await this.fanout.waConverse(from, 'Suporte', 'Não encontrei a conversa. Para responder a um visitante, deslize para a direita numa mensagem de pedido e escreva a resposta.');
+        return;
+      }
+    }
+    if (!chatId) {
+      const t = await this.prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
+        SELECT id::text AS id FROM public.support_chats WHERE visitor_phone = ${from} AND status <> 'CLOSED' AND last_msg_at > now() - interval '7 days'
+        ORDER BY last_msg_at DESC LIMIT 1`).catch(() => []);
+      chatId = t[0]?.id ?? null;
+      role = 'VISITOR';
+    }
+
+    if (role === 'ADMIN' && chatId) {
+      await this.prisma.$executeRaw(Prisma.sql`INSERT INTO public.support_messages (chat_id, sender, body) VALUES (${chatId}::uuid, 'ADMIN', ${text})`);
+      await this.prisma.$executeRaw(Prisma.sql`UPDATE public.support_chats SET status = 'HUMAN', unread_admin = 0, last_msg_at = now() WHERE id = ${chatId}::uuid`);
+      await this.onAdminReply(chatId, text);
+      return;
+    }
+
+    let isNew = false;
+    if (!chatId) {
+      const name = (m.profileName ?? '').trim().slice(0, 80) || `WhatsApp +${from}`;
+      const r = await this.prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
+        INSERT INTO public.support_chats (visitor_name, visitor_phone, status) VALUES (${name}, ${from}, 'HUMAN') RETURNING id::text AS id`);
+      chatId = r[0].id;
+      isNew = true;
+      const id = await this.fanout.waConverse(from, 'Suporte', 'Olá! Recebemos a sua mensagem. Um membro da equipa do LPS Vendas responde-lhe já aqui no WhatsApp.');
+      await this.remember(id, chatId, from, 'VISITOR');
+    }
+    await this.prisma.$executeRaw(Prisma.sql`INSERT INTO public.support_messages (chat_id, sender, body) VALUES (${chatId}::uuid, 'VISITOR', ${text})`);
+    await this.prisma.$executeRaw(Prisma.sql`UPDATE public.support_chats SET status = 'HUMAN', unread_admin = unread_admin + 1, last_msg_at = now() WHERE id = ${chatId}::uuid`);
+    await this.onVisitorMessage(chatId, text, isNew);
+  }
+}

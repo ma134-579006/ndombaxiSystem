@@ -5,6 +5,7 @@ import { confirmDialog, toast } from '../components/feedback';
 import { IconHeadset, IconMessage } from '../components/Icons';
 import { MsgBody } from '../components/SupportChat';
 import { pollEvery, stopPoll } from '../poll';
+import { takeDeepRef } from '../deeplink';
 
 const STATUS_LABEL: Record<string, string> = { BOT: 'Com o bot', HUMAN: 'Aguarda equipa', CLOSED: 'Fechada' };
 
@@ -42,6 +43,15 @@ export function SupportAdmin() {
     catch (e) { setError(e instanceof ApiError ? e.message : 'Falha ao carregar.'); }
   }, []);
   useEffect(() => { void load(); const t = pollEvery(() => void load(), 15000); return () => stopPoll(t); }, [load]);
+  // Veio de um aviso (e-mail/WhatsApp) com «?s=support&chat=…»: abre logo essa conversa.
+  const deepRef = useRef<string | null>(takeDeepRef('support'));
+  useEffect(() => {
+    const want = deepRef.current;
+    if (!want || !chats.length) return;
+    const c = chats.find((x) => x.id === want);
+    deepRef.current = null;
+    if (c) { setListTab('ALL'); void open(c); }
+  }, [chats]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const scrollDown = (smooth = false) =>
     window.setTimeout(() => scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: smooth ? 'smooth' : 'auto' }), 60);

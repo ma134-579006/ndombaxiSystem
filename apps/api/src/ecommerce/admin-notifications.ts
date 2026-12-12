@@ -3,7 +3,9 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Prisma } from '@prisma/client';
 import { ArrayMaxSize, IsArray, IsString } from 'class-validator';
 import { Roles } from '../auth/decorators/roles.decorator';
-import { Role } from '../rbac/roles.enum';
+import { ROLE_LEVEL, Role } from '../rbac/roles.enum';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import type { JwtPayload } from '@nexus/types';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantContext } from '../tenancy/tenant-context';
 import { NotifyFanoutService } from '../common/notify/notify-fanout.service';
@@ -21,10 +23,13 @@ export class AdminNotificationsService {
   constructor(private readonly prisma: PrismaService, private readonly fanout: NotifyFanoutService) {}
 
   async push(schema: string, n: AdminNotificationInput): Promise<void> {
-    // Também por email e WhatsApp a quem tem permissão para ver as notificações (gerente de loja para cima).
-    // Encomendas: o e-mail/WhatsApp leva o cliente, a entrega e CADA produto (imagem, quantidade, preço, total).
-    const rich = n.kind === 'ORDER' && n.ref ? await this.orderDigest(schema, n.ref).catch(() => null) : null;
-    this.fanout.toRole(schema, Role.STORE_MANAGER, { title: n.title, body: n.body, section: n.section, ref: n.ref, rich });
+    // Também por e-mail e WhatsApp — enviados pelo servidor, chegam mesmo a quem não está online.
+    // Encomendas: a TODOS os que podem ver a página Encomendas (supervisor de turno para cima: supervisor,
+    // gerente de loja, gerente regional, administrador), com o cliente, a entrega e CADA produto.
+    // Restantes avisos (saques, associados…): gerente de loja para cima.
+    const isOrder = n.kind === 'ORDER';
+    const rich = isOrder && n.ref ? await this.orderDigest(schema, n.ref).catch(() => null) : null;
+    this.fanout.toRole(schema, isOrder ? Role.SHIFT_SUPERVISOR : Role.STORE_MANAGER, { title: n.title, body: n.body, section: n.section, ref: n.ref, rich });
     await this.prisma.runInTenant(schema, (tx) => tx.$executeRaw(Prisma.sql`
       INSERT INTO admin_notifications (kind, title, body, section, ref)
       VALUES (${n.kind.slice(0, 40)}, ${n.title.slice(0, 160)}, ${(n.body ?? '').slice(0, 400) || null}, ${n.section ?? null}, ${n.ref ?? null})`)).catch(() => undefined);
@@ -67,12 +72,13 @@ export class AdminNotificationsService {
     });
   }
 
-  async list(schema: string, unreadOnly = false) {
+  /** `ordersOnly`: o supervisor de turno vê no sino só as encomendas (o resto é da gerência). */
+  async list(schema: string, unreadOnly = false, ordersOnly = false) {
     return this.prisma.runInTenant(schema, async (tx) => {
       const items = await tx.$queryRaw<{ id: string; kind: string; title: string; body: string | null; section: string | null; ref: string | null; read_at: Date | null; created_at: Date }[]>(Prisma.sql`
         SELECT id, kind, title, body, section, ref, read_at, created_at FROM admin_notifications
-        WHERE (${unreadOnly} = FALSE OR read_at IS NULL) ORDER BY created_at DESC LIMIT 200`);
-      const unread = await tx.$queryRaw<{ n: bigint }[]>(Prisma.sql`SELECT COUNT(*) AS n FROM admin_notifications WHERE read_at IS NULL`);
+        WHERE (${unreadOnly} = FALSE OR read_at IS NULL) AND (${ordersOnly} = FALSE OR kind = 'ORDER') ORDER BY created_at DESC LIMIT 200`);
+      const unread = await tx.$queryRaw<{ n: bigint }[]>(Prisma.sql`SELECT COUNT(*) AS n FROM admin_notifications WHERE read_at IS NULL AND (${ordersOnly} = FALSE OR kind = 'ORDER')`);
       return {
         unread: Number(unread[0]?.n ?? 0),
         items: items.map((i) => ({ id: i.id, kind: i.kind, title: i.title, body: i.body, section: i.section, ref: i.ref, read: !!i.read_at, createdAt: i.created_at.toISOString() })),
@@ -102,10 +108,13 @@ class IdsDto { @IsArray() @ArrayMaxSize(500) @IsString({ each: true }) ids!: str
 export class AdminNotificationsController {
   constructor(private readonly n: AdminNotificationsService, private readonly ctx: TenantContext) {}
 
-  @Get() @Roles(Role.STORE_MANAGER) @ApiOperation({ summary: 'Notificações do painel (mais recentes primeiro)' })
-  list(@Query('unread') unread?: string) { return this.n.list(this.ctx.requireTenantSchema(), unread === '1'); }
+  @Get() @Roles(Role.SHIFT_SUPERVISOR) @ApiOperation({ summary: 'Notificações do painel (mais recentes primeiro); o supervisor vê só as encomendas' })
+  list(@Query('unread') unread?: string, @CurrentUser() user?: JwtPayload) {
+    const ordersOnly = !user || ROLE_LEVEL[user.role as Role] > ROLE_LEVEL[Role.STORE_MANAGER];
+    return this.n.list(this.ctx.requireTenantSchema(), unread === '1', ordersOnly);
+  }
 
-  @Post('read') @Roles(Role.STORE_MANAGER) @ApiOperation({ summary: 'Marca como lidas' })
+  @Post('read') @Roles(Role.SHIFT_SUPERVISOR) @ApiOperation({ summary: 'Marca como lidas' })
   read(@Body() d: IdsDto) { return this.n.read(this.ctx.requireTenantSchema(), d.ids, true); }
 
   @Post('unread') @Roles(Role.STORE_MANAGER) @ApiOperation({ summary: 'Marca como não lidas' })

@@ -33,11 +33,11 @@ interface Recipient { id: string; name: string; email: string | null; phone: str
  *   ▸ Ver no painel: link
  *   _Mensagem automática — não responda._
  */
-export function waText(empresa: string, msg: string, link: string): string {
+export function waText(empresa: string, msg: string, link: string, replyable = false): string {
   const head = empresa && empresa !== 'LPS Vendas' ? `*LPS Vendas · ${empresa}*` : '*LPS Vendas*';
   const body = msg.trim().replace(/\n{3,}/g, '\n\n');
   return [head, '━━━━━━━━━━━━', `*${body.split('\n')[0]}*${body.includes('\n') ? `\n${body.split('\n').slice(1).join('\n')}` : ''}`,
-    link ? `\n▸ Ver no painel:\n${link}` : '', '\n_Mensagem automática do LPS Vendas — não responda._'].filter(Boolean).join('\n');
+    link ? `\n▸ Ver no painel:\n${link}` : '', (replyable ? '\n_Pode responder aqui mesmo: a resposta chega à conversa._' : '\n_Mensagem automática do LPS Vendas — abra o link para responder._')].filter(Boolean).join('\n');
 }
 
 /** Número angolano/internacional → formato da Meta (só dígitos, com indicativo). */
@@ -75,6 +75,17 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
   private nudgeTimer: NodeJS.Timeout | null = null;
   onModuleInit(): void {
     if (process.env.NODE_ENV === 'test') return;
+    // Chat da equipa ↔ WhatsApp: cada mensagem enviada fica ligada à conversa (para a resposta voltar).
+    void this.prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS public.wa_staff_threads (
+        wamid TEXT PRIMARY KEY,
+        schema_name TEXT NOT NULL,
+        user_id UUID NOT NULL,
+        peer_id UUID NOT NULL,
+        phone TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      )`).then(() => this.prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS wa_staff_threads_phone_idx ON public.wa_staff_threads (phone, created_at DESC)`))
+      .catch((e) => this.log.warn(`wa_staff_threads: ${(e as Error).message}`));
     const run = () => void this.nudgeMissingPhones().catch((e) => this.log.warn(`lembrete telemóvel: ${(e as Error).message}`));
     this.nudgeTimer = setInterval(run, 6 * 3600_000);
     setTimeout(run, 3 * 60_000).unref?.();
@@ -127,6 +138,62 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
     void this.recipients(schema, Prisma.sql`id = ${userId}::uuid`).then((rs) => this.deliver(schema, rs, m)).catch((e) => this.log.warn(`notify(user): ${(e as Error).message}`));
   }
 
+  /**
+   * Chat da equipa: a mensagem chega ao e-mail e ao WhatsApp do colega, COM o texto, e ele pode
+   * responder no próprio WhatsApp (a resposta entra no chat do painel — ver `staffReplyFromWa`).
+   */
+  async staffChat(schema: string, sender: { id: string; name: string }, recipientId: string, text: string): Promise<void> {
+    assertValidSchemaName(schema);
+    const rs = await this.recipients(schema, Prisma.sql`id = ${recipientId}::uuid`).catch(() => [] as Recipient[]);
+    const r = rs[0];
+    if (!r) return;
+    const empresa = await this.company(schema);
+    const link = `${PANEL_URL}/?s=chat&ref=${encodeURIComponent(sender.id)}`;
+    const mk = `${r.id}|mail|staff|${sender.id}`;
+    if (r.email && this.allow(mk)) {
+      const ok = await this.mail.sendRich(r.email, `${empresa}: Nova mensagem de ${sender.name}`, {
+        greeting: `Olá ${r.name},`, intro: `${sender.name} enviou-lhe uma mensagem no chat da equipa:`,
+        rich: { details: [['De', sender.name], ['Mensagem', text.slice(0, 600)]] },
+        link, cta: 'Responder no chat', signature: `${empresa} · LPS Vendas`,
+      }).then(() => true, () => false);
+      if (ok) this.mark(mk); // e-mail: no máx. 1 por remetente a cada 10 min (o WhatsApp leva todas)
+    }
+    if (!r.phone) return;
+    const id = await this.waConverse(r.phone, empresa, `Mensagem de ${sender.name}\n\n${text.slice(0, 1500)}\n\nResponda aqui para responder a ${sender.name.split(' ')[0]}, ou abra o chat:`, link);
+    const to = waNumber(r.phone);
+    if (id && id !== 'ok' && to) {
+      await this.prisma.$executeRaw(Prisma.sql`
+        INSERT INTO public.wa_staff_threads (wamid, schema_name, user_id, peer_id, phone) VALUES (${id}, ${schema}, ${recipientId}::uuid, ${sender.id}::uuid, ${to})
+        ON CONFLICT (wamid) DO NOTHING`).catch(() => undefined);
+    }
+  }
+
+  /**
+   * Resposta recebida no WhatsApp a uma mensagem do chat da equipa. Devolve true se tratou
+   * (citação de uma mensagem do chat, ou o último chat da equipa deste número nas 24 h).
+   */
+  async staffReplyFromWa(phone: string, text: string, contextId: string | null): Promise<boolean> {
+    const rows = contextId
+      ? await this.prisma.$queryRaw<{ schema_name: string; user_id: string; peer_id: string }[]>(Prisma.sql`
+          SELECT schema_name, user_id::text AS user_id, peer_id::text AS peer_id FROM public.wa_staff_threads WHERE wamid = ${contextId}`).catch(() => [])
+      : await this.prisma.$queryRaw<{ schema_name: string; user_id: string; peer_id: string }[]>(Prisma.sql`
+          SELECT schema_name, user_id::text AS user_id, peer_id::text AS peer_id FROM public.wa_staff_threads
+          WHERE phone = ${phone} AND created_at > now() - interval '24 hours' ORDER BY created_at DESC LIMIT 1`).catch(() => []);
+    const th = rows[0];
+    if (!th) return false;
+    assertValidSchemaName(th.schema_name);
+    const me = await this.prisma.runInTenant(th.schema_name, (tx) => tx.$queryRaw<{ name: string; role: string }[]>(
+      Prisma.sql`SELECT name, role::text AS role FROM users WHERE id = ${th.user_id}::uuid AND is_active = TRUE`)).catch(() => []);
+    if (!me[0]) return false;
+    const body = text.trim().slice(0, 2000);
+    await this.prisma.runInTenant(th.schema_name, (tx) => tx.$executeRaw(Prisma.sql`
+      INSERT INTO staff_messages (sender_id, recipient_id, sender_name, sender_role, body)
+      VALUES (${th.user_id}::uuid, ${th.peer_id}::uuid, ${me[0].name}, ${me[0].role}, ${body})`));
+    // E segue para o colega (e-mail + WhatsApp), como qualquer mensagem do chat.
+    await this.staffChat(th.schema_name, { id: th.user_id, name: me[0].name }, th.peer_id, body);
+    return true;
+  }
+
   /** O WhatsApp está configurado (token + Phone Number ID)? */
   async whatsappReady(): Promise<boolean> {
     const wa = await this.integrations.getActive('WHATSAPP').catch(() => null);
@@ -145,6 +212,71 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
     const ok = await this.postWa(wa.secret, phoneId, to, String(wa.settings?.templateName ?? '').trim(), String(wa.settings?.templateLang ?? '').trim() || 'pt_PT', empresa, text, '');
     if (ok) this.bump(hk); // só os envios aceites contam: pedidos de terceiros não esgotam o limite
     return ok;
+  }
+
+  /**
+   * Conversa por WhatsApp (chat do site ↔ WhatsApp): tenta texto livre (permitido nas 24 h depois
+   * de a pessoa escrever) e, se a Meta recusar por estar fora dessa janela, usa o modelo aprovado.
+   * Devolve o id da mensagem (wamid), para ligar as respostas à conversa certa.
+   */
+  async waConverse(phone: string | null | undefined, empresa: string, text: string, link = ''): Promise<string | null> {
+    const to = waNumber(phone);
+    const wa = await this.integrations.getActive('WHATSAPP').catch(() => null);
+    const phoneId = String(wa?.settings?.phoneNumberId ?? '').trim();
+    if (!to || !wa?.secret || !phoneId) return null;
+    const hk = `wa-chat|${to}`;
+    if (this.overLimit(hk, 60)) { this.log.warn('WhatsApp (chat): limite de 60/h atingido para um número'); return null; }
+    let id = await this.sendWaPayload(wa.secret, phoneId, { messaging_product: 'whatsapp', to, type: 'text', text: { preview_url: false, body: waText(empresa, text, link, true).slice(0, 4000) } });
+    const template = String(wa.settings?.templateName ?? '').trim();
+    if (!id && template) {
+      const lang = String(wa.settings?.templateLang ?? '').trim() || 'pt_PT';
+      const clean = `${text.replace(/\s+/g, ' ').slice(0, 800)}${link ? ` ${link}` : ''}`;
+      id = await this.sendWaPayload(wa.secret, phoneId, { messaging_product: 'whatsapp', to, type: 'template', template: { name: template, language: { code: lang }, components: [{ type: 'body', parameters: [{ type: 'text', text: empresa.slice(0, 60) }, { type: 'text', text: clean }] }] } });
+    }
+    if (id) this.bump(hk);
+    return id;
+  }
+
+  /** Marca como lida uma mensagem recebida (os dois vistos azuis no telemóvel de quem escreveu). */
+  async waMarkRead(wamid: string): Promise<void> {
+    const wa = await this.integrations.getActive('WHATSAPP').catch(() => null);
+    const phoneId = String(wa?.settings?.phoneNumberId ?? '').trim();
+    if (!wa?.secret || !phoneId) return;
+    await this.sendWaPayload(wa.secret, phoneId, { messaging_product: 'whatsapp', status: 'read', message_id: wamid }).catch(() => null);
+  }
+
+  /** Número do WhatsApp da plataforma (para o botão «Falar no WhatsApp»): definido no painel ou lido da Meta. */
+  private waDisplay: { at: number; v: string | null } | null = null;
+  async waBusinessNumber(): Promise<string | null> {
+    if (this.waDisplay && this.waDisplay.at > Date.now() - 3600_000) return this.waDisplay.v;
+    const wa = await this.integrations.getActive('WHATSAPP').catch(() => null);
+    let v = waNumber(String(wa?.settings?.businessNumber ?? ''));
+    const phoneId = String(wa?.settings?.phoneNumberId ?? '').trim();
+    if (!v && wa?.secret && phoneId) {
+      try {
+        const r = await fetch(`https://graph.facebook.com/v20.0/${encodeURIComponent(phoneId)}?fields=display_phone_number`, { headers: { authorization: `Bearer ${wa.secret}` }, signal: AbortSignal.timeout(10_000) });
+        if (r.ok) v = waNumber(String(((await r.json()) as { display_phone_number?: string }).display_phone_number ?? ''));
+      } catch { /* sem rede: fica sem botão */ }
+    }
+    this.waDisplay = { at: Date.now(), v };
+    return v;
+  }
+
+  /** Número do administrador que recebe os pedidos do chat (Integrações → WhatsApp). */
+  async waAdminNumbers(): Promise<string[]> {
+    const wa = await this.integrations.getActive('WHATSAPP').catch(() => null);
+    return String(wa?.settings?.adminPhone ?? '').split(/[,;\s]+/).map((x) => waNumber(x)).filter((x): x is string => !!x).slice(0, 5);
+  }
+
+  private async sendWaPayload(token: string, phoneId: string, payload: object): Promise<string | null> {
+    try {
+      const res = await fetch(`https://graph.facebook.com/v20.0/${encodeURIComponent(phoneId)}/messages`, {
+        method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(15_000),
+      });
+      const body = await res.text();
+      if (!res.ok) { this.log.warn(`WhatsApp ${res.status}: ${body.slice(0, 200)}`); return null; }
+      try { return (JSON.parse(body) as { messages?: { id?: string }[] }).messages?.[0]?.id ?? 'ok'; } catch { return 'ok'; }
+    } catch (e) { this.log.warn(`WhatsApp: ${(e as Error).message}`); return null; }
   }
 
   private async postWa(token: string, phoneId: string, to: string, template: string, lang: string, empresa: string, msg: string, link: string): Promise<boolean> {
