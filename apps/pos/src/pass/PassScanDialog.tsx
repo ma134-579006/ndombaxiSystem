@@ -116,6 +116,12 @@ export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pa
       const stream = await navigator.mediaDevices.getUserMedia({ video: { ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: mode } }), width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
       // Entretanto o diálogo fechou ou pediu-se outra câmara: desliga já (LED apagado, sem ciclo de leitura).
       if (req !== camReq.current || !ref.current?.open) { stream.getTracks().forEach((t) => t.stop()); return; }
+      // Com a permissão dada, a lista de câmaras já traz os deviceId (antes vinham vazios).
+      try {
+        const ids = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput').map((d) => d.deviceId).filter(Boolean);
+        if (ids.length) { camsRef.current = ids; camCountRef.current = Math.max(camCountRef.current, ids.length); setMultiCam(ids.length > 1); }
+      } catch { /* sem enumerateDevices */ }
+      if (req !== camReq.current) { stream.getTracks().forEach((t) => t.stop()); return; }
       streamRef.current = stream;
       // Índice da câmara realmente aberta (para «trocar câmara» passar mesmo à outra).
       try { const did = stream.getVideoTracks()[0]?.getSettings().deviceId; const i = did ? camsRef.current.indexOf(did) : -1; if (i >= 0) camIdxRef.current = i; } catch { /* sem getSettings */ }
@@ -128,7 +134,7 @@ export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pa
         if (req !== camReq.current) return;
         v = videoRef.current;
       }
-      if (!v) { startingRef.current = false; stopCam(); return; }
+      if (!v) { stopCam(); setErr('A câmara não respondeu. Feche e volte a abrir esta janela, ou use o leitor de código de barras.'); return; }
       v.srcObject = stream;
       await v.play().catch(() => undefined);
       const tick = async () => {
@@ -142,9 +148,7 @@ export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pa
         loopRef.current = requestAnimationFrame(() => void tick());
       };
       void tick();
-      startingRef.current = false;
     } catch (e) {
-      startingRef.current = false;
       if (req !== camReq.current) return;
       const name = (e as { name?: string } | null)?.name;
       const noCam = name === 'NotFoundError' || name === 'OverconstrainedError';
@@ -157,6 +161,9 @@ export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pa
       }
       stopCam();
       if (!isTouch()) requestAnimationFrame(() => inputRef.current?.focus());
+    } finally {
+      // Só o pedido mais recente liberta a marca (um pedido substituído não a apaga ao novo).
+      if (req === camReq.current) startingRef.current = false;
     }
   }, [stopCam, submit]);
 
