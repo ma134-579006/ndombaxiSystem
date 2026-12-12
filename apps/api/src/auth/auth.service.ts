@@ -3,6 +3,7 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
   UnauthorizedException,
   Optional,
@@ -40,6 +41,7 @@ function lockMessage(until: Date): string {
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
   constructor(
     private readonly prisma: PrismaService,
     private readonly tenantUsers: TenantUserRepository,
@@ -228,9 +230,13 @@ export class AuthService {
       const cur = aoPhone(stored) ?? '';
       // Aceita a senha OU o PIN da caixa (quem entra por Google/Facebook pode não ter senha local).
       const secret = p.password ?? '';
-      // 1.ª vez (sem número guardado): basta a sessão — contas sociais sem senha/PIN também o conseguem pôr.
-      // Um número antigo (mesmo inválido) também só muda com prova.
-      const needsProof = /\d/.test(stored) && t !== cur;
+      // Pede-se SEMPRE prova (senha ou PIN) quando a conta tem uma: uma sessão roubada não chega
+      // para pôr o número de outra pessoa. Só contas sem senha nem PIN (entram por Google/Facebook)
+      // guardam o 1.º número apenas com a sessão.
+      const creds = await this.prisma.runInTenant(user.tenantSchema, (tx) => tx.$queryRaw<{ has: boolean }[]>(Prisma.sql`
+        SELECT (password_hash IS NOT NULL AND password_hash <> '') OR (pin_hash IS NOT NULL AND pin_hash <> '') AS has FROM users WHERE id = ${user.sub}::uuid`));
+      const hasSecret = !!creds[0]?.has;
+      const needsProof = t !== cur && (hasSecret || /\d/.test(stored));
       const ok = !needsProof || (await this.verifyPassword(user, secret)).ok || (/^\d{4,8}$/.test(secret) && (await this.verifyPin(user, secret)).ok);
       if (!ok) {
         throw new ForbiddenException('Confirme com a sua senha atual (ou o PIN da caixa) para mudar o telemóvel.');
@@ -527,7 +533,10 @@ export class AuthService {
       const all = await this.prisma.company.findMany({ where: { status: { notIn: ['SUSPENDED', 'CANCELLED'] } }, select: { id: true, code: true, name: true, schemaName: true } });
       const hits = new Set<string>();
       for (let i = 0; i < all.length; i += 200) {
-        const part = await this.tenantUsers.schemasWithPhone(all.slice(i, i + 200).map((c) => c.schemaName), phone).catch(() => new Set<string>());
+        const part = await this.tenantUsers.schemasWithPhone(all.slice(i, i + 200).map((c) => c.schemaName), phone).catch((e) => {
+          this.logger.warn(`login por telemóvel: lote ${i / 200 + 1} falhou (${(e as Error).message})`);
+          return new Set<string>();
+        });
         part.forEach((s) => hits.add(s));
       }
       companies = all.filter((c) => hits.has(c.schemaName)) as typeof companies;
@@ -543,7 +552,10 @@ export class AuthService {
           if (em.length !== 1) continue;
           const u = await this.tenantUsers.findByEmail(c.schemaName, em[0]).catch(() => null);
           const hash = proof.kind === 'pin' ? u?.pin_hash : u?.password_hash;
-          if (u?.is_active && hash && (await this.passwords.verify(hash, proof.secret).catch(() => false))) proven.push(c);
+          if (!u?.is_active || !hash) continue;
+          if (u.locked_until && u.locked_until > new Date()) continue; // conta bloqueada: não testa
+          if (await this.passwords.verify(hash, proof.secret).catch(() => false)) proven.push(c);
+          else await this.tenantUsers.markLoginFailure(c.schemaName, u.id).catch(() => null); // conta para o bloqueio
         }
       }
       if (proven.length === 0) throw notFound();

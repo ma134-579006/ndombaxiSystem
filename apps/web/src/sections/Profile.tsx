@@ -216,7 +216,7 @@ function NotifyCard() {
     if (!firstPhone && !pw) { setErr('Confirme com a sua senha atual ou o PIN da caixa.'); return; }
     setBusy(true);
     try {
-      const r = await api.preferences.setNotify({ phone: aoPhone(phone) ?? '', password: firstPhone ? undefined : pw });
+      const r = await api.preferences.setNotify({ phone: aoPhone(phone) ?? '', password: pw || undefined });
       setN(r); setPhone(fmtPhone(r.phone)); setPw(''); setMsg('Telemóvel guardado.');
       window.dispatchEvent(new Event('lps:phone-saved'));
     }
@@ -232,8 +232,8 @@ function NotifyCard() {
       {msg ? <div className="banner success" style={{ marginBottom: 12 }}>{msg}</div> : null}
       <div className="field"><label htmlFor="my-phone">Telemóvel / WhatsApp (9 dígitos)</label>
         <input id="my-phone" value={phone} onChange={(e) => setPhone(e.target.value)} type="tel" inputMode="tel" autoComplete="tel-national" placeholder="923 456 789" required /></div>
-      {phoneChanged && !firstPhone ? (
-        <div className="field"><label htmlFor="my-phone-pw">Senha atual ou PIN da caixa (para confirmar)</label>
+      {phoneChanged ? (
+        <div className="field"><label htmlFor="my-phone-pw">Senha atual ou PIN da caixa (para confirmar){firstPhone ? ' — se entra só com Google/Facebook, deixe vazio' : ''}</label>
           <input id="my-phone-pw" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void save(); }} /></div>
       ) : null}
       {phoneChanged ? <button className="btn" onClick={() => void save()} disabled={busy}>{busy ? 'A guardar…' : 'Guardar telemóvel'}</button> : null}
