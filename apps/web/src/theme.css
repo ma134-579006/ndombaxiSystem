@@ -4533,11 +4533,11 @@ dialog.pdfv::backdrop { background: rgb(0 0 0 / .55); overflow: hidden; overscro
 .phone-nudge { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 12px clamp(12px, 2vw, 24px) 0; padding: 10px 14px;
   border-radius: 12px; border: 1px solid #f3c969; background: #fff8e6; color: #5c4200; font-size: 13.5px; line-height: 1.4; }
 .phone-nudge p { flex: 1 1 260px; margin: 0; min-width: 0; }
-.phone-nudge-ic { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: #fde9b3; color: #8a5a00; }
+.phone-nudge-ic { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: #fde9b3; color: var(--nx-warning, #8a5a00); }
 .phone-nudge .btn.sm { flex: none; }
-.phone-nudge-later { flex: none; border: 0; background: none; color: #8a5a00; font-weight: 600; font-size: 13px; cursor: pointer; padding: 6px 8px; border-radius: 8px; }
+.phone-nudge-later { flex: none; border: 0; background: none; color: var(--nx-warning, #8a5a00); font-weight: 600; font-size: 13px; cursor: pointer; padding: 6px 8px; border-radius: 8px; }
 .phone-nudge-later:hover { background: rgba(138, 90, 0, .08); }
 .notify-card.is-missing { border-color: #f3c969; box-shadow: 0 0 0 3px rgba(243, 201, 105, .25); }
 .notify-chans { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-.notify-chans .chip.ok { color: #067647; border-color: #a6f4c5; background: #ecfdf3; }
+.notify-chans .chip.ok { color: var(--nx-success, #067647); border-color: #a6f4c5; background: #ecfdf3; }
 .banner.warn { background: #fff8e6; border-color: #f3c969; color: #5c4200; }

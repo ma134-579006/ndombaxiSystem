@@ -32,7 +32,37 @@ export interface MailConfigView {
   source: 'db' | 'env' | 'none';
 }
 
-interface Resolved { transporter: nodemailer.Transporter; from: string }
+interface Sender { sendMail(m: { from: string; to: string; subject: string; text?: string; html?: string }): Promise<unknown> }
+interface Resolved { transporter: Sender; from: string }
+
+/**
+ * «Ponte Google»: quando o servidor não pode abrir SMTP (o Render grátis bloqueia as portas
+ * 25/465/587), o «host» guarda o URL de um Google Apps Script da conta Gmail, que envia pelo
+ * MailApp. A API fala com ele por HTTPS (porta 443). O URL é longo e secreto (fica só na BD).
+ */
+export function isRelayUrl(host: string | null | undefined): boolean {
+  return /^https:\/\/script\.google\.com\/macros\/s\/[\w-]{20,}\/exec$/.test(String(host ?? '').trim());
+}
+
+function relaySender(url: string): Sender {
+  return {
+    async sendMail(m) {
+      const name = /^\s*"?([^"<]+?)"?\s*</.exec(m.from)?.[1]?.trim() || 'LPS Vendas';
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ to: m.to, subject: m.subject, text: m.text ?? '', html: m.html ?? '', name }),
+        redirect: 'follow',
+        signal: AbortSignal.timeout(30_000),
+      });
+      const body = await res.text();
+      let j: { ok?: boolean; error?: string } = {};
+      try { j = JSON.parse(body) as typeof j; } catch { /* resposta não-JSON */ }
+      if (!res.ok || j.ok !== true) throw new Error(`Ponte Google: ${j.error || `HTTP ${res.status}`}`);
+      return j;
+    },
+  };
+}
 
 @Injectable()
 export class MailService {
@@ -53,6 +83,14 @@ export class MailService {
     { host: string; port: number; secure: boolean; user: string; pass: string; from: string; source: 'db' | 'env'; cacheKey: string } | null
   > {
     const row = await this.prisma.mailConfig.findFirst().catch(() => null);
+    if (row && row.enabled && isRelayUrl(row.host)) {
+      // Ponte Google (HTTPS): não precisa de senha SMTP.
+      return {
+        host: row.host!.trim(), port: 443, secure: true, user: row.username ?? '', pass: '',
+        from: row.fromAddr || (row.username ? `LPS Vendas <${row.username}>` : 'LPS Vendas'),
+        source: 'db', cacheKey: `relay:${row.updatedAt.getTime()}`,
+      };
+    }
     if (row && row.enabled && row.host && row.username && row.passwordEnc) {
       let pass = '';
       try { pass = decryptSecret(row.passwordEnc, this.key); } catch { pass = ''; }
@@ -83,7 +121,16 @@ export class MailService {
     const p = await this.params();
     if (!p) { this.cache = null; return null; }
     if (this.cache?.key === p.cacheKey) return this.cache.resolved;
-    const transporter = nodemailer.createTransport({ host: p.host, port: p.port, secure: p.secure, auth: { user: p.user, pass: p.pass } });
+    if (isRelayUrl(p.host)) {
+      this.cache = { key: p.cacheKey, resolved: { transporter: relaySender(p.host), from: p.from } };
+      this.logger.log('E-mail pronto pela ponte Google (Apps Script, HTTPS).');
+      return this.cache.resolved;
+    }
+    // Tempos curtos: uma porta SMTP bloqueada falha em ~20 s em vez de pendurar o pedido 2 min.
+    const transporter = nodemailer.createTransport({
+      host: p.host, port: p.port, secure: p.secure, auth: { user: p.user, pass: p.pass },
+      connectionTimeout: 15_000, greetingTimeout: 10_000, socketTimeout: 30_000,
+    });
     this.cache = { key: p.cacheKey, resolved: { transporter, from: p.from } };
     this.logger.log(`E-mail SMTP pronto (${p.host}:${p.port}, fonte: ${p.source}).`);
     return this.cache.resolved;
@@ -135,7 +182,7 @@ export class MailService {
       return {
         host: row.host, port: row.port, secure: row.secure, username: row.username,
         fromAddr: row.fromAddr, enabled: row.enabled, hasPassword: !!row.passwordEnc,
-        passwordMask: mask, source: (row.enabled && row.host && row.username && row.passwordEnc) ? 'db' : (process.env.SMTP_HOST ? 'env' : 'none'),
+        passwordMask: mask, source: (row.enabled && (isRelayUrl(row.host) || (row.host && row.username && row.passwordEnc))) ? 'db' : (process.env.SMTP_HOST ? 'env' : 'none'),
       };
     }
     return {
@@ -181,7 +228,12 @@ export class MailService {
       );
       return { ok: true, message: `E-mail de teste enviado para ${to}.` };
     } catch (e) {
-      return { ok: false, message: e instanceof Error ? e.message : 'Falha ao enviar.' };
+      const msg = e instanceof Error ? e.message : 'Falha ao enviar.';
+      // Porta SMTP bloqueada pelo alojamento (ex.: Render grátis) → indica a ponte Google.
+      if (/timeout|ETIMEDOUT|ECONNREFUSED|ENETUNREACH|Greeting never received/i.test(msg)) {
+        return { ok: false, message: `O servidor não consegue ligar ao SMTP (${msg}). O alojamento pode bloquear as portas de e-mail: use a ponte Google (URL do Apps Script no campo «Servidor»).` };
+      }
+      return { ok: false, message: msg };
     }
   }
 }

@@ -110,17 +110,17 @@
 /* Ecrã de bloqueio */
 
 /* Telemóvel obrigatório (caixa) */
-.phone-req { width: min(420px, calc(100vw - 24px)); padding: 26px 24px 22px; border: 0; border-radius: 18px; background: #fff; color: #0f172a; box-shadow: 0 30px 80px -20px rgba(2, 6, 23, .55); }
+.phone-req { width: min(420px, calc(100vw - 24px)); padding: 26px 24px 22px; border: 0; border-radius: 18px; background: #fff; color: var(--nx-text, #0f172a); box-shadow: 0 30px 80px -20px rgba(2, 6, 23, .55); }
 .phone-req::backdrop { background: rgba(2, 6, 23, .55); backdrop-filter: blur(3px); }
-.phone-req-ic { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: #fff3d6; color: #8a5a00; margin-bottom: 12px; }
+.phone-req-ic { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: #fff3d6; color: var(--nx-warning, #8a5a00); margin-bottom: 12px; }
 .phone-req h2 { margin: 0 0 6px; font-size: 19px; }
 .phone-req p { margin: 0 0 14px; font-size: 13.5px; line-height: 1.45; color: #475569; }
 .phone-req label { display: block; margin: 10px 0 6px; font-size: 12.5px; font-weight: 600; color: #475569; }
-.phone-req input { width: 100%; height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid #cbd5e1; font-size: 16px; box-sizing: border-box; }
+.phone-req input { width: 100%; height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--nx-border, #cbd5e1); font-size: 16px; box-sizing: border-box; }
 .phone-req input:focus { outline: none; border-color: var(--nx-brand-600, #1a24c4); box-shadow: 0 0 0 3px color-mix(in oklab, var(--nx-brand-600, #1a24c4) 20%, transparent); }
 .phone-req-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 .phone-req-save { height: 44px; padding: 0 20px; border: 0; border-radius: 10px; background: var(--nx-brand-600, #1a24c4); color: #fff; font-weight: 700; cursor: pointer; }
 .phone-req-save:disabled { opacity: .6; }
-.phone-req-later { height: 44px; padding: 0 14px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; color: #334155; font-weight: 600; cursor: pointer; }
-.phone-req-err { padding: 8px 10px; border-radius: 8px; background: #fef2f2; color: #b91c1c; font-size: 13px; }
-.phone-req-ok { padding: 10px 12px; border-radius: 10px; background: #ecfdf3; color: #067647; font-weight: 600; }
+.phone-req-later { height: 44px; padding: 0 14px; border: 1px solid var(--nx-border, #e2e8f0); border-radius: 10px; background: #fff; color: #334155; font-weight: 600; cursor: pointer; }
+.phone-req-err { padding: 8px 10px; border-radius: 8px; background: #fef2f2; color: var(--nx-danger, #b91c1c); font-size: 13px; }
+.phone-req-ok { padding: 10px 12px; border-radius: 10px; background: #ecfdf3; color: var(--nx-success, #067647); font-weight: 600; }
