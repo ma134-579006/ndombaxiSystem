@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PHONE9_SQL } from '../phone';
+import { richText, type RichDetails } from '../mail/mail-template';
 import { assertValidSchemaName } from '../../prisma/prisma.service';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -14,8 +15,30 @@ const DEDUPE_MS = 10 * 60_000;
 /** No máximo 30 envios por utilizador por hora em cada canal (protege a conta de email/WhatsApp). */
 const PER_HOUR = 30;
 
-export interface FanoutMessage { title: string; body?: string | null; section?: string | null; /** Chave de deduplicação própria (ex.: id da mensagem). */ dedupeKey?: string }
+export interface FanoutMessage {
+  title: string; body?: string | null; section?: string | null;
+  /** Registo concreto a abrir (ex.: id da encomenda) — o link leva diretamente a ele. */
+  ref?: string | null;
+  /** Detalhes ricos (cliente, produtos com imagem/quantidade/preço, totais). */
+  rich?: RichDetails | null;
+  /** Chave de deduplicação própria (ex.: id da mensagem). */ dedupeKey?: string;
+}
 interface Recipient { id: string; name: string; email: string | null; phone: string | null; notify_email: boolean; notify_whatsapp: boolean }
+
+/**
+ * Mensagem de WhatsApp com aspeto profissional (texto livre, sem modelo da Meta):
+ *   *LPS Vendas · Empresa*
+ *   ━━━━━━━━━━
+ *   *Título*
+ *   ▸ Ver no painel: link
+ *   _Mensagem automática — não responda._
+ */
+export function waText(empresa: string, msg: string, link: string): string {
+  const head = empresa && empresa !== 'LPS Vendas' ? `*LPS Vendas · ${empresa}*` : '*LPS Vendas*';
+  const body = msg.trim().replace(/\n{3,}/g, '\n\n');
+  return [head, '━━━━━━━━━━━━', `*${body.split('\n')[0]}*${body.includes('\n') ? `\n${body.split('\n').slice(1).join('\n')}` : ''}`,
+    link ? `\n▸ Ver no painel:\n${link}` : '', '\n_Mensagem automática do LPS Vendas — não responda._'].filter(Boolean).join('\n');
+}
 
 /** Número angolano/internacional → formato da Meta (só dígitos, com indicativo). */
 export function waNumber(raw: string | null | undefined): string | null {
@@ -126,11 +149,12 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
 
   private async postWa(token: string, phoneId: string, to: string, template: string, lang: string, empresa: string, msg: string, link: string): Promise<boolean> {
     // O link vai sempre dentro da mensagem e nunca é cortado (só o texto é encurtado).
-    const room = 900 - (link ? link.length + 1 : 0);
+    // Modelo da Meta: parâmetro numa só linha e corpo até ~1024 carateres; texto livre aceita mais.
+    const room = (template ? 900 : 1500) - (link ? link.length + 1 : 0);
     const clean = `${msg.replace(/\s+/g, ' ').slice(0, Math.max(60, room))}${link ? ` ${link}` : ''}`;
     const payload = template
       ? { messaging_product: 'whatsapp', to, type: 'template', template: { name: template, language: { code: lang }, components: [{ type: 'body', parameters: [{ type: 'text', text: empresa.slice(0, 60) }, { type: 'text', text: clean }] }] } }
-      : { messaging_product: 'whatsapp', to, type: 'text', text: { body: `*${empresa}*\n${msg.slice(0, Math.max(60, room))}${link ? `\n${link}` : ''}` } };
+      : { messaging_product: 'whatsapp', to, type: 'text', text: { body: waText(empresa, msg.slice(0, Math.max(60, room)), link) } };
     try {
       const res = await fetch(`https://graph.facebook.com/v20.0/${encodeURIComponent(phoneId)}/messages`, {
         method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(15_000),
@@ -191,7 +215,8 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
   private async deliver(schema: string, rs: Recipient[], m: FanoutMessage): Promise<void> {
     if (!rs.length) return;
     const empresa = await this.company(schema);
-    const link = `${PANEL_URL}/${m.section ? `?s=${encodeURIComponent(m.section)}` : ''}`;
+    const q = [m.section ? `s=${encodeURIComponent(m.section)}` : '', m.ref ? `ref=${encodeURIComponent(m.ref)}` : ''].filter(Boolean).join('&');
+    const link = `${PANEL_URL}/${q ? `?${q}` : ''}`;
     const body = (m.body ?? '').trim();
     const wa = await this.integrations.getActive('WHATSAPP').catch(() => null);
     const waToken = wa?.secret ?? null;
@@ -201,15 +226,20 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
     for (const r of rs) {
       const mk = `${r.id}|mail|${m.dedupeKey ?? `${m.title}|${body}`}`;
       if (r.notify_email && r.email && this.allow(mk)) {
-        const text = `Olá ${r.name},\n\n${m.title}${body ? `\n${body}` : ''}\n\nAbrir no painel: ${link}\n\n— ${empresa} · LPS Vendas`;
-        const ok = await this.mail.send(r.email, `${empresa}: ${m.title}`.slice(0, 150), text).then(() => true, (e) => { this.log.warn(`email: ${(e as Error).message}`); return false; });
+        const subject = `${empresa}: ${m.title}`.slice(0, 150);
+        const sent = m.rich
+          ? this.mail.sendRich(r.email, subject, { greeting: `Olá ${r.name},`, intro: body || undefined, rich: m.rich, link, cta: 'Abrir no painel', signature: `${empresa} · LPS Vendas` })
+          : this.mail.send(r.email, subject, `Olá ${r.name},\n\n${m.title}${body ? `\n\n${body}` : ''}\n\nAbrir no painel: ${link}\n\n— ${empresa} · LPS Vendas`);
+        const ok = await sent.then(() => true, (e) => { this.log.warn(`email: ${(e as Error).message}`); return false; });
         if (ok) this.mark(mk);
       }
       const to = waNumber(r.phone);
       const wk = `${r.id}|wa|${m.dedupeKey ?? `${m.title}|${body}`}`;
       if (r.notify_whatsapp && to && waToken && phoneId && this.allow(wk)) {
         // WhatsApp (Meta): só o título e o link — os detalhes (clientes, valores) ficam no painel.
-        if (await this.postWa(waToken, phoneId, to, template, lang, empresa, m.title, link)) this.mark(wk);
+        // Com detalhes ricos (encomendas), segue também o resumo dos produtos e o total.
+        const waMsg = m.rich ? `${m.title}\n${richText(m.rich, 5)}` : m.title;
+        if (await this.postWa(waToken, phoneId, to, template, lang, empresa, waMsg, link)) this.mark(wk);
       }
     }
   }

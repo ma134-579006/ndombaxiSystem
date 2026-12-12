@@ -7,6 +7,7 @@ import { Role } from '../rbac/roles.enum';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantContext } from '../tenancy/tenant-context';
 import { NotifyFanoutService } from '../common/notify/notify-fanout.service';
+import { kz, type RichDetails } from '../common/mail/mail-template';
 
 export interface AdminNotificationInput { kind: string; title: string; body?: string | null; section?: string | null; ref?: string | null }
 
@@ -21,10 +22,49 @@ export class AdminNotificationsService {
 
   async push(schema: string, n: AdminNotificationInput): Promise<void> {
     // Também por email e WhatsApp a quem tem permissão para ver as notificações (gerente de loja para cima).
-    this.fanout.toRole(schema, Role.STORE_MANAGER, { title: n.title, body: n.body, section: n.section });
+    // Encomendas: o e-mail/WhatsApp leva o cliente, a entrega e CADA produto (imagem, quantidade, preço, total).
+    const rich = n.kind === 'ORDER' && n.ref ? await this.orderDigest(schema, n.ref).catch(() => null) : null;
+    this.fanout.toRole(schema, Role.STORE_MANAGER, { title: n.title, body: n.body, section: n.section, ref: n.ref, rich });
     await this.prisma.runInTenant(schema, (tx) => tx.$executeRaw(Prisma.sql`
       INSERT INTO admin_notifications (kind, title, body, section, ref)
       VALUES (${n.kind.slice(0, 40)}, ${n.title.slice(0, 160)}, ${(n.body ?? '').slice(0, 400) || null}, ${n.section ?? null}, ${n.ref ?? null})`)).catch(() => undefined);
+  }
+
+  /** Resumo de uma encomenda online para a notificação: cliente, contacto, entrega, pagamento e produtos. */
+  async orderDigest(schema: string, orderId: string): Promise<RichDetails | null> {
+    if (!/^[0-9a-f-]{36}$/i.test(orderId)) return null;
+    return this.prisma.runInTenant(schema, async (tx) => {
+      const o = (await tx.$queryRaw<{ order_number: string; customer_name: string | null; customer_phone: string | null; customer_email: string | null;
+        shipping_address: string | null; province: string | null; municipality: string | null; neighborhood: string | null;
+        payment_method: string | null; delivery_method: string | null; notes: string | null; net_total: unknown; iva_total: unknown; gross_total: unknown;
+        coupon_discount: unknown; geo_lat: number | null; geo_lng: number | null }[]>(Prisma.sql`
+        SELECT order_number, customer_name, customer_phone, customer_email, shipping_address, province, municipality, neighborhood,
+               payment_method, delivery_method, notes, net_total, iva_total, gross_total, coupon_discount, geo_lat, geo_lng
+        FROM web_orders WHERE id = ${orderId}::uuid`))[0];
+      if (!o) return null;
+      const items = await tx.$queryRaw<{ description: string; product_code: string | null; quantity: unknown; unit_price: unknown; gross_amount: unknown; image_url: string | null }[]>(Prisma.sql`
+        SELECT i.description, i.product_code, i.quantity, i.unit_price, i.gross_amount, p.image_url
+        FROM web_order_items i LEFT JOIN products p ON p.id = i.product_id
+        WHERE i.order_id = ${orderId}::uuid ORDER BY i.line_number`);
+      const n = (v: unknown) => Number(v ?? 0);
+      const where = [o.shipping_address, o.neighborhood, o.municipality, o.province].filter((x) => x && String(x).trim()).join(', ');
+      const details: Array<[string, string]> = [['Encomenda', o.order_number]];
+      if (o.customer_name) details.push(['Cliente', o.customer_name]);
+      if (o.customer_phone) details.push(['Telefone', o.customer_phone]);
+      if (o.customer_email) details.push(['E-mail', o.customer_email]);
+      details.push(['Entrega', o.delivery_method === 'PICKUP' ? 'Levantamento na loja' : `Entrega ao domicílio${where ? ` — ${where}` : ''}`]);
+      if (o.geo_lat != null && o.geo_lng != null) details.push(['Localização GPS', `https://maps.google.com/?q=${o.geo_lat},${o.geo_lng}`]);
+      if (o.payment_method) details.push(['Pagamento', o.payment_method]);
+      if (o.notes) details.push(['Notas', o.notes.slice(0, 200)]);
+      const totals: Array<[string, string]> = [['Subtotal (sem IVA)', kz(n(o.net_total))], ['IVA', kz(n(o.iva_total))]];
+      if (n(o.coupon_discount) > 0) totals.push(['Desconto (cupão)', `− ${kz(n(o.coupon_discount))}`]);
+      totals.push(['Total a pagar', kz(n(o.gross_total))]);
+      return {
+        details,
+        items: items.map((i) => ({ name: i.description, code: i.product_code, qty: n(i.quantity), unit: n(i.unit_price), total: n(i.gross_amount), image: i.image_url })),
+        totals,
+      };
+    });
   }
 
   async list(schema: string, unreadOnly = false) {
