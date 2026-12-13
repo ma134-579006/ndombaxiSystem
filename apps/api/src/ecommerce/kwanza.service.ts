@@ -1,5 +1,5 @@
 import { sellWithoutStock } from '../common/stock-policy';
-import { BadRequestException, ConflictException, ForbiddenException, HttpException, HttpStatus, Injectable, Logger, NotFoundException, OnModuleInit, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, OnModuleInit, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Prisma } from '@prisma/client';
@@ -206,7 +206,8 @@ export class KwanzaService implements OnModuleInit {
       SELECT count(*)::int AS n, coalesce(bool_or("createdAt" > now() - interval '14 seconds'), false) AS fresh
       FROM ${T('kwanza_password_resets')} WHERE "associateId" = ${a.id}::uuid AND "createdAt" > now() - interval '1 hour'`);
     const masked = { sent: true as const, viaEmail: !useWa, via: useWa ? 'WHATSAPP' : 'EMAIL', to: useWa ? maskPhone(a.phone) : maskEmail(a.email!), twoFa: false };
-    if ((recent[0]?.n ?? 0) >= 6) throw new HttpException('Pediu demasiados códigos. Tente de novo dentro de uma hora.', HttpStatus.TOO_MANY_REQUESTS);
+    // Limite atingido: mesma resposta que uma conta inexistente (não revela quem está registado).
+    if ((recent[0]?.n ?? 0) >= 6) { this.log.warn('Recuperação Kwanza: limite de 6 códigos/h atingido para uma conta'); return { sent: true as const, viaEmail: false, via: null, to: null, twoFa: false }; }
     if (recent[0]?.fresh) return masked;
     const code = String(randomInt(100000, 1000000));
     await this.prisma.$executeRaw(Prisma.sql`UPDATE ${T('kwanza_password_resets')} SET "usedAt" = now() WHERE "associateId" = ${a.id}::uuid AND "usedAt" IS NULL`);

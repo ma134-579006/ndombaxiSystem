@@ -150,15 +150,16 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
     const empresa = await this.company(schema);
     const link = `${PANEL_URL}/?s=chat&ref=${encodeURIComponent(sender.id)}`;
     const mk = `${r.id}|mail|staff|${sender.id}`;
-    if (r.email && this.allow(mk)) {
+    // Respeita as preferências do perfil (avisos por e-mail / WhatsApp).
+    if (r.notify_email && r.email && this.allow(mk)) {
       const ok = await this.mail.sendRich(r.email, `${empresa}: Nova mensagem de ${sender.name}`, {
         greeting: `Olá ${r.name},`, intro: `${sender.name} enviou-lhe uma mensagem no chat da equipa:`,
         rich: { details: [['De', sender.name], ['Mensagem', text.slice(0, 600)]] },
         link, cta: 'Responder no chat', signature: `${empresa} · LPS Vendas`,
-      }).then(() => true, () => false);
+      }).then(() => true, (e) => { this.log.warn(`chat da equipa — e-mail: ${(e as Error).message}`); return false; });
       if (ok) this.mark(mk); // e-mail: no máx. 1 por remetente a cada 10 min (o WhatsApp leva todas)
     }
-    if (!r.phone) return;
+    if (!r.phone || !r.notify_whatsapp) return;
     const id = await this.waConverse(r.phone, empresa, `Mensagem de ${sender.name}\n\n${text.slice(0, 1500)}\n\nResponda aqui para responder a ${sender.name.split(' ')[0]}, ou abra o chat:`, link);
     const to = waNumber(r.phone);
     if (id && id !== 'ok' && to) {

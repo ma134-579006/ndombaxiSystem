@@ -56,9 +56,9 @@ export class WaBridgeService implements OnModuleInit {
     }
   }
 
-  private async chat(id: string): Promise<{ id: string; visitor_name: string | null; visitor_phone: string | null; status: string } | null> {
-    const r = await this.prisma.$queryRaw<{ id: string; visitor_name: string | null; visitor_phone: string | null; status: string }[]>(
-      Prisma.sql`SELECT id::text AS id, visitor_name, visitor_phone, status FROM public.support_chats WHERE id = ${id}::uuid`).catch(() => []);
+  private async chat(id: string): Promise<{ id: string; visitor_name: string | null; visitor_phone: string | null; visitor_phone_verified: boolean; status: string } | null> {
+    const r = await this.prisma.$queryRaw<{ id: string; visitor_name: string | null; visitor_phone: string | null; visitor_phone_verified: boolean; status: string }[]>(
+      Prisma.sql`SELECT id::text AS id, visitor_name, visitor_phone, visitor_phone_verified, status FROM public.support_chats WHERE id = ${id}::uuid`).catch(() => []);
     return r[0] ?? null;
   }
 
@@ -136,6 +136,17 @@ export class WaBridgeService implements OnModuleInit {
   async onAdminReply(chatId: string, text: string): Promise<void> {
     const c = await this.chat(chatId);
     if (!c?.visitor_phone) return;
+    if (!c.visitor_phone_verified) {
+      // Número ainda por confirmar (foi escrito no site): só UMA mensagem, a pedir confirmação.
+      // As seguintes só seguem depois de a pessoa responder a essa mensagem no WhatsApp.
+      const already = await this.prisma.$queryRaw<{ n: number }[]>(Prisma.sql`
+        SELECT count(*)::int AS n FROM public.wa_threads WHERE chat_id = ${chatId}::uuid AND role = 'VISITOR'`).catch(() => [{ n: 1 }]);
+      if ((already[0]?.n ?? 1) > 0) return;
+      const id = await this.fanout.waConverse(c.visitor_phone, 'Suporte',
+        `Resposta da equipa LPS Vendas ao seu pedido no chat do site:\n${text.slice(0, 2500)}\n\nPara continuar a conversa aqui no WhatsApp, responda a esta mensagem. Se não fez nenhum pedido, ignore.`);
+      await this.remember(id, chatId, c.visitor_phone, 'VISITOR');
+      return;
+    }
     const id = await this.fanout.waConverse(c.visitor_phone, 'Suporte', `Resposta da equipa LPS Vendas:\n${text.slice(0, 3000)}`);
     await this.remember(id, chatId, c.visitor_phone, 'VISITOR');
   }
@@ -152,6 +163,15 @@ export class WaBridgeService implements OnModuleInit {
     const fresh = await this.prisma.$executeRaw(Prisma.sql`INSERT INTO public.wa_seen (wamid) VALUES (${m.wamid}) ON CONFLICT (wamid) DO NOTHING`);
     if (!fresh) return;
     if (Math.random() < 0.02) void this.prisma.$executeRaw(Prisma.sql`DELETE FROM public.wa_seen WHERE at < now() - interval '7 days'`).catch(() => undefined);
+    try { await this.handle(m); }
+    catch (e) {
+      // Falhou a meio: liberta o wamid para a repetição da Meta voltar a tentar (não se perde a mensagem).
+      await this.prisma.$executeRaw(Prisma.sql`DELETE FROM public.wa_seen WHERE wamid = ${m.wamid}`).catch(() => undefined);
+      throw e;
+    }
+  }
+
+  private async handle(m: { from: string; text: string; wamid: string; contextId?: string | null; profileName?: string | null }): Promise<void> {
     const from = waNumber(m.from);
     const text = m.text.trim().slice(0, 3000);
     if (!from || !text) return;

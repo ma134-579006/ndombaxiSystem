@@ -86,10 +86,12 @@ export class AdminNotificationsService {
     });
   }
 
-  async read(schema: string, ids: string[] | 'all', read = true) {
+  async read(schema: string, ids: string[] | 'all', read = true, ordersOnly = false) {
+    // O supervisor só vê (e só pode marcar) os avisos de encomendas.
+    const scope = ordersOnly ? Prisma.sql`AND kind = 'ORDER'` : Prisma.empty;
     await this.prisma.runInTenant(schema, (tx) => (ids === 'all'
-      ? tx.$executeRaw(Prisma.sql`UPDATE admin_notifications SET read_at = ${read ? Prisma.sql`now()` : null} WHERE ${read ? Prisma.sql`read_at IS NULL` : Prisma.sql`TRUE`}`)
-      : ids.length ? tx.$executeRaw(Prisma.sql`UPDATE admin_notifications SET read_at = ${read ? Prisma.sql`now()` : null} WHERE id = ANY(${ids}::uuid[])`) : Promise.resolve(0)));
+      ? tx.$executeRaw(Prisma.sql`UPDATE admin_notifications SET read_at = ${read ? Prisma.sql`now()` : null} WHERE ${read ? Prisma.sql`read_at IS NULL` : Prisma.sql`TRUE`} ${scope}`)
+      : ids.length ? tx.$executeRaw(Prisma.sql`UPDATE admin_notifications SET read_at = ${read ? Prisma.sql`now()` : null} WHERE id = ANY(${ids}::uuid[]) ${scope}`) : Promise.resolve(0)));
     return { ok: true as const };
   }
 
@@ -115,7 +117,10 @@ export class AdminNotificationsController {
   }
 
   @Post('read') @Roles(Role.SHIFT_SUPERVISOR) @ApiOperation({ summary: 'Marca como lidas' })
-  read(@Body() d: IdsDto) { return this.n.read(this.ctx.requireTenantSchema(), d.ids, true); }
+  read(@Body() d: IdsDto, @CurrentUser() user?: JwtPayload) {
+    const ordersOnly = !user || ROLE_LEVEL[user.role as Role] > ROLE_LEVEL[Role.STORE_MANAGER];
+    return this.n.read(this.ctx.requireTenantSchema(), d.ids, true, ordersOnly);
+  }
 
   @Post('unread') @Roles(Role.STORE_MANAGER) @ApiOperation({ summary: 'Marca como não lidas' })
   unread(@Body() d: IdsDto) { return this.n.read(this.ctx.requireTenantSchema(), d.ids, false); }
