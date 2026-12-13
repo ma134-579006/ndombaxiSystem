@@ -213,7 +213,8 @@ export class WaBridgeService implements OnModuleInit {
     if (!chatId && isAdmin) {
       // Sem citação: só é seguro se houver UMA conversa ativa com este admin nas últimas 48 h.
       const t = await this.prisma.$queryRaw<{ chat_id: string }[]>(Prisma.sql`
-        SELECT DISTINCT chat_id::text AS chat_id FROM public.wa_threads WHERE phone = ${from} AND role = 'ADMIN' AND created_at > now() - interval '48 hours'
+        SELECT DISTINCT t.chat_id::text AS chat_id FROM public.wa_threads t JOIN public.support_chats c ON c.id = t.chat_id
+        WHERE t.phone = ${from} AND t.role = 'ADMIN' AND t.created_at > now() - interval '48 hours' AND c.status <> 'CLOSED'
         LIMIT 2`).catch(() => []);
       if (t.length > 1) {
         await this.fanout.waConverse(from, 'Suporte', 'Há várias conversas abertas. Para responder ao visitante certo, deslize para a direita na mensagem dele (Responder) e escreva a resposta.');

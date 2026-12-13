@@ -1,4 +1,4 @@
-import { Body, Controller, ForbiddenException, Get, Headers, HttpCode, Logger, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Headers, HttpCode, InternalServerErrorException, Logger, Post, Query, Req } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { createHmac, timingSafeEqual } from 'crypto';
 import { SkipThrottle } from '@nestjs/throttler';
@@ -41,7 +41,7 @@ export class WaWebhookController {
   @SkipThrottle()
   @Post()
   @HttpCode(200)
-  receive(@Body() body: WaWebhookBody, @Headers('x-hub-signature-256') sig: string | undefined, @Req() req: { rawBody?: Buffer }): { ok: true } {
+  async receive(@Body() body: WaWebhookBody, @Headers('x-hub-signature-256') sig: string | undefined, @Req() req: { rawBody?: Buffer }): Promise<{ ok: true }> {
     // Assinatura da Meta (App Secret em WHATSAPP_APP_SECRET) é obrigatória: sem segredo
     // configurado ou com assinatura inválida o pedido é ignorado (falha fechada).
     const secret = appSecret();
@@ -59,9 +59,10 @@ export class WaWebhookController {
             ?? m.image?.caption ?? m.document?.caption
             ?? (m.type && m.type !== 'text' ? `[${m.type === 'image' ? 'imagem' : m.type === 'audio' ? 'áudio' : m.type === 'document' ? `documento${m.document?.filename ? `: ${m.document.filename}` : ''}` : m.type} enviado pelo WhatsApp — veja no telemóvel]` : '');
           if (!m.from || !m.id || !text) continue;
-          // Responde já à Meta (200) e trata a mensagem em segundo plano.
-          void this.bridge.ingest({ from: m.from, text, wamid: m.id, contextId: m.context?.id ?? null, profileName: names.get(m.from) ?? null })
-            .catch((err) => this.log.warn(`WhatsApp recebido: ${(err as Error).message}`));
+          // Trata uma a uma e só responde 200 no fim: se falhar, devolve erro e a Meta repete
+          // (o wamid é libertado na falha, por isso a repetição volta a ser tratada).
+          try { await this.bridge.ingest({ from: m.from, text, wamid: m.id, contextId: m.context?.id ?? null, profileName: names.get(m.from) ?? null }); }
+          catch (err) { this.log.warn(`WhatsApp recebido: ${(err as Error).message}`); throw new InternalServerErrorException('Falha temporária — a Meta volta a tentar.'); }
         }
       }
     }
