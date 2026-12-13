@@ -349,19 +349,36 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
     const empresa = await this.company(schema);
     const q = [m.section ? `s=${encodeURIComponent(m.section)}` : '', m.ref ? `ref=${encodeURIComponent(m.ref)}` : ''].filter(Boolean).join('&');
     const link = `${PANEL_URL}/${q ? `?${q}` : ''}`;
-    const body = (m.body ?? '').trim();
     const wa = await this.integrations.getActive('WHATSAPP').catch(() => null);
     const waToken = wa?.secret ?? null;
     const phoneId = String(wa?.settings?.phoneNumberId ?? '').trim();
     const template = String(wa?.settings?.templateName ?? '').trim();
     const lang = String(wa?.settings?.templateLang ?? '').trim() || 'pt_PT';
-    for (const r of rs) {
+    for (const r of rs) await this.deliverOne(r, empresa, m, link, 'Abrir no painel', { waToken, phoneId, template, lang });
+  }
+
+  /**
+   * Contacto fora das empresas (ex.: associado da LPS Kwanza): e-mail E WhatsApp com o link
+   * direto (`link` absoluto), mesmo sem a pessoa estar ligada. Respeita os mesmos limites.
+   */
+  async toContact(c: { id: string; name: string; email: string | null; phone: string | null }, empresa: string, m: FanoutMessage & { link: string; cta?: string }): Promise<void> {
+    const wa = await this.integrations.getActive('WHATSAPP').catch(() => null);
+    await this.deliverOne({ ...c, notify_email: true, notify_whatsapp: true }, empresa, m, m.link, m.cta ?? 'Abrir', {
+      waToken: wa?.secret ?? null, phoneId: String(wa?.settings?.phoneNumberId ?? '').trim(),
+      template: String(wa?.settings?.templateName ?? '').trim(), lang: String(wa?.settings?.templateLang ?? '').trim() || 'pt_PT',
+    }).catch((e) => this.log.warn(`notificação: ${(e as Error).message}`));
+  }
+
+  private async deliverOne(r: Recipient, empresa: string, m: FanoutMessage, link: string, cta: string, w: { waToken: string | null; phoneId: string; template: string; lang: string }): Promise<void> {
+    const { waToken, phoneId, template, lang } = w;
+    const body = (m.body ?? '').trim();
+    {
       const mk = `${r.id}|mail|${m.dedupeKey ?? `${m.title}|${body}`}`;
       if (r.notify_email && r.email && this.allow(mk)) {
         const subject = `${empresa}: ${m.title}`.slice(0, 150);
         const sent = m.rich
-          ? this.mail.sendRich(r.email, subject, { greeting: `Olá ${r.name},`, intro: body || undefined, rich: m.rich, link, cta: 'Abrir no painel', signature: `${empresa} · LPS Vendas` })
-          : this.mail.send(r.email, subject, `Olá ${r.name},\n\n${m.title}${body ? `\n\n${body}` : ''}\n\nAbrir no painel: ${link}\n\n— ${empresa} · LPS Vendas`);
+          ? this.mail.sendRich(r.email, subject, { greeting: `Olá ${r.name},`, intro: body || undefined, rich: m.rich, link, cta, signature: `${empresa} · LPS Vendas` })
+          : this.mail.send(r.email, subject, `Olá ${r.name},\n\n${m.title}${body ? `\n\n${body}` : ''}\n\n${cta}: ${link}\n\n— ${empresa} · LPS Vendas`);
         const ok = await sent.then(() => true, (e) => { this.log.warn(`email: ${(e as Error).message}`); return false; });
         if (ok) this.mark(mk);
       }

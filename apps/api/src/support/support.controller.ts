@@ -1,3 +1,4 @@
+import { Throttle } from '@nestjs/throttler';
 import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ArrayMaxSize, IsArray, IsIn, IsOptional, IsString, Length } from 'class-validator';
@@ -64,6 +65,7 @@ export class PublicSupportController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 6, ttl: 600_000 } })
   @Post('chats/:id/whatsapp')
   @ApiOperation({ summary: 'O visitante deixa o WhatsApp para receber as respostas da equipa' })
   whatsapp(@Param('id') id: string, @Body() dto: WhatsappDto) {

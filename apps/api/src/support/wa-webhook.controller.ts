@@ -7,13 +7,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../rbac/roles.enum';
 import { WaBridgeService } from './wa-bridge.service';
 
-/** Token de verificação do webhook: WHATSAPP_VERIFY_TOKEN ou derivado da chave do servidor (estável, sem novo segredo). */
-export function waVerifyToken(): string {
-  const env = (process.env.WHATSAPP_VERIFY_TOKEN ?? '').trim();
-  if (env) return env;
-  const base = process.env.CONFIG_ENCRYPTION_KEY || process.env.JWT_ACCESS_SECRET || 'lps';
-  return `lps-${createHmac('sha256', base).update('whatsapp-webhook').digest('hex').slice(0, 32)}`;
-}
+const appSecret = (): string => (process.env.WHATSAPP_APP_SECRET ?? '').trim();
 
 interface WaWebhookBody {
   entry?: { changes?: { value?: {
@@ -36,8 +30,10 @@ export class WaWebhookController {
   @Public()
   @SkipThrottle()
   @Get()
-  verify(@Query('hub.mode') mode: string, @Query('hub.verify_token') token: string, @Query('hub.challenge') challenge: string): string {
-    if (mode === 'subscribe' && token && token === waVerifyToken()) return challenge;
+  async verify(@Query('hub.mode') mode: string, @Query('hub.verify_token') token: string, @Query('hub.challenge') challenge: string): Promise<string> {
+    const expected = Buffer.from(await this.bridge.verifyToken());
+    const got = Buffer.from(String(token ?? ''));
+    if (mode === 'subscribe' && got.length === expected.length && timingSafeEqual(got, expected)) return challenge;
     throw new ForbiddenException('Token de verificação inválido.');
   }
 
@@ -46,14 +42,14 @@ export class WaWebhookController {
   @Post()
   @HttpCode(200)
   receive(@Body() body: WaWebhookBody, @Headers('x-hub-signature-256') sig: string | undefined, @Req() req: { rawBody?: Buffer }): { ok: true } {
-    // Assinatura da Meta (App Secret em WHATSAPP_APP_SECRET): recusa pedidos forjados.
-    const secret = (process.env.WHATSAPP_APP_SECRET ?? '').trim();
-    if (secret) {
-      const expected = `sha256=${createHmac('sha256', secret).update(req.rawBody ?? Buffer.from(JSON.stringify(body))).digest('hex')}`;
-      const a = Buffer.from(String(sig ?? ''));
-      const b = Buffer.from(expected);
-      if (a.length !== b.length || !timingSafeEqual(a, b)) { this.log.warn('Webhook WhatsApp com assinatura inválida — ignorado.'); return { ok: true }; }
-    }
+    // Assinatura da Meta (App Secret em WHATSAPP_APP_SECRET) é obrigatória: sem segredo
+    // configurado ou com assinatura inválida o pedido é ignorado (falha fechada).
+    const secret = appSecret();
+    if (!secret || !req.rawBody) { this.log.warn('Webhook WhatsApp ignorado: falta WHATSAPP_APP_SECRET no servidor.'); return { ok: true }; }
+    const expected = `sha256=${createHmac('sha256', secret).update(req.rawBody).digest('hex')}`;
+    const a = Buffer.from(String(sig ?? ''));
+    const b = Buffer.from(expected);
+    if (a.length !== b.length || !timingSafeEqual(a, b)) { this.log.warn('Webhook WhatsApp com assinatura inválida — ignorado.'); return { ok: true }; }
     for (const e of body?.entry ?? []) {
       for (const ch of e.changes ?? []) {
         const v = ch.value;
@@ -75,8 +71,8 @@ export class WaWebhookController {
   /** Para o Super Admin configurar o webhook na Meta. */
   @Get('setup')
   @Roles(Role.SUPER_ADMIN)
-  setup(): { url: string; verifyToken: string; signed: boolean } {
+  async setup(): Promise<{ url: string; verifyToken: string; signed: boolean }> {
     const api = (process.env.PUBLIC_API_URL || 'https://ndombaxi-api-bwwr.onrender.com').replace(/\/+$/, '');
-    return { url: `${api}/webhooks/whatsapp`, verifyToken: waVerifyToken(), signed: !!(process.env.WHATSAPP_APP_SECRET ?? '').trim() };
+    return { url: `${api}/webhooks/whatsapp`, verifyToken: await this.bridge.verifyToken(), signed: !!appSecret() };
   }
 }

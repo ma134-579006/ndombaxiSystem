@@ -160,7 +160,7 @@ export function PosterCard({ p, tabIndex }: { p: Poster; tabIndex?: number }) {
                 </span>
               ))}
             </span>
-          ) : p.photo ? <span className="kv-poster-bg" aria-hidden="true"><img src={p.photo} alt="" loading={p.id === 'namibe' ? 'eager' : 'lazy'} /></span> : null}
+          ) : p.photo ? <span className="kv-poster-bg" aria-hidden="true"><img src={p.photo} alt="" loading={p.id === 'showcase' ? 'eager' : 'lazy'} /></span> : null}
         </>
       )}
     </button>

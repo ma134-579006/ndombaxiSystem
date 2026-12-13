@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { randomBytes } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { MailService } from '../common/mail/mail.service';
 import { NotifyFanoutService, waNumber } from '../common/notify/notify-fanout.service';
@@ -23,10 +24,7 @@ const chatLink = (id: string) => `${PANEL}/?s=support&chat=${encodeURIComponent(
 @Injectable()
 export class WaBridgeService implements OnModuleInit {
   private readonly log = new Logger(WaBridgeService.name);
-  /** Último e-mail por conversa (as mensagens seguintes não enchem a caixa: 1 e-mail / 10 min). */
-  private readonly lastMail = new Map<string, number>();
-  /** Mensagens recebidas já tratadas (a Meta pode repetir o webhook). */
-  private readonly seen = new Map<string, number>();
+  private verifyTokenCache: string | null = null;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -37,6 +35,13 @@ export class WaBridgeService implements OnModuleInit {
   async onModuleInit(): Promise<void> {
     try {
       await this.prisma.$executeRawUnsafe(`ALTER TABLE public.support_chats ADD COLUMN IF NOT EXISTS visitor_phone TEXT`);
+      // Número confirmado: só conversas com o número confirmado recebem mensagens do WhatsApp sem citação.
+      await this.prisma.$executeRawUnsafe(`ALTER TABLE public.support_chats ADD COLUMN IF NOT EXISTS visitor_phone_verified BOOLEAN NOT NULL DEFAULT false`);
+      await this.prisma.$executeRawUnsafe(`ALTER TABLE public.support_chats ADD COLUMN IF NOT EXISTS last_mail_at TIMESTAMPTZ`);
+      await this.prisma.$executeRawUnsafe(`ALTER TABLE public.support_chats ADD COLUMN IF NOT EXISTS phone_changes INT NOT NULL DEFAULT 0`);
+      // Mensagens recebidas já tratadas (a Meta repete o webhook) — na BD, vale com várias instâncias e após reinício.
+      await this.prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS public.wa_seen (wamid TEXT PRIMARY KEY, at TIMESTAMPTZ NOT NULL DEFAULT now())`);
+      await this.prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS public.wa_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`);
       await this.prisma.$executeRawUnsafe(`
         CREATE TABLE IF NOT EXISTS public.wa_threads (
           wamid TEXT PRIMARY KEY,
@@ -64,11 +69,37 @@ export class WaBridgeService implements OnModuleInit {
       ON CONFLICT (wamid) DO NOTHING`).catch(() => undefined);
   }
 
-  /** O visitante deixou o WhatsApp para receber as respostas lá. */
+  /**
+   * Token de verificação do webhook (Meta): WHATSAPP_VERIFY_TOKEN ou um token aleatório gerado
+   * uma vez e guardado na BD (não é derivado de nenhuma chave do servidor).
+   */
+  async verifyToken(): Promise<string> {
+    const env = (process.env.WHATSAPP_VERIFY_TOKEN ?? '').trim();
+    if (env) return env;
+    if (this.verifyTokenCache) return this.verifyTokenCache;
+    const fresh = `lps-${randomBytes(24).toString('hex')}`;
+    await this.prisma.$executeRaw(Prisma.sql`INSERT INTO public.wa_meta (key, value) VALUES ('verify_token', ${fresh}) ON CONFLICT (key) DO NOTHING`);
+    const r = await this.prisma.$queryRaw<{ value: string }[]>(Prisma.sql`SELECT value FROM public.wa_meta WHERE key = 'verify_token'`);
+    this.verifyTokenCache = r[0]?.value ?? fresh;
+    return this.verifyTokenCache;
+  }
+
+  /**
+   * O visitante deixou o WhatsApp para receber as respostas lá. O número fica por confirmar:
+   * só depois de a pessoa responder no WhatsApp a uma mensagem nossa desta conversa é que as
+   * mensagens desse número (sem citação) entram nesta conversa — ninguém «apanha» conversas alheias.
+   * Cada conversa só muda de número 3 vezes.
+   */
   async setVisitorPhone(chatId: string, raw: string): Promise<{ ok: true; phone: string }> {
     const phone = waNumber(raw);
     if (!phone) throw new Error('Número de WhatsApp inválido.');
-    await this.prisma.$executeRaw(Prisma.sql`UPDATE public.support_chats SET visitor_phone = ${phone} WHERE id = ${chatId}::uuid`);
+    const n = await this.prisma.$executeRaw(Prisma.sql`
+      UPDATE public.support_chats SET visitor_phone = ${phone}, visitor_phone_verified = false, phone_changes = phone_changes + 1
+      WHERE id = ${chatId}::uuid AND status <> 'CLOSED' AND phone_changes < 3 AND visitor_phone IS DISTINCT FROM ${phone}`);
+    if (!n) {
+      const c = await this.chat(chatId);
+      if (c?.visitor_phone !== phone) throw new Error('Não é possível alterar o número desta conversa.');
+    }
     return { ok: true, phone };
   }
 
@@ -85,10 +116,11 @@ export class WaBridgeService implements OnModuleInit {
         `${title}\nDe: ${name}${c.visitor_phone ? ` (WhatsApp +${c.visitor_phone})` : ''}\n\n«${text.slice(0, 700)}»\n\nResponda a esta mensagem para responder ao visitante, ou abra a conversa:`, link);
       await this.remember(id, chatId, admin, 'ADMIN');
     }
-    // E-mail: o pedido e depois no máximo 1 a cada 10 minutos por conversa.
-    const last = this.lastMail.get(chatId) ?? 0;
-    if (!isNew && last > Date.now() - 10 * 60_000) return;
-    this.lastMail.set(chatId, Date.now());
+    // E-mail: o pedido e depois no máximo 1 a cada 10 minutos por conversa (reserva atómica na BD).
+    const claimed = await this.prisma.$executeRaw(Prisma.sql`
+      UPDATE public.support_chats SET last_mail_at = now()
+      WHERE id = ${chatId}::uuid AND (${isNew} OR last_mail_at IS NULL OR last_mail_at < now() - interval '10 minutes')`).catch(() => 0);
+    if (!claimed) return;
     const admins = await this.prisma.platformUser.findMany({ where: { isActive: true }, select: { email: true, name: true } }).catch(() => []);
     for (const a of admins) {
       await this.mail.sendRich(a.email, `Suporte: ${title} — ${name}`, {
@@ -116,10 +148,10 @@ export class WaBridgeService implements OnModuleInit {
    *  4) número novo → conversa nova (alguém escreveu diretamente para o WhatsApp).
    */
   async ingest(m: { from: string; text: string; wamid: string; contextId?: string | null; profileName?: string | null }): Promise<void> {
-    const now = Date.now();
-    if (this.seen.has(m.wamid)) return;
-    this.seen.set(m.wamid, now);
-    if (this.seen.size > 5000) for (const [k, t] of this.seen) if (t < now - 3600_000) this.seen.delete(k);
+    // Idempotência: a Meta pode repetir o webhook — cada wamid só é tratado uma vez.
+    const fresh = await this.prisma.$executeRaw(Prisma.sql`INSERT INTO public.wa_seen (wamid) VALUES (${m.wamid}) ON CONFLICT (wamid) DO NOTHING`);
+    if (!fresh) return;
+    if (Math.random() < 0.02) void this.prisma.$executeRaw(Prisma.sql`DELETE FROM public.wa_seen WHERE at < now() - interval '7 days'`).catch(() => undefined);
     const from = waNumber(m.from);
     const text = m.text.trim().slice(0, 3000);
     if (!from || !text) return;
@@ -130,9 +162,16 @@ export class WaBridgeService implements OnModuleInit {
     let chatId: string | null = null;
     let role: 'ADMIN' | 'VISITOR' | null = null;
     if (m.contextId) {
-      const t = await this.prisma.$queryRaw<{ chat_id: string; role: string }[]>(
-        Prisma.sql`SELECT chat_id::text AS chat_id, role FROM public.wa_threads WHERE wamid = ${m.contextId}`).catch(() => []);
-      if (t[0]) { chatId = t[0].chat_id; role = t[0].role === 'ADMIN' && isAdmin ? 'ADMIN' : 'VISITOR'; }
+      const t = await this.prisma.$queryRaw<{ chat_id: string; role: string; phone: string }[]>(
+        Prisma.sql`SELECT chat_id::text AS chat_id, role, phone FROM public.wa_threads WHERE wamid = ${m.contextId}`).catch(() => []);
+      // Só conta se quem responde é o destinatário dessa mensagem.
+      if (t[0] && t[0].phone === from) {
+        chatId = t[0].chat_id;
+        role = t[0].role === 'ADMIN' && isAdmin ? 'ADMIN' : 'VISITOR';
+        // O visitante respondeu a uma mensagem enviada para o número dele → número confirmado.
+        if (role === 'VISITOR') await this.prisma.$executeRaw(Prisma.sql`
+          UPDATE public.support_chats SET visitor_phone_verified = true WHERE id = ${chatId}::uuid AND visitor_phone = ${from}`).catch(() => undefined);
+      }
     }
     // Resposta a uma mensagem do chat da equipa (colega ↔ colega) → volta ao chat do painel.
     if (!chatId && !isAdmin && await this.fanout.staffReplyFromWa(from, text, m.contextId ?? null).catch(() => false)) return;
@@ -148,7 +187,7 @@ export class WaBridgeService implements OnModuleInit {
     }
     if (!chatId) {
       const t = await this.prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
-        SELECT id::text AS id FROM public.support_chats WHERE visitor_phone = ${from} AND status <> 'CLOSED' AND last_msg_at > now() - interval '7 days'
+        SELECT id::text AS id FROM public.support_chats WHERE visitor_phone = ${from} AND visitor_phone_verified AND status <> 'CLOSED' AND last_msg_at > now() - interval '7 days'
         ORDER BY last_msg_at DESC LIMIT 1`).catch(() => []);
       chatId = t[0]?.id ?? null;
       role = 'VISITOR';
@@ -165,7 +204,7 @@ export class WaBridgeService implements OnModuleInit {
     if (!chatId) {
       const name = (m.profileName ?? '').trim().slice(0, 80) || `WhatsApp +${from}`;
       const r = await this.prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
-        INSERT INTO public.support_chats (visitor_name, visitor_phone, status) VALUES (${name}, ${from}, 'HUMAN') RETURNING id::text AS id`);
+        INSERT INTO public.support_chats (visitor_name, visitor_phone, visitor_phone_verified, status) VALUES (${name}, ${from}, true, 'HUMAN') RETURNING id::text AS id`);
       chatId = r[0].id;
       isNew = true;
       const id = await this.fanout.waConverse(from, 'Suporte', 'Olá! Recebemos a sua mensagem. Um membro da equipa do LPS Vendas responde-lhe já aqui no WhatsApp.');

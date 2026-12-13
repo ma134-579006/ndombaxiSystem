@@ -7,8 +7,13 @@
 const API = process.env.QA_API ?? 'http://127.0.0.1:3901';
 let fails = 0;
 const check = (name, ok, extra = '') => { console.log(`${ok ? 'OK ' : 'FALHA'}  ${name}${extra ? ` — ${extra}` : ''}`); if (!ok) fails++; };
-async function call(method, path, { body, token, raw } = {}) {
-  const r = await fetch(API + path, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
+import { createHmac } from 'node:crypto';
+const APP_SECRET = process.env.WHATSAPP_APP_SECRET ?? '';
+async function call(method, path, { body, token, raw, sign = true } = {}) {
+  const data = body ? JSON.stringify(body) : undefined;
+  // Webhook da Meta: assinado com o App Secret (x-hub-signature-256), como em produção.
+  const sig = data && path.startsWith('/webhooks/whatsapp') && sign ? { 'x-hub-signature-256': `sha256=${createHmac('sha256', APP_SECRET).update(data).digest('hex')}` } : {};
+  const r = await fetch(API + path, { method, headers: { 'content-type': 'application/json', ...sig, ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: data });
   const txt = await r.text();
   let j = null; try { j = JSON.parse(txt); } catch { /* texto */ }
   return { status: r.status, body: raw ? txt : j };
@@ -65,11 +70,26 @@ check('visitante deixa o WhatsApp', goodWa.status < 300 && goodWa.body?.phone ==
 const num2 = await call('GET', '/public/support/whatsapp');
 check('número da equipa (botão) responde sem erro', num2.status === 200 && 'number' in (num2.body ?? {}), JSON.stringify(num2.body));
 
-// 6) O visitante responde no WhatsApp (sem citar) → entra na conversa do site
+// 6) Número por confirmar: uma mensagem desse número SEM citar não entra na conversa do site
+//    (ninguém «apanha» as mensagens de outra pessoa indicando o número dela).
 await call('POST', '/webhooks/whatsapp', { body: { entry: [{ changes: [{ value: { messages: [{ from: '244923111222', id: `wamid.QA3.${Date.now()}`, type: 'text', text: { body: 'Respondo pelo WhatsApp' } }] } }] }] } });
 await sleep(1500);
 const site = await call('GET', `/public/support/chats/${chatId}/messages`);
-check('resposta no WhatsApp aparece no chat do site', (site.body ?? []).some((m) => m.body === 'Respondo pelo WhatsApp'), String((site.body ?? []).length));
+check('número não confirmado não recebe mensagens do WhatsApp na conversa do site', !(site.body ?? []).some((m) => m.body === 'Respondo pelo WhatsApp'), String((site.body ?? []).length));
+
+// 7) Webhook sem assinatura (ou forjada) é ignorado
+const forged = `wamid.FORJADO.${Date.now()}`;
+const fake = await call('POST', '/webhooks/whatsapp', { sign: false, body: wa(forged, 'Mensagem forjada sem assinatura') });
+await sleep(1200);
+const after = c1 ? await call('GET', `/super-admin/support/chats/${c1.id}/messages`, { token: tok }) : { body: [] };
+const forgedSeen = JSON.stringify(after.body ?? '').includes('Mensagem forjada sem assinatura');
+check('webhook sem assinatura é ignorado', fake.status === 200 && !forgedSeen, String(fake.status));
+
+// 8) Cada conversa muda de número no máximo 3 vezes
+const c2 = (await call('POST', '/public/support/chats', { body: { name: 'Limite QA' } })).body?.chatId;
+const codes = [];
+for (const n of ['923000001', '923000002', '923000003', '923000004']) codes.push((await call('POST', `/public/support/chats/${c2}/whatsapp`, { body: { phone: n } })).status);
+check('limite de mudanças de número por conversa', codes.slice(0, 3).every((c) => c < 300) && codes[3] >= 400, codes.join(','));
 
 console.log(fails ? `\n${fails} FALHA(S)` : '\nTudo OK');
 process.exit(fails ? 1 : 0);

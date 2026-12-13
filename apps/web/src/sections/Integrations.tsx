@@ -155,7 +155,7 @@ function WaWebhookInfo() {
         <code id="wa-webhook-token" style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere', fontSize: 12 }}>{w.verifyToken}</code>
         <button type="button" className="btn sm ghost" onClick={() => copy('tok', w.verifyToken)}>{copied === 'tok' ? 'Copiado' : 'Copiar token'}</button>
       </div>
-      <div className="muted" style={{ fontSize: 12 }}>{w.signed ? 'Assinatura da Meta verificada (App Secret configurado).' : 'Opcional: defina WHATSAPP_APP_SECRET no servidor para verificar a assinatura da Meta.'}</div>
+      <div className={w.signed ? 'muted' : 'vd-err'} role="status" style={{ fontSize: 12 }}>{w.signed ? 'Assinatura da Meta verificada (App Secret configurado).' : 'Obrigatório: defina WHATSAPP_APP_SECRET no servidor (Meta → Definições da app → Básico → Chave secreta da app). Sem ele, as mensagens recebidas no WhatsApp são ignoradas por segurança.'}</div>
     </div>
   );
 }

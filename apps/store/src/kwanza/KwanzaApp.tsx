@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ResendCode } from '../components/ResendCode';
 import '../members/members.css';
 import './kikolo.css';
 import { ApiError } from '../api/client';
@@ -501,16 +502,14 @@ function Home({ products, cats, own, ads, adGo, go, card, buyer, onType, lens }:
   const slot = (k: PlatformAd['slot']) => own.filter((a) => a.slot === k);
   const co: Poster[] = ads.map((b) => ({ id: b.id, image: bannerSrc(b), title: b.title, subtitle: b.subtitle, cta: b.buttonLabel, tone: 'navy', onClick: () => adGo(b) }));
   const defaults: Poster[] = [
-    { id: 'd2', image: null, tone: 'blue', photo: '/kwanza-fotos/namibe-marginal.jpg', title: 'Vende sem stock', subtitle: 'Partilha a tua ligação e recebe comissão por cada venda.', cta: buyer ? 'Ser associado' : 'Ir para o mercado', onClick: () => go(buyer ? { n: 'register' } : { n: 'market' }) },
+    { id: 'd2', image: null, tone: 'blue', photo: '/kwanza-fotos/frescos.jpg', title: 'Vende sem stock', subtitle: 'Partilha a tua ligação e recebe comissão por cada venda.', cta: buyer ? 'Ser associado' : 'Ir para o mercado', onClick: () => go(buyer ? { n: 'register' } : { n: 'market' }) },
     { id: 'd3', image: null, tone: 'wine', photo: '/kwanza-fotos/calcado.jpg', title: 'Promoções das lojas', subtitle: 'Produtos com desconto.', cta: 'Ver promoções', onClick: () => go({ n: 'search', s: { q: '', promo: true } }) },
   ];
   // Primeiro os do LPS Kwanza, depois os das empresas; os de origem só quando há poucos.
   const main = [...slot('MAIN').map(poster), ...co.slice(0, 8)];
-  // 1.º cartaz: SEMPRE Moçâmedes (porto comercial) — fotografia real, a toda a largura.
-  const namibe: Poster = { id: 'namibe', image: null, tone: 'photo', photo: '/kwanza-fotos/namibe-porto.jpg', title: 'O comércio de Moçâmedes, agora à distância de um clique',
-    subtitle: 'Lojas do Namibe e de todo o país num só lugar. Compre com confiança e receba em casa.', cta: 'Ver produtos', onClick: all };
-  const base = [namibe, ...(main.length >= 2 ? main : [...main, ...defaults.slice(0, promos.length ? 2 : 1)])];
-  // 2.º cartaz: MONTRA com produtos reais que têm fotografia (muda todos os dias).
+  // Carrossel de publicidade: SÓ produtos, vídeos e imagens de vendas — nunca fotografias de cidades.
+  const base = main.length >= 2 ? main : [...main, ...defaults.slice(0, promos.length ? 2 : 1)];
+  // 1.º cartaz: MONTRA com produtos reais que têm fotografia (muda todos os dias).
   const withPhoto = useMemo(() => dayShuffle(list.filter((p) => typeof p.imageUrl === 'string' && !!p.imageUrl)).slice(0, 4), [list]);
   const showcase: Poster | null = withPhoto.length >= 2 ? {
     id: 'showcase', image: null, tone: 'show', title: 'Novidades nas lojas',
@@ -518,7 +517,7 @@ function Home({ products, cats, own, ads, adGo, go, card, buyer, onType, lens }:
     shots: withPhoto.map((p) => ({ img: p.imageUrl as string, name: p.name, price: kz(p.grossPrice) })),
     onClick: all,
   } : null;
-  const posters = showcase ? [base[0], showcase, ...base.slice(1)].filter(Boolean) as Poster[] : base;
+  const posters = showcase ? [showcase, ...base] : base;
   // OFERTA DO DIA: o maior desconto com fotografia (sem descontos → um destaque do dia com foto).
   const deal = useMemo(() => {
     const pics = list.filter((p) => typeof p.imageUrl === 'string' && !!p.imageUrl && p.inStock);
@@ -1005,11 +1004,15 @@ function Recover({ go, flash }: { go(r: Route): void; flash(t: string): void }) 
         <label className="kw-f"><span>Telefone ou email da conta</span><input value={login} onChange={(e) => setLogin(e.target.value)} disabled={step === 2} /></label>
         {step === 2 ? (
           <>
-            <label className="kw-f"><span>{via?.via === 'WHATSAPP' ? 'Código recebido por WhatsApp' : 'Código recebido por email'}{via?.to ? ` (${via.to})` : ''}</span><input value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="000000" /></label>
+            <div className="kw-ok" role="status">{via?.to
+              ? `Enviámos um código de 6 dígitos ${via.via === 'WHATSAPP' ? 'por WhatsApp para' : 'para o email'} ${via.to}.${via.via === 'WHATSAPP' ? '' : ' Veja também a pasta Spam/Promoções.'}`
+              : 'Se existir uma conta com esse telefone ou email, enviámos um código de 6 dígitos. Confirme que escreveu o mesmo telefone ou email com que criou a conta.'}</div>
+            <label className="kw-f"><span>{via?.via === 'WHATSAPP' ? 'Código recebido por WhatsApp' : 'Código recebido'}</span><input value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="000000" /></label>
             <label className="kw-f"><span>Nova senha</span><input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" /></label>
             {ask ? <CodeBox ask={ask} code={tf} setCode={setTf} busy={busy} onResend={() => void confirm(true)} onEnter={() => void confirm()} /> : null}
           </>
         ) : null}
+        {step === 2 && !ask ? <ResendCode onResend={async () => { setErr(null); try { const r = await kw.recover(login); setVia({ via: r.via, to: r.to }); } catch (er) { setErr(er instanceof ApiError ? er.message : 'Não foi possível reenviar.'); } }} /> : null}
         {err ? <div className="kw-err" role="alert">{err}</div> : null}
         <button className="kw-btn kw-btn-primary kw-block" disabled={busy}>{busy ? 'Um momento…' : step === 1 ? 'Enviar código' : 'Guardar nova senha'}</button>
         <div className="kw-auth-links"><button type="button" className="kw-link" onClick={() => go({ n: 'login' })}>Voltar a entrar</button></div>

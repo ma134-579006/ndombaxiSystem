@@ -355,7 +355,10 @@ export class SupportService implements OnModuleInit {
   async setVisitorWhatsapp(chatId: string, phone: string): Promise<{ ok: true; phone: string }> {
     await this.getChat(chatId);
     try { return await this.bridge.setVisitorPhone(chatId, phone); }
-    catch { throw new BadRequestException('Indique um número de WhatsApp válido (ex.: 923 456 789).'); }
+    catch (e) {
+      const msg = (e as Error).message;
+      throw new BadRequestException(msg.startsWith('Não é possível') ? msg : 'Indique um número de WhatsApp válido (ex.: 923 456 789).');
+    }
   }
 
   async markRead(chatId: string): Promise<void> {

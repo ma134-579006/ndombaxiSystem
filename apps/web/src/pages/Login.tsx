@@ -1,4 +1,5 @@
 import { aoPhone } from '../phone';
+import { ResendCode } from '../components/ResendCode';
 import { isRememberSession, setRememberSession } from '../auth/sessionStore';
 import React, { useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '../api/client';
@@ -296,7 +297,7 @@ function ForgotView({ initialEmail }: { initialEmail: string }) {
       {done ? (
         <div className="va-ok">{via === 'WHATSAPP'
           ? 'Se existir uma conta com esse e-mail e um telemóvel registado, enviámos o link por WhatsApp (válido 1 hora).'
-          : 'Se existir uma conta com esse e-mail, enviámos um link para definir uma nova Password (válido 1 hora).'}</div>
+          : 'Se existir uma conta com esse e-mail, enviámos um link para definir uma nova Password (válido 1 hora). Veja também a pasta Spam/Promoções.'}</div>
       ) : (
         <>
           <label className="va-label" htmlFor="va-forgot">E-Mail:</label>
@@ -306,6 +307,7 @@ function ForgotView({ initialEmail }: { initialEmail: string }) {
           <button className="va-btn" onClick={() => void submit()} disabled={busy}>{busy ? 'A enviar…' : 'Recuperar Password'}</button>
         </>
       )}
+      {done ? <ResendCode label="Reenviar link" onResend={() => api.forgotPassword(email.trim().toLowerCase(), undefined, via).catch(() => undefined)} /> : null}
       <p className="va-muted">{via === 'WHATSAPP' ? 'Receberá uma mensagem WhatsApp do LPS Vendas no telemóvel registado na sua conta.' : 'Receberá um e-mail do LPS Vendas com instruções para definir uma nova Password.'}</p>
     </>
   );
