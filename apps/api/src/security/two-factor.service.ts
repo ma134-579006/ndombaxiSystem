@@ -228,7 +228,8 @@ export class TwoFactorService {
   /** Os dois destinos, se os dois canais funcionam e a conta tem os dois contactos; senão null (um só código). */
   private async pair(subject: string, s: { email: string | null; phone: string | null }): Promise<{ email: string; phone: string } | null> {
     const ch = await this.channels();
-    if (!ch.email || !ch.whatsapp) return null;
+    // Um canal em baixo: desce para 1 código (ninguém fica bloqueado) — fica registado.
+    if (!ch.email || !ch.whatsapp) { if (ch.email !== ch.whatsapp) this.log.warn(`2FA de ${subject.split(':')[0]}: só ${ch.email ? 'e-mail' : 'WhatsApp'} disponível — 1 código`); return null; }
     let email = s.email, phone = s.phone;
     if (!email || !phone) { const acc = await this.accountContacts(subject); email ??= acc.email; phone ??= acc.phone; }
     const em = String(email ?? '').trim().toLowerCase();
@@ -237,13 +238,17 @@ export class TwoFactorService {
   }
 
   private async sendPair(subject: string, purpose: TwoFaPurpose, p: { email: string; phone: string }, resend: boolean): Promise<{ emailTo: string; waTo: string }> {
+    // Tenta SEMPRE os dois canais (um a falhar não impede o outro) e só depois decide.
+    let failure: unknown = null;
     for (const [channel, target] of [['EMAIL', p.email], ['WHATSAPP', p.phone]] as const) {
       try { await this.send(subject, purpose, channel, target, true); }
       catch (e) {
         // Pedido repetido dentro dos 30 s: o código anterior desse canal continua válido.
-        if (!(e instanceof HttpException && (e.getResponse() as { error?: string })?.error === 'TwoFaWait' && !resend)) throw e;
+        const wait = e instanceof HttpException && (e.getResponse() as { error?: string })?.error === 'TwoFaWait';
+        if (!wait) { this.log.warn(`2 códigos: envio por ${channel} falhou (${(e as Error).message})`); failure ??= e; }
       }
     }
+    if (failure) throw failure;
     return { emailTo: maskEmail(p.email), waTo: maskPhone(p.phone) };
   }
 
