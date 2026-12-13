@@ -685,9 +685,9 @@ export const api = {
     status: () => request<TwoFaStatus>('GET', '/auth/two-factor'),
     setup: (method: 'EMAIL' | 'WHATSAPP', target: string) => request<{ channel: string; to: string }>('POST', '/auth/two-factor/setup', { method, target }),
     confirm: (code: string) => request<TwoFaStatus>('POST', '/auth/two-factor/setup/confirm', { code }),
-    disableRequest: () => request<{ channel: string; to: string }>('POST', '/auth/two-factor/disable/request', {}),
+    disableRequest: () => request<{ channel: string; to: string; emailTo?: string; waTo?: string }>('POST', '/auth/two-factor/disable/request', {}),
     disable: (code: string) => request<TwoFaStatus>('POST', '/auth/two-factor/disable', { code }),
-    code: () => request<{ channel: string | null; to: string | null }>('POST', '/auth/two-factor/code', { purpose: 'CHANGE_PW' }),
+    code: () => request<{ channel: string | null; to: string | null; emailTo?: string; waTo?: string }>('POST', '/auth/two-factor/code', { purpose: 'CHANGE_PW' }),
   },
   /** Super Admin → Segurança (2FA). */
   security: {

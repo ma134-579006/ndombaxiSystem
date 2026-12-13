@@ -1,4 +1,5 @@
 import { aoPhone } from '../phone';
+import { TwoFaCodeInput, twoFaLen } from '../components/TwoFaCodeInput';
 import { ResendCode } from '../components/ResendCode';
 import { isRememberSession, setRememberSession } from '../auth/sessionStore';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -48,7 +49,7 @@ export function Login({ onBack, onRegister }: { onBack?: () => void; onRegister?
   const [twoFa, setTwoFa] = useState('');
   const [show2fa, setShow2fa] = useState(false);
   /** Código pedido pelo servidor (2FA por e-mail/WhatsApp): canal e destino mascarado. */
-  const [sentTo, setSentTo] = useState<{ channel: string; to: string } | null>(null);
+  const [sentTo, setSentTo] = useState<{ channel: string; to: string; emailTo?: string; waTo?: string } | null>(null);
   const [resendAt, setResendAt] = useState(0);
   const [, tickResend] = useState(0);
   useEffect(() => { if (!sentTo) return; const t = window.setInterval(() => tickResend((n) => n + 1), 1000); return () => window.clearInterval(t); }, [sentTo]);
@@ -96,9 +97,9 @@ export function Login({ onBack, onRegister }: { onBack?: () => void; onRegister?
     const twoFaToken = resend ? undefined : (twoFa.trim() || undefined);
     // O servidor pediu o código da verificação em 2 passos (enviado por e-mail ou WhatsApp).
     const askCode = (e: unknown) => {
-      const d = e instanceof ApiError ? (e.data as { error?: string; channel?: string; to?: string } | undefined) : undefined;
+      const d = e instanceof ApiError ? (e.data as { error?: string; channel?: string; to?: string; emailTo?: string; waTo?: string } | undefined) : undefined;
       if (d?.error !== 'TwoFaRequired') return false;
-      setSentTo({ channel: d.channel ?? 'EMAIL', to: d.to ?? '' }); setShow2fa(true); setTwoFa(''); setResendAt(Date.now() + 30_000);
+      setSentTo({ channel: d.channel ?? 'EMAIL', to: d.to ?? '', emailTo: d.emailTo, waTo: d.waTo }); setShow2fa(true); setTwoFa(''); setResendAt(Date.now() + 30_000);
       return true;
     };
     try {
@@ -128,10 +129,10 @@ export function Login({ onBack, onRegister }: { onBack?: () => void; onRegister?
     try {
       await loginPass(code, resend ? undefined : (passCode === code ? twoFa.trim() || undefined : undefined), resend || undefined);
     } catch (e) {
-      const d = e instanceof ApiError ? (e.data as { error?: string; channel?: string; to?: string } | undefined) : undefined;
+      const d = e instanceof ApiError ? (e.data as { error?: string; channel?: string; to?: string; emailTo?: string; waTo?: string } | undefined) : undefined;
       if (d?.error === 'TwoFaRequired') {
         // A conta tem verificação em 2 passos: fecha o leitor e pede o código aqui.
-        setPassCode(code); setSentTo(d.channel ? { channel: d.channel, to: d.to ?? '' } : null); setShow2fa(true); setTwoFa(''); setResendAt(Date.now() + 30_000);
+        setPassCode(code); setSentTo(d.channel ? { channel: d.channel, to: d.to ?? '', emailTo: d.emailTo, waTo: d.waTo } : null); setShow2fa(true); setTwoFa(''); setResendAt(Date.now() + 30_000);
         setPassOpen(false);
         return;
       }
@@ -204,12 +205,11 @@ export function Login({ onBack, onRegister }: { onBack?: () => void; onRegister?
                         {sentTo ? (
                           <div className="va-2fa-h">
                             <span aria-hidden>{sentTo.channel === 'WHATSAPP' ? <WaGlyph /> : <MailGlyph />}</span>
-                            <span><b>Verificação em 2 passos</b><small>Código enviado {sentTo.channel === 'WHATSAPP' ? 'por WhatsApp' : 'por e-mail'} para {sentTo.to}</small></span>
+                            <span><b>Verificação em 2 passos</b><small>{sentTo.channel === 'BOTH' ? 'Enviámos 2 códigos diferentes: um por e-mail e outro por WhatsApp. Introduza os dois.' : `Código enviado ${sentTo.channel === 'WHATSAPP' ? 'por WhatsApp' : 'por e-mail'} para ${sentTo.to}`}</small></span>
                           </div>
                         ) : <label className="va-label">Código 2FA:</label>}
-                        <input className="va-input" value={twoFa} onChange={(e) => setTwoFa(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                          placeholder="000000" inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus={!!sentTo}
-                          onKeyDown={(e) => { if (e.key === 'Enter') void submit(); }} />
+                        <TwoFaCodeInput channel={sentTo?.channel ?? 'EMAIL'} emailTo={sentTo?.emailTo} waTo={sentTo?.waTo} value={twoFa} onChange={setTwoFa}
+                          inputClass="va-input" autoFocus={!!sentTo} onEnter={() => void (passCode ? passLogin(passCode).then((m) => { if (m) setError(m); }) : submit())} />
                         {sentTo ? (
                           <button type="button" className="va-2fa-resend" disabled={loading || Date.now() < resendAt} onClick={() => void submit(undefined, true)}>
                             {Date.now() < resendAt ? `Reenviar código (${Math.ceil((resendAt - Date.now()) / 1000)} s)` : 'Reenviar código'}
@@ -321,7 +321,7 @@ export function ResetView({ token, kind }: { token: string; kind: 'pw' | 'pin' }
   const [err, setErr] = useState<string | null>(null);
   const [ok, setOk] = useState(false);
   const [code, setCode] = useState('');
-  const [sentTo, setSentTo] = useState<{ channel: string; to: string } | null>(null);
+  const [sentTo, setSentTo] = useState<{ channel: string; to: string; emailTo?: string; waTo?: string } | null>(null);
   const isPin = kind === 'pin';
   const submit = async (resend = false) => {
     setErr(null);
@@ -330,8 +330,8 @@ export function ResetView({ token, kind }: { token: string; kind: 'pw' | 'pin' }
     setBusy(true);
     try { await api.resetPassword(token, secret, resend ? undefined : (code || undefined), resend || undefined); setOk(true); }
     catch (e) {
-      const d = e instanceof ApiError ? (e.data as { error?: string; channel?: string; to?: string } | undefined) : undefined;
-      if (d?.error === 'TwoFaRequired') { setSentTo({ channel: d.channel ?? 'EMAIL', to: d.to ?? '' }); setCode(''); }
+      const d = e instanceof ApiError ? (e.data as { error?: string; channel?: string; to?: string; emailTo?: string; waTo?: string } | undefined) : undefined;
+      if (d?.error === 'TwoFaRequired') { setSentTo({ channel: d.channel ?? 'EMAIL', to: d.to ?? '', emailTo: d.emailTo, waTo: d.waTo }); setCode(''); }
       else setErr(e instanceof ApiError ? e.message : 'Não foi possível repor. Pede um novo link.');
     }
     finally { setBusy(false); }
@@ -357,13 +357,13 @@ export function ResetView({ token, kind }: { token: string; kind: 'pw' | 'pin' }
         <div className="auth-2fa sent">
           <div className="auth-2fa-h">
             <span className="auth-2fa-ic" aria-hidden>{sentTo.channel === 'WHATSAPP' ? <WaGlyph /> : <MailGlyph />}</span>
-            <span><b>Verificação em 2 passos</b><small>Código enviado {sentTo.channel === 'WHATSAPP' ? 'por WhatsApp' : 'por e-mail'} para {sentTo.to}</small></span>
+            <span><b>Verificação em 2 passos</b><small>{sentTo.channel === 'BOTH' ? 'Enviámos 2 códigos diferentes: um por e-mail e outro por WhatsApp. Introduza os dois.' : `Código enviado ${sentTo.channel === 'WHATSAPP' ? 'por WhatsApp' : 'por e-mail'} para ${sentTo.to}`}</small></span>
           </div>
-          <input className="auth-input auth-code" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="000000" inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus />
+          <TwoFaCodeInput channel={sentTo.channel} emailTo={sentTo.emailTo} waTo={sentTo.waTo} value={code} onChange={setCode} inputClass="auth-input auth-code" autoFocus onEnter={() => void submit()} />
           <button type="button" className="auth-2fa-resend" disabled={busy} onClick={() => void submit(true)}>Reenviar código</button>
         </div>
       ) : null}
-      <button className="auth-btn" onClick={() => void submit()} disabled={busy || (!!sentTo && code.length !== 6)}>{busy ? 'A guardar…' : `Definir ${isPin ? 'PIN' : 'senha'}`}</button>
+      <button className="auth-btn" onClick={() => void submit()} disabled={busy || (!!sentTo && code.length !== twoFaLen(sentTo.channel))}>{busy ? 'A guardar…' : `Definir ${isPin ? 'PIN' : 'senha'}`}</button>
     </>
   );
 }

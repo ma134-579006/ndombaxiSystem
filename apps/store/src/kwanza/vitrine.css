@@ -717,3 +717,5 @@
 /* Botão «Reenviar código» com as cores da LPS Kwanza. */
 .kv-auth .rc-btn, .kw-auth-form .rc-btn { --rc-accent: var(--kv-blue, #1a24c4); }
 .kw-ok { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; border-radius: 10px; padding: 10px 12px; font-size: 13.5px; line-height: 1.45; }
+/* Verificação em 2 passos com 2 códigos (e-mail + WhatsApp). */
+.kw-2fa-lbl { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; margin-top: 4px; }

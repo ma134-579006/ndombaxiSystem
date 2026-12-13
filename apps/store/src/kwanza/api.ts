@@ -22,7 +22,7 @@ export interface Affiliation {
 }
 export interface CompanyBalance { companyId: string; companyCode: string; companyName: string; pending: number; available: number; withdrawn: number; requested: number; balance: number; banks?: string[] }
 export interface TwoFaStatus { enabled: boolean; method: 'EMAIL' | 'WHATSAPP' | null; to: string | null; channels: { email: boolean; whatsapp: boolean } }
-type Sent = { channel: string; to: string };
+type Sent = { channel: string; to: string; emailTo?: string; waTo?: string };
 export interface KOrder {
   token: string; companyCode: string; companyName: string; orderId: string; orderNumber: string; status: string; total: number; paymentMethod: string | null; paymentClaimed: boolean;
   deliveryMethod: string | null; address: string | null; invoiced: boolean; gpsAt: string | null; date: string; updatedAt: string;

@@ -35,7 +35,7 @@ export class ResetPasswordDto {
   secret!: string;
 
   /** Código da verificação em 2 passos (quando a conta a tem ligada). */
-  @IsOptional() @IsString() @Length(6, 6)
+  @IsOptional() @IsString() @Matches(/^\d{6}(\d{6})?$/, { message: 'Código de verificação inválido.' })
   twoFaCode?: string;
 
   @IsOptional() @IsBoolean()
@@ -49,7 +49,7 @@ export class ChangeOwnPasswordDto {
   @IsString() @Length(8, 72)
   next!: string;
 
-  @IsOptional() @IsString() @Length(6, 6)
+  @IsOptional() @IsString() @Matches(/^\d{6}(\d{6})?$/, { message: 'Código de verificação inválido.' })
   twoFaCode?: string;
 }
 
@@ -63,7 +63,7 @@ export class PlatformLoginDto {
 
   @IsOptional()
   @IsString()
-  @Length(6, 6)
+  @Matches(/^\d{6}(\d{6})?$/, { message: 'Código de verificação inválido.' })
   twoFaToken?: string;
 
   /** Pede outro código da verificação em 2 passos. */
@@ -90,7 +90,7 @@ export class TenantLoginDto {
 
   @IsOptional()
   @IsString()
-  @Length(6, 6)
+  @Matches(/^\d{6}(\d{6})?$/, { message: 'Código de verificação inválido.' })
   twoFaToken?: string;
 
   /** Pede outro código da verificação em 2 passos. */

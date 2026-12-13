@@ -14,7 +14,7 @@ import { PostEditor } from './PostEditor';
 import { AffModal, ShareBar } from './Affiliate';
 import { VerifyProgress, type VerifyState } from './VerifyProgress';
 import { Claims, ProductSocial } from './Trust';
-import { CodeBox, TwoFaCard, codeAsk, leftText, useNow, type CodeAsk } from './Security';
+import { CodeBox, TwoFaCard, askLen, codeAsk, leftText, useNow, type CodeAsk } from './Security';
 import { CartDrawer, Checkout, ORDER_LABEL, Orders, cart, useCart } from './Shop';
 import { askTutorialFocus, AdStage, CatStrip, HeroSearch, HowItWorks, KwLogo, LensButton, type LensResult, PHOTOS, PassField, SaveButton, Skeleton, useSaved, PageTools, PosterCard, SecHead, Shops, ThemeButton, useTheme, type HeroSlide, type Poster } from './Vitrine';
 import { banners as loadBanners, platformAds as loadPlatformAds, KW_PROVINCES, kw, type PlatformAd, session, shareLink, type Affiliation, type Associate, type Dashboard, type KBanner, type Listing, type PayoutAccount } from './api';
@@ -739,7 +739,7 @@ function Login({ onDone, go }: { onDone(): void; go(r: Route): void }) {
         {ask ? <CodeBox ask={ask} code={code} setCode={setCode} busy={busy} onResend={() => void send(true)} onEnter={() => void send()} /> : null}
         <label className="kw-remember"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Lembrar-me</label>
         {err ? <div className="kw-err" role="alert">{err}</div> : null}
-        <button className="kw-btn kw-btn-primary kw-block" disabled={busy || (!!ask && code.length !== 6)}>{busy ? 'Um momento…' : ask ? 'Confirmar código' : 'Entrar'}</button>
+        <button className="kw-btn kw-btn-primary kw-block" disabled={busy || (!!ask && code.length !== askLen(ask))}>{busy ? 'Um momento…' : ask ? 'Confirmar código' : 'Entrar'}</button>
         <div className="kw-auth-links"><span>Esqueceu a senha? <button type="button" className="kw-link" onClick={() => go({ n: 'recover' })}>Recuperar</button></span><span>Não tem conta? <button type="button" className="kw-link" onClick={() => go({ n: 'register' })}>Criar conta</button></span></div>
       </form>
     </AuthCard>
@@ -1429,7 +1429,7 @@ function Withdraw({ token, d, onDone, go }: { token: string; d: Dashboard | null
             {ask ? <div className="kw-f kw-f-wide"><CodeBox ask={ask} code={tf} setCode={setTf} busy={busy} onResend={() => void send(Number(amount.replace(',', '.')), true)} onEnter={() => void send(Number(amount.replace(',', '.')))} /></div> : null}
             {frozenWhy !== undefined && !err ? <div className="kw-err kw-f-wide" role="alert">Saldo congelado por esta empresa: {frozenWhy}</div> : null}
             {err ? <div className="kw-err kw-f-wide" role="alert">{err}</div> : null}
-            <div className="kw-f-wide kw-form-act"><button className="kk-btn-primary" disabled={busy || !accs?.length || !d.balance || (!!ask && tf.length !== 6)}>{busy ? 'A enviar…' : ask ? 'Confirmar saque' : 'Pedir saque'}</button></div>
+            <div className="kw-f-wide kw-form-act"><button className="kk-btn-primary" disabled={busy || !accs?.length || !d.balance || (!!ask && tf.length !== askLen(ask))}>{busy ? 'A enviar…' : ask ? 'Confirmar saque' : 'Pedir saque'}</button></div>
           </form>
         </Sec>
       ) : null}
@@ -1618,7 +1618,7 @@ function Profile({ token, me, flash }: { token: string; me: Associate; flash(t: 
           <label className="kw-f"><span>Nova senha</span><input type="password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} autoComplete="new-password" /></label>
           {pwAsk ? <div className="kw-f-wide"><CodeBox ask={pwAsk} code={pwCode} setCode={setPwCode} onResend={() => void kw.twoFa.code(token).catch(() => undefined)} onEnter={() => void changePw()} /></div> : null}
           {pwErr ? <div className="kw-err kw-f-wide">{pwErr}</div> : null}
-          <div className="kw-f-wide kw-form-act"><button className="kw-btn kw-btn-primary" disabled={!!pwAsk && pwCode.length !== 6}>{pwAsk ? 'Confirmar código' : 'Mudar senha'}</button></div>
+          <div className="kw-f-wide kw-form-act"><button className="kw-btn kw-btn-primary" disabled={!!pwAsk && pwCode.length !== askLen(pwAsk)}>{pwAsk ? 'Confirmar código' : 'Mudar senha'}</button></div>
         </form>
         <TwoFaCard token={token} email={me.email} phone={me.phone} />
       </Sec>
