@@ -2,7 +2,7 @@ import { BadRequestException, HttpException, HttpStatus, Injectable, Logger, Una
 import { createHash, randomInt } from 'node:crypto';
 import { MailService } from '../common/mail/mail.service';
 import { IntegrationsService } from '../integrations/integrations.service';
-import { PrismaService } from '../prisma/prisma.service';
+import { assertValidSchemaName, PrismaService } from '../prisma/prisma.service';
 
 /**
  * VERIFICAÇÃO EM 2 PASSOS — opcional e desligada por omissão, para:
@@ -12,6 +12,8 @@ import { PrismaService } from '../prisma/prisma.service';
  *  • Canais gratuitos primeiro: e-mail pelo SMTP do Super Admin e WhatsApp pela Meta Cloud API
  *    (Integrações → WhatsApp; o escalão gratuito cobre as conversas de autenticação iniciais).
  *    O Super Admin escolhe os canais e o modelo do WhatsApp em "Segurança (2FA)".
+ *  • DOIS CÓDIGOS: com e-mail E WhatsApp disponíveis (e a conta com os dois contactos), envia um
+ *    código diferente para cada canal e só deixa avançar com os dois. Com um só canal, um código.
  *  • Os códigos guardam-se só como hash, valem `codeMinutes`, aceitam 5 tentativas e há limite de envios.
  */
 export type TwoFaPurpose = 'LOGIN' | 'SETUP' | 'RESET' | 'CHANGE_PW' | 'DISABLE' | 'WITHDRAW';
@@ -130,16 +132,18 @@ export class TwoFactorService {
   }
 
   /** Envia um código (limite: 1 a cada 30 s e 6 por hora, por conta e finalidade). */
-  async send(subject: string, purpose: TwoFaPurpose, channel: TwoFaMethod, target: string): Promise<{ channel: TwoFaMethod; to: string }> {
+  async send(subject: string, purpose: TwoFaPurpose, channel: TwoFaMethod, target: string, perChannel = false): Promise<{ channel: TwoFaMethod; to: string }> {
     const ch = await this.channels();
     if ((channel === 'EMAIL' && !ch.email) || (channel === 'WHATSAPP' && !ch.whatsapp)) throw new BadRequestException(channel === 'EMAIL' ? 'O envio por e-mail não está disponível.' : 'O envio por WhatsApp não está disponível.');
-    const recent = await this.prisma.twoFactorCode.findMany({ where: { subject, purpose, createdAt: { gt: new Date(Date.now() - 3_600_000) } }, orderBy: { createdAt: 'desc' }, select: { createdAt: true, usedAt: true } });
+    // Nos 2 códigos, cada canal tem o seu código, os seus limites e a sua invalidação.
+    const scope = perChannel ? { channel } : {};
+    const recent = await this.prisma.twoFactorCode.findMany({ where: { subject, purpose, ...scope, createdAt: { gt: new Date(Date.now() - 3_600_000) } }, orderBy: { createdAt: 'desc' }, select: { createdAt: true, usedAt: true } });
     // 30 s entre envios só enquanto o último código ainda está por usar (depois de usado, pode pedir outro já).
     if (recent[0] && !recent[0].usedAt && Date.now() - recent[0].createdAt.getTime() < 30_000) throw new HttpException({ message: 'Aguarde uns segundos antes de pedir outro código.', error: 'TwoFaWait' }, HttpStatus.TOO_MANY_REQUESTS);
     if (recent.length >= 6) throw new HttpException({ message: 'Pediu demasiados códigos. Tente de novo dentro de uma hora.', error: 'TwoFaLimit' }, HttpStatus.TOO_MANY_REQUESTS);
     const minutes = (await this.config()).codeMinutes;
     const code = String(randomInt(100000, 1000000));
-    await this.prisma.twoFactorCode.updateMany({ where: { subject, purpose, usedAt: null }, data: { usedAt: new Date() } });
+    await this.prisma.twoFactorCode.updateMany({ where: { subject, purpose, ...scope, usedAt: null }, data: { usedAt: new Date() } });
     await this.prisma.twoFactorCode.create({ data: { subject, purpose, channel, target, codeHash: sha(`${subject}:${code}`), expiresAt: new Date(Date.now() + minutes * 60_000) } });
     await this.deliver(channel, target, code, purpose, minutes);
     return { channel, to: channel === 'WHATSAPP' ? maskPhone(target) : maskEmail(target) };
@@ -171,6 +175,18 @@ export class TwoFactorService {
   async gate(subject: string, purpose: TwoFaPurpose, code?: string | null, resend = false): Promise<boolean> {
     const s = await this.prisma.twoFactorSetting.findUnique({ where: { subject } }).catch(() => null);
     if (!s?.enabled) return false;
+    const pair = await this.pair(subject, s);
+    if (pair) {
+      if (!code || resend) {
+        const sent = await this.sendPair(subject, purpose, pair, resend);
+        throw new UnauthorizedException({
+          message: `Enviámos 2 códigos diferentes: um por e-mail para ${sent.emailTo} e outro por WhatsApp para ${sent.waTo}. Introduza os dois.`,
+          error: 'TwoFaRequired', channel: 'BOTH', to: `${sent.emailTo} · ${sent.waTo}`, emailTo: sent.emailTo, waTo: sent.waTo,
+        });
+      }
+      await this.checkPair(subject, purpose, code);
+      return true;
+    }
     const method = s.method as TwoFaMethod;
     const target = method === 'WHATSAPP' ? s.phone : s.email;
     if (!target) return false;
@@ -185,6 +201,69 @@ export class TwoFactorService {
     }
     await this.check(subject, purpose, code);
     return true;
+  }
+
+  /* ─────────── 2 códigos (e-mail + WhatsApp) ─────────── */
+  /** E-mail e telemóvel da conta (os do registo, se a 2FA só guardou um dos dois). */
+  private async accountContacts(subject: string): Promise<{ email: string | null; phone: string | null }> {
+    try {
+      if (subject.startsWith('PLATFORM:')) {
+        const u = await this.prisma.platformUser.findUnique({ where: { id: subject.slice(9) }, select: { email: true } });
+        return { email: u?.email ?? null, phone: null };
+      }
+      if (subject.startsWith('KWANZA:')) {
+        const a = await this.prisma.kwanzaAssociate.findUnique({ where: { id: subject.slice(7) }, select: { email: true, phone: true } });
+        return { email: a?.email ?? null, phone: a?.phone ?? null };
+      }
+      if (subject.startsWith('TENANT:')) {
+        const [, schema, id] = subject.split(':');
+        assertValidSchemaName(schema);
+        const r = await this.prisma.$queryRawUnsafe<{ email: string | null; phone: string | null }[]>(`SELECT email, phone FROM "${schema}".users WHERE id = $1::uuid`, id);
+        return { email: r[0]?.email ?? null, phone: r[0]?.phone ?? null };
+      }
+    } catch (e) { this.log.warn(`contactos de ${subject.split(':')[0]}: ${(e as Error).message}`); }
+    return { email: null, phone: null };
+  }
+
+  /** Os dois destinos, se os dois canais funcionam e a conta tem os dois contactos; senão null (um só código). */
+  private async pair(subject: string, s: { email: string | null; phone: string | null }): Promise<{ email: string; phone: string } | null> {
+    const ch = await this.channels();
+    if (!ch.email || !ch.whatsapp) return null;
+    let email = s.email, phone = s.phone;
+    if (!email || !phone) { const acc = await this.accountContacts(subject); email ??= acc.email; phone ??= acc.phone; }
+    const em = String(email ?? '').trim().toLowerCase();
+    const ph = String(phone ?? '').replace(/[^\d+]/g, '');
+    return /^\S+@\S+\.\S+$/.test(em) && waNumber(ph).length >= 11 ? { email: em, phone: ph } : null;
+  }
+
+  private async sendPair(subject: string, purpose: TwoFaPurpose, p: { email: string; phone: string }, resend: boolean): Promise<{ emailTo: string; waTo: string }> {
+    for (const [channel, target] of [['EMAIL', p.email], ['WHATSAPP', p.phone]] as const) {
+      try { await this.send(subject, purpose, channel, target, true); }
+      catch (e) {
+        // Pedido repetido dentro dos 30 s: o código anterior desse canal continua válido.
+        if (!(e instanceof HttpException && (e.getResponse() as { error?: string })?.error === 'TwoFaWait' && !resend)) throw e;
+      }
+    }
+    return { emailTo: maskEmail(p.email), waTo: maskPhone(p.phone) };
+  }
+
+  /** Confere os 2 códigos (12 dígitos: primeiro o do e-mail, depois o do WhatsApp). Só gasta os códigos se os dois estiverem certos. */
+  private async checkPair(subject: string, purpose: TwoFaPurpose, code: string) {
+    const digits = String(code ?? '').replace(/\D/g, '');
+    const bad = (msg = 'Códigos inválidos ou expirados. Confirme o código do e-mail e o do WhatsApp.') => new UnauthorizedException({ message: msg, error: 'TwoFaInvalid' });
+    const now = new Date();
+    const [em, wa] = await Promise.all((['EMAIL', 'WHATSAPP'] as const).map((channel) => this.prisma.twoFactorCode.findFirst({ where: { subject, purpose, channel, usedAt: null, expiresAt: { gt: now } }, orderBy: { createdAt: 'desc' } })));
+    if (!em || !wa) throw bad();
+    if (em.attempts >= 5 || wa.attempts >= 5) throw bad('Demasiadas tentativas. Peça novos códigos.');
+    if (digits.length !== 12) throw bad('Introduza os 2 códigos de 6 dígitos (e-mail e WhatsApp).');
+    const okEm = em.codeHash === sha(`${subject}:${digits.slice(0, 6)}`);
+    const okWa = wa.codeHash === sha(`${subject}:${digits.slice(6)}`);
+    if (!okEm || !okWa) {
+      await this.prisma.twoFactorCode.updateMany({ where: { id: { in: [em.id, wa.id] } }, data: { attempts: { increment: 1 } } });
+      throw bad(!okEm && !okWa ? undefined : !okEm ? 'O código do e-mail está errado.' : 'O código do WhatsApp está errado.');
+    }
+    const n = await this.prisma.twoFactorCode.updateMany({ where: { id: { in: [em.id, wa.id] }, usedAt: null }, data: { usedAt: new Date() } });
+    if (n.count !== 2) throw bad();
   }
 
   /* ─────────── ativar / desligar ─────────── */
@@ -217,6 +296,8 @@ export class TwoFactorService {
   async requestCode(subject: string, purpose: TwoFaPurpose) {
     const s = await this.prisma.twoFactorSetting.findUnique({ where: { subject } });
     if (!s?.enabled) return { channel: null, to: null };
+    const pair = await this.pair(subject, s);
+    if (pair) { const r = await this.sendPair(subject, purpose, pair, true); return { channel: 'BOTH' as const, to: `${r.emailTo} · ${r.waTo}`, emailTo: r.emailTo, waTo: r.waTo }; }
     const method = s.method as TwoFaMethod;
     return this.send(subject, purpose, method, (method === 'WHATSAPP' ? s.phone : s.email) ?? '');
   }

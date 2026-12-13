@@ -35,16 +35,16 @@ class RegisterDto {
   @IsOptional() @IsString() @MaxLength(240_000) documentAi?: string;
 }
 class NifDto { @IsString() @MaxLength(20) nif!: string; }
-class LoginDto { @IsString() @MaxLength(160) login!: string; @IsString() @MaxLength(100) password!: string; @IsOptional() @IsString() @MaxLength(10) twoFaCode?: string; @IsOptional() @IsBoolean() twoFaResend?: boolean; }
+class LoginDto { @IsString() @MaxLength(160) login!: string; @IsString() @MaxLength(100) password!: string; @IsOptional() @IsString() @MaxLength(20) twoFaCode?: string; @IsOptional() @IsBoolean() twoFaResend?: boolean; }
 class ProfileDto {
   @IsOptional() @IsString() @MaxLength(120) name?: string; @IsOptional() @IsString() @MaxLength(160) email?: string;
   @IsOptional() @IsString() @MaxLength(1_500_000) photoUrl?: string | null; @IsOptional() @IsString() @MaxLength(20) taxId?: string;
   @IsOptional() @IsString() @MaxLength(60) province?: string; @IsOptional() @IsString() @MaxLength(60) municipality?: string;
   @IsOptional() @IsString() @MaxLength(200) address?: string; @IsOptional() @IsString() @MaxLength(400) bio?: string;
 }
-class PasswordDto { @IsString() @MaxLength(100) current!: string; @IsString() @MaxLength(100) next!: string; @IsOptional() @IsString() @MaxLength(10) twoFaCode?: string; }
+class PasswordDto { @IsString() @MaxLength(100) current!: string; @IsString() @MaxLength(100) next!: string; @IsOptional() @IsString() @MaxLength(20) twoFaCode?: string; }
 class RecoverDto { @IsString() @MaxLength(160) login!: string; @IsOptional() @IsIn(['EMAIL', 'WHATSAPP']) via?: 'EMAIL' | 'WHATSAPP'; }
-class RecoverConfirmDto { @IsString() @MaxLength(160) login!: string; @IsString() @MaxLength(10) code!: string; @IsString() @MaxLength(100) password!: string; @IsOptional() @IsString() @MaxLength(10) twoFaCode?: string; @IsOptional() @IsBoolean() twoFaResend?: boolean; }
+class RecoverConfirmDto { @IsString() @MaxLength(160) login!: string; @IsString() @MaxLength(10) code!: string; @IsString() @MaxLength(100) password!: string; @IsOptional() @IsString() @MaxLength(20) twoFaCode?: string; @IsOptional() @IsBoolean() twoFaResend?: boolean; }
 class TwoFaSetupDto { @IsIn(['EMAIL', 'WHATSAPP']) method!: 'EMAIL' | 'WHATSAPP'; @IsOptional() @IsString() @MaxLength(160) target?: string; }
 class TwoFaCodeDto { @IsString() @MaxLength(10) code!: string; }
 class AffiliateDto { @IsString() @MaxLength(60) companyCode!: string; @IsString() @MaxLength(80) productCode!: string; @IsOptional() @IsString() @MaxLength(300) note?: string; }
@@ -53,7 +53,7 @@ class AccountDto { @IsString() @MaxLength(40) method!: string; @IsOptional() @Is
 class IdsDto { @IsArray() @IsString({ each: true }) ids!: string[]; }
 class MsgDto { @IsString() @MaxLength(2000) body!: string; }
 class PostDto { @IsString() @MaxLength(60) companyCode!: string; @IsString() @MaxLength(80) productCode!: string; @IsOptional() @Type(() => Number) @IsNumber() @Min(0) price?: number | null; @IsOptional() @IsArray() @IsString({ each: true }) images?: string[]; @IsOptional() @IsString() @MaxLength(500) videoUrl?: string | null; @IsOptional() @IsString() @MaxLength(600) caption?: string | null; @IsBoolean() published!: boolean; }
-class WithdrawDto { @IsString() @MaxLength(60) companyCode!: string; @Type(() => Number) @IsNumber() @Min(1) amount!: number; @IsString() @MaxLength(40) accountId!: string; @IsOptional() @IsString() @MaxLength(10) twoFaCode?: string; @IsOptional() @IsBoolean() twoFaResend?: boolean; }
+class WithdrawDto { @IsString() @MaxLength(60) companyCode!: string; @Type(() => Number) @IsNumber() @Min(1) amount!: number; @IsString() @MaxLength(40) accountId!: string; @IsOptional() @IsString() @MaxLength(20) twoFaCode?: string; @IsOptional() @IsBoolean() twoFaResend?: boolean; }
 
 /** LPS Kwanza — site do marketplace e contas dos associados (público + sessão do associado). */
 @ApiTags('kwanza')

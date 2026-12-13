@@ -3,11 +3,13 @@ import { ApiError } from '../api/client';
 import { kw, type TwoFaStatus } from './api';
 
 /** Pedido que o servidor travou à espera do código da verificação em 2 passos. */
-export interface CodeAsk { channel: string; to: string }
+export interface CodeAsk { channel: string; to: string; emailTo?: string; waTo?: string }
+/** Dígitos esperados: 12 com os 2 códigos (e-mail + WhatsApp), 6 com um só. */
+export const askLen = (a: CodeAsk | null | undefined) => (a?.channel === 'BOTH' ? 12 : 6);
 /** O erro é "falta o código"? Devolve o canal e o destino mascarado. */
 export function codeAsk(e: unknown): CodeAsk | null {
-  const d = e instanceof ApiError ? (e.data as { error?: string; channel?: string; to?: string } | undefined) : undefined;
-  return d?.error === 'TwoFaRequired' ? { channel: d.channel ?? 'EMAIL', to: d.to ?? '' } : null;
+  const d = e instanceof ApiError ? (e.data as { error?: string; channel?: string; to?: string; emailTo?: string; waTo?: string } | undefined) : undefined;
+  return d?.error === 'TwoFaRequired' ? { channel: d.channel ?? 'EMAIL', to: d.to ?? '', emailTo: d.emailTo, waTo: d.waTo } : null;
 }
 
 const MailI = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></svg>;
@@ -21,14 +23,31 @@ export function CodeBox({ ask, code, setCode, onResend, onEnter, busy }: { ask: 
   useEffect(() => { setUntil(Date.now() + 30_000); }, [ask.to, ask.channel]);
   useEffect(() => { const t = window.setInterval(() => tick((n) => n + 1), 1000); return () => window.clearInterval(t); }, []);
   const left = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+  const both = ask.channel === 'BOTH';
+  const [em, setEm] = useState('');
+  const [wa, setWa] = useState('');
+  useEffect(() => { if (!code) { setEm(''); setWa(''); } }, [code]);
+  const six = (v: string) => v.replace(/\D/g, '').slice(0, 6);
+  const enter = (e: React.KeyboardEvent) => { if (e.key === 'Enter' && code.length === askLen(ask)) { e.preventDefault(); onEnter?.(); } };
   return (
     <div className="kw-2fa">
       <div className="kw-2fa-h">
         <span className="kw-2fa-ic" aria-hidden>{ask.channel === 'WHATSAPP' ? <ChatI /> : <MailI />}</span>
-        <span><b>Verificação em 2 passos</b><small>Código enviado {ask.channel === 'WHATSAPP' ? 'por WhatsApp' : 'por e-mail'} para {ask.to}</small></span>
+        <span><b>Verificação em 2 passos</b><small>{both ? 'Enviámos 2 códigos diferentes: um por e-mail e outro por WhatsApp. Introduza os dois.' : `Código enviado ${ask.channel === 'WHATSAPP' ? 'por WhatsApp' : 'por e-mail'} para ${ask.to}`}</small></span>
       </div>
-      <input className="kw-2fa-code" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="000000" maxLength={6} autoFocus
-        aria-label="Código de verificação" onKeyDown={(e) => { if (e.key === 'Enter' && code.length === 6) { e.preventDefault(); onEnter?.(); } }} />
+      {both ? (
+        <>
+          <label className="kw-2fa-lbl"><MailI /> Código do e-mail{ask.emailTo ? ` (${ask.emailTo})` : ''}</label>
+          <input className="kw-2fa-code" value={em} onChange={(e) => { const v = six(e.target.value); setEm(v); setCode(v + wa); }} inputMode="numeric" autoComplete="one-time-code" placeholder="000000" maxLength={6} autoFocus
+            aria-label="Código recebido por e-mail" onKeyDown={enter} />
+          <label className="kw-2fa-lbl"><ChatI /> Código do WhatsApp{ask.waTo ? ` (${ask.waTo})` : ''}</label>
+          <input className="kw-2fa-code" value={wa} onChange={(e) => { const v = six(e.target.value); setWa(v); setCode(em + v); }} inputMode="numeric" autoComplete="off" placeholder="000000" maxLength={6}
+            aria-label="Código recebido por WhatsApp" onKeyDown={enter} />
+        </>
+      ) : (
+        <input className="kw-2fa-code" value={code} onChange={(e) => setCode(six(e.target.value))} inputMode="numeric" autoComplete="one-time-code" placeholder="000000" maxLength={6} autoFocus
+          aria-label="Código de verificação" onKeyDown={enter} />
+      )}
       {onResend ? <button type="button" className="kw-2fa-resend" disabled={busy || left > 0} onClick={() => { setUntil(Date.now() + 30_000); onResend(); }}>{left > 0 ? `Reenviar código (${left} s)` : 'Reenviar código'}</button> : null}
     </div>
   );
