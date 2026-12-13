@@ -211,9 +211,14 @@ export class WaBridgeService implements OnModuleInit {
     // Resposta a uma mensagem do chat da equipa (colega ↔ colega) → volta ao chat do painel.
     if (!chatId && !isAdmin && await this.fanout.staffReplyFromWa(from, text, m.contextId ?? null).catch(() => false)) return;
     if (!chatId && isAdmin) {
+      // Sem citação: só é seguro se houver UMA conversa ativa com este admin nas últimas 48 h.
       const t = await this.prisma.$queryRaw<{ chat_id: string }[]>(Prisma.sql`
-        SELECT chat_id::text AS chat_id FROM public.wa_threads WHERE phone = ${from} AND role = 'ADMIN' AND created_at > now() - interval '48 hours'
-        ORDER BY created_at DESC LIMIT 1`).catch(() => []);
+        SELECT DISTINCT chat_id::text AS chat_id FROM public.wa_threads WHERE phone = ${from} AND role = 'ADMIN' AND created_at > now() - interval '48 hours'
+        LIMIT 2`).catch(() => []);
+      if (t.length > 1) {
+        await this.fanout.waConverse(from, 'Suporte', 'Há várias conversas abertas. Para responder ao visitante certo, deslize para a direita na mensagem dele (Responder) e escreva a resposta.');
+        return;
+      }
       if (t[0]) { chatId = t[0].chat_id; role = 'ADMIN'; }
       else {
         await this.fanout.waConverse(from, 'Suporte', 'Não encontrei a conversa. Para responder a um visitante, deslize para a direita numa mensagem de pedido e escreva a resposta.');
