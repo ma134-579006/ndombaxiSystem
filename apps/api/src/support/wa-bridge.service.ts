@@ -39,6 +39,7 @@ export class WaBridgeService implements OnModuleInit {
       await this.prisma.$executeRawUnsafe(`ALTER TABLE public.support_chats ADD COLUMN IF NOT EXISTS visitor_phone_verified BOOLEAN NOT NULL DEFAULT false`);
       await this.prisma.$executeRawUnsafe(`ALTER TABLE public.support_chats ADD COLUMN IF NOT EXISTS last_mail_at TIMESTAMPTZ`);
       await this.prisma.$executeRawUnsafe(`ALTER TABLE public.support_chats ADD COLUMN IF NOT EXISTS phone_changes INT NOT NULL DEFAULT 0`);
+      await this.prisma.$executeRawUnsafe(`ALTER TABLE public.support_chats ADD COLUMN IF NOT EXISTS confirm_sent_to TEXT`);
       // Mensagens recebidas já tratadas (a Meta repete o webhook) — na BD, vale com várias instâncias e após reinício.
       await this.prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS public.wa_seen (wamid TEXT PRIMARY KEY, at TIMESTAMPTZ NOT NULL DEFAULT now())`);
       await this.prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS public.wa_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`);
@@ -139,9 +140,11 @@ export class WaBridgeService implements OnModuleInit {
     if (!c.visitor_phone_verified) {
       // Número ainda por confirmar (foi escrito no site): só UMA mensagem, a pedir confirmação.
       // As seguintes só seguem depois de a pessoa responder a essa mensagem no WhatsApp.
-      const already = await this.prisma.$queryRaw<{ n: number }[]>(Prisma.sql`
-        SELECT count(*)::int AS n FROM public.wa_threads WHERE chat_id = ${chatId}::uuid AND role = 'VISITOR'`).catch(() => [{ n: 1 }]);
-      if ((already[0]?.n ?? 1) > 0) return;
+      // Reserva atómica: o pedido de confirmação só sai UMA vez por conversa e número.
+      const claimed = await this.prisma.$executeRaw(Prisma.sql`
+        UPDATE public.support_chats SET confirm_sent_to = visitor_phone
+        WHERE id = ${chatId}::uuid AND confirm_sent_to IS DISTINCT FROM visitor_phone`).catch(() => 0);
+      if (!claimed) return;
       // Sem o texto da resposta: só um pedido de confirmação (não serve para enviar mensagens a terceiros).
       const id = await this.fanout.waConverse(c.visitor_phone, 'Suporte',
         'A equipa do LPS Vendas respondeu ao seu pedido no chat do site. Para receber as respostas aqui no WhatsApp, responda a esta mensagem com «SIM». Se não fez nenhum pedido, ignore.');
