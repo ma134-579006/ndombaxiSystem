@@ -121,7 +121,7 @@ export class WaBridgeService implements OnModuleInit {
       UPDATE public.support_chats SET last_mail_at = now()
       WHERE id = ${chatId}::uuid AND (${isNew} OR last_mail_at IS NULL OR last_mail_at < now() - interval '10 minutes')`).catch(() => 0);
     if (!claimed) return;
-    const admins = await this.prisma.platformUser.findMany({ where: { isActive: true }, select: { email: true, name: true } }).catch(() => []);
+    const admins = await this.prisma.platformUser.findMany({ where: { isActive: true, role: 'SUPER_ADMIN' }, select: { email: true, name: true } }).catch(() => []);
     for (const a of admins) {
       await this.mail.sendRich(a.email, `Suporte: ${title} — ${name}`, {
         greeting: `Olá ${a.name},`,
@@ -142,8 +142,9 @@ export class WaBridgeService implements OnModuleInit {
       const already = await this.prisma.$queryRaw<{ n: number }[]>(Prisma.sql`
         SELECT count(*)::int AS n FROM public.wa_threads WHERE chat_id = ${chatId}::uuid AND role = 'VISITOR'`).catch(() => [{ n: 1 }]);
       if ((already[0]?.n ?? 1) > 0) return;
+      // Sem o texto da resposta: só um pedido de confirmação (não serve para enviar mensagens a terceiros).
       const id = await this.fanout.waConverse(c.visitor_phone, 'Suporte',
-        `Resposta da equipa LPS Vendas ao seu pedido no chat do site:\n${text.slice(0, 2500)}\n\nPara continuar a conversa aqui no WhatsApp, responda a esta mensagem. Se não fez nenhum pedido, ignore.`);
+        'A equipa do LPS Vendas respondeu ao seu pedido no chat do site. Para receber as respostas aqui no WhatsApp, responda a esta mensagem com «SIM». Se não fez nenhum pedido, ignore.');
       await this.remember(id, chatId, c.visitor_phone, 'VISITOR');
       return;
     }
@@ -189,8 +190,19 @@ export class WaBridgeService implements OnModuleInit {
         chatId = t[0].chat_id;
         role = t[0].role === 'ADMIN' && isAdmin ? 'ADMIN' : 'VISITOR';
         // O visitante respondeu a uma mensagem enviada para o número dele → número confirmado.
-        if (role === 'VISITOR') await this.prisma.$executeRaw(Prisma.sql`
-          UPDATE public.support_chats SET visitor_phone_verified = true WHERE id = ${chatId}::uuid AND visitor_phone = ${from}`).catch(() => undefined);
+        if (role === 'VISITOR') {
+          const n = await this.prisma.$executeRaw(Prisma.sql`
+            UPDATE public.support_chats SET visitor_phone_verified = true WHERE id = ${chatId}::uuid AND visitor_phone = ${from} AND NOT visitor_phone_verified`).catch(() => 0);
+          // Acabou de confirmar: envia as respostas da equipa que ficaram à espera (as 3 últimas).
+          if (n) {
+            const last = await this.prisma.$queryRaw<{ body: string }[]>(Prisma.sql`
+              SELECT body FROM public.support_messages WHERE chat_id = ${chatId}::uuid AND sender = 'ADMIN' ORDER BY created_at DESC LIMIT 3`).catch(() => []);
+            for (const r of last.reverse()) {
+              const id = await this.fanout.waConverse(from, 'Suporte', `Resposta da equipa LPS Vendas:\n${r.body.slice(0, 3000)}`);
+              await this.remember(id, chatId, from, 'VISITOR');
+            }
+          }
+        }
       }
     }
     // Resposta a uma mensagem do chat da equipa (colega ↔ colega) → volta ao chat do painel.
