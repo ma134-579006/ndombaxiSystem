@@ -57,6 +57,18 @@ check('com os 2 códigos certos entra', r5.s < 300 && !!(r5.b?.token ?? r5.b?.ac
 // 6) Reutilizar → recusado
 const r6 = await post('/kwanza/auth/login', { login: email, password: pw, twoFaCode: `${ce}${cw}` });
 check('os mesmos códigos não servem 2 vezes', r6.s === 401, String(r6.s));
+// 7) Desligar a verificação também exige os 2 códigos
+const tok = r5.b?.token;
+const auth = (path, body) => fetch(API + path, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${tok}` }, body: body ? JSON.stringify(body) : undefined })
+  .then(async (r) => ({ s: r.status, b: await r.json().catch(() => null) }));
+const d1 = await auth('/kwanza/me/two-factor/disable/request');
+check('pedir para desligar envia os 2 códigos', d1.s < 300 && d1.b?.channel === 'BOTH', `${d1.s} ${d1.b?.channel}`);
+await sleep(800);
+const de = codes(email); const dw = codes(phone);
+const d2 = await auth('/kwanza/me/two-factor/disable', { code: de });
+check('desligar com um só código é recusado', d2.s === 401, String(d2.s));
+const d3 = await auth('/kwanza/me/two-factor/disable', { code: `${de}${dw}` });
+check('desligar com os 2 códigos funciona', d3.s < 300 && d3.b?.enabled === false, `${d3.s}`);
 
 await p.$disconnect();
 console.log(fails ? `\n${fails} FALHA(S)` : '\nTudo OK');

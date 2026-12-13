@@ -46,7 +46,7 @@ class PasswordDto { @IsString() @MaxLength(100) current!: string; @IsString() @M
 class RecoverDto { @IsString() @MaxLength(160) login!: string; @IsOptional() @IsIn(['EMAIL', 'WHATSAPP']) via?: 'EMAIL' | 'WHATSAPP'; }
 class RecoverConfirmDto { @IsString() @MaxLength(160) login!: string; @IsString() @MaxLength(10) code!: string; @IsString() @MaxLength(100) password!: string; @IsOptional() @IsString() @MaxLength(20) twoFaCode?: string; @IsOptional() @IsBoolean() twoFaResend?: boolean; }
 class TwoFaSetupDto { @IsIn(['EMAIL', 'WHATSAPP']) method!: 'EMAIL' | 'WHATSAPP'; @IsOptional() @IsString() @MaxLength(160) target?: string; }
-class TwoFaCodeDto { @IsString() @MaxLength(10) code!: string; }
+class TwoFaCodeDto { @IsString() @MaxLength(20) code!: string; }
 class AffiliateDto { @IsString() @MaxLength(60) companyCode!: string; @IsString() @MaxLength(80) productCode!: string; @IsOptional() @IsString() @MaxLength(300) note?: string; }
 class MarkupDto { @IsString() @MaxLength(60) companyCode!: string; @IsString() @MaxLength(80) productCode!: string; @IsOptional() @Type(() => Number) @IsNumber() @Min(0) @Max(100) markupPct?: number | null; }
 class AccountDto { @IsString() @MaxLength(40) method!: string; @IsOptional() @IsString() @MaxLength(60) bank?: string; @IsString() @MaxLength(120) holder!: string; @IsString() @MaxLength(60) details!: string; }

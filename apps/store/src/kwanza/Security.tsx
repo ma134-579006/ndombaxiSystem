@@ -71,7 +71,7 @@ export function TwoFaCard({ token, email, phone, onStatus }: { token: string; em
         <span className="kw-tf-sh"><ShieldI on={on} /></span>
         <div><b>Verificação em 2 passos</b><span className={`kw-tf-pill${on ? ' on' : ''}`}>{on ? `Ligada · ${st?.method === 'WHATSAPP' ? 'WhatsApp' : 'E-mail'} ${st?.to ?? ''}` : 'Desligada'}</span></div>
         {step === 'idle' ? (on
-          ? <button type="button" className="kw-btn" disabled={busy} onClick={() => void run(async () => { const r = await kw.twoFa.disableRequest(token); setAsk({ channel: r.channel, to: r.to }); setStep('disable'); })}>Desligar</button>
+          ? <button type="button" className="kw-btn" disabled={busy} onClick={() => void run(async () => { const r = await kw.twoFa.disableRequest(token); setAsk({ channel: r.channel, to: r.to, emailTo: r.emailTo, waTo: r.waTo }); setStep('disable'); })}>Desligar</button>
           : <button type="button" className="kw-btn kw-btn-primary" disabled={!ch.email && !ch.whatsapp} onClick={() => { const m = ch.whatsapp ? 'WHATSAPP' : 'EMAIL'; setMethod(m); setTarget(m === 'WHATSAPP' ? phone : email ?? ''); setStep('choose'); }}>Ligar</button>) : null}
       </div>
       {err ? <div className="kw-err">{err}</div> : null}
@@ -90,7 +90,7 @@ export function TwoFaCard({ token, email, phone, onStatus }: { token: string; em
         <div className="kw-tf-b">
           <CodeBox ask={ask} code={code} setCode={setCode} busy={busy} onEnter={() => void run(async () => done(step === 'confirm' ? await kw.twoFa.confirm(token, code) : await kw.twoFa.disable(token, code)))} />
           <div className="kw-tf-act"><button type="button" className="kw-btn" onClick={() => { setStep('idle'); setCode(''); }}>Cancelar</button>
-            <button type="button" className={`kw-btn ${step === 'disable' ? 'kw-btn-danger' : 'kw-btn-primary'}`} disabled={busy || code.length !== 6} onClick={() => void run(async () => done(step === 'confirm' ? await kw.twoFa.confirm(token, code) : await kw.twoFa.disable(token, code)))}>{step === 'confirm' ? 'Confirmar e ligar' : 'Desligar'}</button></div>
+            <button type="button" className={`kw-btn ${step === 'disable' ? 'kw-btn-danger' : 'kw-btn-primary'}`} disabled={busy || code.length !== (step === 'disable' ? askLen(ask) : 6)} onClick={() => void run(async () => done(step === 'confirm' ? await kw.twoFa.confirm(token, code) : await kw.twoFa.disable(token, code)))}>{step === 'confirm' ? 'Confirmar e ligar' : 'Desligar'}</button></div>
         </div>
       ) : null}
     </section>

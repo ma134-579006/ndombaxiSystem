@@ -260,7 +260,8 @@ export class TwoFactorService {
     const okWa = wa.codeHash === sha(`${subject}:${digits.slice(6)}`);
     if (!okEm || !okWa) {
       await this.prisma.twoFactorCode.updateMany({ where: { id: { in: [em.id, wa.id] } }, data: { attempts: { increment: 1 } } });
-      throw bad(!okEm && !okWa ? undefined : !okEm ? 'O código do e-mail está errado.' : 'O código do WhatsApp está errado.');
+      // Mensagem igual seja qual for o código errado (não ajuda a adivinhar cada canal em separado).
+      throw bad();
     }
     const n = await this.prisma.twoFactorCode.updateMany({ where: { id: { in: [em.id, wa.id] }, usedAt: null }, data: { usedAt: new Date() } });
     if (n.count !== 2) throw bad();
@@ -281,7 +282,11 @@ export class TwoFactorService {
     return this.status(subject);
   }
   async disable(subject: string, code: string) {
-    await this.check(subject, 'DISABLE', code);
+    // Desligar exige o mesmo que entrar: com os dois canais, os 2 códigos.
+    const s = await this.prisma.twoFactorSetting.findUnique({ where: { subject } }).catch(() => null);
+    const pair = s?.enabled ? await this.pair(subject, s) : null;
+    if (pair) await this.checkPair(subject, 'DISABLE', code);
+    else await this.check(subject, 'DISABLE', code);
     await this.prisma.twoFactorSetting.updateMany({ where: { subject }, data: { enabled: false, updatedAt: new Date() } });
     return this.status(subject);
   }
@@ -289,6 +294,8 @@ export class TwoFactorService {
   async requestDisable(subject: string) {
     const s = await this.prisma.twoFactorSetting.findUnique({ where: { subject } });
     if (!s?.enabled) throw new BadRequestException('A verificação em 2 passos já está desligada.');
+    const pair = await this.pair(subject, s);
+    if (pair) { const r = await this.sendPair(subject, 'DISABLE', pair, true); return { channel: 'BOTH' as const, to: `${r.emailTo} · ${r.waTo}`, emailTo: r.emailTo, waTo: r.waTo }; }
     const method = s.method as TwoFaMethod;
     return this.send(subject, 'DISABLE', method, (method === 'WHATSAPP' ? s.phone : s.email) ?? '');
   }

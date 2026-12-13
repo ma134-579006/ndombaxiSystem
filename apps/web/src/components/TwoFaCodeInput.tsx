@@ -12,7 +12,7 @@ export function TwoFaCodeInput({ channel, emailTo, waTo, value, onChange, onEnte
   const [wa, setWa] = useState('');
   useEffect(() => { if (!value) { setEm(''); setWa(''); } }, [value]);
   const digits = (v: string) => v.replace(/\D/g, '').slice(0, 6);
-  const key = (e: React.KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); onEnter?.(); } };
+  const key = (e: React.KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); if (value.length === twoFaLen(channel)) onEnter?.(); } };
   if (channel !== 'BOTH') {
     return <input className={inputClass} value={value} onChange={(e) => onChange(digits(e.target.value))} placeholder="000000" inputMode="numeric"
       autoComplete="one-time-code" maxLength={6} autoFocus={autoFocus} aria-label="Código de verificação" onKeyDown={key} />;

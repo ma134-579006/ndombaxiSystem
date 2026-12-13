@@ -20,7 +20,7 @@ class ConfigDto {
 class TestDto { @IsIn(['EMAIL', 'WHATSAPP']) channel!: TwoFaMethod; @IsString() @MaxLength(160) target!: string; }
 class WhoDto { @IsString() @MaxLength(160) who!: string; }
 class SetupDto { @IsIn(['EMAIL', 'WHATSAPP']) method!: TwoFaMethod; @IsString() @MaxLength(160) target!: string; }
-class CodeDto { @IsString() @MaxLength(10) code!: string; }
+class CodeDto { @IsString() @MaxLength(20) code!: string; }
 const CODE_THROTTLE = { default: { limit: 12, ttl: 60_000 } };
 
 /** Super Admin → Segurança (2FA): canais, modelo do WhatsApp, teste e desbloqueio de contas. */

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { TwoFaCodeInput, twoFaLen } from './TwoFaCodeInput';
 import { api, ApiError } from '../api/client';
 import type { TwoFaStatus } from '../api/types';
 
@@ -22,6 +23,7 @@ export function TwoFactorCard({ email, onStatus }: { email?: string; onStatus?(s
   const [method, setMethod] = useState<'EMAIL' | 'WHATSAPP'>('EMAIL');
   const [target, setTarget] = useState(email ?? '');
   const [code, setCode] = useState('');
+  const [ask, setAsk] = useState<{ channel: string | null; emailTo?: string; waTo?: string } | null>(null);
   const [sentTo, setSentTo] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -34,7 +36,7 @@ export function TwoFactorCard({ email, onStatus }: { email?: string; onStatus?(s
   };
   const start = () => run(async () => { const r = await api.twoFactor.setup(method, target); setSentTo(r.to); setCode(''); setStep('confirm'); });
   const confirm = () => run(async () => { const s = await api.twoFactor.confirm(code); setSt(s); onStatus?.(s); setStep('idle'); setCode(''); });
-  const askDisable = () => run(async () => { const r = await api.twoFactor.disableRequest(); setSentTo(r.to); setCode(''); setStep('disable'); });
+  const askDisable = () => run(async () => { const r = await api.twoFactor.disableRequest(); setSentTo(r.to); setAsk(r); setCode(''); setStep('disable'); });
   const disable = () => run(async () => { const s = await api.twoFactor.disable(code); setSt(s); onStatus?.(s); setStep('idle'); setCode(''); });
 
   const on = !!st?.enabled;
@@ -75,12 +77,12 @@ export function TwoFactorCard({ email, onStatus }: { email?: string; onStatus?(s
 
       {step === 'confirm' || step === 'disable' ? (
         <div className="tf-body">
-          <p className="tf-sent">Código enviado para <b>{sentTo}</b></p>
-          <input className="tf-code" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="000000" maxLength={6} autoFocus
-            onKeyDown={(e) => { if (e.key === 'Enter' && code.length === 6) void (step === 'confirm' ? confirm() : disable()); }} />
+          <p className="tf-sent">{step === 'disable' && ask?.channel === 'BOTH' ? <>Enviámos 2 códigos diferentes: um por e-mail e outro por WhatsApp.</> : <>Código enviado para <b>{sentTo}</b></>}</p>
+          <TwoFaCodeInput channel={step === 'disable' ? ask?.channel ?? 'EMAIL' : 'EMAIL'} emailTo={ask?.emailTo} waTo={ask?.waTo} value={code} onChange={setCode} inputClass="tf-code" autoFocus
+            onEnter={() => void (step === 'confirm' ? confirm() : disable())} />
           <div className="tf-row">
             <button className="btn ghost" onClick={() => { setStep('idle'); setCode(''); }}>Cancelar</button>
-            <button className={`btn${step === 'disable' ? ' danger' : ''}`} disabled={busy || code.length !== 6} onClick={() => void (step === 'confirm' ? confirm() : disable())}>{step === 'confirm' ? 'Confirmar e ligar' : 'Desligar'}</button>
+            <button className={`btn${step === 'disable' ? ' danger' : ''}`} disabled={busy || code.length !== (step === 'disable' ? twoFaLen(ask?.channel ?? undefined) : 6)} onClick={() => void (step === 'confirm' ? confirm() : disable())}>{step === 'confirm' ? 'Confirmar e ligar' : 'Desligar'}</button>
           </div>
         </div>
       ) : null}
@@ -92,11 +94,12 @@ export function TwoFactorCard({ email, onStatus }: { email?: string; onStatus?(s
 export function OwnPasswordForm({ twoFa, onDone }: { twoFa: boolean; onDone(msg: string): void }) {
   const [cur, setCur] = useState(''); const [pw, setPw] = useState(''); const [pw2, setPw2] = useState('');
   const [code, setCode] = useState(''); const [sentTo, setSentTo] = useState<string | null>(null);
+  const [ask, setAsk] = useState<{ channel: string | null; emailTo?: string; waTo?: string } | null>(null);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
-  const valid = cur.length > 0 && pw.length >= 8 && pw === pw2 && (!twoFa || code.length === 6);
+  const valid = cur.length > 0 && pw.length >= 8 && pw === pw2 && (!twoFa || code.length === twoFaLen(ask?.channel ?? undefined));
   const send = async () => {
     setErr(null); setBusy(true);
-    try { const r = await api.twoFactor.code(); setSentTo(r.to); } catch (e) { setErr(e instanceof ApiError ? e.message : 'Não foi possível enviar o código.'); } finally { setBusy(false); }
+    try { const r = await api.twoFactor.code(); setSentTo(r.to); setAsk(r); setCode(''); } catch (e) { setErr(e instanceof ApiError ? e.message : 'Não foi possível enviar o código.'); } finally { setBusy(false); }
   };
   const save = async () => {
     setErr(null);
@@ -117,10 +120,10 @@ export function OwnPasswordForm({ twoFa, onDone }: { twoFa: boolean; onDone(msg:
       {twoFa ? (
         <div className="field"><label>Código da verificação em 2 passos</label>
           <div className="tf-inline">
-            <input className="tf-code sm" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="000000" maxLength={6} />
+            <TwoFaCodeInput channel={ask?.channel ?? 'EMAIL'} emailTo={ask?.emailTo} waTo={ask?.waTo} value={code} onChange={setCode} inputClass="tf-code sm" />
             <button type="button" className="btn ghost" disabled={busy} onClick={() => void send()}>{sentTo ? 'Reenviar' : 'Enviar código'}</button>
           </div>
-          {sentTo ? <p className="tf-sent" style={{ margin: '6px 0 0' }}>Enviado para <b>{sentTo}</b></p> : null}
+          {sentTo ? <p className="tf-sent" style={{ margin: '6px 0 0' }}>{ask?.channel === 'BOTH' ? 'Enviámos 2 códigos diferentes: um por e-mail e outro por WhatsApp.' : <>Enviado para <b>{sentTo}</b></>}</p> : null}
         </div>
       ) : null}
       <button className="btn block" onClick={() => void save()} disabled={busy || !valid}>Alterar palavra-passe</button>
