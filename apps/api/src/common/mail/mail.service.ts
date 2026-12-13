@@ -4,6 +4,7 @@ import * as nodemailer from 'nodemailer';
 import type { Env } from '../../config/env.validation';
 import { PrismaService } from '../../prisma/prisma.service';
 import { decryptSecret, encryptSecret, maskSecret } from '../crypto/secret-box';
+import { htmlToText, richEmailHtml, richText, textToEmailHtml, wrapHtmlFragment, type RichDetails } from './mail-template';
 
 /** "joao.silva@x.com" → "jo***@x.com" (para logs: identifica sem expor). */
 export function maskEmail(email: string): string {
@@ -150,14 +151,25 @@ export class MailService {
     // leva senhas temporárias e links de recuperação, que ficavam legíveis nos
     // logs do servidor (achado na auditoria, logs do Render 2026-11-07).
     if (!r) { this.logger.warn(`[MAIL-LOG] e-mail NÃO enviado (SMTP não configurado) to=${maskEmail(to)} subject="${subject}" (${body.length} caracteres)`); return; }
-    await r.transporter.sendMail({ from: r.from, to, subject, text: body });
+    // Texto + HTML com o modelo da marca (o cliente de e-mail escolhe o que mostra).
+    await r.transporter.sendMail({ from: r.from, to, subject, text: body, html: textToEmailHtml(subject, body) });
+  }
+
+  /** Notificação rica (detalhes + produtos + totais + botão) com o modelo da marca. */
+  async sendRich(to: string, subject: string, p: { greeting?: string; intro?: string; rich: RichDetails; link?: string; cta?: string; signature?: string }): Promise<void> {
+    const r = await this.resolve();
+    if (!r) { this.logger.warn(`[MAIL-LOG rich] e-mail NÃO enviado (SMTP não configurado) to=${maskEmail(to)} subject="${subject}"`); return; }
+    const text = [p.greeting, p.intro, richText(p.rich), p.link ? `${p.cta || 'Ver no painel'}: ${p.link}` : '', p.signature ? `— ${p.signature}` : '']
+      .filter(Boolean).join('\n\n');
+    await r.transporter.sendMail({ from: r.from, to, subject, text, html: richEmailHtml({ subject, ...p }) });
   }
 
   /** Envia HTML. Lança se o SMTP não estiver configurado (para a UI avisar). */
   async sendHtml(to: string, subject: string, html: string): Promise<void> {
     const r = await this.resolve();
     if (!r) { this.logger.warn(`[MAIL-LOG html] to=${maskEmail(to)} subject="${subject}"`); throw new Error('Serviço de e-mail não configurado.'); }
-    await r.transporter.sendMail({ from: r.from, to, subject, html });
+    const full = wrapHtmlFragment(subject, html);
+    await r.transporter.sendMail({ from: r.from, to, subject, html: full, text: htmlToText(html) });
   }
 
   async sendWelcome(to: string, companyName: string, companyCode: string, tempPassword: string): Promise<void> {
@@ -226,7 +238,8 @@ export class MailService {
       await this.sendHtml(
         to,
         'Teste de e-mail — LPS Vendas',
-        '<p>✅ O teu SMTP está a funcionar. Este é um e-mail de teste do <strong>LPS Vendas</strong>.</p>',
+        '<p style="margin:0 0 14px">O envio de e-mails do <strong>LPS Vendas</strong> está a funcionar.</p>' +
+        '<p style="margin:0">A partir de agora, as notificações, os códigos de verificação e a recuperação de senha chegam a este formato.</p>',
       );
       return { ok: true, message: `E-mail de teste enviado para ${to}.` };
     } catch (e) {

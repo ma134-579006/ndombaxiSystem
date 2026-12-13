@@ -1,4 +1,5 @@
 import { aoPhone } from '../phone';
+import { ResendCode } from '../components/ResendCode';
 import { setRememberSession } from '../auth/sessionStore';
 import React, { useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '../api/client';
@@ -285,6 +286,7 @@ function ForgotPinView({ defaultEmail }: { defaultEmail?: string }) {
           <button className="va-btn" onClick={() => void submit()} disabled={busy}>{busy ? 'A enviar…' : 'Recuperar PIN'}</button>
         </>
       )}
+      {done ? <ResendCode label="Reenviar link" onResend={() => api.forgotPin(email.trim().toLowerCase(), undefined, via).catch(() => undefined)} /> : null}
       <p className="va-muted">{via === 'WHATSAPP' ? 'Receberá uma mensagem WhatsApp do LPS Vendas no telemóvel registado na sua conta.' : 'Receberá um e-mail do LPS Vendas com instruções para definir um novo PIN.'}</p>
     </>
   );

@@ -36,7 +36,8 @@ async function bootstrap(): Promise<void> {
   // 50 MB: os ficheiros de migração (Excel/CSV/SAF-T XML/.sql) chegam como
   // base64 (infla ~33%), logo um ficheiro binário de ~30 MB precisa de ~40 MB
   // de corpo. Sem esta folga, ficheiros grandes davam 413 ("erro de servidor").
-  app.use(json({ limit: '50mb' }));
+  // Webhook do WhatsApp: guarda o corpo original para validar a assinatura da Meta (X-Hub-Signature-256).
+  app.use(json({ limit: '50mb', verify: (req, _res, buf) => { if ((req as { url?: string }).url?.includes('/webhooks/whatsapp')) (req as { rawBody?: Buffer }).rawBody = Buffer.from(buf); } }));
   app.use(urlencoded({ extended: true, limit: '50mb' }));
   // Anti-DoS: um documento com milhares de linhas é recusado JÁ, antes da validação
   // linha a linha (20 000 linhas prendiam a API vários segundos). O limite (1000)

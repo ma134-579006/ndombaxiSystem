@@ -10,6 +10,10 @@ import { PrismaService } from '../prisma/prisma.service';
 import { StorefrontService } from './storefront.service';
 import { SOLD_STATUSES } from './affiliates.service';
 import { AdminNotificationsService } from './admin-notifications';
+import { NotifyFanoutService } from '../common/notify/notify-fanout.service';
+
+/** Endereço público da LPS Kwanza (links das notificações por e-mail/WhatsApp). */
+const KWANZA_URL = `${(process.env.STORE_URL || 'https://loja.lpsvendas.com.de').replace(/\/+$/, '')}/kwanza`;
 import { KwanzaRulesService, withdrawalDue } from './kwanza-rules';
 import { TwoFactorService, maskEmail, maskPhone } from '../security/two-factor.service';
 
@@ -56,6 +60,7 @@ export class KwanzaService implements OnModuleInit {
     private readonly adminNotes: AdminNotificationsService,
     private readonly twoFactor: TwoFactorService,
     private readonly rules: KwanzaRulesService,
+    private readonly fanout: NotifyFanoutService,
   ) {}
 
   /** Mantém os preços/stock do marketplace alinhados com as lojas (a cada 10 min). */
@@ -196,13 +201,22 @@ export class KwanzaService implements OnModuleInit {
     // Resposta igual exista ou não a conta (não revela quem está registado).
     if (!a || (!a.email && !useWa)) return { sent: true as const, viaEmail: false, via: null, to: null, twoFa: false };
     if (!useWa && !emailOk && !ch.email) throw new BadRequestException('A recuperação da senha não está disponível de momento. Contacte o suporte.');
+    // Reenvios: no máximo 1 a cada 15 s e 6 por hora por conta (evita spam e esgotar a quota de e-mail).
+    const recent = await this.prisma.$queryRaw<{ n: number; fresh: boolean }[]>(Prisma.sql`
+      SELECT count(*)::int AS n, coalesce(bool_or("createdAt" > now() - interval '14 seconds'), false) AS fresh
+      FROM ${T('kwanza_password_resets')} WHERE "associateId" = ${a.id}::uuid AND "createdAt" > now() - interval '1 hour'`);
+    const masked = { sent: true as const, viaEmail: !useWa, via: useWa ? 'WHATSAPP' : 'EMAIL', to: useWa ? maskPhone(a.phone) : maskEmail(a.email!), twoFa: false };
+    // Limite atingido: mesma resposta que uma conta inexistente (não revela quem está registado).
+    if ((recent[0]?.n ?? 0) >= 6) { this.log.warn('Recuperação Kwanza: limite de 6 códigos/h atingido para uma conta'); return { sent: true as const, viaEmail: false, via: null, to: null, twoFa: false }; }
+    if (recent[0]?.fresh) return masked;
     const code = String(randomInt(100000, 1000000));
     await this.prisma.$executeRaw(Prisma.sql`UPDATE ${T('kwanza_password_resets')} SET "usedAt" = now() WHERE "associateId" = ${a.id}::uuid AND "usedAt" IS NULL`);
     await this.prisma.$executeRaw(Prisma.sql`
       INSERT INTO ${T('kwanza_password_resets')} (id, "associateId", "codeHash", attempts, "expiresAt", "createdAt")
       VALUES (gen_random_uuid(), ${a.id}::uuid, ${sha(code)}, 0, now() + interval '15 minutes', now())`);
     if (useWa) await this.twoFactor.sendRaw('WHATSAPP', a.phone, code, 'RESET');
-    else if (emailOk) await this.mail.send(a.email!, 'LPS Kwanza — código para recuperar a senha', `O seu código é: ${code}\n\nVálido durante 15 minutos. Se não pediu, ignore este email.`);
+    else if (emailOk) await this.mail.send(a.email!, 'LPS Kwanza — código para recuperar a senha', `O seu código é: ${code}\n\nVálido durante 15 minutos. Se não pediu, ignore este email.`)
+      .catch((e) => { this.log.error(`Recuperação Kwanza: falha ao enviar o e-mail (${maskEmail(a.email!)}): ${(e as Error).message}`); throw new BadRequestException('Não foi possível enviar o email agora. Tente de novo dentro de 1 minuto.'); });
     else await this.twoFactor.sendRaw('EMAIL', a.email!, code, 'RESET');
     const twoFa = await this.twoFactor.isEnabled(TwoFactorService.kwanza(a.id));
     return { sent: true as const, viaEmail: !useWa, via: useWa ? 'WHATSAPP' : 'EMAIL', to: useWa ? maskPhone(a.phone) : maskEmail(a.email!), twoFa };
@@ -1143,6 +1157,13 @@ export class KwanzaService implements OnModuleInit {
     await this.prisma.$executeRaw(Prisma.sql`
       INSERT INTO ${T('kwanza_notifications')} (id, "associateId", kind, title, body, link, "createdAt")
       VALUES (gen_random_uuid(), ${associateId}::uuid, ${n.kind}, ${n.title.slice(0, 160)}, ${(n.body ?? '').slice(0, 400) || null}, ${n.link ?? null}, now())`).catch(() => undefined);
+    // Também por e-mail E WhatsApp (mesmo com a app fechada), com link direto — pede login ao abrir.
+    const r = await this.prisma.$queryRaw<{ id: string; name: string; email: string | null; phone: string }[]>(Prisma.sql`
+      SELECT id::text AS id, name, email, phone FROM ${T('kwanza_associates')} WHERE id = ${associateId}::uuid`).catch(() => []);
+    if (r[0]) void this.fanout.toContact(r[0], 'LPS Kwanza', {
+      title: n.title, body: n.body ?? null, link: `${KWANZA_URL}${n.link ?? '#/painel'}`, cta: 'Abrir na LPS Kwanza',
+      dedupeKey: `kw|${n.kind}|${n.title}|${n.body ?? ''}`,
+    });
   }
   async notifications(a: AssociateRow) {
     const items = await this.prisma.$queryRaw<{ id: string; kind: string; title: string; body: string | null; link: string | null; readAt: Date | null; createdAt: Date }[]>(Prisma.sql`

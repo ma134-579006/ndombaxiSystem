@@ -20,6 +20,7 @@ import { pollEvery, stopPoll } from '../poll';
 import { NotificationCenter } from './NotificationCenter';
 import { useFullscreen } from '../fullscreen';
 import { AgtStatus, SubscriptionRing, TopActions, TopDivider, TopTitle, type QuickItem } from './TopStatus';
+import { takeDeepRef } from '../deeplink';
 
 /** Sino de notificações (Super Admin): conversas por responder + comentários
  *  novos do site — com badge e dropdown estilo rede social. */
@@ -468,7 +469,9 @@ export function Shell({
   useEffect(() => { if (Date.now() < painelAte.current) return; reporGrupos(); }, [grupoAtualKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Chat de equipa (gestor ↔ caixa): badge de não-lidas + janela.
-  const [chatOpen, setChatOpen] = useState(false);
+  // «?s=chat&ref=<colega>» (aviso de mensagem da equipa) abre logo o chat com esse colega.
+  const [chatPeer] = useState<string | null>(() => takeDeepRef('chat'));
+  const [chatOpen, setChatOpen] = useState(() => !!chatPeer);
   const [chatUnread, setChatUnread] = useState(0);
   // Chat com clientes da loja online — só supervisor e acima.
   const [custChatOpen, setCustChatOpen] = useState(false);
@@ -835,7 +838,7 @@ export function Shell({
         </div></div>
       </div>
       {chatOpen ? (
-        <ChatModal meId={user?.sub} title="Chat com a caixa" onClose={() => setChatOpen(false)} onRead={() => setChatUnread(0)} />
+        <ChatModal meId={user?.sub} title="Chat com a caixa" initialPeerId={chatPeer} onClose={() => setChatOpen(false)} onRead={() => setChatUnread(0)} />
       ) : null}
       {custChatOpen && custChatAllowed ? (
         <CustomerChatModal onClose={() => setCustChatOpen(false)} onRead={() => setCustUnread(0)} />

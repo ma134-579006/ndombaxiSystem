@@ -60,6 +60,8 @@ export const INTEGRATION_CATALOG: IntegrationCatalogEntry[] = [
       { name: 'phoneNumberId', label: 'Phone Number ID (Meta)' },
       { name: 'templateName', label: 'Modelo de aviso aprovado (Meta) — 2 variáveis: {{1}} empresa, {{2}} mensagem' },
       { name: 'templateLang', label: 'Idioma do modelo (ex.: pt_PT ou pt_BR)' },
+      { name: 'adminPhone', label: 'WhatsApp do administrador — recebe os pedidos do chat do site (vários: separe por vírgula)' },
+      { name: 'businessNumber', label: 'Número público do WhatsApp (botão «Falar no WhatsApp»; vazio = o da Meta)' },
     ],
     secretLabel: 'Access token (Meta Cloud API)',
   },

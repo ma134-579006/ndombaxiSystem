@@ -25,7 +25,7 @@ const seenLabel = (c: { online: boolean; last_seen_at: string | null }) => {
  * (online/offline) e não-lidas; conversa com o contacto escolhido; selecionar e
  * eliminar mensagens (estilo rede social). Tudo guardado no servidor.
  */
-export function ChatModal({ meId, title, onClose, onRead }: { meId?: string; title: string; onClose(): void; onRead?(): void }) {
+export function ChatModal({ meId, title, onClose, onRead, initialPeerId }: { meId?: string; title: string; onClose(): void; onRead?(): void; initialPeerId?: string | null }) {
   const [contacts, setContacts] = useState<ChatContact[]>([]);
   const [search, setSearch] = useState('');
   const [peer, setPeer] = useState<ChatContact | null>(null);
@@ -40,6 +40,14 @@ export function ChatModal({ meId, title, onClose, onRead }: { meId?: string; tit
   const loadMsgs = async (p: ChatContact) => { try { setMsgs(await api.chat.messages(p.id)); } catch { /* offline */ } };
 
   useEffect(() => { void loadContacts(); const t = pollEvery(loadContacts, 5000); return () => stopPoll(t); }, []);
+  // Aberto por um aviso («Mensagem de X» no e-mail/WhatsApp): vai direto à conversa com essa pessoa.
+  const wantPeer = useRef(initialPeerId ?? null);
+  useEffect(() => {
+    if (!wantPeer.current || !contacts.length) return;
+    const c = contacts.find((x) => x.id === wantPeer.current);
+    wantPeer.current = null;
+    if (c) setPeer(c);
+  }, [contacts]);
   useEffect(() => {
     if (!peer) return;
     void loadMsgs(peer);

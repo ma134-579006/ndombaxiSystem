@@ -1,0 +1,29 @@
+/* Botão «Reenviar código» (igual no painel, caixa e lojas). */
+.rc-wrap { display: grid; gap: 6px; justify-items: center; margin-top: 12px; }
+.rc-btn {
+  --rc-accent: var(--nx-primary, #1f4ee0);
+  position: relative; overflow: hidden; isolation: isolate;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; min-width: 220px; padding: 0 20px; border-radius: 999px;
+  border: 1.5px solid var(--rc-accent); background: #fff; color: var(--rc-accent);
+  font-family: inherit; font-size: 14px; font-weight: 600; line-height: 1; cursor: pointer;
+  transition: background-color .2s ease, color .2s ease, box-shadow .2s ease, transform .1s ease;
+}
+.rc-btn::before { /* barra de progresso da contagem */
+  content: ''; position: absolute; inset: 0; z-index: -1; width: var(--rc-pct, 100%);
+  background: color-mix(in srgb, var(--rc-accent) 12%, transparent); transition: width .25s linear;
+}
+.rc-btn:not(:disabled):hover { background: var(--rc-accent); color: #fff; box-shadow: 0 6px 18px color-mix(in srgb, var(--rc-accent) 30%, transparent); }
+.rc-btn:not(:disabled):active { transform: translateY(1px); }
+.rc-btn:focus-visible { outline: 3px solid color-mix(in srgb, var(--rc-accent) 45%, transparent); outline-offset: 2px; }
+.rc-btn:disabled { cursor: default; }
+.rc-btn.rc-wait { border-color: color-mix(in srgb, var(--rc-accent) 40%, #cbd5e1); color: #475569; }
+.rc-btn:not(.rc-wait)::before { display: none; }
+.rc-ic { flex: none; }
+.rc-spin { animation: rc-spin .8s linear infinite; }
+@keyframes rc-spin { to { transform: rotate(360deg); } }
+.rc-status { font-size: 12.5px; color: #64748b; text-align: center; }
+@media (prefers-reduced-motion: reduce) {
+  .rc-btn, .rc-btn::before { transition: none; }
+  .rc-spin { animation: none; }
+}

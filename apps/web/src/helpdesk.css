@@ -152,3 +152,18 @@
   .hd-msgr { padding-top: env(safe-area-inset-top, 0px); }
   .hd-home-top .hd-x, .hd-bar .hd-x { width: 42px; height: 42px; }
 }
+
+/* WhatsApp: cartão «Falar no WhatsApp» (Início) e pedido do número no chat com a equipa. */
+.hd-wa-card { text-decoration: none; color: inherit; }
+.hd-wa-card span small { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; color: var(--hd-muted); }
+.hd-wa-ic { color: #fff; background: #1fa855 !important; }
+.hd-wa { margin: 0; padding: 10px 14px 8px; border-top: 1px solid var(--hd-line); background: var(--hd-soft); }
+.hd-wa label { display: block; margin-bottom: 6px; font-size: 12.5px; font-weight: 600; color: var(--hd-text); }
+.hd-wa-row { display: flex; gap: 8px; }
+.hd-wa-row input { flex: 1; min-width: 0; height: 38px; padding: 0 12px; border: 1px solid var(--hd-line); border-radius: 10px; background: #fff; font: inherit; font-size: 14px; color: var(--hd-text); }
+.hd-wa-row input:focus-visible { outline: 2px solid var(--hd-primary); outline-offset: 1px; }
+.hd-wa-row button { flex: none; height: 38px; padding: 0 14px; border: 0; border-radius: 10px; background: #1fa855; color: #fff; font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; }
+.hd-wa-row button:hover { background: #178a45; }
+.hd-wa-msg { margin: 6px 0 0; font-size: 12px; color: var(--hd-muted); }
+.hd-wa-on { margin: 0; padding: 8px 14px; border-top: 1px solid var(--hd-line); background: #ecfdf3; color: #067647; font-size: 12.5px; }
+.hd-wa-ic { width: 32px; height: 32px; place-items: center; border-radius: 50%; }

@@ -28,6 +28,7 @@ import { FeedbackHost } from './components/feedback';
 import { UpdateGate } from './update/UpdateGate';
 import { REPORT_TABS, isReportSection, reportSectionKey, reportTabFor } from './sections/reportMenu';
 import { ACC_TABS, isAccTab } from './sections/accMenu';
+import { hasPendingLink, takePendingLink } from './deeplink';
 
 /* CODE-SPLIT (Fase 3 da auditoria): cada secção só descarrega quando é
  * aberta — o bundle inicial fica leve para Android de entrada. React.lazy +
@@ -256,15 +257,12 @@ function navForRole(items: NavItem[], role: string | undefined): NavItem[] {
 function useWorkspace(defaultSection: string): [string, (s: string) => void] {
   const { user } = useAuth();
   const uid = user?.sub ?? 'anon';
-  // Ligações dos avisos (email/WhatsApp): «/?s=<página>» abre essa página; «&telemovel=1» leva ao campo do telemóvel.
+  // Ligações dos avisos (e-mail/WhatsApp): o destino foi guardado ANTES do login (main.tsx →
+  // captureNotificationLink, que obriga a entrar de novo); depois do login abre essa página/registo.
   const [section, setSectionState] = useState(() => {
-    try {
-      const q = new URLSearchParams(window.location.search);
-      const s = q.get('s');
-      if (q.get('telemovel') === '1') sessionStorage.setItem('lps.focusPhone', '1');
-      if (s || q.has('telemovel')) window.history.replaceState(null, '', window.location.pathname + window.location.hash);
-      if (s && /^[a-z0-9_-]{2,40}$/i.test(s)) return s;
-    } catch { /* sem URL */ }
+    const s = takePendingLink();
+    // O chat da equipa abre por cima da página atual (Shell lê o colega pedido).
+    if (s && s !== 'chat') return s;
     return loadSection(uid) ?? defaultSection;
   });
   const setSection = (s: string) => { setSectionState(s); saveSection(uid, s); };
@@ -580,6 +578,7 @@ function Gate() {
     || window.location.hostname === 'localhost';
   const [view, setView] = useState<'landing' | 'login' | 'register'>(() => {
     if (isNativeApp) return 'login';           // app instalada → login direto
+    if (hasPendingLink()) return 'login';      // link de um aviso → login direto
     if (!isAdminHost) return 'landing';
     try { return localStorage.getItem('ndombaxi.web.hadSession') ? 'login' : 'landing'; } catch { return 'landing'; }
   });

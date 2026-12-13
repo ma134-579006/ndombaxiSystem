@@ -7,6 +7,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AiConfigService } from '../ai/ai-config.service';
 import { AiProviderClient, type ChatTurn } from '../ai/ai-provider.client';
 import { fallbackAnswer, predict } from './neural-bot';
+import { WaBridgeService } from './wa-bridge.service';
 
 /**
  * SUPORTE DA PLATAFORMA (landing):
@@ -91,6 +92,7 @@ export class SupportService implements OnModuleInit {
     private readonly aiCfg: AiConfigService,
     private readonly ai: AiProviderClient,
     private readonly config: ConfigService<Env, true>,
+    private readonly bridge: WaBridgeService,
   ) {}
 
   // ── Limites do bot (em memória — protegem custos e abuso) ──
@@ -212,6 +214,8 @@ export class SupportService implements OnModuleInit {
         Prisma.sql`INSERT INTO public.support_messages (chat_id, sender, body) VALUES (${chatId}::uuid, 'VISITOR', ${text})`,
       );
       await this.bumpUnread(chatId);
+      // Avisa o Super Admin (WhatsApp a cada mensagem; e-mail no máx. 1 / 10 min).
+      void this.bridge.onVisitorMessage(chatId, text, false).catch(() => undefined);
       return { reply: '', imageSvg: null, escalated: true };
     }
 
@@ -283,6 +287,8 @@ export class SupportService implements OnModuleInit {
         Prisma.sql`UPDATE public.support_chats SET status = 'HUMAN', last_msg_at = now() WHERE id = ${chatId}::uuid`,
       );
       await this.bumpUnread(chatId);
+      // Pedido de humano → e-mail + WhatsApp ao Super Admin com o link direto para esta conversa.
+      void this.bridge.onVisitorMessage(chatId, text, true).catch(() => undefined);
     } else {
       await this.prisma.$executeRaw(
         Prisma.sql`UPDATE public.support_chats SET last_msg_at = now() WHERE id = ${chatId}::uuid`,
@@ -341,6 +347,18 @@ export class SupportService implements OnModuleInit {
     await this.prisma.$executeRaw(
       Prisma.sql`UPDATE public.support_chats SET status = 'HUMAN', unread_admin = 0, last_msg_at = now() WHERE id = ${chatId}::uuid`,
     );
+    // Se o visitante deixou o WhatsApp, a resposta segue também para lá.
+    void this.bridge.onAdminReply(chatId, text).catch(() => undefined);
+  }
+
+  /** O visitante quer receber as respostas no WhatsApp. */
+  async setVisitorWhatsapp(chatId: string, phone: string): Promise<{ ok: true; phone: string }> {
+    await this.getChat(chatId);
+    try { return await this.bridge.setVisitorPhone(chatId, phone); }
+    catch (e) {
+      const msg = (e as Error).message;
+      throw new BadRequestException(msg.startsWith('Não é possível') ? msg : 'Indique um número de WhatsApp válido (ex.: 923 456 789).');
+    }
   }
 
   async markRead(chatId: string): Promise<void> {

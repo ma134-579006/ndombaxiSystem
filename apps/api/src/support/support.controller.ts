@@ -1,3 +1,4 @@
+import { Throttle } from '@nestjs/throttler';
 import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ArrayMaxSize, IsArray, IsIn, IsOptional, IsString, Length } from 'class-validator';
@@ -5,6 +6,7 @@ import { Public } from '../auth/decorators/public.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../rbac/roles.enum';
 import { SupportService } from './support.service';
+import { NotifyFanoutService } from '../common/notify/notify-fanout.service';
 
 class StartChatDto {
   @IsOptional() @IsString() @Length(0, 80)
@@ -18,6 +20,10 @@ class MessageDto {
    *  Cada item {role:'user'|'assistant', content:string} — saneado no serviço. */
   @IsOptional() @IsArray() @ArrayMaxSize(12)
   history?: { role: 'user' | 'assistant'; content: string }[];
+}
+class WhatsappDto {
+  @IsString() @Length(9, 20)
+  phone!: string;
 }
 class FeedbackDto {
   @IsOptional() @IsString() @Length(0, 80)
@@ -35,7 +41,7 @@ class VoteDto {
 @ApiTags('support')
 @Controller('public/support')
 export class PublicSupportController {
-  constructor(private readonly support: SupportService) {}
+  constructor(private readonly support: SupportService, private readonly fanout: NotifyFanoutService) {}
 
   @Public()
   @Post('chats')
@@ -56,6 +62,21 @@ export class PublicSupportController {
   @ApiOperation({ summary: 'Mensagens da conversa (polling do visitante)' })
   messages(@Param('id') id: string, @Query('after') after?: string) {
     return this.support.listMessages(id, after);
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 6, ttl: 600_000 } })
+  @Post('chats/:id/whatsapp')
+  @ApiOperation({ summary: 'O visitante deixa o WhatsApp para receber as respostas da equipa' })
+  whatsapp(@Param('id') id: string, @Body() dto: WhatsappDto) {
+    return this.support.setVisitorWhatsapp(id, dto.phone);
+  }
+
+  @Public()
+  @Get('whatsapp')
+  @ApiOperation({ summary: 'Número do WhatsApp da equipa (botão «Falar no WhatsApp»)' })
+  async whatsappNumber() {
+    return { number: await this.fanout.waBusinessNumber() };
   }
 
   @Public()

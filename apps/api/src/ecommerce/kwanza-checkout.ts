@@ -107,7 +107,7 @@ export class KwanzaCheckoutService {
       VALUES (gen_random_uuid(), ${token}, ${c.id}::uuid, ${c.code}, ${r.id}::uuid, ${r.orderNumber}, ${associate[0]?.id ?? null}::uuid, ${phone.slice(-9)}, ${d.device?.slice(0, 64) ?? null}, now())`);
     await this.notes.push(c.schemaName, {
       kind: 'ORDER', title: `Nova encomenda ${r.orderNumber} (LPS Kwanza)`,
-      body: `${d.name.trim()} · ${num(r.grossTotal).toLocaleString('pt-PT')} Kz · GPS${assoc ? ` · associado ${assoc}` : ''}`, section: 'orders',
+      body: `${d.name.trim()} · ${num(r.grossTotal).toLocaleString('pt-PT')} Kz · GPS${assoc ? ` · associado ${assoc}` : ''}`, section: 'orders', ref: r.id,
     }).catch(() => undefined);
     return { token, orderId: r.id, orderNumber: r.orderNumber, grossTotal: num(r.grossTotal), companyCode: c.code, companyName: c.name };
   }

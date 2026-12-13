@@ -29,3 +29,9 @@
   Cache-Control: public, max-age=0, must-revalidate
 /app-icon*
   Cache-Control: public, max-age=0, must-revalidate
+
+# Imagens dos e-mails: abrem noutros domínios (Gmail, Outlook…) — sem a restrição same-site.
+/email/*
+  ! Cross-Origin-Resource-Policy
+  Cross-Origin-Resource-Policy: cross-origin
+  Cache-Control: public, max-age=604800

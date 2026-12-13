@@ -20,6 +20,10 @@ import { isNativeApp } from './config';
 import { startI18n } from '@nexus/i18n';
 import { startBackgroundOutbox } from './offline/prefetch';
 import { initSeo } from './seo';
+import { captureNotificationLink } from './deeplink';
+
+// Link de um aviso (e-mail/WhatsApp): pede SEMPRE login e depois leva à página do aviso.
+captureNotificationLink();
 
 // APLICAÇÃO INSTALADA: marca-se o documento para o CSS poder distinguir a app
 // do site. Serve para o conteúdo OCUPAR O ECRÃ TODO quando a janela está

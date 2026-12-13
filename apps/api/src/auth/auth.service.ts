@@ -455,7 +455,7 @@ export class AuthService {
     const url = `${base.replace(/\/+$/, '')}/?reset=${token}&k=${p.kind === 'PIN' ? 'pin' : 'pw'}`;
     if (p.via === 'WHATSAPP') {
       await this.fanout?.whatsappTo(p.phone, p.empresa ?? 'LPS Vendas',
-        `Recuperar ${what}: abra ${url} (válido 1 hora). Se não foi você, ignore esta mensagem.`);
+        `Recuperar a ${what}\nPara definir uma nova ${what}, abra o link abaixo (válido durante 1 hora):\n${url}\n\nSe não foi você que pediu, ignore esta mensagem — nada muda na sua conta.`);
       return;
     }
     const html = `

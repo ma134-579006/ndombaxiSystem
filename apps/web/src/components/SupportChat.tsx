@@ -144,6 +144,22 @@ export function SupportChat() {
     try { return localStorage.getItem(LS_HUMAN) === '1'; } catch { return false; }
   });
   const scroller = useRef<HTMLDivElement | null>(null);
+  // WhatsApp: número da equipa (botão «Falar no WhatsApp») e o do visitante (respostas também lá).
+  const [waTeam, setWaTeam] = useState<string | null>(null);
+  const [waMine, setWaMine] = useState<string>(() => { try { return localStorage.getItem('ndombaxi.support.wa') ?? ''; } catch { return ''; } });
+  const [waInput, setWaInput] = useState('');
+  const [waMsg, setWaMsg] = useState<string | null>(null);
+  useEffect(() => { if (open && waTeam === null) api.support.whatsappNumber().then((r) => setWaTeam(r.number ?? '')).catch(() => setWaTeam('')); }, [open, waTeam]);
+  const saveWa = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const d = waInput.replace(/\D+/g, '');
+    if (!chatId || d.length < 9) { setWaMsg('Escreva o número com 9 dígitos (ex.: 923 456 789).'); return; }
+    try {
+      const r = await api.support.whatsapp(chatId, waInput);
+      setWaMine(r.phone); setWaInput(''); setWaMsg('Pronto: as respostas da equipa chegam também ao seu WhatsApp.');
+      try { localStorage.setItem('ndombaxi.support.wa', r.phone); } catch { /* */ }
+    } catch (err) { setWaMsg(err instanceof Error ? err.message : 'Não foi possível guardar.'); }
+  };
 
   // Guarda o histórico SEMPRE no navegador (o servidor não o guarda).
   const setMsgs = (updater: React.SetStateAction<SupportMsg[]>) => {
@@ -327,6 +343,14 @@ export function SupportChat() {
                   <button type="button" className="hd-card" onClick={() => setView('help')}>
                     <span>Procure ajuda</span><i className="hd-card-ic">{Ico.search}</i>
                   </button>
+                  {waTeam ? (
+                    <a className="hd-card hd-wa-card" href={`https://wa.me/${waTeam}?text=${encodeURIComponent('Olá! Preciso de ajuda com o LPS Vendas.')}`} target="_blank" rel="noopener noreferrer">
+                      <span>Falar no WhatsApp<small>A equipa responde no seu WhatsApp</small></span>
+                      <i className="hd-card-ic hd-wa-ic" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2c-1.5 0-3-.4-4.3-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.3-.4.8-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.4.1-.6.3-.2.2-.8.8-.8 2s.8 2.3.9 2.5c.1.2 1.6 2.5 4 3.5 1.5.6 2.1.7 2.8.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3Z" /></svg>
+                      </i>
+                    </a>
+                  ) : null}
                   {contacts.phone || contacts.email ? (
                     <div className="hd-card hd-contacts">
                       {contacts.phone ? <a href={`tel:${contacts.phone.replace(/\s+/g, '')}`}>{Ico.phone}<span>{contacts.phone}</span></a> : null}
@@ -389,6 +413,21 @@ export function SupportChat() {
                   </div>
                 ) : null}
               </div>
+              {human && chatId ? (
+                waMine ? (
+                  <p className="hd-wa-on" role="status">As respostas da equipa chegam também ao seu WhatsApp (+{waMine}).</p>
+                ) : (
+                  <form className="hd-wa" onSubmit={(e) => void saveWa(e)} aria-labelledby="hd-wa-l">
+                    <label id="hd-wa-l" htmlFor="hd-wa-n">Receber as respostas também no WhatsApp</label>
+                    <div className="hd-wa-row">
+                      <input id="hd-wa-n" type="tel" inputMode="tel" autoComplete="tel-national" enterKeyHint="done" placeholder="923 456 789"
+                        value={waInput} onChange={(e) => { setWaInput(e.target.value); setWaMsg(null); }} />
+                      <button type="submit">Guardar</button>
+                    </div>
+                    {waMsg ? <p className="hd-wa-msg" role="status">{waMsg}</p> : null}
+                  </form>
+                )
+              ) : null}
               <div className="hd-composer">
                 <input value={input} onChange={(e) => setInput(e.target.value)}
                   onKeyDown={(e) => { if (e.key === 'Enter') void send(); }} placeholder="Envie uma mensagem…" />
