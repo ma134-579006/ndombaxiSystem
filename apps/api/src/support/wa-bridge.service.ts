@@ -237,7 +237,8 @@ export class WaBridgeService implements OnModuleInit {
     if (role === 'ADMIN' && chatId) {
       await this.prisma.$executeRaw(Prisma.sql`INSERT INTO public.support_messages (chat_id, sender, body) VALUES (${chatId}::uuid, 'ADMIN', ${text})`);
       await this.prisma.$executeRaw(Prisma.sql`UPDATE public.support_chats SET status = 'HUMAN', unread_admin = 0, last_msg_at = now() WHERE id = ${chatId}::uuid`);
-      await this.onAdminReply(chatId, text);
+      // Avisos em «melhor esforço»: a mensagem já está gravada — uma falha aqui não pode levar a Meta a repetir (duplicava).
+      await this.onAdminReply(chatId, text).catch((e) => this.log.warn(`aviso ao visitante: ${(e as Error).message}`));
       return;
     }
 
@@ -253,6 +254,6 @@ export class WaBridgeService implements OnModuleInit {
     }
     await this.prisma.$executeRaw(Prisma.sql`INSERT INTO public.support_messages (chat_id, sender, body) VALUES (${chatId}::uuid, 'VISITOR', ${text})`);
     await this.prisma.$executeRaw(Prisma.sql`UPDATE public.support_chats SET status = 'HUMAN', unread_admin = unread_admin + 1, last_msg_at = now() WHERE id = ${chatId}::uuid`);
-    await this.onVisitorMessage(chatId, text, isNew);
+    await this.onVisitorMessage(chatId, text, isNew).catch((e) => this.log.warn(`aviso ao admin: ${(e as Error).message}`));
   }
 }
