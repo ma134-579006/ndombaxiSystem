@@ -9,6 +9,7 @@ import type { CashSession, Customer, DocumentIdentity, EmittedInvoice, PaymentTy
 import { IVA_RATE } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { AdsToggle, useAutoCustomerScreen } from '../ads/AdsToggle';
+import { publishCustomerState } from '../ads/customerBus';
 import { LOGO_ROUND, LOGO_SRC, SYSTEM_SHORT } from '../brand';
 import { CustomerModal } from '../components/CustomerModal';
 import { FooterCredit } from '../components/FooterCredit';
@@ -709,6 +710,19 @@ export function PosPage() {
   }, [promoByProduct, manualDisc]);
 
   const totals = cartTotalsWithDiscount(cart, discountRateByProduct);
+
+  // ECRÃ DO CLIENTE (2.º ecrã): pedido em tempo real e «Obrigado» com o troco quando a venda é paga.
+  useEffect(() => {
+    const store = user?.storeName || undefined;
+    if (emitted) {
+      const total = emitted.items?.reduce((a, i) => a + i.total, 0) ?? totals.gross;
+      const pay = emitted.pay;
+      publishCustomerState({ kind: 'paid', store, total: Math.round(total * 100) / 100, tendered: pay?.tendered, change: pay?.changeGiven, number: emitted.provisional ? undefined : emitted.invoice.number, method: pay?.payments && pay.payments.length > 1 ? 'MIXED' : pay?.paymentType });
+      return;
+    }
+    if (!cart.length) { publishCustomerState({ kind: 'idle', store }); return; }
+    publishCustomerState({ kind: 'cart', store, lines: buildItems(cart).map((i) => ({ name: i.description, qty: i.quantity, total: i.total, discount: i.discount })), count: totals.count, discount: totals.discount, total: totals.gross });
+  }, [cart, discountRateByProduct, emitted, user?.storeName]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const flashError = (m: string) => { setEmitError(m); setTimeout(() => setEmitError(null), 2500); };
   const flashOk = (m: string) => { setOkMsg(m); setTimeout(() => setOkMsg(null), 3200); };

@@ -14,6 +14,7 @@ import { PostEditor } from './PostEditor';
 import { AffModal, ShareBar } from './Affiliate';
 import { VerifyProgress, type VerifyState } from './VerifyProgress';
 import { Claims, ProductSocial } from './Trust';
+import { HelpBot } from './Help';
 import { CodeBox, TwoFaCard, askLen, codeAsk, leftText, useNow, type CodeAsk } from './Security';
 import { CartDrawer, Checkout, ORDER_LABEL, Orders, cart, useCart } from './Shop';
 import { askTutorialFocus, AdStage, CatStrip, HeroSearch, HowItWorks, KwLogo, LensButton, type LensResult, PHOTOS, PassField, SaveButton, Skeleton, useSaved, PageTools, PosterCard, SecHead, Shops, ThemeButton, useTheme, type HeroSlide, type Poster, syncSaved, writeLikes, readLikes, useLikes } from './Vitrine';
@@ -329,13 +330,18 @@ function Header({ sess, go, q, setQ, lens, route, cats, showCats, onCart, unread
 /* ───────────── botão flutuante de mensagens (como o de conversa do Kikolo) ───────────── */
 function MsgFab({ sess, unread, go, lifted }: { sess: boolean; unread: number; go(r: Route): void; lifted: boolean }) {
   const [open, setOpen] = useState(false);
+  const [help, setHelp] = useState<{ q?: string } | null>(null);
   const close = useCallback(() => setOpen(false), []);
   const ref = useOutside(open, close);
+  // Outras páginas abrem o assistente já com a pergunta (ex.: «Eliminar conta» no Perfil).
+  useEffect(() => { const on = (e: Event) => setHelp({ q: (e as CustomEvent<string>).detail }); window.addEventListener('kwanza:help', on); return () => window.removeEventListener('kwanza:help', on); }, []);
   return (
     <div className={`kk-fab${lifted ? ' up' : ''}`} ref={ref}>
+      {help ? <HelpBot start={help.q} onClose={() => setHelp(null)} /> : null}
       {open ? (
         <div className="kk-fab-menu" role="menu">
           <b>LPS Kwanza</b>
+          <button role="menuitem" onClick={() => { close(); setHelp({}); }}><I d={P.help} size={18} /> Assistente (ajuda)</button>
           {sess ? <button role="menuitem" onClick={() => { close(); go({ n: 'msgs' }); }}><I d={P.chat} size={18} /> Mensagens com as empresas{unread ? <em>{unread}</em> : null}</button> : null}
           <button role="menuitem" onClick={() => { close(); go({ n: 'orders' }); }}><I d={P.box} size={18} /> Minhas compras</button>
           <button role="menuitem" onClick={() => { close(); go({ n: 'claims' }); }}><I d={P.flag} size={18} /> Reclamações e devoluções</button>
@@ -1659,7 +1665,48 @@ function Profile({ token, me, flash }: { token: string; me: Associate; flash(t: 
         </form>
         <TwoFaCard token={token} email={me.email} phone={me.phone} />
       </Sec>
+      <DeleteAccount token={token} />
     </div>
+  );
+}
+
+/** Zona de perigo: eliminar a conta (senha + escrever ELIMINAR). */
+function DeleteAccount({ token }: { token: string }) {
+  const [open, setOpen] = useState(false);
+  const [pw, setPw] = useState(''); const [word, setWord] = useState('');
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
+  const ok = pw.length > 0 && word.trim().toUpperCase() === 'ELIMINAR';
+  const run = async (e: React.FormEvent) => {
+    e.preventDefault(); if (!ok) return;
+    setBusy(true); setErr(null);
+    try { await kw.deleteAccount(token, pw, word); session.clear(); window.location.hash = '#/'; }
+    catch (er) { setErr(er instanceof ApiError ? er.message : 'Não foi possível eliminar a conta.'); }
+    finally { setBusy(false); }
+  };
+  return (
+    <section className="kw-danger" id="eliminar-conta" aria-labelledby="kw-danger-t">
+      <div className="kw-danger-h">
+        <span className="kw-danger-ico" aria-hidden="true"><I d={P.trash} size={20} /></span>
+        <div><h3 id="kw-danger-t">Eliminar conta</h3><p>Apaga os seus dados, publicações e afiliações. Não pode ser desfeito.</p><button type="button" className="kw-link kw-danger-help" onClick={() => window.dispatchEvent(new CustomEvent('kwanza:help', { detail: 'Como elimino a minha conta?' }))}><I d={P.help} size={14} /> Como eliminar a conta</button></div>
+        {!open ? <button type="button" className="kw-btn kw-danger-btn" onClick={() => setOpen(true)}>Eliminar conta</button> : null}
+      </div>
+      {open ? (
+        <form className="kw-danger-f" onSubmit={(e) => void run(e)}>
+          <ul>
+            <li>Nome, telefone, email, fotografia e documento são apagados.</li>
+            <li>As publicações saem do LPS Kwanza e as afiliações terminam.</li>
+            <li>As vendas e comissões já feitas ficam nas empresas, sem os seus dados.</li>
+          </ul>
+          <label className="kw-f"><span>Senha</span><PassField value={pw} onChange={setPw} autoComplete="current-password" /></label>
+          <label className="kw-f"><span>Escreva <b>ELIMINAR</b></span><input value={word} onChange={(e) => setWord(e.target.value)} autoComplete="off" autoCapitalize="characters" spellCheck={false} /></label>
+          {err ? <div className="kw-err" role="alert">{err}</div> : null}
+          <div className="kw-danger-act">
+            <button type="button" className="kw-btn" onClick={() => { setOpen(false); setPw(''); setWord(''); setErr(null); }}>Cancelar</button>
+            <button className="kw-btn kw-danger-btn" disabled={!ok || busy}>{busy ? 'A eliminar…' : 'Eliminar definitivamente'}</button>
+          </div>
+        </form>
+      ) : null}
+    </section>
   );
 }
 

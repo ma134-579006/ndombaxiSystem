@@ -674,23 +674,25 @@ function registerIpc(): void {
     }
     const primary = screen.getPrimaryDisplay();
     const host = mainWindow && !mainWindow.isDestroyed() ? screen.getDisplayMatching(mainWindow.getBounds()) : primary;
-    const other = screen.getAllDisplays().find((d) => d.id !== host.id);
-    if (!other) return { ok: false, error: 'Só há um ecrã ligado. Ligue o ecrã do cliente (o do lado do cliente) e tente de novo.' };
-    if (customerWin && !customerWin.isDestroyed()) { customerWin.setBounds(other.bounds); customerWin.setFullScreen(true); customerWin.showInactive(); return { ok: true }; }
+    const found = screen.getAllDisplays().find((d) => d.id !== host.id);
+    // Um só ecrã: abre numa janela normal no ecrã atual (pode ser arrastada para o do cliente).
+    const single = !found;
+    const other = found ?? { bounds: { x: host.bounds.x + 60, y: host.bounds.y + 60, width: Math.min(1280, host.bounds.width - 120), height: Math.min(800, host.bounds.height - 120) } };
+    if (customerWin && !customerWin.isDestroyed()) { customerWin.setBounds(other.bounds); customerWin.setFullScreen(!single); customerWin.showInactive(); return { ok: true }; }
     customerWin = new BrowserWindow({
       ...other.bounds,
-      frame: false,
+      frame: single,
       show: false,
       backgroundColor: '#05070f',
       title: 'LPS Vendas — Ecrã do cliente',
       autoHideMenuBar: true,
-      skipTaskbar: true,
-      focusable: false,
+      skipTaskbar: !single,
+      focusable: single,
       webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, spellcheck: false, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' },
     });
     customerWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     customerWin.webContents.on('will-navigate', (ev, url) => { if (!url.startsWith(`${SCHEME}://`)) ev.preventDefault(); });
-    customerWin.once('ready-to-show', () => { if (!customerWin || customerWin.isDestroyed()) return; customerWin.setBounds(other.bounds); customerWin.setFullScreen(true); customerWin.showInactive(); });
+    customerWin.once('ready-to-show', () => { if (!customerWin || customerWin.isDestroyed()) return; customerWin.setBounds(other.bounds); customerWin.setFullScreen(!single); customerWin.showInactive(); });
     customerWin.on('closed', () => { customerWin = null; });
     void customerWin.loadURL(`${moduleUrl('caixa')}#/ecra-cliente`);
     return { ok: true };

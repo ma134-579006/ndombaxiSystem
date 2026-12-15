@@ -1,7 +1,7 @@
 /* Super Admin → Identidade LPS Kwanza */
 .ki-top { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
 .ki-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
-.ki-tabs button { border: 1px solid var(--line, #e3e8f0); background: var(--panel, #fff); color: inherit; border-radius: 999px; padding: 6px 12px; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.ki-tabs button { border: 1px solid var(--border, #e3e8f0); background: var(--surface, #fff); color: inherit; border-radius: 999px; padding: 6px 12px; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .ki-tabs button.on { background: #0b2447; border-color: #0b2447; color: #fff; }
 .ki-tabs i { font-style: normal; font-size: 11px; font-weight: 700; background: rgba(240, 165, 0, .9); color: #1b1403; border-radius: 999px; padding: 0 6px; }
 .ki-q { flex: 1 1 220px; max-width: 360px; min-width: 0; box-sizing: border-box; }
@@ -17,7 +17,7 @@
 .ki-st.pending { background: #fff4dc; color: #8a5a00; }
 .ki-empty { text-align: center; color: var(--muted, #6b7690); }
 .ki-modal { position: fixed; inset: 0; z-index: 60; background: rgba(8, 15, 35, .55); display: grid; place-items: center; padding: 16px; }
-.ki-box { width: min(920px, 100%); max-height: calc(100dvh - 32px); overflow: auto; background: var(--panel, #fff); border-radius: 14px; padding: 16px; box-sizing: border-box; display: grid; gap: 14px; }
+.ki-box { width: min(920px, 100%); max-height: calc(100dvh - 32px); overflow: auto; background: var(--surface, #fff); border-radius: 14px; padding: 16px; box-sizing: border-box; display: grid; gap: 14px; }
 .ki-box header { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .ki-box header b { min-width: 0; overflow-wrap: anywhere; }
 .ki-cmp { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; }
@@ -32,3 +32,19 @@
   .ki-cmp { grid-template-columns: 1fr; }
   .ki-data { grid-template-columns: 1fr; gap: 2px; } .ki-data dd { margin-bottom: 8px; }
 }
+
+/* Associados LPS Kwanza */
+.ka-code { font-weight: 500; color: var(--muted, #6b7690); font-size: 13px; margin-left: 6px; }
+.ka-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.ka-stats > div { padding: 10px 12px; border-radius: 10px; background: var(--surface-2, #f3f5f9); display: grid; gap: 2px; min-width: 0; }
+.ka-stats small { color: var(--muted, #6b7690); font-size: 12px; } .ka-stats b { font-size: 16px; overflow-wrap: anywhere; }
+.ka-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px 14px; }
+.ka-form .field { display: grid; gap: 4px; min-width: 0; } .ka-form .field input, .ka-form .field textarea { width: 100%; box-sizing: border-box; }
+.ka-wide { grid-column: 1 / -1; }
+.ka-check { display: flex !important; align-items: center; gap: 8px; align-self: end; }
+.ka-del { background: #d0263f !important; border-color: #d0263f !important; color: #fff !important; margin-right: auto; }
+.ka-block { color: #b4233b !important; border-color: #f1b8c1 !important; }
+.ka-made { display: grid; gap: 10px; justify-items: start; }
+.ka-made p { margin: 0; }
+.ka-temp { font-size: 26px; letter-spacing: .18em; padding: 10px 16px; border-radius: 10px; background: #0b2447; color: #fff; }
+.ka-react { background: #15803d !important; border-color: #15803d !important; color: #fff !important; }

@@ -96,6 +96,7 @@ const SubsAdmin = lazyRetry(() => import('./sections/SubsAdmin').then((m) => ({ 
 const PlatformDashboard = lazyRetry(() => import('./sections/PlatformDashboard').then((m) => ({ default: m.PlatformDashboard })));
 const Integrations = lazyRetry(() => import('./sections/Integrations').then((m) => ({ default: m.Integrations })));
 const AuthScreensAdmin = lazyRetry(() => import('./sections/AuthScreensAdmin').then((m) => ({ default: m.AuthScreensAdmin })));
+const KwanzaAssociatesAdmin = lazyRetry(() => import('./sections/KwanzaAssociatesAdmin').then((m) => ({ default: m.KwanzaAssociatesAdmin })));
 const KwanzaIdentityAdmin = lazyRetry(() => import('./sections/KwanzaIdentityAdmin').then((m) => ({ default: m.KwanzaIdentityAdmin })));
 const KwanzaAdsAdmin = lazyRetry(() => import('./sections/KwanzaAdsAdmin').then((m) => ({ default: m.KwanzaAdsAdmin })));
 const KwanzaPayoutsAdmin = lazyRetry(() => import('./sections/KwanzaPayoutsAdmin').then((m) => ({ default: m.KwanzaPayoutsAdmin })));
@@ -125,6 +126,7 @@ const PLATFORM_NAV: NavItem[] = [
   { key: 'gateways', label: 'Gateways de Pagamento', icon: IconBank },
   { key: 'kwanza-payouts', label: 'Saques LPS Kwanza', icon: IconWallet },
   { key: 'kwanza-ads', label: 'Publicidade LPS Kwanza', icon: IconTag },
+  { key: 'kwanza-associates', label: 'Associados LPS Kwanza', icon: IconUserGroup },
   { key: 'kwanza-identity', label: 'Identidade LPS Kwanza', icon: IconShieldCheck },
   { key: 'security', label: 'Segurança (2FA)', icon: IconLock },
   { key: 'integrations', label: 'Integrações', icon: IconPlug },
@@ -298,6 +300,7 @@ function PlatformPanel() {
       {section === 'gateways' ? <Gateways /> : null}
       {section === 'kwanza-payouts' ? <KwanzaPayoutsAdmin /> : null}
       {section === 'kwanza-ads' ? <KwanzaAdsAdmin /> : null}
+      {section === 'kwanza-associates' ? <KwanzaAssociatesAdmin /> : null}
       {section === 'kwanza-identity' ? <KwanzaIdentityAdmin /> : null}
       {section === 'security' ? <SecurityAdmin onGo={setSection} /> : null}
       {section === 'integrations' ? <Integrations /> : null}

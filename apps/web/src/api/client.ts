@@ -222,6 +222,8 @@ import type {
   ServiceOrderRow,
   ServicesDashboard,
   KwanzaIdentityRow,
+  KwanzaAssociateAdmin,
+  KwanzaAssociateEdit,
 } from './types';
 
 /** IVA dos produtos importados (migração). */
@@ -931,6 +933,14 @@ export const api = {
     save: (d: MediaStorageInput) => request<MediaStorageView>('PUT', '/super-admin/media-storage', d),
     test: () => request<{ ok: boolean; message: string }>('POST', '/super-admin/media-storage/test', {}),
     migrate: () => request<{ moved: number; skipped: number; scannedColumns: number; done: boolean }>('POST', '/super-admin/media-storage/migrate', {}),
+  },
+  kwanzaAssociates: {
+    list: (status: string, q?: string) => request<{ rows: KwanzaAssociateAdmin[]; counts: Record<string, number> }>('GET', `/super-admin/kwanza/associates?status=${encodeURIComponent(status)}${q ? `&q=${encodeURIComponent(q)}` : ''}`),
+    get: (id: string) => request<KwanzaAssociateAdmin>('GET', `/super-admin/kwanza/associates/${id}`),
+    edit: (id: string, d: KwanzaAssociateEdit) => request<KwanzaAssociateAdmin>('PATCH', `/super-admin/kwanza/associates/${id}`, d),
+    status: (id: string, status: 'ACTIVE' | 'BLOCKED', reason?: string) => request<KwanzaAssociateAdmin>('POST', `/super-admin/kwanza/associates/${id}/status`, { status, reason }),
+    remove: (id: string) => request<{ ok: true }>('DELETE', `/super-admin/kwanza/associates/${id}`),
+    create: (d: { name: string; phone: string; email?: string; taxId?: string; province?: string }) => request<{ associate: KwanzaAssociateAdmin; tempPassword: string }>('POST', '/super-admin/kwanza/associates', d),
   },
   kwanzaIdentity: {
     list: (status: string, q?: string) => request<{ rows: KwanzaIdentityRow[]; counts: Record<string, number> }>('GET', `/super-admin/kwanza/identity?status=${encodeURIComponent(status)}${q ? `&q=${encodeURIComponent(q)}` : ''}`),

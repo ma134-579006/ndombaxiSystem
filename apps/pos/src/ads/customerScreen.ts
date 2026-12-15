@@ -31,8 +31,8 @@ export async function openCustomerScreen(): Promise<string | null> {
     const gsd = (window as unknown as { getScreenDetails?: () => Promise<{ screens: ScreenLike[] }> }).getScreenDetails;
     if (gsd) {
       const d = await gsd.call(window);
+      // Sem 2.º ecrã ligado: abre numa janela normal (pode ser arrastada para o ecrã do cliente).
       target = d.screens.find((s) => !s.isPrimary) ?? null;
-      if (!target) return 'Só há um ecrã ligado. Ligue o ecrã do cliente (o do lado do cliente) e tente de novo.';
     }
   } catch { /* sem permissão: abre no ecrã atual */ }
   const f = target
