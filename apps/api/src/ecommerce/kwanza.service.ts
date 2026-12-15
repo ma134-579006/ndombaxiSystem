@@ -35,10 +35,13 @@ const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 const phoneNorm = (p: string) => { const d = String(p ?? '').replace(/\D/g, ''); return d.startsWith('00244') ? d.slice(5) : d.length > 9 && d.startsWith('244') ? d.slice(3) : d; };
 
 export interface KwanzaClaims { sub: string; typ: 'kwanza'; name: string; sv?: number }
+/** Favoritos válidos: «empresa::produto» ou «empresa::produto::associado», sem repetidos, no máximo 200. */
+export const cleanFavorites = (codes: string[]) => [...new Set(codes.map((x) => String(x ?? '').trim()).filter((x) => /^[\w.-]{1,60}::[\w.-]{1,80}(::[\w.-]{1,12})?$/.test(x)))].slice(0, 200);
 export interface AssociateRow {
   id: string; name: string; phone: string; email: string | null; code: string; photoUrl: string | null; taxId: string | null;
   province: string | null; municipality: string | null; address: string | null; bio: string | null; status: string; createdAt: Date;
   mustChangePassword?: boolean;
+  taxIdVerified?: boolean;
 }
 /** Stock total do produto (todas as lojas); sem saldos por loja, o stock da ficha. */
 /** Quantidade a mostrar no marketplace: -1 no retrato = a empresa vende sem stock (o número não aparece). */
@@ -76,7 +79,7 @@ export class KwanzaService implements OnModuleInit {
     return this.jwt.signAsync({ sub: a.id, typ: 'kwanza', name: a.name, sv: a.sessionVersion ?? 0 }, { secret: this.secret, expiresIn: '30d' });
   }
   private publicAssociate(a: AssociateRow) {
-    return { id: a.id, name: a.name, phone: a.phone, email: a.email, code: a.code, photoUrl: a.photoUrl, taxId: a.taxId, province: a.province, municipality: a.municipality, address: a.address, bio: a.bio, createdAt: a.createdAt, mustChangePassword: !!a.mustChangePassword };
+    return { id: a.id, name: a.name, phone: a.phone, email: a.email, code: a.code, photoUrl: a.photoUrl, taxId: a.taxId, taxIdVerified: !!a.taxIdVerified, province: a.province, municipality: a.municipality, address: a.address, bio: a.bio, createdAt: a.createdAt, mustChangePassword: !!a.mustChangePassword };
   }
 
   /* ═══════════════ contas de associado ═══════════════ */
@@ -97,7 +100,7 @@ export class KwanzaService implements OnModuleInit {
         const rows = await this.prisma.$queryRaw<AssociateRow[]>(Prisma.sql`
           INSERT INTO ${T('kwanza_associates')} (id, name, phone, email, "passwordHash", code, status, "taxId", "taxIdVerified", province, municipality, interests, "documentUrl", "documentAiUrl", "idCheckStatus", "idCheckNote", "createdAt", "updatedAt")
           VALUES (gen_random_uuid(), ${name}, ${phone}, ${email}, ${hash}, ${code}, 'ACTIVE', ${p.taxId ?? null}, ${!!p.taxIdVerified}, ${p.province ?? null}, ${p.municipality ?? null}, ${p.interests ?? []}::text[], ${p.document ?? null}, ${p.documentAi ?? null}, ${p.idCheckStatus ?? 'PENDING'}, ${p.idCheckNote ?? null}, now(), now())
-          RETURNING id, name, phone, email, code, "photoUrl", "taxId", province, municipality, address, bio, status, "createdAt"`);
+          RETURNING id, name, phone, email, code, "photoUrl", "taxId", "taxIdVerified", province, municipality, address, bio, status, "createdAt"`);
         return { token: await this.sign(rows[0]), associate: this.publicAssociate(rows[0]) };
       } catch (e) { if (!String((e as Error).message).includes('code')) throw e; }
     }
@@ -108,7 +111,7 @@ export class KwanzaService implements OnModuleInit {
     const l = (p.login ?? '').trim().toLowerCase();
     const phone = phoneNorm(l);
     const rows = await this.prisma.$queryRaw<(AssociateRow & { passwordHash: string; sessionVersion: number })[]>(Prisma.sql`
-      SELECT id, name, phone, email, code, "photoUrl", "taxId", province, municipality, address, bio, status, "createdAt", "passwordHash", "sessionVersion", "mustChangePassword"
+      SELECT id, name, phone, email, code, "photoUrl", "taxId", "taxIdVerified", province, municipality, address, bio, status, "createdAt", "passwordHash", "sessionVersion", "mustChangePassword"
       FROM ${T('kwanza_associates')} WHERE phone = ${phone} OR email = ${l} LIMIT 1`);
     const a = rows[0];
     if (!a || !(await argon2.verify(a.passwordHash, p.password ?? '').catch(() => false))) throw new UnauthorizedException('Telefone/email ou senha errados.');
@@ -134,7 +137,7 @@ export class KwanzaService implements OnModuleInit {
     try { c = await this.jwt.verifyAsync<KwanzaClaims>(token, { secret: this.secret }); } catch { throw new UnauthorizedException('Sessão expirada. Entre de novo.'); }
     if (c.typ !== 'kwanza') throw new UnauthorizedException('Sessão inválida.');
     const rows = await this.prisma.$queryRaw<(AssociateRow & { sessionVersion: number })[]>(Prisma.sql`
-      SELECT id, name, phone, email, code, "photoUrl", "taxId", province, municipality, address, bio, status, "createdAt", "sessionVersion", "mustChangePassword" FROM ${T('kwanza_associates')} WHERE id = ${c.sub}::uuid`);
+      SELECT id, name, phone, email, code, "photoUrl", "taxId", "taxIdVerified", province, municipality, address, bio, status, "createdAt", "sessionVersion", "mustChangePassword" FROM ${T('kwanza_associates')} WHERE id = ${c.sub}::uuid`);
     if (!rows[0] || rows[0].status !== 'ACTIVE') throw new UnauthorizedException('Conta indisponível.');
     // Senha mudada/recuperada depois desta sessão ser emitida → a sessão deixa de valer
     // (um telemóvel roubado ou uma sessão copiada não sobrevivem à troca de senha).
@@ -147,6 +150,26 @@ export class KwanzaService implements OnModuleInit {
   }
 
   async me(a: AssociateRow) { return this.publicAssociate(a); }
+
+  /* ═══════════════ favoritos e categorias de interesse ═══════════════ */
+  async favorites(a: AssociateRow) {
+    const r = await this.prisma.kwanzaAssociate.findUnique({ where: { id: a.id }, select: { favorites: true } });
+    return r?.favorites ?? [];
+  }
+  async saveFavorites(a: AssociateRow, codes: string[]) {
+    const favorites = cleanFavorites(codes);
+    await this.prisma.kwanzaAssociate.update({ where: { id: a.id }, data: { favorites } });
+    return favorites;
+  }
+  async interests(a: AssociateRow) {
+    const r = await this.prisma.kwanzaAssociate.findUnique({ where: { id: a.id }, select: { interests: true } });
+    return r?.interests ?? [];
+  }
+  async saveInterests(a: AssociateRow, list: string[]) {
+    const interests = [...new Set(list.map((x) => x.trim().slice(0, 60)).filter(Boolean))].slice(0, 60);
+    await this.prisma.kwanzaAssociate.update({ where: { id: a.id }, data: { interests } });
+    return interests;
+  }
 
   async updateProfile(a: AssociateRow, p: Partial<Pick<AssociateRow, 'name' | 'email' | 'photoUrl' | 'taxId' | 'province' | 'municipality' | 'address' | 'bio'>>) {
     const clip = (v: unknown, n: number) => (v === undefined ? undefined : (String(v ?? '').trim().slice(0, n) || null));
@@ -161,17 +184,18 @@ export class KwanzaService implements OnModuleInit {
     const photo = p.photoUrl === undefined ? undefined : (p.photoUrl ? String(p.photoUrl).slice(0, 1_500_000) : null);
     const rows = await this.prisma.$queryRaw<AssociateRow[]>(Prisma.sql`
       UPDATE ${T('kwanza_associates')} SET
-        name = COALESCE(${name ?? null}, name),
+        -- Nome e NIF confirmados nas Finanças não se alteram no perfil.
+        name = CASE WHEN "taxIdVerified" THEN name ELSE COALESCE(${name ?? null}, name) END,
         email = CASE WHEN ${email !== undefined} THEN ${email ?? null} ELSE email END,
         "photoUrl" = CASE WHEN ${photo !== undefined} THEN ${photo ?? null} ELSE "photoUrl" END,
-        "taxId" = CASE WHEN ${p.taxId !== undefined} THEN ${clip(p.taxId, 20) ?? null} ELSE "taxId" END,
+        "taxId" = CASE WHEN "taxIdVerified" THEN "taxId" WHEN ${p.taxId !== undefined} THEN ${clip(p.taxId, 20) ?? null} ELSE "taxId" END,
         province = CASE WHEN ${p.province !== undefined} THEN ${clip(p.province, 60) ?? null} ELSE province END,
         municipality = CASE WHEN ${p.municipality !== undefined} THEN ${clip(p.municipality, 60) ?? null} ELSE municipality END,
         address = CASE WHEN ${p.address !== undefined} THEN ${clip(p.address, 200) ?? null} ELSE address END,
         bio = CASE WHEN ${p.bio !== undefined} THEN ${clip(p.bio, 400) ?? null} ELSE bio END,
         "updatedAt" = now()
       WHERE id = ${a.id}::uuid
-      RETURNING id, name, phone, email, code, "photoUrl", "taxId", province, municipality, address, bio, status, "createdAt"`);
+      RETURNING id, name, phone, email, code, "photoUrl", "taxId", "taxIdVerified", province, municipality, address, bio, status, "createdAt"`);
     return this.publicAssociate(rows[0]);
   }
 
@@ -964,7 +988,7 @@ export class KwanzaService implements OnModuleInit {
         const rows = await this.prisma.$queryRaw<AssociateRow[]>(Prisma.sql`
           INSERT INTO ${T('kwanza_associates')} (id, name, phone, email, "passwordHash", code, status, "documentUrl", "mustChangePassword", "addedByCompanyId", "createdAt", "updatedAt")
           VALUES (gen_random_uuid(), ${name}, ${phone}, ${email}, ${hash}, ${code}, 'ACTIVE', ${doc}, TRUE, ${companyId}::uuid, now(), now())
-          RETURNING id, name, phone, email, code, "photoUrl", "taxId", province, municipality, address, bio, status, "createdAt"`);
+          RETURNING id, name, phone, email, code, "photoUrl", "taxId", "taxIdVerified", province, municipality, address, bio, status, "createdAt"`);
         return { ...this.publicAssociate(rows[0]), mustChangePassword: true };
       } catch (e) { if (!String((e as Error).message).includes('code')) throw e; }
     }

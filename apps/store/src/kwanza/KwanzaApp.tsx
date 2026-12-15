@@ -16,7 +16,7 @@ import { VerifyProgress, type VerifyState } from './VerifyProgress';
 import { Claims, ProductSocial } from './Trust';
 import { CodeBox, TwoFaCard, askLen, codeAsk, leftText, useNow, type CodeAsk } from './Security';
 import { CartDrawer, Checkout, ORDER_LABEL, Orders, cart, useCart } from './Shop';
-import { askTutorialFocus, AdStage, CatStrip, HeroSearch, HowItWorks, KwLogo, LensButton, type LensResult, PHOTOS, PassField, SaveButton, Skeleton, useSaved, PageTools, PosterCard, SecHead, Shops, ThemeButton, useTheme, type HeroSlide, type Poster } from './Vitrine';
+import { askTutorialFocus, AdStage, CatStrip, HeroSearch, HowItWorks, KwLogo, LensButton, type LensResult, PHOTOS, PassField, SaveButton, Skeleton, useSaved, PageTools, PosterCard, SecHead, Shops, ThemeButton, useTheme, type HeroSlide, type Poster, syncSaved, writeLikes, readLikes, useLikes } from './Vitrine';
 import { banners as loadBanners, platformAds as loadPlatformAds, KW_PROVINCES, kw, type PlatformAd, session, shareLink, type Affiliation, type Associate, type Dashboard, type KBanner, type Listing, type PayoutAccount } from './api';
 
 /* LPS Kwanza — marketplace de associados com a estrutura do Kikolo Online (cabeçalho por cima
@@ -38,7 +38,7 @@ const off = (l: Listing) => (l.listPrice && l.listPrice > l.grossPrice ? Math.ro
 type Route =
   | { n: 'home' } | { n: 'search'; s: SearchState } | { n: 'shop'; c: string } | { n: 'product'; c: string; p: string; a?: string; q?: number }
   | { n: 'login' } | { n: 'register' } | { n: 'recover' } | { n: 'claims' } | { n: 'cart' } | { n: 'orders' } | { n: 'saved' }
-  | { n: 'panel' } | { n: 'sales' } | { n: 'market'; t?: 'mine' } | { n: 'affs' } | { n: 'withdraw' } | { n: 'accounts' } | { n: 'profile' } | { n: 'msgs'; c?: string };
+  | { n: 'panel' } | { n: 'sales' } | { n: 'market'; t?: 'mine' } | { n: 'affs' } | { n: 'withdraw' } | { n: 'accounts' } | { n: 'profile' } | { n: 'prefs' } | { n: 'msgs'; c?: string };
 const parse = (h: string): Route => {
   const [path, qs] = h.replace(/^#\/?/, '').split('?'); const s = path.split('/').filter(Boolean).map(decodeURIComponent); const q = new URLSearchParams(qs ?? '');
   switch (s[0]) {
@@ -50,7 +50,7 @@ const parse = (h: string): Route => {
     case 'guardados': return { n: 'saved' };
     case 'entrar': return { n: 'login' }; case 'registar': return { n: 'register' }; case 'recuperar': return { n: 'recover' };
     case 'painel': return { n: 'panel' }; case 'vendas': return { n: 'sales' }; case 'mercado': return s[1] === 'meus' ? { n: 'market', t: 'mine' } : { n: 'market' }; case 'afiliacoes': return { n: 'affs' };
-    case 'saques': return { n: 'withdraw' }; case 'contas': return { n: 'accounts' }; case 'perfil': return { n: 'profile' };
+    case 'saques': return { n: 'withdraw' }; case 'contas': return { n: 'accounts' }; case 'perfil': return { n: 'profile' }; case 'preferencias': return { n: 'prefs' };
     case 'mensagens': return { n: 'msgs', c: s[1] || undefined };
     case 'tutorial': askTutorialFocus(); return { n: 'home' };
     default: return { n: 'home' };
@@ -65,7 +65,7 @@ const hashOf = (r: Route): string => {
     case 'cart': return '#/carrinho'; case 'orders': return '#/compras';
     case 'saved': return '#/guardados';
     case 'login': return '#/entrar'; case 'register': return '#/registar'; case 'recover': return '#/recuperar';
-    case 'panel': return '#/painel'; case 'sales': return '#/vendas'; case 'market': return r.t === 'mine' ? '#/mercado/meus' : '#/mercado'; case 'affs': return '#/afiliacoes'; case 'withdraw': return '#/saques'; case 'accounts': return '#/contas'; case 'profile': return '#/perfil';
+    case 'panel': return '#/painel'; case 'sales': return '#/vendas'; case 'market': return r.t === 'mine' ? '#/mercado/meus' : '#/mercado'; case 'affs': return '#/afiliacoes'; case 'withdraw': return '#/saques'; case 'accounts': return '#/contas'; case 'profile': return '#/perfil'; case 'prefs': return '#/preferencias';
     case 'msgs': return r.c ? `#/mensagens/${encodeURIComponent(r.c)}` : '#/mensagens';
     default: return '#/';
   }
@@ -74,7 +74,7 @@ const hashOf = (r: Route): string => {
 const LIST_KEY = 'ndx:kwanza_list';
 const cachedList = (): Listing[] | null => { try { const v = JSON.parse(localStorage.getItem(LIST_KEY) ?? 'null') as { at: number; l: Listing[] } | null; return v && Array.isArray(v.l) && v.l.length && Date.now() - v.at < 86_400_000 ? v.l : null; } catch { return null; } };
 const keepList = (l: Listing[]) => { try { const j = JSON.stringify({ at: Date.now(), l }); if (j.length < 1_500_000) localStorage.setItem(LIST_KEY, j); else localStorage.removeItem(LIST_KEY); } catch { /* sem espaço */ } };
-const PRIVATE = new Set(['panel', 'sales', 'market', 'affs', 'withdraw', 'accounts', 'profile', 'msgs']);
+const PRIVATE = new Set(['panel', 'sales', 'market', 'affs', 'withdraw', 'accounts', 'profile', 'prefs', 'msgs']);
 // Fora do componente: a mesma referência em cada render (o índice de pesquisa não é refeito).
 const POP = (x: CatalogProduct) => (x as MP).listing?.views ?? 0;
 const BY_SHOP = { label: 'Loja', of: (x: CatalogProduct) => (x as MP).listing?.companyName ?? '' };
@@ -185,6 +185,7 @@ export function KwanzaApp() {
   }, [go]);
   // Sessão expirada → volta a entrar.
   useEffect(() => { if (sess) kw.me(sess.token).catch((e) => { if (e instanceof ApiError && e.status === 401) session.clear(); }); }, [sess?.token]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!sess) return; void syncSaved(sess.token); kw.interests(sess.token).then(writeLikes).catch(() => undefined); }, [sess?.token]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const needLogin = PRIVATE.has(route.n) && !sess;
   let body: React.ReactNode;
@@ -490,6 +491,8 @@ function Home({ products, cats, own, ads, adGo, go, card, buyer, onType, lens }:
   const list = products ?? [];
   const promos = useMemo(() => list.filter((p) => off(p.listing) > 0).sort((a, b) => Number(!!b.imageUrl) - Number(!!a.imageUrl)).slice(0, 18), [list]);
   // Montra: primeiro os que têm fotografia (aspeto profissional), depois os mais vendidos.
+  const likes = useLikes();
+  const forYou = useMemo(() => (likes.length ? list.filter((p) => p.category && likes.includes(p.category)).slice(0, 18) : []), [list, likes]);
   const top = useMemo(() => [...list].sort((a, b) => Number(!!b.imageUrl) - Number(!!a.imageUrl) || (b.sold ?? 0) - (a.sold ?? 0)).slice(0, 18), [list]);
   const companies = useMemo(() => { const m = new Map<string, { name: string; n: number; img: MP }>(); for (const p of list) { const c = m.get(p.listing.companyCode); if (c) c.n++; else m.set(p.listing.companyCode, { name: p.listing.companyName, n: 1, img: p }); } return [...m.entries()].map(([code, c]) => ({ code, ...c })).sort((a, b) => b.n - a.n); }, [list]);
   const [shown, sentinel] = useInfinite(list.length, 24, list.length);
@@ -547,6 +550,7 @@ function Home({ products, cats, own, ads, adGo, go, card, buyer, onType, lens }:
       <section className="kv-sec kw-reveal"><SecHead icon={P.grid} title="Categorias" sub="Por área de interesse" more={all} /><CatStrip items={catItems} onPick={pickCat} /></section>
       {products === null ? <Skeleton /> : !list.length ? <div className="kk-empty">Ainda sem produtos no marketplace</div> : (
         <>
+          {forYou.length >= 2 ? <section className="kv-sec kw-reveal"><SecHead icon={P.heart} title="Para si" sub={likes.slice(0, 3).join(' · ')} more={() => go({ n: 'search', s: { q: '', cat: forYou[0].category ?? undefined } })} /><KShelf items={forYou} render={(p) => card(p)} /></section> : null}
           <section className="kv-sec kw-reveal"><SecHead icon={P.star} title="Em destaque" sub="Os mais vendidos" more={all} /><KShelf items={top} render={(p) => card(p, true)} /></section>
           {mids.length ? <div className="kv-mids">{mids.map((p) => <PosterCard key={p.id} p={p} />)}</div> : null}
           <section className="kv-sec kw-reveal">
@@ -1025,11 +1029,11 @@ function Recover({ go, flash }: { go(r: Route): void; flash(t: string): void }) 
 const Loader = () => <KLoader overlay={false} />;
 
 /* ───────────── área do associado (menu lateral como no Kikolo) ───────────── */
-type AreaTab = 'panel' | 'sales' | 'market' | 'affs' | 'withdraw' | 'accounts' | 'profile' | 'msgs';
+type AreaTab = 'panel' | 'sales' | 'market' | 'affs' | 'withdraw' | 'accounts' | 'profile' | 'prefs' | 'msgs';
 const STATE: Record<string, [string, string]> = { PENDING: ['Pendente', 'kw-st-PENDING'], AVAILABLE: ['Disponível', 'kw-st-PAID'], CANCELLED: ['Cancelada', 'kw-st-CANCELLED'], APPROVED: ['Aprovada', 'kw-st-PAID'], REJECTED: ['Recusada', 'kw-st-CANCELLED'], REQUESTED: ['Em análise', 'kw-st-PENDING'], PAID: ['Pago', 'kw-st-PAID'], REFUNDED: ['Reembolsado', 'kw-st-PAID'] };
 const TITLES: Record<AreaTab, [string, string]> = {
   panel: ['Dashboard', P.grid], sales: ['Minhas vendas', P.bag], market: ['Mercado de Associados', P.share], affs: ['Minhas afiliações', P.share],
-  withdraw: ['Histórico de transações', P.card], accounts: ['Contas bancárias', P.shield], profile: ['Meu Perfil', P.user], msgs: ['Mensagens', P.chat],
+  withdraw: ['Histórico de transações', P.card], accounts: ['Contas bancárias', P.shield], profile: ['Meu Perfil', P.user], prefs: ['Preferências', P.heart], msgs: ['Mensagens', P.chat],
 };
 
 function AreaMenu({ route, go, onPick }: { route: AreaTab; go(r: Route): void; onPick?(): void }) {
@@ -1048,7 +1052,7 @@ function AreaMenu({ route, go, onPick }: { route: AreaTab; go(r: Route): void; o
       {group('v', 'VENDAS', <>{item('panel', 'Painel do associado', P.grid)}{item('sales', 'Minhas Vendas', P.card)}{item('market', 'Para Associados', P.share, 'Venda +')}{item('withdraw', 'Transações (Saques)', P.box)}</>)}
       {group('p', 'PRODUTOS', <>{item('affs', 'Minhas afiliações', P.bag)}</>)}
       {group('m', 'MENSAGENS', <>{item('msgs', 'Mensagens', P.chat)}</>)}
-      {group('c', 'DEFINIÇÕES DA CONTA', <>{item('profile', 'Perfil', P.user)}{item('accounts', 'Contas bancárias', P.shield)}</>)}
+      {group('c', 'DEFINIÇÕES DA CONTA', <>{item('profile', 'Perfil', P.user)}{item('prefs', 'Preferências', P.heart)}{item('accounts', 'Contas bancárias', P.shield)}</>)}
       <button className="kk-nav-i out" onClick={() => { onPick?.(); session.clear(); go({ n: 'home' }); }}><I d={P.close} size={18} /><span>Terminar sessão</span></button>
     </nav>
   );
@@ -1075,6 +1079,7 @@ function Area({ route, mine, chat, go, token, me, flash, products, ads }: { rout
   else if (route === 'withdraw') body = <Withdraw token={token} d={d} onDone={() => { void load(); flash('Pedido de saque enviado'); }} go={go} />;
   else if (route === 'accounts') body = <Accounts token={token} flash={flash} />;
   else if (route === 'msgs') body = <MsgsRoute token={token} chat={chat} go={go} />;
+  else if (route === 'prefs') body = <Prefs token={token} products={products} go={go} flash={flash} />;
   else body = <Profile token={token} me={me} flash={flash} />;
   const [title, icon] = TITLES[route];
   return (
@@ -1567,6 +1572,38 @@ function Accounts({ token, flash }: { token: string; flash(t: string): void }) {
   );
 }
 
+/* ───────────── Preferências: categorias que quero ver e favoritos ───────────── */
+function Prefs({ token, products, go, flash }: { token: string; products: MP[]; go(r: Route): void; flash(t: string): void }) {
+  const cats = useMemo(() => [...new Set(products.map((p) => p.category).filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b, 'pt')), [products]);
+  const [likes, setLikes] = useState<string[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [saved] = useSaved();
+  useEffect(() => { kw.interests(token).then(setLikes).catch(() => setLikes(readLikes())); }, [token]);
+  const toggle = (c: string) => setLikes((x) => (x ?? []).includes(c) ? (x ?? []).filter((y) => y !== c) : [...(x ?? []), c]);
+  const save = async () => {
+    if (!likes) return;
+    setBusy(true);
+    try { const v = await kw.saveInterests(token, likes); writeLikes(v); setLikes(v); flash('Preferências guardadas'); }
+    catch (e) { flash(e instanceof ApiError ? e.message : 'Não foi possível guardar.'); }
+    finally { setBusy(false); }
+  };
+  const all = [...new Set([...cats, ...(likes ?? [])])];
+  return (
+    <div className="kw-dash kw-sales kv-prefs">
+      <Sec title="Categorias que quero ver">
+        {likes === null ? <KLoader overlay={false} /> : all.length ? <>
+          <div className="kv-likes-act"><button type="button" className="kw-link" onClick={() => setLikes(all)}>Todas</button><button type="button" className="kw-link" onClick={() => setLikes([])}>Limpar</button><small>{likes.length} de {all.length}</small></div>
+          <div className="kv-chips">{all.map((c) => <label key={c} className={`kv-chip${likes.includes(c) ? ' on' : ''}`}><input type="checkbox" checked={likes.includes(c)} onChange={() => toggle(c)} /><span>{c}</span></label>)}</div>
+          <div className="kv-prefs-act"><button className="kw-btn kw-btn-primary" disabled={busy} onClick={() => void save()}>{busy ? 'A guardar…' : 'Guardar'}</button></div>
+        </> : <div className="kw-empty2">Sem categorias</div>}
+      </Sec>
+      <Sec title="Favoritos">
+        <div className="kv-fav-row"><span><I d={P.heart} size={18} /><b>{saved.length}</b> {saved.length === 1 ? 'produto guardado' : 'produtos guardados'}</span><button className="kw-btn kw-btn-outline" onClick={() => go({ n: 'saved' })} disabled={!saved.length}>Ver favoritos</button></div>
+      </Sec>
+    </div>
+  );
+}
+
 function Profile({ token, me, flash }: { token: string; me: Associate; flash(t: string): void }) {
   const [f, setF] = useState({ name: me.name, email: me.email ?? '', taxId: me.taxId ?? '', province: me.province ?? '', municipality: me.municipality ?? '', address: me.address ?? '', bio: me.bio ?? '' });
   const [photo, setPhoto] = useState<string | null>(me.photoUrl);
@@ -1601,9 +1638,9 @@ function Profile({ token, me, flash }: { token: string; me: Associate; flash(t: 
       </div>
       <Sec title="Dados pessoais">
         <form className="kw-form2" onSubmit={(e) => void save(e)}>
-          <label className="kw-f"><span>Nome completo</span><input value={f.name} onChange={set('name')} /></label>
+          <label className="kw-f"><span>Nome completo{me.taxIdVerified ? <em className="kv-fin">Finanças</em> : null}</span><input value={f.name} onChange={set('name')} readOnly={!!me.taxIdVerified} /></label>
           <label className="kw-f"><span>Email</span><input type="email" value={f.email} onChange={set('email')} /></label>
-          <label className="kw-f"><span>NIF / BI</span><input value={f.taxId} onChange={set('taxId')} /></label>
+          <label className="kw-f"><span>NIF / BI{me.taxIdVerified ? <em className="kv-fin">Finanças</em> : null}</span><input value={f.taxId} onChange={set('taxId')} readOnly={!!me.taxIdVerified} /></label>
           <label className="kw-f"><span>Província</span><input value={f.province} onChange={set('province')} /></label>
           <label className="kw-f"><span>Município</span><input value={f.municipality} onChange={set('municipality')} /></label>
           <label className="kw-f"><span>Endereço</span><input value={f.address} onChange={set('address')} /></label>

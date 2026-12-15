@@ -11,7 +11,7 @@ export interface Listing {
 }
 export interface Associate {
   id: string; name: string; phone: string; email: string | null; code: string; photoUrl: string | null; taxId: string | null;
-  province: string | null; municipality: string | null; address: string | null; bio: string | null; createdAt: string;
+  province: string | null; municipality: string | null; address: string | null; bio: string | null; createdAt: string; taxIdVerified?: boolean;
   /** Conta criada pela empresa com senha temporária: tem de a trocar antes de continuar. */
   mustChangePassword?: boolean;
 }
@@ -76,6 +76,10 @@ export const kw = {
   recover: (login: string, via?: 'EMAIL' | 'WHATSAPP') => request<{ sent: true; viaEmail: boolean; via: 'EMAIL' | 'WHATSAPP' | null; to: string | null; twoFa: boolean }>('POST', '/kwanza/auth/recover', { login, via }),
   recoverConfirm: (b: { login: string; code: string; password: string; twoFaCode?: string; twoFaResend?: boolean }) => request<{ ok: true }>('POST', '/kwanza/auth/recover/confirm', b),
   me: (t: string) => request<Associate>('GET', '/kwanza/me', undefined, t),
+  favorites: (t: string) => request<string[]>('GET', '/kwanza/me/favorites', undefined, t),
+  saveFavorites: (t: string, codes: string[]) => request<string[]>('PUT', '/kwanza/me/favorites', { codes }, t),
+  interests: (t: string) => request<string[]>('GET', '/kwanza/me/interests', undefined, t),
+  saveInterests: (t: string, interests: string[]) => request<string[]>('PUT', '/kwanza/me/interests', { interests }, t),
   saveProfile: (t: string, b: Partial<Associate>) => request<Associate>('PUT', '/kwanza/me', b, t),
   password: (t: string, current: string, next: string, twoFaCode?: string) => request<{ ok: true; token?: string }>('POST', '/kwanza/me/password', { current, next, twoFaCode }, t),
   twoFa: {

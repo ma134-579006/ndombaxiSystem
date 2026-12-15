@@ -719,3 +719,13 @@
 .kw-ok { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; border-radius: 10px; padding: 10px 12px; font-size: 13.5px; line-height: 1.45; }
 /* Verificação em 2 passos com 2 códigos (e-mail + WhatsApp). */
 .kw-2fa-lbl { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; margin-top: 4px; }
+
+/* Preferências (categorias e favoritos) */
+.kv-prefs .kv-likes-act { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-size: 13px; margin-bottom: 10px; }
+.kv-prefs .kv-likes-act small { margin-left: auto; color: #6b7690; }
+.kv-prefs .kv-chips { max-height: none; }
+.kv-prefs-act { margin-top: 14px; display: flex; justify-content: flex-end; }
+.kv-fav-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.kv-fav-row > span { display: inline-flex; align-items: center; gap: 7px; color: #3d4a63; } .kv-fav-row svg { color: #d62f4b; }
+.kv-fin { font-style: normal; font-size: 10.5px; font-weight: 700; color: #1f7a4d; background: #e6f6ee; border-radius: 999px; padding: 1px 7px; margin-left: 6px; }
+.kw-f input[readonly] { background: #eef1f5; color: #3d4a63; }

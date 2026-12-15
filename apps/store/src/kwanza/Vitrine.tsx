@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import './vitrine.css';
 import { I, P, Pic } from '../members/parts';
 import type { CatalogProduct } from '../api/types';
-import { kw } from './api';
+import { kw, session } from './api';
 
 /* Montra do LPS Kwanza: topo com pesquisa, cartazes, faixa de categorias, lojas e «como funciona».
    Desenho, cores, textos e cartazes do LPS Kwanza. */
@@ -440,12 +440,40 @@ export const PHOTOS: HeroSlide[] = [
 ];
 const SAVED_KEY = 'ndx:kwanza_saved';
 const readSaved = (): string[] => { try { const v: unknown = JSON.parse(localStorage.getItem(SAVED_KEY) ?? '[]'); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, 200) : []; } catch { return []; } };
+/** Com sessão, os guardados ficam também na conta (Favoritos): ao entrar junta os do aparelho com os da conta. */
+let pushTimer: number | undefined;
+function pushSaved(codes: string[]) {
+  const s = session.get(); if (!s) return;
+  window.clearTimeout(pushTimer);
+  pushTimer = window.setTimeout(() => { void kw.saveFavorites(s.token, codes).catch(() => undefined); }, 600);
+}
+export async function syncSaved(token: string): Promise<void> {
+  try {
+    const remote = await kw.favorites(token);
+    const local = readSaved();
+    const all = [...new Set([...local, ...remote])].slice(0, 200);
+    localStorage.setItem(SAVED_KEY, JSON.stringify(all));
+    window.dispatchEvent(new Event('kwanza:saved'));
+    if (all.length !== remote.length || all.some((x) => !remote.includes(x))) await kw.saveFavorites(token, all);
+  } catch { /* fica só no aparelho */ }
+}
+/** Categorias de interesse do associado (para a prateleira «Para si»), guardadas também no aparelho. */
+const LIKES_KEY = 'ndx:kwanza_interests';
+export const readLikes = (): string[] => { try { const v: unknown = JSON.parse(localStorage.getItem(LIKES_KEY) ?? '[]'); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, 60) : []; } catch { return []; } };
+export const writeLikes = (v: string[]) => { try { localStorage.setItem(LIKES_KEY, JSON.stringify(v)); } catch { /* */ } window.dispatchEvent(new Event('kwanza:likes')); };
+export function useLikes(): string[] {
+  const [v, setV] = useState<string[]>(readLikes);
+  useEffect(() => { const on = () => setV(readLikes()); window.addEventListener('kwanza:likes', on); return () => window.removeEventListener('kwanza:likes', on); }, []);
+  return v;
+}
 export function useSaved(): [string[], (code: string) => void] {
   const [v, setV] = useState<string[]>(readSaved);
   useEffect(() => { const on = () => setV(readSaved()); window.addEventListener('kwanza:saved', on); window.addEventListener('storage', on); return () => { window.removeEventListener('kwanza:saved', on); window.removeEventListener('storage', on); }; }, []);
   const toggle = useCallback((code: string) => {
     const now = readSaved();
-    try { localStorage.setItem(SAVED_KEY, JSON.stringify(now.includes(code) ? now.filter((x) => x !== code) : [code, ...now].slice(0, 200))); } catch { /* sem armazenamento */ }
+    const next = now.includes(code) ? now.filter((x) => x !== code) : [code, ...now].slice(0, 200);
+    try { localStorage.setItem(SAVED_KEY, JSON.stringify(next)); } catch { /* sem armazenamento */ }
+    pushSaved(next);
     window.dispatchEvent(new Event('kwanza:saved'));
   }, []);
   return [v, toggle];
