@@ -35,6 +35,8 @@ class RegisterDto {
   @IsOptional() @IsString() @MaxLength(240_000) documentAi?: string;
 }
 class NifDto { @IsString() @MaxLength(20) nif!: string; }
+class FavsDto { @IsArray() @ArrayMaxSize(200) @IsString({ each: true }) @MaxLength(160, { each: true }) codes!: string[]; }
+class InterestsDto { @IsArray() @ArrayMaxSize(60) @IsString({ each: true }) @MaxLength(60, { each: true }) interests!: string[]; }
 class LoginDto { @IsString() @MaxLength(160) login!: string; @IsString() @MaxLength(100) password!: string; @IsOptional() @IsString() @MaxLength(20) twoFaCode?: string; @IsOptional() @IsBoolean() twoFaResend?: boolean; }
 class ProfileDto {
   @IsOptional() @IsString() @MaxLength(120) name?: string; @IsOptional() @IsString() @MaxLength(160) email?: string;
@@ -126,6 +128,10 @@ export class KwanzaPublicController {
   @Get('me/accounts') async accounts(@Headers('authorization') a?: string) { return this.k.accounts(await this.k.verify(a)); }
   @Post('me/accounts') async addAccount(@Body() d: AccountDto, @Headers('authorization') a?: string) { return this.k.addAccount(await this.k.verify(a), d); }
   @Delete('me/accounts/:id') async removeAccount(@Param('id') id: string, @Headers('authorization') a?: string) { return this.k.removeAccount(await this.k.verify(a), id); }
+  @Get('me/favorites') async favs(@Headers('authorization') a?: string) { return this.k.favorites(await this.k.verify(a)); }
+  @Put('me/favorites') async saveFavs(@Body() d: FavsDto, @Headers('authorization') a?: string) { return this.k.saveFavorites(await this.k.verify(a), d.codes); }
+  @Get('me/interests') async interests(@Headers('authorization') a?: string) { return this.k.interests(await this.k.verify(a)); }
+  @Put('me/interests') async saveInterests(@Body() d: InterestsDto, @Headers('authorization') a?: string) { return this.k.saveInterests(await this.k.verify(a), d.interests); }
   @Get('me/notifications') async notes(@Headers('authorization') a?: string) { return this.k.notifications(await this.k.verify(a)); }
   @Post('me/notifications/read') async notesRead(@Body() d: IdsDto, @Headers('authorization') a?: string) { return this.k.markNotifications(await this.k.verify(a), d.ids, true); }
   @Post('me/notifications/unread') async notesUnread(@Body() d: IdsDto, @Headers('authorization') a?: string) { return this.k.markNotifications(await this.k.verify(a), d.ids, false); }

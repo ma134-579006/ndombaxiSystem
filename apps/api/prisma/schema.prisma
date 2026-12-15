@@ -735,6 +735,8 @@ model KwanzaAssociate {
   idCheckNote   String?
   /// Categorias que interessam ao associado (registo, passo «Onde está»).
   interests     String[] @default([])
+  /// Produtos guardados (favoritos) na conta — códigos «empresa::produto[::associado]».
+  favorites     String[] @default([])
   province     String?
   municipality String?
   address      String?
