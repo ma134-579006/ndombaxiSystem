@@ -86,18 +86,21 @@
   box-shadow: 0 1px 0 rgba(255, 255, 255, .6) inset, 0 24px 50px -22px rgba(2, 6, 23, .45), 0 0 0 1px rgba(15, 23, 42, .06);
   display: flex; flex-direction: column; align-items: center; text-align: center;
 }
-.pass-card-top { position: relative; width: 100%; height: 37%; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding-top: 6cqw; color: #fff; background: linear-gradient(120deg, var(--c1), var(--c2)); }
+.pass-card-top { position: relative; width: 100%; height: 36%; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding-top: 4.4cqw; color: #fff; background: linear-gradient(120deg, var(--c1), var(--c2)); }
 .pass-card-top::after { content: ''; position: absolute; left: -25%; right: -25%; bottom: -7cqw; height: 14cqw; border-radius: 50%; background: #fff; }
 .pass-card-top::before { content: ''; position: absolute; inset: 0; background: radial-gradient(60% 80% at 85% 0%, rgba(255, 255, 255, .22), transparent 60%); }
-.pass-card-logo { position: relative; z-index: 1; display: grid; place-items: center; width: 26cqw; height: 26cqw; border-radius: 50%; background: #fff; box-shadow: 0 6px 16px -6px rgba(0, 0, 0, .4); overflow: hidden; color: var(--c2); font: 800 9cqw/1 var(--nx-font-title, inherit); }
+.pass-card-logo { position: relative; z-index: 1; display: grid; place-items: center; width: 20cqw; height: 20cqw; border-radius: 50%; background: #fff; box-shadow: 0 6px 16px -6px rgba(0, 0, 0, .4); overflow: hidden; color: var(--c2); font: 800 7cqw/1 var(--nx-font-title, inherit); }
 .pass-card-logo img { width: 78%; height: 78%; object-fit: contain; }
-.pass-card-co { position: relative; z-index: 1; margin-top: 2.2cqw; font: 800 4.2cqw/1.12 var(--nx-font-title, inherit); letter-spacing: .03em; text-transform: uppercase; max-width: 90%; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; text-wrap: balance; }
+.pass-card-co { position: relative; z-index: 1; margin-top: 1.8cqw; font: 800 4.2cqw/1.12 var(--nx-font-title, inherit); letter-spacing: .03em; text-transform: uppercase; max-width: 90%; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; text-wrap: balance; }
 .pass-card-kind { position: relative; z-index: 1; margin-top: 1cqw; font-size: 2.9cqw; letter-spacing: .28em; opacity: .85; }
-.pass-card-name { margin-top: 8cqw; font: 800 6.6cqw/1.15 var(--nx-font-title, inherit); letter-spacing: -.01em; max-width: 90%; }
+/* Foto de perfil: sobre a curva do cabeçalho, com aro branco; sem foto, as iniciais na cor do perfil */
+.pass-card-photo { position: relative; z-index: 2; flex: none; display: grid; place-items: center; width: 30cqw; height: 30cqw; margin-top: -14cqw; border-radius: 50%; border: 1.6cqw solid #fff; background: #e2e8f0; overflow: hidden; box-shadow: 0 8px 18px -8px rgba(2, 6, 23, .45), 0 0 0 1px rgba(15, 23, 42, .08); color: #fff; font: 800 10cqw/1 var(--nx-font-title, inherit); }
+.pass-card-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pass-card-name { margin-top: 2.4cqw; font: 800 6.6cqw/1.15 var(--nx-font-title, inherit); letter-spacing: -.01em; max-width: 90%; }
 .pass-card-role { margin-top: 1.4cqw; font-size: 3.6cqw; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--c2); }
 .pass-card-store { margin-top: .8cqw; font-size: 3.3cqw; color: #64748b; }
-.pass-card-qr { margin-top: 3.6cqw; padding: 1.8cqw; border-radius: 3.6cqw; border: 1px solid #e2e8f0; background: #fff; line-height: 0; }
-.pass-card-qr img { width: 38cqw; height: 38cqw; image-rendering: pixelated; }
+.pass-card-qr { margin-top: 2.6cqw; padding: 1.8cqw; border-radius: 3.6cqw; border: 1px solid #e2e8f0; background: #fff; line-height: 0; }
+.pass-card-qr img { width: 28cqw; height: 28cqw; image-rendering: pixelated; }
 .pass-card-bar { margin-top: auto; width: 86%; height: 11cqw; }
 .pass-card-bar svg { width: 100%; height: 100%; display: block; }
 .pass-card-code { margin: 1.2cqw 0 4.4cqw; font: 700 3.2cqw/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .12em; color: #334155; }

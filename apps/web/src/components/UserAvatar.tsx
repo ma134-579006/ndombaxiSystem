@@ -22,7 +22,7 @@ export function initialsOf(name: string | null | undefined, email?: string | nul
   return (words[0][0] + words[words.length - 1][0]).toUpperCase();
 }
 
-function colorOf(seed: string): string {
+export function colorOf(seed: string): string {
   let h = 0;
   for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
   return PALETTE[h % PALETTE.length];

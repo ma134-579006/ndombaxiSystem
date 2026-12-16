@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { ForbiddenException, Controller, Get, HttpCode, HttpStatus, NotFoundException, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
@@ -20,6 +21,8 @@ export interface PassCard {
   companyName: string;
   companyCode: string | null;
   logoUrl: string | null;
+  /** Foto de perfil (a mesma do menu da conta); null → o cartão mostra as iniciais. */
+  photoUrl: string | null;
 }
 
 const ROLE_PT: Record<string, string> = {
@@ -111,6 +114,7 @@ export class PassController {
       return {
         code: await this.passes.codeOf({ kind: 'PLATFORM', userId }), name: (p as { name?: string | null }).name || p.email.split('@')[0],
         role: roleLabel(p.role), email: p.email, storeName: null, companyName: 'LPS Vendas', companyCode: null, logoUrl: null,
+        photoUrl: (p as { photoUrl?: string | null }).photoUrl || null,
       };
     }
     if (!u.tenantId || !u.tenantSchema) throw new ForbiddenException('Sem empresa.');
@@ -121,6 +125,26 @@ export class PassController {
       code: await this.passes.codeOf({ kind: 'TENANT', companyId: u.tenantId, userId }),
       name: t.name, role: roleLabel(t.role), email: t.email, storeName: t.store_name ?? null,
       companyName: look.name, companyCode: look.code, logoUrl: look.logoUrl,
+      photoUrl: await this.photoOf(u.tenantSchema, userId),
     };
+  }
+
+  /** Foto do utilizador ou, sem ela, a da ficha de funcionário ligada (como no perfil). Nunca falha o cartão. */
+  private async photoOf(schema: string, userId: string): Promise<string | null> {
+    try {
+      const rows = await this.prisma.runInTenant(schema, (tx) =>
+        tx.$queryRaw<{ photo_url: string | null }[]>(Prisma.sql`
+          SELECT COALESCE(
+                   NULLIF(u.photo_url, ''),
+                   (SELECT NULLIF(e.photo_url, '') FROM employees e
+                     WHERE e.user_id = u.id AND e.photo_url IS NOT NULL AND e.photo_url <> ''
+                     ORDER BY e.updated_at DESC LIMIT 1)
+                 ) AS photo_url
+            FROM users u WHERE u.id = ${userId}::uuid LIMIT 1`),
+      );
+      return rows[0]?.photo_url ?? null;
+    } catch {
+      return null;
+    }
   }
 }
