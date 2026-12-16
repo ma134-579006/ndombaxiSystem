@@ -26,3 +26,4 @@
 .kk-dark .kv-terms-head h2, .kk-dark .kv-terms-body h3 { color: #f1f4fc; }
 .kk-dark .kv-terms-x { background: #1a2442; color: #f1f4fc; }
 @media (max-width: 360px), (max-height: 420px) { .kv-terms-head { padding: 10px 12px 8px; } .kv-terms-head h2 { font-size: 15px; } .kv-terms-body { padding: 10px 12px 12px; font-size: 13px; } .kv-terms-foot { padding: 8px 12px; } }
+.gps-hero ~ .kv-terms { margin: 2px 0 12px; }
