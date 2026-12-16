@@ -41,6 +41,14 @@ export class RegisterSimpleDto {
   @IsBoolean()
   marketingOptIn?: boolean;
 
+  /** Termo de utilização e tratamento de dados: aceitação obrigatória (Lei n.º 22/11). */
+  @IsBoolean()
+  acceptTerms!: boolean;
+
+  @IsString()
+  @Length(1, 40)
+  termsVersion!: string;
+
   @IsEnum(PlanTier)
   planTier!: PlanTier;
 

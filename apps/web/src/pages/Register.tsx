@@ -5,6 +5,7 @@ import { useAuth } from '../auth/AuthContext';
 import type { AuthTestimonial } from '../api/types';
 import { PasswordField } from '../components/PasswordField';
 import { LOGO_WIDE } from '../brand';
+import { COMPANY_TERMS_VERSION, TermsCheck, TermsDialog, useTerms } from '../components/TermsDialog';
 import {
   appKind, btnStyle, FacebookCircle, facebookToken, GoogleGlyph, googleToken, lookVars, useAuthPublic, usePreloadSocial, useFitHeight,
 } from './vendusAuth';
@@ -59,6 +60,7 @@ export function Register({ onBack }: { onBack?: () => void }) {
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [optIn, setOptIn] = useState(false);
+  const terms = useTerms();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [slide, setSlide] = useState(0);
@@ -78,11 +80,12 @@ export function Register({ onBack }: { onBack?: () => void }) {
   const level = !password ? LEVELS[0] : met === 4 ? (password.length >= 14 ? LEVELS[5] : LEVELS[4]) : LEVELS[Math.max(1, met)];
 
   const finish = (r: { tokens: { accessToken: string; refreshToken: string }; companyCode: string }) => adoptSession(r.tokens, r.companyCode);
-  const base = () => ({ planTier: planTier || plans[0]?.tier || 'STARTER', businessType, nif: nif.trim() || undefined, marketingOptIn: optIn, phone: aoPhone(phone) ?? '' });
+  const base = () => ({ planTier: planTier || plans[0]?.tier || 'STARTER', businessType, nif: nif.trim() || undefined, marketingOptIn: optIn, phone: aoPhone(phone) ?? '', acceptTerms: terms.ok, termsVersion: COMPANY_TERMS_VERSION });
   const PHONE_MSG = 'Indique o seu telemóvel (9 dígitos, ex.: 923 456 789). Serve para receber avisos por WhatsApp, recuperar a conta e entrar.';
 
   const submitEmail = async () => {
     setError(null);
+    if (!terms.ok) return;
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) { setError('Indique um e-mail válido.'); return; }
     if (!aoPhone(phone)) { setError(PHONE_MSG); return; }
     if (met < 4) { setError('A password tem de ter pelo menos 10 caracteres, uma letra, um número e um símbolo.'); return; }
@@ -94,6 +97,7 @@ export function Register({ onBack }: { onBack?: () => void }) {
 
   const viaSocial = async (kind: 'google' | 'facebook') => {
     setError(null);
+    if (!terms.ok) return;
     if (!aoPhone(phone)) { setError(PHONE_MSG); document.getElementById('va-phone')?.focus(); return; }
     try {
       const t = kind === 'google' ? await googleToken() : await facebookToken(pub?.facebookAppId ?? null);
@@ -198,8 +202,9 @@ export function Register({ onBack }: { onBack?: () => void }) {
               <input id="va-optin" type="checkbox" checked={optIn} onChange={(e) => setOptIn(e.target.checked)} />
               <label htmlFor="va-optin">{look?.optInLabel || 'Aceito receber Novidades e Campanhas sobre o LPS Vendas'}</label>
             </div>
+            <TermsCheck id="va-terms" terms={terms} />
 
-            <button type="button" className="va-btn-sq" style={look?.primary ? { background: look.primary } : undefined} onClick={() => void submitEmail()} disabled={loading}>
+            <button type="button" className="va-btn-sq" style={look?.primary ? { background: look.primary } : undefined} onClick={() => void submitEmail()} disabled={loading || !terms.ok}>
               {loading ? <span className="va-spin" role="status" aria-label="A criar" /> : null}
               <span>Criar Conta</span>
             </button>
@@ -209,12 +214,12 @@ export function Register({ onBack }: { onBack?: () => void }) {
                 <div className="va-divider">ou</div>
                 <div className="va-srow">
                   {showGoogle ? (
-                    <button type="button" className="va-sbtn" style={btnStyle(g)} disabled={loading} onClick={() => void viaSocial('google')}>
+                    <button type="button" className="va-sbtn" style={btnStyle(g)} disabled={loading || !terms.ok} onClick={() => void viaSocial('google')}>
                       <GoogleGlyph />{g?.label || 'Entrar com Google'}
                     </button>
                   ) : null}
                   {showFacebook ? (
-                    <button type="button" className="va-sbtn" style={btnStyle(f)} disabled={loading} onClick={() => void viaSocial('facebook')}>
+                    <button type="button" className="va-sbtn" style={btnStyle(f)} disabled={loading || !terms.ok} onClick={() => void viaSocial('facebook')}>
                       <FacebookCircle />{f?.label || 'Entrar com Facebook'}
                     </button>
                   ) : null}
@@ -226,6 +231,7 @@ export function Register({ onBack }: { onBack?: () => void }) {
           </div>
         </main>
       </div>
+      <TermsDialog open={terms.open} onClose={terms.close} />
     </div>
   );
 }

@@ -25,6 +25,8 @@ import { NifService } from './nif.service';
 import { EmailRegistryService } from '../common/identity/email-registry.service';
 import { OfflineCredentialsService } from '../auth/offline-credentials.service';
 import { RegisterCompanyDto } from './dto/register-company.dto';
+/** Versão em vigor do termo da empresa (igual à do painel: apps/web/src/components/TermsDialog.tsx). */
+export const COMPANY_TERMS_VERSION = '2026-12-16';
 
 export interface OnboardingResult {
   companyId: string;
@@ -202,9 +204,11 @@ export class OnboardingService {
    * (auto-login) para a empresa concluir o setup.
    */
   async registerSimple(
-    dto: { email?: string; phone?: string; password?: string; googleIdToken?: string; facebookAccessToken?: string; nif?: string; marketingOptIn?: boolean; planTier: string; businessType?: string },
+    dto: { email?: string; phone?: string; password?: string; googleIdToken?: string; facebookAccessToken?: string; nif?: string; marketingOptIn?: boolean; planTier: string; businessType?: string; acceptTerms?: boolean; termsVersion?: string },
     ctx: { ip?: string | null; userAgent?: string | null },
   ): Promise<{ tokens: TokenPair; companyCode: string; setupCompleted: false }> {
+    // Termo de utilização e tratamento de dados (Lei n.º 22/11): sem a versão em vigor aceite não se cria conta.
+    if (dto.acceptTerms !== true || dto.termsVersion !== COMPANY_TERMS_VERSION) throw new BadRequestException('Leia e aceite o termo de utilização e tratamento de dados para criar a conta.');
     // Telemóvel OBRIGATÓRIO: avisos por WhatsApp, recuperação da conta e login com o número.
     const phone = aoPhone(dto.phone);
     if (!phone) throw new BadRequestException(PHONE_HELP);
@@ -305,7 +309,8 @@ export class OnboardingService {
 
     await this.audit.record({
       actorType: 'SYSTEM', tenantSchema: schemaName, action: 'COMPANY_REGISTERED_SIMPLE',
-      entity: 'Company', entityId: company.id, after: { email, via: dto.googleIdToken ? 'google' : dto.facebookAccessToken ? 'facebook' : 'password', trialDays, marketingOptIn: !!dto.marketingOptIn },
+      entity: 'Company', entityId: company.id, after: { email, via: dto.googleIdToken ? 'google' : dto.facebookAccessToken ? 'facebook' : 'password', trialDays, marketingOptIn: !!dto.marketingOptIn, termsVersion: COMPANY_TERMS_VERSION, termsAcceptedAt: new Date().toISOString() },
+      ip: ctx.ip ?? null,
     });
 
     const payload: JwtPayload = {

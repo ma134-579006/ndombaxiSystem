@@ -12,6 +12,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 import { Role } from '../rbac/roles.enum';
 import { KwanzaService, type AssociateRow } from './kwanza.service';
+import { MediaR2Service } from './media-r2';
 
 /**
  * Contas dos associados do LPS Kwanza:
@@ -65,10 +66,11 @@ const LIST = { id: true, name: true, phone: true, email: true, code: true, taxId
 
 @Injectable()
 export class KwanzaAccountsService {
-  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
+  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService, private readonly r2: MediaR2Service) {}
 
   /** Apaga os dados pessoais e as publicações; os registos financeiros ficam, anónimos. */
   async erase(id: string) {
+    const files = await this.prisma.kwanzaAssociate.findUnique({ where: { id }, select: { documentUrl: true, documentAiUrl: true, photoUrl: true } });
     const hash = await argon2.hash(randomBytes(24).toString('hex'));
     await this.prisma.$transaction([
       this.prisma.$executeRaw(Prisma.sql`DELETE FROM ${T('kwanza_affiliations')} WHERE "associateId" = ${id}::uuid`),
@@ -77,6 +79,8 @@ export class KwanzaAccountsService {
       this.prisma.$executeRaw(Prisma.sql`DELETE FROM ${T('kwanza_notifications')} WHERE "associateId" = ${id}::uuid`),
       this.prisma.kwanzaAssociate.update({ where: { id }, data: { ...erasedFields(id), passwordHash: hash, sessionVersion: { increment: 1 } } }),
     ]);
+    // Documento de identidade, cópia de leitura e fotografia: apagados também do Cloudflare R2.
+    await Promise.all([files?.documentUrl, files?.documentAiUrl, files?.photoUrl].map((u) => this.r2.removeOwn(u)));
   }
 
   /** O próprio associado: senha certa + escrever ELIMINAR; não com saques por pagar. */
