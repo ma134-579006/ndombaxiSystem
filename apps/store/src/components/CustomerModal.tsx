@@ -7,6 +7,7 @@ import { setSession, clearSession, shownEmail } from '../store/customer';
 import type { CustomerProfile, CustomerSession, MyClinical, MyPrescriptionDetail, MyOrderRow } from '../api/types';
 import { formatKz } from '../format';
 import { IconClose, IconPin, IconStore } from './Icons';
+import { TermsCheck, TermsDialog, useTerms } from '../kwanza/Terms';
 import { getHighAccuracyPosition, GeoError } from '../store/geo';
 
 const GIS_SRC = 'https://accounts.google.com/gsi/client';
@@ -104,8 +105,10 @@ function Login({ code, onClose }: { code: string; onClose(): void }) {
     return () => { alive = false; };
   }, [code, onClose, mode]);
 
+  const terms = useTerms();
   const signup = async () => {
     setErr(null);
+    if (!terms.ok) return;
     if (email.trim() && !/^\S+@\S+\.\S+$/.test(email.trim())) { setErr('O email não parece válido (ou deixe-o em branco).'); return; }
     setBusy(true);
     try {
@@ -184,13 +187,14 @@ function Login({ code, onClose }: { code: string; onClose(): void }) {
           ) : (
             <button type="button" className="link-btn" onClick={() => setMore(true)}>+ Acrescentar nome ou telefone (opcional)</button>
           )}
-          <button className="btn lg block" onClick={() => void signup()} disabled={busy}>
+          <TermsCheck id="cm-terms" terms={terms} label="termo de utilização e tratamento de dados" />
+          <button className="btn lg block" onClick={() => void signup()} disabled={busy || !terms.ok}>
             <IconPin size={18} /> {busy ? (step ?? 'Um momento…') : 'Ativar GPS e criar conta'}
           </button>
           {googleOn ? (
             <>
               <div className="or-sep"><span>ou</span></div>
-              <div ref={gbtn} style={{ display: 'flex', justifyContent: 'center', minHeight: 44 }} />
+              <div ref={gbtn} className={terms.ok ? undefined : 'kv-terms-off'} aria-disabled={!terms.ok} style={{ display: 'flex', justifyContent: 'center', minHeight: 44 }} />
             </>
           ) : null}
         </>
@@ -223,6 +227,7 @@ function Login({ code, onClose }: { code: string; onClose(): void }) {
           ) : null}
         </>
       )}
+      <TermsDialog open={terms.open} onClose={terms.close} kind="cliente" />
     </>
   );
 }

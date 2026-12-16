@@ -19,6 +19,8 @@ import { CodeBox, TwoFaCard, askLen, codeAsk, leftText, useNow, type CodeAsk } f
 import { CartDrawer, Checkout, ORDER_LABEL, Orders, cart, useCart } from './Shop';
 import { askTutorialFocus, AdStage, CatStrip, HeroSearch, HowItWorks, KwLogo, LensButton, type LensResult, PHOTOS, PassField, SaveButton, Skeleton, useSaved, PageTools, PosterCard, SecHead, Shops, ThemeButton, useTheme, type HeroSlide, type Poster, syncSaved, writeLikes, readLikes, useLikes } from './Vitrine';
 import { banners as loadBanners, platformAds as loadPlatformAds, KW_PROVINCES, kw, type PlatformAd, session, shareLink, type Affiliation, type Associate, type Dashboard, type KBanner, type Listing, type PayoutAccount } from './api';
+import { KW_TERMS_VERSION, TermsCheck, TermsDialog, useTerms } from './Terms';
+import { useAuthFit } from '../authFit';
 
 /* LPS Kwanza — marketplace de associados com a estrutura do Kikolo Online (cabeçalho por cima
    do anúncio, carrosséis, faixa de ofertas, categorias, descobertas do dia, página de produto com
@@ -736,7 +738,9 @@ function Product({ listing: l, loading, refCode, qty, sess, go, flash, card, pro
 
 /* ───────────── entrar / criar conta / recuperar ───────────── */
 function AuthCard({ title, children }: { title: string; children: React.ReactNode }) {
-  return <div className="kv-auth"><h1>{title}</h1><div className="kw-auth-card">{children}</div></div>;
+  const ref = useRef<HTMLDivElement>(null);
+  useAuthFit(ref);
+  return <div className="kv-auth" ref={ref}><h1>{title}</h1><div className="kw-auth-card">{children}</div></div>;
 }
 function Login({ onDone, go }: { onDone(): void; go(r: Route): void }) {
   const [login, setLogin] = useState(() => { try { return localStorage.getItem('kw.remember_login') ?? ''; } catch { return ''; } }); const [pw, setPw] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
@@ -821,6 +825,8 @@ function Register({ onDone, go, cats }: { onDone(): void; go(r: Route): void; ca
   const [doc, setDoc] = useState<{ url: string; name: string; pdf: boolean; ai?: string } | null>(null);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
   const [step, setStep] = useState<1 | 2 | 3>(1);
+  // Termo de responsabilidade: tem de o abrir (ver) e marcar «Li e aceito» para o botão «Criar conta» ficar activo.
+  const terms = useTerms();
   const STEPS = ['Identificação', 'Contacto e senha', 'Onde está e o que procura'];
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF((x) => ({ ...x, [k]: e.target.value }));
   const checkNif = async () => {
@@ -899,7 +905,7 @@ function Register({ onDone, go, cats }: { onDone(): void; go(r: Route): void; ca
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (step < 3) { next(); return; }
-    if (cats.length && !likes.length) { setErr('Escolha pelo menos 1 categoria.'); return; }
+    if (!terms.ok) return;
     setErr(null); setBusy(true); setVp({ kind: 'doc', state: { status: 'run' } });
     const fail = (t: string) => { setErr(t); setVp({ kind: 'doc', state: { status: 'fail', text: t } }); };
     try {
@@ -907,13 +913,14 @@ function Register({ onDone, go, cats }: { onDone(): void; go(r: Route): void; ca
       const ai = doc!.ai ?? (doc!.pdf && pdfAi.current ? await pdfAi.current : undefined);
       if (doc!.pdf && !ai) { fail('Não conseguimos ler este PDF. Envie uma fotografia nítida da frente do documento.'); setBusy(false); return; }
       // A conta só entra depois de o ecrã mostrar 100 % (ver onClose do VerifyProgress).
-      pendingSession.current = (await kw.register({ name: f.name.trim(), phone: f.phone.replace(/\D/g, ''), email: f.email || undefined, password: f.password, taxId: f.nif.replace(/[\s.-]+/g, ''), province: f.province || undefined, municipality: f.municipality.trim() || undefined, interests: likes, document: doc!.url, documentAi: ai }));
+      pendingSession.current = (await kw.register({ name: f.name.trim(), phone: f.phone.replace(/\D/g, ''), email: f.email || undefined, password: f.password, taxId: f.nif.replace(/[\s.-]+/g, ''), province: f.province || undefined, municipality: f.municipality.trim() || undefined, interests: likes, document: doc!.url, documentAi: ai, acceptTerms: true, termsVersion: KW_TERMS_VERSION }));
       session.save(pendingSession.current); // conta criada: a sessão fica já gravada (mesmo que feche a página agora)
       setVp({ kind: 'doc', state: { status: 'ok', text: 'Documento confirmado — conta criada' } });
     } catch (er) { fail(er instanceof ApiError ? er.message : 'Não foi possível criar a conta.'); }
     finally { setBusy(false); }
   };
   return (
+    <>
     <AuthCard title="Criar conta">
       {vp ? <VerifyProgress
         title={vp.kind === 'nif' ? 'A confirmar o NIF nas Finanças' : 'A verificar o seu documento'}
@@ -978,7 +985,7 @@ function Register({ onDone, go, cats }: { onDone(): void; go(r: Route): void; ca
             </div>
             {cats.length ? (
               <fieldset className="kv-likes">
-                <legend>Que produtos lhe interessam? <small>Escolha pelo menos 1</small></legend>
+                <legend>Que produtos lhe interessam? <small>Opcional</small></legend>
                 <div className="kv-likes-act"><button type="button" className="kw-link" onClick={() => setLikes(cats)}>Todas</button><button type="button" className="kw-link" onClick={() => setLikes([])}>Limpar</button></div>
                 <div className="kv-chips">{cats.map((c) => <label key={c} className={`kv-chip${likes.includes(c) ? ' on' : ''}`}><input type="checkbox" checked={likes.includes(c)} onChange={() => toggleLike(c)} /><span>{c}</span></label>)}</div>
               </fieldset>
@@ -988,16 +995,19 @@ function Register({ onDone, go, cats }: { onDone(): void; go(r: Route): void; ca
               <span><small>Telemóvel</small><b>+244 {f.phone}</b></span>
               <span><small>Documento</small><b>{doc ? doc.name : '—'}</b></span>
             </div>
+            <TermsCheck id="kv-terms-ok" terms={terms} />
           </div>
         )}
         {err ? <div className="kw-err" role="alert">{err}</div> : null}
         <div className="kv-auth-act">
           {step > 1 ? <button type="button" className="kv-back" onClick={() => { setErr(null); setStep((step - 1) as 1 | 2); }}><I d={P.back} size={15} /> Voltar</button> : null}
-          <button className="kw-btn kw-btn-primary kw-block" disabled={busy || nifBusy}>{busy ? (step === 3 ? 'A conferir o documento…' : 'Um momento…') : step < 3 ? <>Continuar <I d={P.next} size={15} /></> : 'Criar conta'}</button>
+          <button className="kw-btn kw-btn-primary kw-block" disabled={busy || nifBusy || (step === 3 && !terms.ok)}>{busy ? (step === 3 ? 'A conferir o documento…' : 'Um momento…') : step < 3 ? <>Continuar <I d={P.next} size={15} /></> : 'Criar conta'}</button>
         </div>
         <div className="kw-auth-links"><span>Já tem conta? <button type="button" className="kw-link" onClick={() => go({ n: 'login' })}>Entrar</button></span></div>
       </form>
     </AuthCard>
+    <TermsDialog open={terms.open} onClose={terms.close} />
+    </>
   );
 }
 function Recover({ go, flash }: { go(r: Route): void; flash(t: string): void }) {

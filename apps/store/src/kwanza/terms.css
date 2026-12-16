@@ -1,0 +1,28 @@
+/* ── Termo de responsabilidade no registo: uma linha compacta + diálogo nativo (só o termo tem scroll) ── */
+.kv-terms { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; font-size: 13px; line-height: 1.35; color: #1d2940; min-width: 0; }
+.kv-terms input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--kv-gold, #f0a500); cursor: pointer; }
+.kv-terms label { cursor: pointer; }
+.kv-terms-link { display: inline-flex; align-items: center; gap: 3px; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; color: var(--kv-blue, #1a24c4); text-decoration: underline; text-underline-offset: 2px; text-align: left; overflow-wrap: anywhere; min-width: 0; cursor: pointer; }
+.kv-terms.seen .kv-terms-link { color: #1f7a4d; }
+.kv-terms-off { opacity: .45; pointer-events: none; }
+.kk-dark .kv-terms { color: #dbe2f3; }
+.kk-dark .kv-terms-link { color: #8fa8ff; }
+.kk-dark .kv-terms.seen .kv-terms-link { color: #4ade80; }
+.kv-terms-dlg { padding: 0; border: 0; border-radius: 16px; width: min(680px, calc(100vw - 24px)); max-width: none; height: min(760px, calc(100dvh - 24px)); max-height: none; box-shadow: 0 24px 64px rgba(11, 36, 71, .28); background: #fff; color: #1d2940; overflow: hidden; }
+.kv-terms-dlg::backdrop { background: rgba(8, 18, 40, .55); }
+.kv-terms-box { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.kv-terms-head { display: flex; align-items: flex-start; gap: 12px; padding: 16px 18px 12px; border-bottom: 1px solid #e3e9f3; }
+.kv-terms-head h2 { flex: 1; min-width: 0; margin: 0; font: 800 17px/1.3 Inter, 'Segoe UI', system-ui, sans-serif; color: #0b2447; overflow-wrap: anywhere; }
+.kv-terms-x { flex: none; width: 34px; height: 34px; border: 0; border-radius: 50%; background: #f1f4fa; color: #0b2447; font-size: 22px; line-height: 1; cursor: pointer; }
+.kv-terms-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: 14px 18px 18px; font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
+.kv-terms-body h3 { margin: 16px 0 6px; font: 700 14.5px/1.3 Inter, 'Segoe UI', system-ui, sans-serif; color: #0b2447; }
+.kv-terms-body p { margin: 0 0 8px; }
+.kv-terms-body ul, .kv-terms-body ol { margin: 0 0 8px; padding-left: 20px; display: grid; gap: 5px; }
+.kv-terms-meta { font-size: 12px; color: #6b7690; }
+.kv-terms-foot { padding: 12px 18px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid #e3e9f3; }
+.kv-terms-foot .kw-btn-primary { background: var(--kv-gold, #f0a500); color: #1b1403; border-radius: 8px; font-weight: 700; }
+.kk-dark .kv-terms-dlg { background: #0f1730; color: #dbe2f3; }
+.kk-dark .kv-terms-head, .kk-dark .kv-terms-foot { border-color: #2b3655; }
+.kk-dark .kv-terms-head h2, .kk-dark .kv-terms-body h3 { color: #f1f4fc; }
+.kk-dark .kv-terms-x { background: #1a2442; color: #f1f4fc; }
+@media (max-width: 360px), (max-height: 420px) { .kv-terms-head { padding: 10px 12px 8px; } .kv-terms-head h2 { font-size: 15px; } .kv-terms-body { padding: 10px 12px 12px; font-size: 13px; } .kv-terms-foot { padding: 8px 12px; } }

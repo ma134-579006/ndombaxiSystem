@@ -70,7 +70,7 @@ export const kw = {
   /** Pesquisa por imagem: a IA diz que produto é (a fotografia não é guardada). */
   visual: (image: string, categories: string[]) => request<{ query: string; keywords: string[]; category: string | null }>('POST', '/kwanza/market/visual', { image, categories }),
   view: (c: string, p: string) => request<{ ok: true }>('POST', `/kwanza/market/${e(c)}/${e(p)}/view`),
-  register: (b: { name: string; phone: string; email?: string; password: string; taxId?: string; province?: string; municipality?: string; interests?: string[]; document?: string; documentAi?: string }) => request<Session>('POST', '/kwanza/auth/register', b),
+  register: (b: { name: string; phone: string; email?: string; password: string; taxId?: string; province?: string; municipality?: string; interests?: string[]; document?: string; documentAi?: string; acceptTerms: boolean; termsVersion: string }) => request<Session>('POST', '/kwanza/auth/register', b),
   nif: (nif: string) => request<NifCheck>('POST', '/kwanza/nif', { nif }),
   login: (b: { login: string; password: string; twoFaCode?: string; twoFaResend?: boolean }) => request<Session>('POST', '/kwanza/auth/login', b),
   recover: (login: string, via?: 'EMAIL' | 'WHATSAPP') => request<{ sent: true; viaEmail: boolean; via: 'EMAIL' | 'WHATSAPP' | null; to: string | null; twoFa: boolean }>('POST', '/kwanza/auth/recover', { login, via }),

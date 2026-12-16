@@ -10,6 +10,8 @@ import { BRAND, I, P, Pic, kz } from './parts';
 import { InvoiceButton } from '../components/InvoiceButton';
 // Mesmo ecrã de entrada do LPS Kwanza novo (barra azul com o logótipo, título e cartão).
 import '../kwanza/kikolo.css';
+import { TermsCheck, TermsDialog, useTerms } from '../kwanza/Terms';
+import { useAuthFit } from '../authFit';
 import { KwLogo } from '../kwanza/Vitrine';
 
 export type Membership = 'NONE' | 'PENDING' | 'APPROVED' | 'REJECTED';
@@ -30,11 +32,13 @@ function loadGis(): Promise<void> {
 }
 
 function AuthShell({ children, title = 'Entrar' }: { children: React.ReactNode; title?: string }) {
+  const fit = useRef<HTMLDivElement>(null);
+  useAuthFit(fit);
   return (
     <div className="kw-root kw-authscreen">
       <header className="kv-as-head"><span aria-label={BRAND} style={{ display: 'inline-flex' }}><KwLogo /></span></header>
       <main className="kw-as-main">
-        <div className="kv-auth"><h1>{title}</h1><div className="kw-auth-card">{children}</div></div>
+        <div className="kv-auth" ref={fit}><h1>{title}</h1><div className="kw-auth-card">{children}</div></div>
       </main>
     </div>
   );
@@ -50,6 +54,7 @@ export function LoginScreen({ code }: { code: string }) {
   const [err, setErr] = useState<string | null>(null);
   const [methods, setMethods] = useState<{ email: boolean; google: boolean; quick?: boolean } | null>(null);
   const gbtn = useRef<HTMLDivElement | null>(null);
+  const terms = useTerms();
   useEffect(() => { api.authMethods(code).then(setMethods).catch(() => setMethods({ email: false, google: false, quick: true })); }, [code]);
   const googleOn = GOOGLE_CLIENT_ID.includes('.apps.googleusercontent.com') && (methods?.google ?? true);
   const emailOn = !!methods?.email;
@@ -78,6 +83,7 @@ export function LoginScreen({ code }: { code: string }) {
   const submit = async (ev: React.FormEvent) => {
     ev.preventDefault();
     setErr(null);
+    if (!terms.ok) return;
     if (!emailOn) {
       if (!name.trim() || phone.replace(/\D/g, '').length < 9) { setErr('Indique o nome e o telefone.'); return; }
       setBusy(true);
@@ -99,7 +105,7 @@ export function LoginScreen({ code }: { code: string }) {
   return (
     <AuthShell>
       <form className="kw-auth-form" onSubmit={(e) => void submit(e)}>
-        {googleOn ? <><div ref={gbtn} className="kw-gbtn" /><div className="kw-or"><span>ou</span></div></> : null}
+        {googleOn ? <><div ref={gbtn} className={`kw-gbtn${terms.ok ? '' : ' kv-terms-off'}`} aria-disabled={!terms.ok} /><div className="kw-or"><span>ou</span></div></> : null}
         <h2>{emailOn ? 'Entra com o seu email' : 'Entra com o seu contacto'}</h2>
         {!methods ? <div className="kw-loader" aria-busy="true"><i /><i /><i /></div> : emailOn ? (
           <>
@@ -119,10 +125,12 @@ export function LoginScreen({ code }: { code: string }) {
             <label className="kw-f"><span>Telefone</span><input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" autoComplete="tel" placeholder="9XX XXX XXX" /></label>
           </>
         )}
+        <TermsCheck id="lg-terms" terms={terms} label="termo de utilização e tratamento de dados" />
         {err ? <div className="kw-err" role="alert">{err}</div> : null}
-        <button className="kw-btn kw-btn-primary kw-block" disabled={busy || !methods}>{busy ? 'Um momento…' : !emailOn || sent ? 'Entrar' : 'Próximo'}</button>
+        <button className="kw-btn kw-btn-primary kw-block" disabled={busy || !methods || !terms.ok}>{busy ? 'Um momento…' : !emailOn || sent ? 'Entrar' : 'Próximo'}</button>
         {sent ? <button type="button" className="kw-link" onClick={() => { setSent(false); setOtp(''); setErr(null); }}>Mudar de email</button> : null}
       </form>
+      <TermsDialog open={terms.open} onClose={terms.close} kind="cliente" />
     </AuthShell>
   );
 }

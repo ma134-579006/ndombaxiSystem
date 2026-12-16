@@ -171,6 +171,14 @@ export class MediaR2Service {
     }
   }
 
+  /** Apaga do R2 um ficheiro NOSSO (ex.: o documento de identidade de uma conta eliminada). Falhas não bloqueiam. */
+  async removeOwn(url: string | null | undefined): Promise<void> {
+    if (!url || !(await this.isOwnUrl(url))) return;
+    const c = await this.conf().catch(() => null);
+    if (!c) return;
+    await this.call(c, 'DELETE', url.slice(c.publicBase.length + 1)).catch(() => undefined);
+  }
+
   /** Está ligado e configurado? (rápido: a configuração fica 60 s em memória) */
   async enabled(): Promise<boolean> { return !!(await this.conf().catch(() => null)); }
 

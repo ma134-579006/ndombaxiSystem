@@ -33,7 +33,12 @@ class RegisterDto {
   @IsString() @MaxLength(7_000_000) document!: string;
   /** Cópia reduzida da fotografia (JPEG ≤ 170 KB) para a leitura automática. */
   @IsOptional() @IsString() @MaxLength(240_000) documentAi?: string;
+  /** Termo de responsabilidade e tratamento de dados (Lei n.º 22/11): aceitação obrigatória. */
+  @IsBoolean() acceptTerms!: boolean;
+  @IsString() @MaxLength(40) termsVersion!: string;
 }
+/** Versão em vigor do termo do LPS Kwanza (igual à da loja, apps/store/src/kwanza/Terms.tsx). */
+export const KW_TERMS_VERSION = '2026-12-16';
 class NifDto { @IsString() @MaxLength(20) nif!: string; }
 class FavsDto { @IsArray() @ArrayMaxSize(200) @IsString({ each: true }) @MaxLength(160, { each: true }) codes!: string[]; }
 class InterestsDto { @IsArray() @ArrayMaxSize(60) @IsString({ each: true }) @MaxLength(60, { each: true }) interests!: string[]; }
@@ -63,7 +68,7 @@ class WithdrawDto { @IsString() @MaxLength(60) companyCode!: string; @Type(() =>
 @Controller('kwanza')
 export class KwanzaPublicController {
   private readonly lock = new LoginLock();
-  constructor(private readonly k: KwanzaService, private readonly r2: MediaR2Service, private readonly nifs: NifLookupService, private readonly ids: IdCheckService) {}
+  constructor(private readonly k: KwanzaService, private readonly r2: MediaR2Service, private readonly nifs: NifLookupService, private readonly ids: IdCheckService, private readonly audit: AuditService) {}
 
   @Throttle({ default: { limit: 10, ttl: 60_000 } }) @Post('nif') @ApiOperation({ summary: 'Confirma o NIF nas Finanças (AGT) e devolve o nome oficial' })
   async nif(@Body() d: NifDto) {
@@ -73,7 +78,9 @@ export class KwanzaPublicController {
   }
 
   @Throttle({ default: { limit: 8, ttl: 60_000 } }) @Post('auth/register') @ApiOperation({ summary: 'Cria conta de associado' })
-  async register(@Body() d: RegisterDto) {
+  async register(@Body() d: RegisterDto, @Headers('x-forwarded-for') fwd?: string, @Headers('user-agent') ua?: string) {
+    // Sem o termo aceite (na versão em vigor) não se cria conta nem se trata o documento.
+    if (d.acceptTerms !== true || d.termsVersion !== KW_TERMS_VERSION) throw new BadRequestException('Leia e aceite o termo de responsabilidade e tratamento de dados para criar a conta.');
     if (!d.taxId?.trim()) throw new BadRequestException('Indique o NIF.');
     const doc = parseIdDocument(d.document);
     let name = d.name; let taxId: string; let verified = false;
@@ -85,7 +92,10 @@ export class KwanzaPublicController {
     const idc = await this.ids.check(small ?? doc, { name, nif: taxId });
     if (idc.status === 'MISMATCH') throw new BadRequestException('O documento enviado não corresponde ao NIF. Envie o documento de identidade do titular do NIF.');
     if (idc.status === 'UNCLEAR') throw new BadRequestException('Não conseguimos ler o documento. Envie uma fotografia nítida da frente do documento, sem reflexos e com o nome e o número visíveis.');
-    return this.k.register({ name, phone: d.phone, email: d.email, password: d.password, taxId, taxIdVerified: verified, province: d.province ?? null, municipality: d.municipality?.trim() || null, documentAi: small, interests: [...new Set((d.interests ?? []).map((x) => x.trim()).filter(Boolean))], document, idCheckStatus: idc.status, idCheckNote: noteOf(idc) });
+    const out = await this.k.register({ name, phone: d.phone, email: d.email, password: d.password, taxId, taxIdVerified: verified, province: d.province ?? null, municipality: d.municipality?.trim() || null, documentAi: small, interests: [...new Set((d.interests ?? []).map((x) => x.trim()).filter(Boolean))], document, idCheckStatus: idc.status, idCheckNote: noteOf(idc) });
+    // Prova do consentimento (versão, data, IP e navegador) — fica na auditoria da plataforma.
+    await this.audit.record({ actorType: 'SYSTEM', actorId: out.associate.id, action: 'KWANZA_TERMS_ACCEPTED', entity: 'kwanza_associates', entityId: out.associate.id, after: { termsVersion: KW_TERMS_VERSION, userAgent: (ua ?? '').slice(0, 200) }, ip: (fwd ?? '').split(',')[0].trim().slice(0, 64) || null }).catch(() => undefined);
+    return out;
   }
   @Throttle(LOGIN_THROTTLE) @Post('auth/login') @ApiOperation({ summary: 'Entrar (telefone ou email + senha)' })
   async login(@Body() d: LoginDto) {
