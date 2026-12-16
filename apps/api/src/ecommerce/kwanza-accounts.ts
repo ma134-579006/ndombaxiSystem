@@ -215,3 +215,20 @@ export class KwanzaAssociatesAdminController {
   @Post() @ApiOperation({ summary: 'Associar uma pessoa ao LPS Kwanza (senha temporária, muda no 1.º acesso)' })
   create(@Body() d: CreateDto, @CurrentUser() u: JwtPayload) { return this.acc.create(d, u); }
 }
+
+class PlatformMsgDto { @IsString() @MinLength(1) @MaxLength(2000) body!: string; }
+
+/** Super Admin → Mensagens LPS Kwanza: a conversa de cada associado com a plataforma. */
+@ApiTags('super-admin')
+@ApiBearerAuth()
+@Roles(Role.SUPER_ADMIN)
+@Controller('super-admin/kwanza/chats')
+export class KwanzaPlatformChatsController {
+  constructor(private readonly k: KwanzaService) {}
+  @Get() @ApiOperation({ summary: 'Conversas dos associados com o LPS Kwanza' })
+  list() { return this.k.platformChats(); }
+  @Get(':associateId') @ApiOperation({ summary: 'Conversa com um associado (marca como lida)' })
+  thread(@Param('associateId', ParseUUIDPipe) id: string) { return this.k.platformThread(id); }
+  @Post(':associateId') @HttpCode(HttpStatus.OK) @ApiOperation({ summary: 'Responder a um associado' })
+  send(@Param('associateId', ParseUUIDPipe) id: string, @Body() d: PlatformMsgDto) { return this.k.platformSend(id, d.body); }
+}

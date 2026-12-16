@@ -148,6 +148,7 @@ export class KwanzaPublicController {
   @Post('me/notifications/read-all') async notesReadAll(@Headers('authorization') a?: string) { return this.k.markNotifications(await this.k.verify(a), 'all'); }
   @Post('me/notifications/delete') async notesDelete(@Body() d: IdsDto, @Headers('authorization') a?: string) { return this.k.deleteNotifications(await this.k.verify(a), d.ids); }
   @Delete('me/notifications') async notesDeleteAll(@Headers('authorization') a?: string) { return this.k.deleteNotifications(await this.k.verify(a), 'all'); }
+  @Get('me/talkable') async talkable(@Headers('authorization') a?: string) { return this.k.associateTalkable(await this.k.verify(a)); }
   @Get('me/chats') async chats(@Headers('authorization') a?: string) { return this.k.associateChats(await this.k.verify(a)); }
   @Get('me/chats/:companyCode') async chat(@Param('companyCode') c: string, @Headers('authorization') a?: string) { return this.k.associateThread(await this.k.verify(a), c); }
   @Post('me/chats/:companyCode') async send(@Param('companyCode') c: string, @Body() d: MsgDto, @Headers('authorization') a?: string) { return this.k.associateSend(await this.k.verify(a), c, d.body); }

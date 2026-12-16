@@ -1630,3 +1630,6 @@ export interface KwanzaIdentityRow { id: string; name: string; phone: string; co
 
 export interface KwanzaAssociateAdmin { id: string; name: string; phone: string; email: string | null; code: string; taxId: string | null; taxIdVerified: boolean; idCheckStatus: string; status: string; province: string | null; municipality: string | null; address: string | null; bio: string | null; createdAt: string; updatedAt: string; stats: { affiliations: number; published: number; sales: number; commissions: number; openWithdrawals: number } }
 export type KwanzaAssociateEdit = Partial<{ name: string; phone: string; email: string; taxId: string; taxIdVerified: boolean; province: string; municipality: string; address: string; bio: string }>;
+
+export interface KwanzaPlatformChat { associateId: string; name: string; phone: string; code: string; photoUrl: string | null; last: string; at: string; unread: number }
+export interface KwanzaPlatformMsg { id: string; sender: 'ASSOCIATE' | 'PLATFORM' | 'COMPANY'; senderName: string; body: string; createdAt: string }

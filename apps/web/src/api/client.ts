@@ -222,7 +222,7 @@ import type {
   ServiceOrderRow,
   ServicesDashboard,
   KwanzaIdentityRow,
-  KwanzaAssociateAdmin,
+  KwanzaAssociateAdmin, KwanzaPlatformChat, KwanzaPlatformMsg,
   KwanzaAssociateEdit,
 } from './types';
 
@@ -941,6 +941,11 @@ export const api = {
     status: (id: string, status: 'ACTIVE' | 'BLOCKED', reason?: string) => request<KwanzaAssociateAdmin>('POST', `/super-admin/kwanza/associates/${id}/status`, { status, reason }),
     remove: (id: string) => request<{ ok: true }>('DELETE', `/super-admin/kwanza/associates/${id}`),
     create: (d: { name: string; phone: string; email?: string; taxId?: string; province?: string }) => request<{ associate: KwanzaAssociateAdmin; tempPassword: string }>('POST', '/super-admin/kwanza/associates', d),
+  },
+  kwanzaChats: {
+    list: () => request<KwanzaPlatformChat[]>('GET', '/super-admin/kwanza/chats'),
+    thread: (associateId: string) => request<KwanzaPlatformMsg[]>('GET', `/super-admin/kwanza/chats/${associateId}`),
+    send: (associateId: string, body: string) => request<KwanzaPlatformMsg[]>('POST', `/super-admin/kwanza/chats/${associateId}`, { body }),
   },
   kwanzaIdentity: {
     list: (status: string, q?: string) => request<{ rows: KwanzaIdentityRow[]; counts: Record<string, number> }>('GET', `/super-admin/kwanza/identity?status=${encodeURIComponent(status)}${q ? `&q=${encodeURIComponent(q)}` : ''}`),

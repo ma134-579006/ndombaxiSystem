@@ -333,7 +333,7 @@ export function CatStrip({ items, onPick }: { items: Array<{ name: string; n: nu
 }
 
 /** Logótipo ATUAL da empresa (o do painel dela); sem logótipo → foto de um produto da loja. */
-function ShopLogo({ logo, img }: { logo?: string; img: CatalogProduct }) {
+export function ShopLogo({ logo, img }: { logo?: string; img: CatalogProduct }) {
   const [bad, setBad] = useState(false);
   return logo && !bad ? <img className="kv-shop-logo" src={logo} alt="" loading="lazy" decoding="async" onError={() => setBad(true)} /> : <Pic p={img} />;
 }
