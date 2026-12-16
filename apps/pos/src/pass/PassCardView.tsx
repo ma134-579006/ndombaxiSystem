@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { UiIcon } from '../components/UiIcon';
 import QRCode from 'qrcode';
 import './pass.css';
+import { colorOf, initialsOf } from '../components/UserAvatar';
 import { code128Svg } from './code128';
 import { passBarcodeValue } from './passCode';
 import { downloadBlob, initials, passFileName, passPdf, type PassCard } from './passPdf';
@@ -10,6 +11,8 @@ import { downloadBlob, initials, passFileName, passPdf, type PassCard } from './
 export function PassCardFace({ card }: { card: PassCard }) {
   const [qr, setQr] = useState<string | null>(null);
   const [logoOk, setLogoOk] = useState(true);
+  const [photoOk, setPhotoOk] = useState(true);
+  useEffect(() => setPhotoOk(true), [card.photoUrl]);
   useEffect(() => {
     let live = true;
     QRCode.toDataURL(card.code, { errorCorrectionLevel: 'M', margin: 1, scale: 8, color: { dark: '#0f172aff', light: '#ffffffff' } })
@@ -26,10 +29,15 @@ export function PassCardFace({ card }: { card: PassCard }) {
         <div className="pass-card-co">{card.companyName}</div>
         <div className="pass-card-kind">PASS DE FUNCIONÁRIO</div>
       </div>
+      <div className="pass-card-photo" style={card.photoUrl && photoOk ? undefined : { background: colorOf(card.name || card.email || '') }}>
+        {card.photoUrl && photoOk
+          ? <img src={card.photoUrl} alt={`Fotografia de ${card.name}`} onError={() => setPhotoOk(false)} />
+          : <span aria-label={card.name} role="img">{initialsOf(card.name, card.email)}</span>}
+      </div>
       <div className="pass-card-name">{card.name}</div>
       <div className="pass-card-role">{card.role}</div>
       {card.storeName ? <div className="pass-card-store">{card.storeName}</div> : null}
-      <div className="pass-card-qr">{qr ? <img src={qr} alt="QR code do pass" /> : <span style={{ display: 'block', width: '38cqw', height: '38cqw' }} />}</div>
+      <div className="pass-card-qr">{qr ? <img src={qr} alt="QR code do pass" /> : <span style={{ display: 'block', width: '28cqw', height: '28cqw' }} />}</div>
       <div className="pass-card-bar" dangerouslySetInnerHTML={{ __html: bar }} aria-hidden />
       <div className="pass-card-code">{card.code.replace(/(.{5})/g, '$1 ').trim()}</div>
       <span className="pass-card-strip" aria-hidden />
