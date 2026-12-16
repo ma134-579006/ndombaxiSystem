@@ -4,6 +4,7 @@ import './vitrine.css';
 import { I, P, Pic } from '../members/parts';
 import type { CatalogProduct } from '../api/types';
 import { kw, session } from './api';
+import { track } from './ranking';
 
 /* Montra do LPS Kwanza: topo com pesquisa, cartazes, faixa de categorias, lojas e «como funciona».
    Desenho, cores, textos e cartazes do LPS Kwanza. */
@@ -472,6 +473,7 @@ export function useSaved(): [string[], (code: string) => void] {
   const toggle = useCallback((code: string) => {
     const now = readSaved();
     const next = now.includes(code) ? now.filter((x) => x !== code) : [code, ...now].slice(0, 200);
+    if (!now.includes(code)) { const [c, pc] = code.split('::'); if (c && pc) track('SAVE', { companyCode: c, productCode: pc, category: null }); }
     try { localStorage.setItem(SAVED_KEY, JSON.stringify(next)); } catch { /* sem armazenamento */ }
     pushSaved(next);
     window.dispatchEvent(new Event('kwanza:saved'));

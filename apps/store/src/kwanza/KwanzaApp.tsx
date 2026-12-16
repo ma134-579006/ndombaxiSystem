@@ -9,6 +9,7 @@ import { formatDateTime } from '../format';
 import { readFileProgress } from '../transfer';
 import { BRAND, I, KLoader, Mark, P, Pic, kz, useInfinite, useReveal } from '../members/parts';
 import { Search, type SearchState } from '../members/Search';
+import { distanceOf, otherOffers, rankFeed, setNearMe, track, useNearMe, useRankCtx } from './ranking';
 import { Messages, NotesBell } from './Inbox';
 import { PostEditor } from './PostEditor';
 import { AffModal, ShareBar } from './Affiliate';
@@ -183,6 +184,9 @@ export function KwanzaApp() {
   }, [go]);
   const flash = useCallback((t: string) => { const id = Date.now(); setToast({ id, t }); window.setTimeout(() => setToast((x) => (x?.id === id ? null : x)), 2600); }, []);
   const products = useMemo(() => (list ?? []).map(toMP), [list]);
+  // Ordenação estilo Facebook (sinais globais + histórico/GPS só no aparelho); a pesquisa por texto reordena por cima.
+  const rctx = useRankCtx(useLikes());
+  const ranked = useMemo(() => rankFeed(products, rctx), [products, rctx]);
   const cats = useMemo(() => { const m = new Map<string, { n: number; img: MP }>(); for (const p of products) if (p.category) { const c = m.get(p.category); if (c) c.n++; else m.set(p.category, { n: 1, img: p }); } return [...m.entries()].sort((a, b) => b[1].n - a[1].n); }, [products]);
   const catNames = useMemo(() => cats.map(([n]) => n), [cats]);
   const open = useCallback((p: CatalogProduct) => { const [c, pc, a] = p.code.split('::'); go({ n: 'product', c, p: pc, a }); }, [go]);
@@ -210,7 +214,7 @@ export function KwanzaApp() {
     body = list === null ? <KLoader overlay={false} /> : <div className="kk-wrap kv-page"><section className="kv-sec"><SecHead icon={P.heart} title="Guardados" sub={`${mine.length} ${mine.length === 1 ? 'produto' : 'produtos'}`} />{mine.length ? <div className="kk-grid">{mine.map((p) => <div key={p.code}>{card(p)}</div>)}</div> : <div className="kk-empty">Ainda não guardou produtos</div>}</section></div>;
   }
   else if (route.n === 'claims') body = <div className="kk-page"><div className="kk-wrap"><Claims companies={[...new Map((list ?? []).map((l) => [l.companyCode, { code: l.companyCode, name: l.companyName }])).values()]} /></div></div>;
-  else if (route.n === 'search') body = list === null ? <KLoader overlay={false} /> : <div className="kk-page"><div className="kk-wrap"><>{route.s.any?.length && lensThumb ? <div className="kv-lens-head"><img src={lensThumb} alt="Imagem pesquisada" /><span><b>Pesquisa pela imagem</b><small>Produtos parecidos com a tua fotografia</small></span><button type="button" className="kw-btn" onClick={() => { setLensThumb(null); go({ n: 'search', s: { q: '' } }); }}>Limpar</button></div> : null}<Search products={products} state={route.s} card={card} onState={(s) => go({ n: 'search', s })} popularity={POP} group={BY_SHOP} catMenu={false} /></></div></div>;
+  else if (route.n === 'search') body = list === null ? <KLoader overlay={false} /> : <div className="kk-page"><div className="kk-wrap"><>{route.s.any?.length && lensThumb ? <div className="kv-lens-head"><img src={lensThumb} alt="Imagem pesquisada" /><span><b>Pesquisa pela imagem</b><small>Produtos parecidos com a tua fotografia</small></span><button type="button" className="kw-btn" onClick={() => { setLensThumb(null); go({ n: 'search', s: { q: '' } }); }}>Limpar</button></div> : null}<Search products={ranked} state={route.s} card={card} onState={(s) => go({ n: 'search', s })} popularity={POP} group={BY_SHOP} catMenu={false} /></></div></div>;
   else if (route.n === 'shop') body = list === null ? <KLoader overlay={false} /> : <ShopRoute key={route.c} code={route.c} products={products} card={card} go={go} flash={flash} />;
   else if (route.n === 'product') body = <ProductRoute key={`${route.c}/${route.p}/${route.a ?? ''}/${route.q ?? ''}`} route={route} list={list} sess={sess} go={go} flash={flash} card={card} products={products} />;
   else if (PRIVATE.has(route.n) && sess && sess.associate.mustChangePassword) body = <FirstPassword token={sess.token} onDone={(token) => { const s = session.get(); if (s) { const n = { ...s, token, associate: { ...s.associate, mustChangePassword: false } }; session.set(n, !!localStorage.getItem('ndombaxi.kwanza.session')); setSess(n); } flash('Senha definida. Bem-vindo ao LPS Kwanza!'); }} />;
@@ -508,8 +512,13 @@ function Home({ products, cats, own, ads, adGo, go, card, buyer, onType, lens }:
   const promos = useMemo(() => list.filter((p) => off(p.listing) > 0).sort((a, b) => Number(!!b.imageUrl) - Number(!!a.imageUrl)).slice(0, 18), [list]);
   // Montra: primeiro os que têm fotografia (aspeto profissional), depois os mais vendidos.
   const likes = useLikes();
-  const forYou = useMemo(() => (likes.length ? list.filter((p) => p.category && likes.includes(p.category)).slice(0, 18) : []), [list, likes]);
-  const top = useMemo(() => [...list].sort((a, b) => Number(!!b.imageUrl) - Number(!!a.imageUrl) || (b.sold ?? 0) - (a.sold ?? 0)).slice(0, 18), [list]);
+  const ctx = useRankCtx(likes);
+  const ranked = useMemo(() => rankFeed(list, ctx), [list, ctx]);
+  const forYou = useMemo(() => (likes.length ? ranked.filter((p) => p.category && likes.includes(p.category)).slice(0, 18) : []), [ranked, likes]);
+  const top = useMemo(() => ranked.slice(0, 18), [ranked]);
+  const geo = useNearMe();
+  // Perto de si: lojas com localização até 30 km, da mais perto para a mais longe.
+  const near = useMemo(() => (ctx.pos ? ranked.map((p) => ({ p, d: distanceOf(p.listing, ctx) })).filter((x): x is { p: MP; d: number } => x.d !== null && x.d <= 30).sort((a, b) => a.d - b.d).map((x) => x.p).slice(0, 18) : []), [ranked, ctx]);
   const companies = useMemo(() => { const m = new Map<string, { name: string; n: number; img: MP }>(); for (const p of list) { const c = m.get(p.listing.companyCode); if (c) c.n++; else m.set(p.listing.companyCode, { name: p.listing.companyName, n: 1, img: p }); } return [...m.entries()].map(([code, c]) => ({ code, ...c })).sort((a, b) => b.n - a.n); }, [list]);
   const [shown, sentinel] = useInfinite(list.length, 24, list.length);
   useReveal(`${list.length}-${shown}`);
@@ -568,7 +577,13 @@ function Home({ products, cats, own, ads, adGo, go, card, buyer, onType, lens }:
       {products === null ? <Skeleton /> : !list.length ? <div className="kk-empty">Ainda sem produtos no marketplace</div> : (
         <>
           {forYou.length >= 2 ? <section className="kv-sec kw-reveal"><SecHead icon={P.heart} title="Para si" sub={likes.slice(0, 3).join(' · ')} more={() => go({ n: 'search', s: { q: '', cat: forYou[0].category ?? undefined } })} /><KShelf items={forYou} render={(p) => card(p)} /></section> : null}
-          <section className="kv-sec kw-reveal"><SecHead icon={P.star} title="Em destaque" sub="Os mais vendidos" more={all} /><KShelf items={top} render={(p) => card(p, true)} /></section>
+          <section className="kv-sec kw-reveal"><SecHead icon={P.star} title="Em destaque" sub="Mais procurados" more={all} /><KShelf items={top} render={(p) => card(p, true)} /></section>
+          <section className="kv-sec kw-reveal kv-near-sec">
+            <header className="kv-sec-h"><div><h2><I d={P.pin} size={17} />Perto de si</h2>{geo.on && ctx.pos ? <small>{near.length ? `${near.length} produtos até 30 km` : 'Sem lojas até 30 km'}</small> : null}</div>
+              <button type="button" className={`kv-near${geo.on ? ' on' : ''}`} aria-pressed={geo.on} aria-label={geo.on ? 'Desligar a localização' : 'Usar a minha localização'} disabled={geo.busy} onClick={() => setNearMe(!geo.on)}><I d={P.pin} size={15} />{geo.busy ? 'A localizar…' : geo.on ? 'Ligada' : geo.denied ? 'Bloqueada' : 'Ativar'}</button>
+            </header>
+            {near.length ? <KShelf items={near} render={(p) => card(p)} /> : null}
+          </section>
           {mids.length ? <div className="kv-mids">{mids.map((p) => <PosterCard key={p.id} p={p} />)}</div> : null}
           <section className="kv-sec kw-reveal">
             <SecHead icon={P.bolt} title={promos.length >= 4 ? 'Promoções' : 'Escolhas do dia'} sub={promos.length >= 4 ? 'Preços reduzidos pelas lojas' : undefined} more={() => go({ n: 'search', s: promos.length >= 4 ? { q: '', promo: true } : { q: '' } })} />
@@ -615,7 +630,8 @@ function Product({ listing: l, loading, refCode, qty, sess, go, flash, card, pro
   const [busy, setBusy] = useState(false);
   const [more, setMore] = useState(false);
   const viewed = useRef(false);
-  useEffect(() => { if (l && !viewed.current) { viewed.current = true; void kw.view(l.companyCode, l.productCode).catch(() => undefined); } }, [l]);
+  useEffect(() => { if (l && !viewed.current) { viewed.current = true; void kw.view(l.companyCode, l.productCode).catch(() => undefined); track('VIEW', l); } }, [l]);
+  const rctx = useRankCtx(useLikes());
   useEffect(() => {
     if (!sess || !l) { setAff(null); return; }
     kw.affiliations(sess.token).then((r) => { const f = r.find((x) => x.companyCode === l.companyCode && x.productCode === l.productCode) ?? null; setAff(f); setMk(f?.markupPct ? String(f.markupPct) : ''); }).catch(() => setAff(null));
@@ -630,12 +646,14 @@ function Product({ listing: l, loading, refCode, qty, sess, go, flash, card, pro
   const mine = !!sess && assocCode === sess.associate.code;
   // Publicação de OUTRO associado: o associado com sessão vê e compra, mas não a edita (cada um edita só a sua).
   const othersPost = !!post && !!sess && post.associate!.code !== sess.associate.code;
-  const addToCart = (andGo: boolean) => { cart.add(l, qty && qty > 1 ? qty : 1, mine ? null : assocCode ?? null); if (andGo) go({ n: 'cart' }); else flash('Adicionado ao carrinho'); };
+  const addToCart = (andGo: boolean) => { cart.add(l, qty && qty > 1 ? qty : 1, mine ? null : assocCode ?? null); track('CART', l); if (andGo) go({ n: 'cart' }); else flash('Adicionado ao carrinho'); };
   const yt = l.videoUrl ? /(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{6,})/i.exec(l.videoUrl)?.[1] : undefined;
   const pct = aff?.status === 'APPROVED' ? aff.commissionPct : l.commissionPct;
   const link = sess ? shareLink(l.companyCode, l.productCode, sess.associate.code) : '';
   const self = toMP(l).code;
-  const similar = products.filter((p) => p.code !== self && p.category && p.category === l.category).slice(0, 12);
+  // O mesmo produto noutras lojas ou noutros associados (melhor oferta primeiro: perto, avaliada, preço).
+  const offers = otherOffers(products, { code: self, name: l.name }, rctx).slice(0, 12);
+  const similar = products.filter((p) => p.code !== self && p.category && p.category === l.category && !offers.includes(p)).slice(0, 12);
   const fromStore = products.filter((p) => p.code !== self && p.listing.companyCode === l.companyCode && !similar.includes(p)).slice(0, 12);
   const join = async () => {
     if (!sess) { go({ n: 'register' }); return; }
@@ -644,7 +662,7 @@ function Product({ listing: l, loading, refCode, qty, sess, go, flash, card, pro
     catch (e) { flash(e instanceof ApiError ? e.message : 'Não foi possível'); } finally { setBusy(false); }
   };
   const saveMk = async () => { if (!sess) return; try { const r = await kw.markup(sess.token, l.companyCode, l.productCode, mk ? Number(mk) : null); setMk(r.markupPct ? String(r.markupPct) : ''); flash('Preço próprio guardado'); } catch (e) { flash(e instanceof ApiError ? e.message : 'Não foi possível'); } };
-  const copy = async () => { try { await navigator.clipboard.writeText(link); flash('Ligação copiada'); } catch { window.prompt('Copie:', link); } };
+  const copy = async () => { track('SHARE', l); try { await navigator.clipboard.writeText(link); flash('Ligação copiada'); } catch { window.prompt('Copie:', link); } };
   const d = off(l);
   return (
     <div className="kk-page kk-pdp">
@@ -722,6 +740,7 @@ function Product({ listing: l, loading, refCode, qty, sess, go, flash, card, pro
             <button className="kk-more" onClick={() => go({ n: 'shop', c: l.companyCode })}>Ver todos desta loja <I d={P.next} size={14} /></button></div>
         </section>
         <ProductSocial l={l} flash={flash} />
+        {offers.length ? <section className="kk-box"><header className="kk-box-h"><h2>Outras ofertas deste produto</h2><small className="kk-box-n">{offers.length} {offers.length === 1 ? 'oferta' : 'ofertas'}</small></header><div className="kk-grid">{offers.map((p) => <div key={p.code}>{card(p)}</div>)}</div></section> : null}
         {similar.length ? <section className="kk-box"><header className="kk-box-h"><h2>Produtos similares</h2>{l.category ? <button className="kk-more" onClick={() => go({ n: 'search', s: { q: '', cat: l.category! } })}>Ver todos em {l.category} <I d={P.next} size={14} /></button> : null}</header><div className="kk-grid">{similar.map((p) => <div key={p.code}>{card(p)}</div>)}</div></section> : null}
         {fromStore.length ? <section className="kk-box"><header className="kk-box-h"><h2>Mais de {l.companyName}</h2><button className="kk-more" onClick={() => go({ n: 'shop', c: l.companyCode })}>Ver todos desta loja <I d={P.next} size={14} /></button></header><div className="kk-grid">{fromStore.map((p) => <div key={p.code}>{card(p)}</div>)}</div></section> : null}
       </div>

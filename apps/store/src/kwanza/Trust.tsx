@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { ApiError } from '../api/client';
 import { I, P } from '../members/parts';
 import { kw, session, type Complaint, type Listing, type Social } from './api';
+import { track } from './ranking';
 
 /** Identificador anónimo deste navegador (um gosto por dispositivo e produto). */
 function deviceId(): string {
@@ -109,6 +110,7 @@ export function ProductSocial({ l, flash }: { l: Listing; flash(t: string): void
   const react = async (v: 1 | -1) => {
     if (!s || busy) return;
     setBusy(true);
+    if (v === 1 && s.mine !== 1) track('LIKE', l);
     try { setS(await kw.react(l.companyCode, l.productCode, deviceId(), s.mine === v ? 0 : v)); } catch { /* fica como estava */ } finally { setBusy(false); }
   };
   if (!s) return null;

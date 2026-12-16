@@ -180,3 +180,52 @@ export function FreezeDialog({ name, onClose, onDone, associateId }: { associate
     </Modal>
   );
 }
+
+/** Localização da loja: os clientes perto dela veem os seus produtos primeiro no LPS Kwanza. */
+export function StoreLocation() {
+  const [f, setF] = useState<{ lat: string; lng: string; label: string } | null>(null);
+  const [busy, setBusy] = useState<'gps' | 'save' | null>(null); const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    api.kwanza.geo().then((g) => setF(g ? { lat: String(g.lat), lng: String(g.lng), label: g.label } : { lat: '', lng: '', label: '' }))
+      .catch((e) => setErr(e instanceof ApiError ? e.message : 'Falha ao carregar.'));
+  }, []);
+  const here = () => {
+    if (!('geolocation' in navigator)) { setErr('Este aparelho não tem localização.'); return; }
+    setBusy('gps'); setErr(null);
+    navigator.geolocation.getCurrentPosition(
+      (p) => { setF((x) => ({ label: x?.label ?? '', lat: p.coords.latitude.toFixed(6), lng: p.coords.longitude.toFixed(6) })); setBusy(null); },
+      () => { setErr('Localização recusada ou indisponível neste aparelho.'); setBusy(null); },
+      { enableHighAccuracy: true, timeout: 15_000, maximumAge: 0 },
+    );
+  };
+  const num = (v: string) => Number(v.replace(',', '.'));
+  const save = async () => {
+    if (!f) return;
+    const lat = num(f.lat), lng = num(f.lng);
+    if (!f.lat || !f.lng || !Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) { setErr('Latitude entre -90 e 90 e longitude entre -180 e 180.'); return; }
+    setBusy('save'); setErr(null);
+    try { await api.kwanza.saveGeo({ lat, lng, label: f.label.trim() || undefined }); toast.success('Localização da loja guardada'); }
+    catch (e) { setErr(e instanceof ApiError ? e.message : 'Não foi possível guardar.'); } finally { setBusy(null); }
+  };
+  const ok = !!f && Number.isFinite(num(f.lat)) && Number.isFinite(num(f.lng)) && !!f.lat && !!f.lng;
+  return (
+    <div className="vd-card" style={{ padding: 18, maxWidth: 640 }}>
+      <h3 style={{ margin: '0 0 12px', fontSize: 16 }}>Localização da loja</h3>
+      {err ? <div className="vd-err" style={{ marginBottom: 10 }} role="alert">{err}</div> : null}
+      {!f ? <div className="vd-empty">A carregar…</div> : (
+        <div className="kz-form">
+          <label className="vd-f"><span>Morada ou referência</span><input className="vd-in" maxLength={160} value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} /></label>
+          <div className="kz-geo-row">
+            <label className="vd-f"><span>Latitude</span><input className="vd-in" inputMode="decimal" value={f.lat} onChange={(e) => setF({ ...f, lat: e.target.value.replace(/[^\d.,-]/g, '').slice(0, 12) })} /></label>
+            <label className="vd-f"><span>Longitude</span><input className="vd-in" inputMode="decimal" value={f.lng} onChange={(e) => setF({ ...f, lng: e.target.value.replace(/[^\d.,-]/g, '').slice(0, 12) })} /></label>
+          </div>
+          <div className="kz-geo-actions">
+            <button type="button" className="vd-btn outline" disabled={!!busy} onClick={here}>{busy === 'gps' ? 'A localizar…' : 'Usar a localização deste aparelho'}</button>
+            {ok ? <a className="vd-btn outline" href={`https://www.openstreetmap.org/?mlat=${num(f.lat)}&mlon=${num(f.lng)}#map=17/${num(f.lat)}/${num(f.lng)}`} target="_blank" rel="noopener noreferrer">Ver no mapa</a> : null}
+            <button type="button" className="vd-btn" disabled={!!busy} onClick={() => void save()}>{busy === 'save' ? 'A guardar…' : 'Guardar'}</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

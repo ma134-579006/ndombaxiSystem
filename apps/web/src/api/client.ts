@@ -1222,6 +1222,9 @@ export const api = {
     moderateReview: (id: string, dto: { hidden?: boolean; reply?: string }) => request<{ ok: true }>('PATCH', `/ecommerce/kwanza/reviews/${encodeURIComponent(id)}`, dto),
     policy: () => request<{ returnDays: number; text: string | null }>('GET', '/ecommerce/kwanza/policy'),
     savePolicy: (dto: { returnDays: number; text: string | null }) => request<{ returnDays: number; text: string | null }>('PUT', '/ecommerce/kwanza/policy', dto),
+    /** Localização da loja (ordenação «perto de si» no LPS Kwanza). */
+    geo: () => request<{ lat: number; lng: number; label: string } | null>('GET', '/ecommerce/kwanza/geo'),
+    saveGeo: (dto: { lat: number; lng: number; label?: string }) => request<{ lat: number; lng: number; label: string } | null>('PUT', '/ecommerce/kwanza/geo', dto),
     freezes: () => request<{ associateId: string; reason: string; date: string }[]>('GET', '/ecommerce/kwanza/freezes'),
     freeze: (associateId: string, reason: string) => request<{ ok: true }>('POST', `/ecommerce/kwanza/associates/${encodeURIComponent(associateId)}/freeze`, { reason }),
     unfreeze: (associateId: string) => request<{ ok: true }>('POST', `/ecommerce/kwanza/associates/${encodeURIComponent(associateId)}/unfreeze`),

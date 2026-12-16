@@ -1261,3 +1261,31 @@ model InfraProvider {
   @@map("infra_providers")
   @@schema("nexus_public")
 }
+
+/// LPS Kwanza — localização da loja (definida pela empresa no painel): ordena por proximidade.
+model KwanzaCompanyGeo {
+  companyId String   @id @db.Uuid
+  lat       Float
+  lng       Float
+  label     String?
+  updatedAt DateTime @updatedAt
+
+  @@map("kwanza_company_geo")
+  @@schema("nexus_public")
+}
+
+/// LPS Kwanza — interações com os produtos (ver, gostar, guardar, partilhar, carrinho, comprar) para a
+/// ordenação «estilo Facebook». Visitante anónimo (id aleatório do aparelho); sem localização.
+model KwanzaEvent {
+  id          String   @id @default(uuid()) @db.Uuid
+  companyCode String
+  productCode String
+  kind        String
+  visitor     String
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([companyCode, productCode, createdAt])
+  @@map("kwanza_events")
+  @@schema("nexus_public")
+}

@@ -1182,6 +1182,11 @@
 .kz-acts { display: inline-flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
 .kz-form { display: grid; gap: 12px; min-width: min(420px, 80vw); }
 .kz-form .vd-f { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+.kz-stack { display: grid; gap: 16px; }
+.kz-geo-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 12px; }
+.kz-geo-row .vd-f { min-width: 0; }
+.kz-geo-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.kz-geo-actions .vd-btn { white-space: normal; text-align: center; }
 .kz-payto { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; }
 .kz-payto span { font-size: 12px; color: var(--muted); }
 .kz-own { display: grid; gap: 16px; }
