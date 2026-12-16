@@ -10,6 +10,7 @@ import { readFileProgress } from '../transfer';
 import { BRAND, I, KLoader, Mark, P, Pic, kz, useInfinite, useReveal } from '../members/parts';
 import { Search, type SearchState } from '../members/Search';
 import { distanceOf, otherOffers, rankFeed, setNearMe, track, useNearMe, useRankCtx } from './ranking';
+import { ShareDialog, type ShareItem } from './Share';
 import { Messages, NotesBell } from './Inbox';
 import { PostEditor } from './PostEditor';
 import { AffModal, ShareBar } from './Affiliate';
@@ -40,7 +41,7 @@ const com = (l: Listing, pct?: number) => Math.round(l.grossPrice * (pct ?? l.co
 const off = (l: Listing) => (l.listPrice && l.listPrice > l.grossPrice ? Math.round((1 - l.grossPrice / l.listPrice) * 100) : 0);
 
 type Route =
-  | { n: 'home' } | { n: 'search'; s: SearchState } | { n: 'shop'; c: string } | { n: 'product'; c: string; p: string; a?: string; q?: number }
+  | { n: 'home' } | { n: 'search'; s: SearchState } | { n: 'shop'; c: string } | { n: 'shared'; id: string } | { n: 'product'; c: string; p: string; a?: string; q?: number }
   | { n: 'login' } | { n: 'register' } | { n: 'recover' } | { n: 'claims' } | { n: 'cart' } | { n: 'orders' } | { n: 'saved' }
   | { n: 'panel' } | { n: 'sales' } | { n: 'market'; t?: 'mine' } | { n: 'affs' } | { n: 'withdraw' } | { n: 'accounts' } | { n: 'profile' } | { n: 'prefs' } | { n: 'msgs'; c?: string };
 const parse = (h: string): Route => {
@@ -49,6 +50,7 @@ const parse = (h: string): Route => {
     case 'busca': return { n: 'search', s: { q: q.get('q') ?? '', cat: q.get('cat') ?? undefined, promo: q.get('promo') === '1', any: q.get('kw')?.split(',').filter(Boolean) } };
     case 'p': return s[1] && s[2] ? { n: 'product', c: s[1], p: s[2], a: s[3] || undefined, q: Math.min(99, Math.max(0, Number(q.get('q')) || 0)) || undefined } : { n: 'home' };
     case 'loja': return s[1] ? { n: 'shop', c: s[1] } : { n: 'home' };
+    case 's': return s[1] && /^[A-Za-z0-9_-]{6,16}$/.test(s[1]) ? { n: 'shared', id: s[1] } : { n: 'home' };
     case 'reclamacoes': return { n: 'claims' };
     case 'carrinho': return { n: 'cart' }; case 'compras': return { n: 'orders' };
     case 'guardados': return { n: 'saved' };
@@ -65,6 +67,7 @@ const hashOf = (r: Route): string => {
     case 'search': { const q = new URLSearchParams(); if (r.s.q) q.set('q', r.s.q); if (r.s.cat) q.set('cat', r.s.cat); if (r.s.promo) q.set('promo', '1'); if (r.s.any?.length) q.set('kw', r.s.any.join(',')); const x = q.toString(); return `#/busca${x ? `?${x}` : ''}`; }
     case 'product': return `#/p/${encodeURIComponent(r.c)}/${encodeURIComponent(r.p)}${r.a ? `/${encodeURIComponent(r.a)}` : ''}`;
     case 'shop': return `#/loja/${encodeURIComponent(r.c)}`;
+    case 'shared': return `#/s/${encodeURIComponent(r.id)}`;
     case 'claims': return '#/reclamacoes';
     case 'cart': return '#/carrinho'; case 'orders': return '#/compras';
     case 'saved': return '#/guardados';
@@ -215,6 +218,7 @@ export function KwanzaApp() {
   }
   else if (route.n === 'claims') body = <div className="kk-page"><div className="kk-wrap"><Claims companies={[...new Map((list ?? []).map((l) => [l.companyCode, { code: l.companyCode, name: l.companyName }])).values()]} /></div></div>;
   else if (route.n === 'search') body = list === null ? <KLoader overlay={false} /> : <div className="kk-page"><div className="kk-wrap"><>{route.s.any?.length && lensThumb ? <div className="kv-lens-head"><img src={lensThumb} alt="Imagem pesquisada" /><span><b>Pesquisa pela imagem</b><small>Produtos parecidos com a tua fotografia</small></span><button type="button" className="kw-btn" onClick={() => { setLensThumb(null); go({ n: 'search', s: { q: '' } }); }}>Limpar</button></div> : null}<Search products={ranked} state={route.s} card={card} onState={(s) => go({ n: 'search', s })} popularity={POP} group={BY_SHOP} catMenu={false} /></></div></div>;
+  else if (route.n === 'shared') body = list === null ? <KLoader overlay={false} /> : <SharedRoute key={route.id} id={route.id} products={products} card={card} go={go} />;
   else if (route.n === 'shop') body = list === null ? <KLoader overlay={false} /> : <ShopRoute key={route.c} code={route.c} products={products} card={card} go={go} flash={flash} />;
   else if (route.n === 'product') body = <ProductRoute key={`${route.c}/${route.p}/${route.a ?? ''}/${route.q ?? ''}`} route={route} list={list} sess={sess} go={go} flash={flash} card={card} products={products} />;
   else if (PRIVATE.has(route.n) && sess && sess.associate.mustChangePassword) body = <FirstPassword token={sess.token} onDone={(token) => { const s = session.get(); if (s) { const n = { ...s, token, associate: { ...s.associate, mustChangePassword: false } }; session.set(n, !!localStorage.getItem('ndombaxi.kwanza.session')); setSess(n); } flash('Senha definida. Bem-vindo ao LPS Kwanza!'); }} />;
@@ -629,6 +633,7 @@ function Product({ listing: l, loading, refCode, qty, sess, go, flash, card, pro
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [more, setMore] = useState(false);
+  const [sharing, setSharing] = useState<ShareItem[] | null>(null);
   const viewed = useRef(false);
   useEffect(() => { if (l && !viewed.current) { viewed.current = true; void kw.view(l.companyCode, l.productCode).catch(() => undefined); track('VIEW', l); } }, [l]);
   const rctx = useRankCtx(useLikes());
@@ -713,6 +718,7 @@ function Product({ listing: l, loading, refCode, qty, sess, go, flash, card, pro
                 <div className="kk-aff-row"><span>Comissão</span><b>{pct}% · {kz(com(l, pct))}{aff.negotiated ? ' · negociada' : ''}</b></div>
                 <div className="kw-aff-link"><input readOnly value={link} onFocus={(e) => e.currentTarget.select()} aria-label="Ligação de associado" /></div>
                 <ShareBar link={link} text={`${l.name} — ${kz(l.grossPrice)}`} flash={flash} />
+                <button type="button" className="kk-ghost" onClick={() => setSharing([{ companyCode: l.companyCode, productCode: l.productCode, name: l.name, price: l.grossPrice, imageUrl: (l.postImages?.[0] ?? l.imageUrl) || null, companyName: l.companyName, category: l.category }])}><I d={P.share} size={16} /> Partilhar com imagem</button>
                 <div className="kk-aff-acts">
                   <button className="kk-ghost" onClick={() => setEditing(true)}><I d={P.share} size={16} /> {aff.published ? 'Editar publicação' : 'Publicar no marketplace'}</button>
                 </div>
@@ -750,6 +756,7 @@ function Product({ listing: l, loading, refCode, qty, sess, go, flash, card, pro
           <div className="kk-buybtns"><button className="kk-btn-add" onClick={() => addToCart(false)}><I d={P.cart} size={18} /> Adicionar ao carrinho</button><button className="kk-btn-buy" onClick={() => addToCart(true)}>Comprar</button></div>
         </div></div>
       ) : null}
+      {sharing && sess ? <ShareDialog token={sess.token} items={sharing} flash={flash} onClose={() => setSharing(null)} /> : null}
       {editing && aff && sess && !othersPost ? <PostEditor token={sess.token} a={aff} onClose={() => setEditing(false)} onSaved={(m) => { setEditing(false); flash(m); void kw.affiliations(sess.token).then((r) => setAff(r.find((x) => x.companyCode === l.companyCode && x.productCode === l.productCode) ?? null)); }} /> : null}
     </div>
   );
@@ -1033,6 +1040,8 @@ function Recover({ go, flash }: { go(r: Route): void; flash(t: string): void }) 
   const [login, setLogin] = useState(''); const [code, setCode] = useState(''); const [pw, setPw] = useState(''); const [step, setStep] = useState<1 | 2>(1); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
   const [via, setVia] = useState<{ via: string | null; to: string | null } | null>(null);
   const [ask, setAsk] = useState<CodeAsk | null>(null); const [tf, setTf] = useState('');
+  // Por onde recebe o código: email ou WhatsApp do número da conta (se o WhatsApp não estiver ligado, segue por email).
+  const [chan, setChan] = useState<'EMAIL' | 'WHATSAPP'>('EMAIL');
   const confirm = async (resend = false) => {
     setErr(null); setBusy(true);
     try { await kw.recoverConfirm({ login, code, password: pw, twoFaCode: !resend && ask ? tf : undefined, twoFaResend: resend || undefined }); flash('Senha alterada'); go({ n: 'login' }); }
@@ -1043,13 +1052,19 @@ function Recover({ go, flash }: { go(r: Route): void; flash(t: string): void }) 
     e.preventDefault();
     if (step === 2) { await confirm(); return; }
     setErr(null); setBusy(true);
-    try { const r = await kw.recover(login); setVia({ via: r.via, to: r.to }); setStep(2); }
+    try { const r = await kw.recover(login, chan); setVia({ via: r.via, to: r.to }); setStep(2); }
     catch (er) { setErr(er instanceof ApiError ? er.message : 'Não foi possível.'); } finally { setBusy(false); }
   };
   return (
     <AuthCard title="Recuperar a senha">
       <form className="kw-auth-form" onSubmit={(e) => void submit(e)}>
-        <label className="kw-f"><span>Telefone ou email da conta</span><input value={login} onChange={(e) => setLogin(e.target.value)} disabled={step === 2} /></label>
+        <label className="kw-f"><span>Telefone ou email da conta</span><input value={login} onChange={(e) => setLogin(e.target.value)} disabled={step === 2} autoComplete="username" /></label>
+        {step === 1 ? (
+          <fieldset className="kw-chan"><legend>Receber o código por</legend>
+            <label><input type="radio" name="kw-chan" checked={chan === 'EMAIL'} onChange={() => setChan('EMAIL')} /> Email</label>
+            <label><input type="radio" name="kw-chan" checked={chan === 'WHATSAPP'} onChange={() => setChan('WHATSAPP')} /> WhatsApp</label>
+          </fieldset>
+        ) : null}
         {step === 2 ? (
           <>
             <div className="kw-ok" role="status">{via?.to
@@ -1060,7 +1075,7 @@ function Recover({ go, flash }: { go(r: Route): void; flash(t: string): void }) 
             {ask ? <CodeBox ask={ask} code={tf} setCode={setTf} busy={busy} onResend={() => void confirm(true)} onEnter={() => void confirm()} /> : null}
           </>
         ) : null}
-        {step === 2 && !ask ? <ResendCode onResend={async () => { setErr(null); try { const r = await kw.recover(login); setVia({ via: r.via, to: r.to }); } catch (er) { setErr(er instanceof ApiError ? er.message : 'Não foi possível reenviar.'); } }} /> : null}
+        {step === 2 && !ask ? <ResendCode onResend={async () => { setErr(null); try { const r = await kw.recover(login, chan); setVia({ via: r.via, to: r.to }); } catch (er) { setErr(er instanceof ApiError ? er.message : 'Não foi possível reenviar.'); } }} /> : null}
         {err ? <div className="kw-err" role="alert">{err}</div> : null}
         <button className="kw-btn kw-btn-primary kw-block" disabled={busy}>{busy ? 'Um momento…' : step === 1 ? 'Enviar código' : 'Guardar nova senha'}</button>
         <div className="kw-auth-links"><button type="button" className="kw-link" onClick={() => go({ n: 'login' })}>Voltar a entrar</button></div>
@@ -1562,8 +1577,17 @@ function Affs({ token, go, flash }: { token: string; go(r: Route): void; flash(t
   const [editing, setEditing] = useState<Affiliation | null>(null);
   const [f, setF] = useState<'ALL' | 'APPROVED' | 'PENDING' | 'REJECTED'>('ALL');
   const [q, setQ] = useState('');
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [sharing, setSharing] = useState<ShareItem[] | null>(null);
   useEffect(() => { kw.affiliations(token).then(setRows).catch(() => setRows([])); }, [token]);
   if (!rows) return <Loader />;
+  const keyOf = (a: Affiliation) => `${a.companyCode}::${a.productCode}`;
+  const shareable = rows.filter((a) => a.status === 'APPROVED');
+  const allOn = shareable.length > 0 && shareable.every((a) => sel.has(keyOf(a)));
+  const toggle = (a: Affiliation) => setSel((s) => { const n = new Set(s); const k = keyOf(a); if (n.has(k)) n.delete(k); else n.add(k); return n; });
+  const toItem = (a: Affiliation): ShareItem => ({ companyCode: a.companyCode, productCode: a.productCode, name: a.name, price: a.price ?? a.grossPrice, imageUrl: (a.postImages?.[0] ?? a.imageUrl) || null, companyName: a.companyName });
+  // Partilha na ordem da lista (os 4 primeiros escolhidos são os da imagem).
+  const startShare = () => { const items = shareable.filter((a) => sel.has(keyOf(a))).map(toItem); if (items.length) setSharing(items); };
   const count = (st?: string) => rows.filter((a) => !st || a.status === st).length;
   const term = q.trim().toLowerCase();
   const list = rows.filter((a) => (f === 'ALL' || a.status === f) && (!term || `${a.name} ${a.companyName}`.toLowerCase().includes(term)));
@@ -1582,13 +1606,20 @@ function Affs({ token, go, flash }: { token: string; go(r: Route): void; flash(t
         </div>
         <label className="kw-sales-q"><I d={P.search} size={16} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Pesquisar produto ou empresa" aria-label="Pesquisar afiliações" /></label>
       </div>
+      {shareable.length ? (
+        <div className="kw-share-bar">
+          <label className="kw-sel-all"><input type="checkbox" checked={allOn} onChange={() => setSel(allOn ? new Set() : new Set(shareable.map(keyOf)))} /> Selecionar todos ({shareable.length})</label>
+          <button type="button" className="kw-btn kw-btn-primary" disabled={!sel.size} onClick={startShare}><I d={P.share} size={16} /> Partilhar{sel.size ? ` (${sel.size})` : ''}</button>
+        </div>
+      ) : null}
       {!list.length ? (
         <div className="kw-empty"><p>{rows.length ? 'Nenhuma afiliação neste filtro' : 'Ainda não se associou a nenhum produto'}</p>{rows.length ? null : <button className="kw-btn kw-btn-primary" onClick={() => go({ n: 'search', s: { q: '' } })}>Ver mercado</button>}</div>
       ) : (
         <div className="kw-sales-list kw-list">
-          <div className="kw-row kw-row-aff head" aria-hidden="true"><span>Produto</span><span className="r">Preço</span><span className="r">Comissão</span><span className="c">Estado</span><span /></div>
+          <div className="kw-row kw-row-aff sel head" aria-hidden="true"><span /><span>Produto</span><span className="r">Preço</span><span className="r">Comissão</span><span className="c">Estado</span><span /></div>
           {list.map((a) => (
-            <div className="kw-row kw-row-aff" key={a.id}>
+            <div className="kw-row kw-row-aff sel" key={a.id}>
+              <span className="kw-sel">{a.status === 'APPROVED' ? <input type="checkbox" checked={sel.has(keyOf(a))} onChange={() => toggle(a)} aria-label={`Escolher ${a.name} para partilhar`} /> : null}</span>
               <button className="kw-row-prod" onClick={() => go({ n: 'product', c: a.companyCode, p: a.productCode })}>
                 <span className="kw-row-pic">{a.imageUrl ? <img src={a.imageUrl} alt="" /> : null}</span>
                 <span className="kw-row-main"><b>{a.name}</b><small>{a.companyName}{a.markupPct ? ` · preço próprio +${a.markupPct}%` : ''}</small></span>
@@ -1601,6 +1632,7 @@ function Affs({ token, go, flash }: { token: string; go(r: Route): void; flash(t
           ))}
         </div>
       )}
+      {sharing ? <ShareDialog token={token} items={sharing} flash={flash} onClose={() => setSharing(null)} /> : null}
       {editing ? <PostEditor token={token} a={editing} onClose={() => setEditing(null)} onSaved={(m) => { setEditing(null); flash(m); void kw.affiliations(token).then(setRows); }} /> : null}
     </div>
   );
@@ -1888,5 +1920,27 @@ function DealOfDay({ p, left, onOpen, onMore }: { p: MP; left: [string, string, 
         </div>
       </div>
     </section>
+  );
+}
+
+/* ───────────── lista partilhada por um associado (#/s/<id>) ───────────── */
+/** Produtos que um associado partilhou de uma vez: ficam com o código dele (comissão) durante 30 dias. */
+function SharedRoute({ id, products, card, go }: { id: string; products: MP[]; card(p: CatalogProduct): React.ReactNode; go(r: Route): void }) {
+  const [d, setD] = useState<Awaited<ReturnType<typeof kw.share>> | null | undefined>(undefined);
+  useEffect(() => { kw.share(id).then(setD).catch(() => setD(null)); }, [id]);
+  useEffect(() => {
+    if (!d || !/^[A-Za-z0-9]{6}$/.test(d.associateCode)) return;
+    for (const i of d.items) { try { localStorage.setItem(`kw.ref.${i.companyCode}.${i.productCode}`, JSON.stringify({ a: d.associateCode.toUpperCase(), at: Date.now() })); } catch { /* sem armazenamento */ } }
+  }, [d]);
+  if (d === undefined) return <KLoader overlay={false} />;
+  if (!d) return <div className="kk-page"><div className="kk-wrap kk-empty"><p>Ligação indisponível</p><button className="kw-btn kw-btn-primary" onClick={() => go({ n: 'home' })}>Ir para o LPS Kwanza</button></div></div>;
+  const by = new Map(products.map((p) => [`${p.listing.companyCode}::${p.listing.productCode}`, p] as const));
+  // Os produtos da lista pública são os da empresa; a ligação do associado leva o código dele.
+  const list = d.items.map((i) => by.get(`${i.companyCode}::${i.productCode}`)).filter((p): p is MP => !!p);
+  return (
+    <div className="kk-page"><div className="kk-wrap">
+      <header className="kk-shared-h"><div><h1>{list.length} {list.length === 1 ? 'produto' : 'produtos'}</h1>{d.associateName ? <small>Partilhado por {d.associateName}</small> : null}</div></header>
+      {list.length ? <div className="kk-grid">{list.map((p) => <div key={p.code}>{card(p)}</div>)}</div> : <div className="kk-empty">Estes produtos já não estão à venda</div>}
+    </div></div>
   );
 }

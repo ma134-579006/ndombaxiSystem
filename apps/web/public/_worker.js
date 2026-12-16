@@ -20,8 +20,11 @@ const HOP_BY_HOP = ['host', 'connection', 'keep-alive', 'transfer-encoding', 'up
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.pathname !== '/papi' && !url.pathname.startsWith('/papi/')) return env.ASSETS.fetch(request);
-    const path = url.pathname.slice('/papi'.length) || '/';
+    // Ligações partilhadas do LPS Kwanza (/kwanza/s/<id>): a API devolve a página com a imagem do produto
+    // para as redes sociais (Open Graph) e reencaminha para o produto; `x-lps-origin` diz-lhe o domínio.
+    const share = /^\/kwanza\/s\/[A-Za-z0-9_-]{6,16}(\/img)?$/.test(url.pathname);
+    if (!share && url.pathname !== '/papi' && !url.pathname.startsWith('/papi/')) return env.ASSETS.fetch(request);
+    const path = share ? url.pathname : url.pathname.slice('/papi'.length) || '/';
     const method = request.method.toUpperCase();
     // O corpo é lido uma vez para poder repetir no servidor de reserva.
     const body = method === 'GET' || method === 'HEAD' ? undefined : await request.arrayBuffer();
@@ -31,6 +34,7 @@ export default {
     headers.delete('x-forwarded-for');
     const ip = request.headers.get('cf-connecting-ip');
     if (ip) headers.set('x-forwarded-for', ip);
+    if (share) headers.set('x-lps-origin', url.origin);
     let last = null;
     for (let i = 0; i < UPSTREAMS.length; i++) {
       const isLast = i === UPSTREAMS.length - 1;

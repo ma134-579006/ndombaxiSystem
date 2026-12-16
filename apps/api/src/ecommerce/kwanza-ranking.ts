@@ -1,4 +1,6 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Injectable, Post, Put } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Injectable, OnModuleDestroy, OnModuleInit, Post, Put, Req } from '@nestjs/common';
+import { createHash } from 'node:crypto';
+import type { Request } from 'express';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { Type } from 'class-transformer';
@@ -23,13 +25,15 @@ const T = (t: string) => Prisma.raw(`nexus_public.${t}`);
 /** Peso de cada interação na tendência (uma compra vale mais que uma visualização). */
 const KIND_WEIGHT: Record<string, number> = { VIEW: 1, LIKE: 3, SAVE: 3, SHARE: 5, CART: 6, BUY: 10 };
 const KINDS = Object.keys(KIND_WEIGHT);
+/** O aparelho só pode enviar estes; a COMPRA é registada pelo servidor no checkout (não se falsifica). */
+const CLIENT_KINDS = ['VIEW', 'LIKE', 'SAVE', 'SHARE', 'CART'];
 /** Meia-vida da tendência: uma interação de há 3 dias vale metade de uma de hoje. */
 const HALF_LIFE_DAYS = 3;
 
 class EventItem {
   @IsString() @MaxLength(60) c!: string;
   @IsString() @MaxLength(80) p!: string;
-  @IsIn(KINDS) k!: string;
+  @IsIn(CLIENT_KINDS) k!: string;
 }
 class EventsDto {
   @IsString() @Matches(/^[A-Za-z0-9_-]{8,64}$/) visitor!: string;
@@ -50,9 +54,39 @@ export interface KwanzaSignals {
 }
 
 @Injectable()
-export class KwanzaRankingService {
+export class KwanzaRankingService implements OnModuleInit, OnModuleDestroy {
   private cache: { at: number; v: KwanzaSignals } | null = null;
+  /** Cálculo em curso: pedidos simultâneos quando a cache expira esperam pelo mesmo (não repetem as agregações). */
+  private computing: Promise<KwanzaSignals> | null = null;
+  private purgeTimer: NodeJS.Timeout | null = null;
   constructor(private readonly prisma: PrismaService) {}
+
+  /** Limpeza diária dos eventos com mais de 30 dias (agendada, não ao acaso). */
+  onModuleInit() {
+    const purge = () => void this.prisma.$executeRaw(Prisma.sql`DELETE FROM ${T('kwanza_events')} WHERE "createdAt" < now() - interval '30 days'`).catch(() => undefined);
+    this.purgeTimer = setInterval(purge, 6 * 3600_000);
+    this.purgeTimer.unref?.();
+  }
+  onModuleDestroy() { if (this.purgeTimer) clearInterval(this.purgeTimer); }
+
+  /**
+   * Identidade anónima para a deduplicação: o endereço IP (resumido, nunca guardado em claro).
+   * O identificador enviado pelo aparelho não conta — mudá-lo não volta a contar a mesma interação.
+   */
+  static who(ip: string | undefined, visitor: string): string {
+    const src = (ip ?? '').split(',')[0].trim() || visitor;
+    return createHash('sha256').update(`kw-evt:${src}`).digest('base64url').slice(0, 22);
+  }
+
+  /** Compra registada pelo servidor (checkout do LPS Kwanza): é o sinal mais forte e não vem do aparelho. */
+  async recordPurchase(companyCode: string, productCodes: string[], buyer: string) {
+    const v = createHash('sha256').update(`kw-buy:${buyer}`).digest('base64url').slice(0, 22);
+    const rows = [...new Set(productCodes)].slice(0, 50);
+    if (!rows.length) return;
+    await this.prisma.$executeRaw(Prisma.sql`
+      INSERT INTO ${T('kwanza_events')} (id, "companyCode", "productCode", kind, visitor, "createdAt")
+      VALUES ${Prisma.join(rows.map((p) => Prisma.sql`(gen_random_uuid(), ${companyCode}, ${p}, 'BUY', ${v}, now())`))}`).catch(() => undefined);
+  }
 
   /** Regista interações (no máximo 50 de uma vez; repetidas do mesmo visitante no mesmo minuto não contam). */
   async record(visitor: string, items: Array<{ c: string; p: string; k: string }>) {
@@ -61,19 +95,25 @@ export class KwanzaRankingService {
     if (!rows.length) return { ok: true as const, n: 0 };
     const values = Prisma.join(rows.map((i) => Prisma.sql`(gen_random_uuid(), ${i.c}, ${i.p}, ${i.k}, ${visitor}, now())`));
     // Anti-abuso: o mesmo visitante, produto e tipo só conta uma vez por minuto.
+    // Só produtos que existem e estão à venda no marketplace (códigos inventados não entram).
     const n = await this.prisma.$executeRaw(Prisma.sql`
       INSERT INTO ${T('kwanza_events')} (id, "companyCode", "productCode", kind, visitor, "createdAt")
       SELECT v.* FROM (VALUES ${values}) AS v(id, "companyCode", "productCode", kind, visitor, "createdAt")
-      WHERE NOT EXISTS (SELECT 1 FROM ${T('kwanza_events')} e WHERE e.visitor = v.visitor AND e."companyCode" = v."companyCode"
+      WHERE EXISTS (SELECT 1 FROM ${T('kwanza_listings')} l WHERE l."companyCode" = v."companyCode" AND l."productCode" = v."productCode" AND l.active = TRUE)
+        AND NOT EXISTS (SELECT 1 FROM ${T('kwanza_events')} e WHERE e.visitor = v.visitor AND e."companyCode" = v."companyCode"
         AND e."productCode" = v."productCode" AND e.kind = v.kind AND e."createdAt" > now() - interval '1 minute')`);
-    // Limpeza: só interessam os últimos 30 dias.
-    if (Math.random() < 0.01) await this.prisma.$executeRaw(Prisma.sql`DELETE FROM ${T('kwanza_events')} WHERE "createdAt" < now() - interval '30 days'`).catch(() => undefined);
     return { ok: true as const, n };
   }
 
   /** Sinais globais de todos os produtos (60 s em memória). */
   async signals(): Promise<KwanzaSignals> {
     if (this.cache && Date.now() - this.cache.at < 60_000) return this.cache.v;
+    if (this.computing) return this.computing;
+    this.computing = this.compute().finally(() => { this.computing = null; });
+    return this.computing;
+  }
+
+  private async compute(): Promise<KwanzaSignals> {
     const w = Prisma.raw(`CASE kind ${KINDS.map((k) => `WHEN '${k}' THEN ${KIND_WEIGHT[k]}`).join(' ')} ELSE 0 END`);
     const lambda = Math.LN2 / (HALF_LIFE_DAYS * 86400);
     const [trend, reacts, reviews, geo] = await Promise.all([
@@ -121,7 +161,7 @@ export class KwanzaRankingPublicController {
   constructor(private readonly r: KwanzaRankingService) {}
   @Throttle({ default: { limit: 60, ttl: 60_000 } }) @Post('events') @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Interações com produtos (ver, gostar, guardar, partilhar, carrinho, comprar)' })
-  events(@Body() d: EventsDto) { return this.r.record(d.visitor, d.items); }
+  events(@Body() d: EventsDto, @Req() req: Request) { return this.r.record(KwanzaRankingService.who(req.ip ?? req.socket?.remoteAddress, d.visitor), d.items); }
   @Get('signals') @ApiOperation({ summary: 'Sinais globais para ordenar os produtos (tendência, gostos, avaliações, localização das lojas)' })
   signals() { return this.r.signals(); }
 }

@@ -74,8 +74,11 @@ const affSubs = new Set<() => void>();
 /** Regista uma interação com um produto (estatística global + afinidade pessoal no aparelho). */
 export function track(kind: Kind, l: Pick<Listing, 'companyCode' | 'productCode' | 'category'>) {
   if (!l?.companyCode || !l.productCode) return;
-  queue.push({ c: l.companyCode.slice(0, 60), p: l.productCode.slice(0, 80), k: kind });
-  if (queue.length >= 20) flush(); else if (timer === null) timer = window.setTimeout(flush, 8000);
+  // A compra é registada pelo servidor no checkout (não se aceita do aparelho); aqui conta só para a afinidade local.
+  if (kind !== 'BUY') {
+    queue.push({ c: l.companyCode.slice(0, 60), p: l.productCode.slice(0, 80), k: kind });
+    if (queue.length >= 20) flush(); else if (timer === null) timer = window.setTimeout(flush, 8000);
+  }
   aff = decay(aff);
   const w = AFF_W[kind];
   if (l.category) aff.cat[l.category] = (aff.cat[l.category] ?? 0) + w;

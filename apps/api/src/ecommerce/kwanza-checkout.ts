@@ -1,3 +1,4 @@
+import { KwanzaRankingService } from './kwanza-ranking';
 import { BadRequestException, Body, Controller, Get, Injectable, NotFoundException, Param, Post, Query } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
@@ -62,6 +63,7 @@ export class KwanzaCheckoutService {
     private readonly kwanza: KwanzaService,
     private readonly orders: OrdersService,
     private readonly notes: AdminNotificationsService,
+    private readonly ranking: KwanzaRankingService,
   ) {}
 
   private async company(code: string) {
@@ -100,6 +102,8 @@ export class KwanzaCheckoutService {
     } as unknown as CheckoutDto;
     const r = await this.storefront.checkout(c.schemaName, dto, null, markups);
     if (assoc) await this.kwanza.attribute({ companyId: c.id, schema: c.schemaName }, c.code, r.id, assoc, null, markups).catch(() => undefined);
+    // Sinal de compra para a ordenação (registado aqui, no servidor — o aparelho não o pode falsificar).
+    void this.ranking.recordPurchase(c.code, codes, phone.slice(-9));
     const token = randomBytes(18).toString('base64url');
     const associate = assoc ? await this.prisma.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM ${T('kwanza_associates')} WHERE code = ${assoc}`) : [];
     await this.prisma.$executeRaw(Prisma.sql`

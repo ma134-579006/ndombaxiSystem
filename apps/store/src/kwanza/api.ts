@@ -133,10 +133,17 @@ export const kw = {
   markupMany: (t: string, items: { companyCode: string; productCode: string }[], markupPct: number) =>
     request<{ ok: number; capped: number; blocked: number; skipped: number }>('POST', '/kwanza/me/affiliations/markup', { items, markupPct }, t),
   unaffiliate: (t: string, companyCode: string, productCode: string) => request<{ ok: true }>('DELETE', `/kwanza/me/affiliations/${e(companyCode)}/${e(productCode)}`, undefined, t),
+  /** Partilha de um, vários ou todos os produtos: ligação curta com a imagem dos produtos nas redes. */
+  createShare: (t: string, items: { companyCode: string; productCode: string }[], image?: string) =>
+    request<{ id: string; path: string; count: number }>('POST', '/kwanza/me/shares', { items, image }, t),
+  share: (id: string) => request<{ id: string; associateCode: string; associateName: string | null; items: { companyCode: string; productCode: string }[] }>('GET', `/kwanza/shares/${e(id)}`),
 };
 
 
 /** Ligação do associado: abre o produto NO LPS KWANZA (a compra faz-se lá) com o código dele. */
+/** Ligação curta de uma partilha (pré-visualização com a imagem dos produtos nas redes sociais). */
+export const shortShareLink = (path: string) => `${PUBLIC_ORIGIN}${path}`;
+
 export const shareLink = (companyCode: string, productCode: string, ref: string) =>
   `${PUBLIC_ORIGIN}/kwanza#/p/${e(companyCode)}/${e(productCode)}/${ref}`;
 

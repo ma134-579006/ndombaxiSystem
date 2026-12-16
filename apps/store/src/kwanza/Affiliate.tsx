@@ -19,30 +19,45 @@ const NET = {
   ig: 'M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM17.5 6.5h.01',
   tg: 'M21 4L3 11l6 2 2 6 3-4 5 4 2-15zM9 13l9-6',
   link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
+  x: 'M4 4l16 16M20 4L4 20',
+  status: 'M12 3a9 9 0 1 0 9 9M12 3a9 9 0 0 1 6.4 2.6M21 12a9 9 0 0 0-1-4.1M9 12l2 2 4-4',
+  img: 'M4 5h16v14H4zM4 15l4-4 4 4 3-3 5 5M15.5 9.5h.01',
 };
 
-async function copyText(t: string): Promise<boolean> {
+export async function copyText(t: string): Promise<boolean> {
   try { await navigator.clipboard.writeText(t); return true; } catch { window.prompt('Copie:', t); return false; }
 }
 
 /** Partilhar a ligação do associado: copiar, WhatsApp, Facebook, Instagram, Telegram e o menu do telemóvel. */
-export function ShareBar({ link, text, flash }: { link: string; text: string; flash(t: string): void }) {
+export function ShareBar({ link, text, flash, image, onShare }: { link: string; text: string; flash(t: string): void; image?: Blob | null; onShare?(net: string): void }) {
   const msg = `${text}\n${link}`;
   const native = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+  // Imagem da partilha como ficheiro (Estado do WhatsApp, Instagram, Facebook): só onde o telemóvel o aceita.
+  const file = image ? new File([image], 'lps-kwanza.jpg', { type: 'image/jpeg' }) : null;
+  const canFile = !!file && native && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] });
+  const shareImage = async () => {
+    onShare?.('IMAGE');
+    if (canFile && file) { try { await navigator.share({ files: [file], text: msg }); return; } catch { /* cancelado */ } }
+    if (image) { const u = URL.createObjectURL(image); const a = document.createElement('a'); a.href = u; a.download = 'lps-kwanza.jpg'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 30_000); await copyText(msg); flash('Imagem descarregada e texto copiado — publique no Estado'); }
+  };
   const insta = async () => {
     // O Instagram não aceita ligações por endereço: usa-se o menu de partilha do telemóvel
     // ou copia-se a ligação para colar na história/bio/mensagem.
+    onShare?.('IG');
+    if (canFile && file) { try { await navigator.share({ files: [file], text: msg }); return; } catch { /* cancelado */ } }
     if (native) { try { await navigator.share({ title: text, text, url: link }); return; } catch { /* cancelado */ } }
     await copyText(link); flash('Ligação copiada — cole no Instagram');
     window.open('https://www.instagram.com/', '_blank', 'noopener');
   };
   return (
     <div className="kk-share" role="group" aria-label="Partilhar">
-      <button type="button" className="kk-sh kk-sh-link" onClick={async () => { await copyText(link); flash('Link copiado'); }}><I d={NET.link} size={17} /><span>Copiar link</span></button>
-      <a className="kk-sh kk-sh-wa" href={`https://wa.me/?text=${encodeURIComponent(msg)}`} target="_blank" rel="noopener noreferrer"><I d={NET.wa} size={17} /><span>WhatsApp</span></a>
-      <a className="kk-sh kk-sh-fb" href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(link)}&quote=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer"><I d={NET.fb} size={17} /><span>Facebook</span></a>
+      <a className="kk-sh kk-sh-wa" onClick={() => onShare?.('WA')} href={`https://wa.me/?text=${encodeURIComponent(msg)}`} target="_blank" rel="noopener noreferrer"><I d={NET.wa} size={17} /><span>WhatsApp</span></a>
+      {image ? <button type="button" className="kk-sh kk-sh-st" onClick={() => void shareImage()}><I d={NET.status} size={17} /><span>{canFile ? 'Estado / imagem' : 'Imagem p/ Estado'}</span></button> : null}
+      <a className="kk-sh kk-sh-fb" onClick={() => onShare?.('FB')} href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(link)}&quote=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer"><I d={NET.fb} size={17} /><span>Facebook</span></a>
       <button type="button" className="kk-sh kk-sh-ig" onClick={() => void insta()}><I d={NET.ig} size={17} /><span>Instagram</span></button>
-      <a className="kk-sh kk-sh-tg" href={`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer"><I d={NET.tg} size={17} /><span>Telegram</span></a>
+      <a className="kk-sh kk-sh-tg" onClick={() => onShare?.('TG')} href={`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer"><I d={NET.tg} size={17} /><span>Telegram</span></a>
+      <a className="kk-sh kk-sh-x" onClick={() => onShare?.('X')} href={`https://twitter.com/intent/tweet?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text.split('\n')[0])}`} target="_blank" rel="noopener noreferrer"><I d={NET.x} size={17} /><span>X</span></a>
+      <button type="button" className="kk-sh kk-sh-link" onClick={async () => { onShare?.('LINK'); await copyText(msg); flash('Texto e ligação copiados'); }}><I d={NET.link} size={17} /><span>Copiar</span></button>
       {native ? <button type="button" className="kk-sh kk-sh-more" onClick={() => void navigator.share({ title: text, text, url: link }).catch(() => undefined)}><I d={P.share} size={17} /><span>Mais</span></button> : null}
     </div>
   );
