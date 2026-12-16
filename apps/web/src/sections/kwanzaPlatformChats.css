@@ -1,0 +1,40 @@
+/* Super Admin → Mensagens LPS Kwanza: lista + conversa; em ecrã estreito uma de cada vez (sem scroll lateral). */
+.kpc { display: grid; grid-template-columns: minmax(240px, 340px) minmax(0, 1fr); gap: 0; height: min(78vh, 760px); min-height: 420px; border: 1px solid var(--border, #e5e7eb); border-radius: 14px; overflow: hidden; background: var(--surface, #fff); }
+.kpc-list { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px solid var(--border, #e5e7eb); overflow-y: auto; overflow-x: hidden; }
+.kpc-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 14px 8px; }
+.kpc-h h3 { margin: 0; font-size: 16px; }
+.kpc-n:not(:empty) { min-width: 22px; height: 22px; padding: 0 7px; border-radius: 999px; background: #dc2626; color: #fff; font-size: 12px; font-weight: 700; display: inline-grid; place-items: center; }
+.kpc-q { margin: 0 12px 8px; height: 38px; padding: 0 12px; border: 1px solid var(--border, #e5e7eb); border-radius: 10px; background: var(--surface-2, #f8fafc); color: inherit; font: inherit; min-width: 0; }
+.kpc-empty { padding: 18px 14px; color: var(--muted, #6b7280); font-size: 14px; }
+.kpc-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 0; border-top: 1px solid var(--border, #eef0f4); background: none; color: inherit; text-align: left; cursor: pointer; }
+.kpc-item:hover { background: var(--surface-2, #f8fafc); }
+.kpc-item.on { background: color-mix(in srgb, var(--accent, #2563eb) 10%, transparent); }
+.kpc-item > span:nth-child(2) { display: grid; min-width: 0; }
+.kpc-item b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kpc-item small { font-size: 12.5px; color: var(--muted, #6b7280); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kpc-meta { display: grid; justify-items: end; gap: 4px; }
+.kpc-meta em { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--accent, #2563eb); color: #fff; font-size: 11.5px; font-style: normal; font-weight: 700; display: grid; place-items: center; }
+.kpc-av { width: 38px; height: 38px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: linear-gradient(135deg, #0b2a6f, #1a24c4); color: #fff; font-style: normal; font-weight: 700; flex: none; }
+.kpc-av img { width: 100%; height: 100%; object-fit: cover; }
+.kpc-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.kpc-main header { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--border, #e5e7eb); }
+.kpc-main header > div { display: grid; min-width: 0; }
+.kpc-main header b { overflow-wrap: anywhere; }
+.kpc-main header small { color: var(--muted, #6b7280); font-size: 12.5px; overflow-wrap: anywhere; }
+.kpc-back { display: none; width: 34px; height: 34px; border: 0; border-radius: 50%; background: var(--surface-2, #f1f5f9); color: inherit; font-size: 22px; line-height: 1; cursor: pointer; flex: none; }
+.kpc-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+.kpc-m { align-self: flex-start; max-width: min(78%, 560px); display: grid; gap: 3px; padding: 8px 12px; border-radius: 14px 14px 14px 4px; background: var(--surface-2, #f1f5f9); overflow-wrap: anywhere; }
+.kpc-m.me { align-self: flex-end; border-radius: 14px 14px 4px 14px; background: var(--accent, #2563eb); color: #fff; }
+.kpc-m small { font-size: 11px; opacity: .75; }
+.kpc-comp { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--border, #e5e7eb); }
+.kpc-comp input { flex: 1; min-width: 0; height: 42px; padding: 0 14px; border: 1px solid var(--border, #e5e7eb); border-radius: 21px; background: var(--surface-2, #f8fafc); color: inherit; font: inherit; }
+.kpc-comp .btn { flex: none; }
+.kpc-none { flex: 1; display: grid; place-items: center; color: var(--muted, #9ca3af); }
+.kpc-none svg { width: 44px; height: 44px; }
+@media (max-width: 720px) {
+  .kpc { grid-template-columns: minmax(0, 1fr); height: min(80dvh, 760px); }
+  .kpc-list { border-right: 0; }
+  .kpc.has .kpc-list { display: none; }
+  .kpc:not(.has) .kpc-main { display: none; }
+  .kpc-back { display: grid; place-items: center; }
+}

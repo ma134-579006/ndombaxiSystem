@@ -43,8 +43,10 @@ export interface Dashboard {
 }
 export interface PayoutAccount { id: string; method: string; bank: string | null; holder: string; details: string; createdAt: string }
 export interface KNote { id: string; kind: string; title: string; body: string | null; link: string | null; read: boolean; createdAt: string }
-export interface KChat { companyCode: string; companyName: string; last: string; at: string; unread: number }
-export interface KMsg { id: string; sender: 'ASSOCIATE' | 'COMPANY'; senderName: string; body: string; createdAt: string }
+export interface KChat { companyCode: string; companyName: string; last: string; at: string; unread: number; canSend?: boolean; platform?: boolean }
+/** Código da conversa com o LPS Kwanza (Super Admin). */
+export const KW_PLATFORM_CODE = 'lps-kwanza';
+export interface KMsg { id: string; sender: 'ASSOCIATE' | 'COMPANY' | 'PLATFORM'; senderName: string; body: string; createdAt: string }
 type Session = { token: string; associate: Associate };
 
 const KEY = 'ndombaxi.kwanza.session';
@@ -107,6 +109,7 @@ export const kw = {
   notesDelete: (t: string, ids: string[]) => request<{ ok: true }>('POST', '/kwanza/me/notifications/delete', { ids }, t),
   notesDeleteAll: (t: string) => request<{ ok: true }>('DELETE', '/kwanza/me/notifications', undefined, t),
   chats: (t: string) => request<KChat[]>('GET', '/kwanza/me/chats', undefined, t),
+  talkable: (t: string) => request<string[]>('GET', '/kwanza/me/talkable', undefined, t),
   chat: (t: string, c: string) => request<KMsg[]>('GET', `/kwanza/me/chats/${e(c)}`, undefined, t),
   send: (t: string, c: string, body: string) => request<KMsg[]>('POST', `/kwanza/me/chats/${e(c)}`, { body }, t),
   listing: (c: string, p: string, a?: string) => request<Listing>('GET', `/kwanza/listing/${e(c)}/${e(p)}${a ? `?a=${e(a)}` : ''}`),

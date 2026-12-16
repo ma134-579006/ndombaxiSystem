@@ -17,8 +17,8 @@ import { Claims, ProductSocial } from './Trust';
 import { HelpBot } from './Help';
 import { CodeBox, TwoFaCard, askLen, codeAsk, leftText, useNow, type CodeAsk } from './Security';
 import { CartDrawer, Checkout, ORDER_LABEL, Orders, cart, useCart } from './Shop';
-import { askTutorialFocus, AdStage, CatStrip, HeroSearch, HowItWorks, KwLogo, LensButton, type LensResult, PHOTOS, PassField, SaveButton, Skeleton, useSaved, PageTools, PosterCard, SecHead, Shops, ThemeButton, useTheme, type HeroSlide, type Poster, syncSaved, writeLikes, readLikes, useLikes } from './Vitrine';
-import { banners as loadBanners, platformAds as loadPlatformAds, KW_PROVINCES, kw, type PlatformAd, session, shareLink, type Affiliation, type Associate, type Dashboard, type KBanner, type Listing, type PayoutAccount } from './api';
+import { askTutorialFocus, AdStage, CatStrip, HeroSearch, HowItWorks, KwLogo, LensButton, type LensResult, PHOTOS, PassField, SaveButton, Skeleton, useSaved, PageTools, PosterCard, SecHead, ShopLogo, Shops, ThemeButton, useTheme, type HeroSlide, type Poster, syncSaved, writeLikes, readLikes, useLikes } from './Vitrine';
+import { banners as loadBanners, platformAds as loadPlatformAds, KW_PLATFORM_CODE, KW_PROVINCES, kw, type PlatformAd, session, shareLink, type Affiliation, type Associate, type Dashboard, type KBanner, type Listing, type PayoutAccount } from './api';
 import { KW_TERMS_VERSION, TermsCheck, TermsDialog, useTerms } from './Terms';
 import { useAuthFit } from '../authFit';
 
@@ -1124,7 +1124,8 @@ function Area({ route, mine, chat, go, token, me, flash, products, ads }: { rout
 function MsgsRoute({ token, chat, go }: { token: string; chat?: string; go(r: Route): void }) {
   const [affs, setAffs] = useState<Affiliation[]>([]);
   useEffect(() => { kw.affiliations(token).then(setAffs).catch(() => undefined); }, [token]);
-  const companies = useMemo(() => [...new Map(affs.map((a) => [a.companyCode, { code: a.companyCode, name: a.companyName }])).values()], [affs]);
+  // Só as empresas a que está associado (aprovado): com as outras fala pelo LPS Kwanza.
+  const companies = useMemo(() => [...new Map(affs.filter((a) => a.status === 'APPROVED').map((a) => [a.companyCode, { code: a.companyCode, name: a.companyName }])).values()], [affs]);
   return <Messages token={token} company={chat} companies={companies} go={(c) => go({ n: 'msgs', c })} />;
 }
 
@@ -1270,7 +1271,16 @@ function Market({ products, go, banner, token, me, flash, mine }: { products: MP
   const term = q.trim().toLowerCase();
   // Cada produto da empresa uma vez (sem as publicações repetidas dos associados).
   const base = useMemo(() => { const m = new Map<string, MP>(); for (const p of products) { const k = `${p.listing.companyCode}::${p.listing.productCode}`; if (!m.has(k) || !p.listing.associate) m.set(k, p); } return [...m.values()]; }, [products]);
-  const shops = useMemo(() => [...new Map(base.map((p) => [p.listing.companyCode, p.listing.companyName])).entries()], [base]);
+  // Empresas do marketplace (logótipo, nº de produtos e quantos já são meus) para escolher com um toque.
+  const [talk, setTalk] = useState<string[]>([]);
+  useEffect(() => { kw.talkable(token).then(setTalk).catch(() => undefined); }, [token, affs]);
+  const coList = useMemo(() => {
+    const m = new Map<string, { code: string; name: string; n: number; img: MP; mine: number }>();
+    for (const p of base) { const k = p.listing.companyCode; const c = m.get(k); if (c) c.n++; else m.set(k, { code: k, name: p.listing.companyName, n: 1, img: p, mine: 0 }); }
+    for (const a of affs ?? []) { const c = m.get(a.companyCode); if (c && a.status === 'APPROVED') c.mine++; }
+    return [...m.values()].sort((x, y) => y.mine - x.mine || y.n - x.n || x.name.localeCompare(y.name));
+  }, [base, affs]);
+  const co = coList.find((c) => c.code === shop) ?? null;
   const rows = base.filter((p) => (!shop || p.listing.companyCode === shop) && (!mine || affOf(p)) && (!term || `${p.name} ${p.listing.companyName} ${p.category ?? ''}`.toLowerCase().includes(term)));
   const [shown, sentinel] = useInfinite(rows.length, 24, `${rows.length}-${term}-${mine}`);
   const keyOf = (p: MP) => `${p.listing.companyCode}::${p.listing.productCode}`;
@@ -1344,8 +1354,28 @@ function Market({ products, go, banner, token, me, flash, mine }: { products: MP
         <button className="kk-ob blue" onClick={() => go({ n: 'withdraw' })}>Transações (Saques)</button>
       </div>
       <label className="kk-input"><I d={P.search} size={16} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar produto" aria-label="Buscar produto" /></label>
+      <div className="kv-coz" role="tablist" aria-label="Empresas">
+        <button type="button" role="tab" aria-selected={!shop} className={`kv-co${!shop ? ' on' : ''}`} onClick={() => setShop('')}>
+          <span className="kv-co-logo all"><I d={P.grid} size={20} /></span><b>Todas</b><small>{base.length} {base.length === 1 ? 'produto' : 'produtos'}</small>
+        </button>
+        {coList.map((c) => (
+          <button key={c.code} type="button" role="tab" aria-selected={shop === c.code} className={`kv-co${shop === c.code ? ' on' : ''}`} onClick={() => setShop(shop === c.code ? '' : c.code)}>
+            <span className="kv-co-logo"><ShopLogo logo={`${API_URL}/kwanza/media/c/${encodeURIComponent(c.code)}`} img={c.img} /></span>
+            <b>{c.name}</b><small>{c.n} {c.n === 1 ? 'produto' : 'produtos'}</small>
+            {c.mine ? <i className="kv-co-ok"><I d={P.check} size={11} />{c.mine}</i> : null}
+          </button>
+        ))}
+      </div>
+      {co ? (
+        <div className="kv-co-head">
+          <span className="kv-co-logo"><ShopLogo logo={`${API_URL}/kwanza/media/c/${encodeURIComponent(co.code)}`} img={co.img} /></span>
+          <div><b>{co.name}</b><small>{co.n} {co.n === 1 ? 'produto' : 'produtos'}{co.mine ? ` · associado(a) a ${co.mine}` : ''}</small></div>
+          {talk.includes(co.code)
+            ? <button type="button" className="kk-ob blue" onClick={() => go({ n: 'msgs', c: co.code })}><I d={P.chat} size={15} /> Mensagem</button>
+            : <button type="button" className="kk-ob" onClick={() => go({ n: 'msgs', c: KW_PLATFORM_CODE })}><I d={P.chat} size={15} /> Falar com o LPS Kwanza</button>}
+        </div>
+      ) : null}
       <div className="kv-bulk">
-        <select value={shop} onChange={(e) => setShop(e.target.value)} aria-label="Loja"><option value="">Todas as lojas</option>{shops.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>
         <label className="kv-all"><input type="checkbox" checked={allOn} disabled={!free.length || busy} onChange={toggleAll} /> Selecionar todos ({free.length})</label>
       </div>
       <h2 className="kk-sub"><I d={P.star} size={20} /> {mine ? 'Produtos a que estou associado(a)' : 'Produtos'}</h2>

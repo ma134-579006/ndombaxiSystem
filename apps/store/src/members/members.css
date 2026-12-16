@@ -1247,3 +1247,11 @@
   .kv-auth-act > * + * { margin-left: 8px; }
   .kw-as-art img { top: 0; left: 0; }
 }
+
+/* LPS Kwanza (Super Admin) fixo no topo das conversas; empresa sem associação: escrita bloqueada. */
+.kw-chatbox-av-k { background: linear-gradient(135deg, #0b2a6f, #1a24c4); color: #f5b301; }
+.kw-chatbox-tag { margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: #fff4d6; color: #8a5a00; font-size: 10.5px; font-style: normal; font-weight: 700; vertical-align: middle; }
+.kw-chatbox-lock { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 10px 12px; border-top: 1px solid #eee; background: #f7f9fc; }
+.kw-chatbox-lock span { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; color: #4a5470; overflow-wrap: anywhere; }
+.kw-chatbox-lock .kw-btn { flex: none; max-width: 100%; white-space: normal; }
+.kk-dark .kw-chatbox-lock { background: #121a33; border-color: #2b3655; } .kk-dark .kw-chatbox-lock span { color: #c9d2e8; }

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { formatDateTime } from '../format';
 import { I, P } from '../members/parts';
-import { kw, type KChat, type KMsg, type KNote } from './api';
+import { KW_PLATFORM_CODE, kw, type KChat, type KMsg, type KNote } from './api';
 
 /** Sino do associado: avisos de vendas, aprovações, saques e mensagens das empresas. */
 export function NotesBell({ token, onUnread }: { token: string; onUnread?(n: number): void }) {
@@ -103,7 +103,7 @@ export function Messages({ token, company, companies, go }: { token: string; com
   }, [company, token, loadChats]);
   useEffect(() => { body.current?.scrollTo({ top: body.current.scrollHeight }); }, [msgs]);
   const send = async () => {
-    if (!company || !text.trim()) return;
+    if (!company || !text.trim() || !canSend) return;
     setBusy(true); setErr(null);
     try { setMsgs(await kw.send(token, company, text.trim())); setText(''); void loadChats(); }
     catch { setErr('Não foi possível enviar.'); } finally { setBusy(false); }
@@ -111,7 +111,11 @@ export function Messages({ token, company, companies, go }: { token: string; com
   // Empresas com quem ainda não há conversa (das afiliações) aparecem para iniciar.
   const known = new Set((chats ?? []).map((c) => c.companyCode));
   const others = companies.filter((c) => !known.has(c.code));
-  const name = (chats ?? []).find((c) => c.companyCode === company)?.companyName ?? companies.find((c) => c.code === company)?.name ?? company;
+  const cur = (chats ?? []).find((c) => c.companyCode === company);
+  const name = cur?.companyName ?? companies.find((c) => c.code === company)?.name ?? company;
+  // Escrever à empresa só com relação com ela (a API confirma); o LPS Kwanza está sempre disponível.
+  const canSend = company === KW_PLATFORM_CODE || !!cur?.canSend || (!cur && companies.some((c) => c.code === company));
+  const av = (c: { platform?: boolean; companyName: string }) => <i className={`kw-chatbox-av${c.platform ? ' kw-chatbox-av-k' : ''}`}>{c.platform ? 'K' : c.companyName.slice(0, 1).toUpperCase()}</i>;
   return (
     <div className={`kw-chatbox${company ? ' has' : ''}`}>
       <aside className="kw-chatbox-list">
@@ -119,8 +123,8 @@ export function Messages({ token, company, companies, go }: { token: string; com
         {chats === null ? <div className="kw-nb-empty">…</div> : null}
         {(chats ?? []).map((c) => (
           <button key={c.companyCode} className={company === c.companyCode ? 'on' : ''} onClick={() => go(c.companyCode)}>
-            <i className="kw-chatbox-av">{c.companyName.slice(0, 1).toUpperCase()}</i>
-            <span><b>{c.companyName}</b><small>{c.last}</small></span>
+            {av(c)}
+            <span><b>{c.companyName}{c.platform ? <em className="kw-chatbox-tag">Suporte</em> : null}</b><small>{c.last}</small></span>
             {c.unread ? <em className="kw-chatbox-n">{c.unread}</em> : null}
           </button>
         ))}
@@ -137,13 +141,20 @@ export function Messages({ token, company, companies, go }: { token: string; com
           <>
             <header><button className="kw-x kw-chatbox-back" onClick={() => go()} aria-label="Voltar"><I d={P.back} size={18} /></button><b>{name}</b></header>
             <div className="kw-chatbox-body" ref={body}>
-              {msgs.map((m) => <div key={m.id} className={`kw-chatbox-m${m.sender === 'ASSOCIATE' ? ' me' : ''}`}><span>{m.body}</span><small>{m.sender === 'COMPANY' ? `${m.senderName} · ` : ''}{formatDateTime(m.createdAt)}</small></div>)}
+              {msgs.map((m) => <div key={m.id} className={`kw-chatbox-m${m.sender === 'ASSOCIATE' ? ' me' : ''}`}><span>{m.body}</span><small>{m.sender === 'COMPANY' || m.sender === 'PLATFORM' ? `${m.senderName} · ` : ''}{formatDateTime(m.createdAt)}</small></div>)}
             </div>
             {err ? <div className="kw-chatbox-err" role="alert">{err}</div> : null}
-            <form className="kw-chatbox-comp" onSubmit={(e) => { e.preventDefault(); void send(); }}>
-              <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Escreva a mensagem…" aria-label="Mensagem" maxLength={2000} />
-              <button className="kw-btn kw-btn-primary" disabled={busy || !text.trim()} aria-label="Enviar"><I d={P.next} size={18} /></button>
-            </form>
+            {canSend ? (
+              <form className="kw-chatbox-comp" onSubmit={(e) => { e.preventDefault(); void send(); }}>
+                <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Escreva a mensagem…" aria-label="Mensagem" maxLength={2000} />
+                <button className="kw-btn kw-btn-primary" disabled={busy || !text.trim()} aria-label="Enviar"><I d={P.next} size={18} /></button>
+              </form>
+            ) : (
+              <div className="kw-chatbox-lock" role="status">
+                <span><I d={P.shield} size={16} />Disponível depois de se associar a um produto desta empresa</span>
+                <button type="button" className="kw-btn kw-btn-primary" onClick={() => go(KW_PLATFORM_CODE)}>Falar com o LPS Kwanza</button>
+              </div>
+            )}
           </>
         ) : <div className="kw-chatbox-none"><I d={P.chat} size={40} /></div>}
       </section>

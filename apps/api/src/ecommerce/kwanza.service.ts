@@ -17,6 +17,10 @@ const KWANZA_URL = `${(process.env.STORE_URL || 'https://loja.lpsvendas.com.de')
 import { KwanzaRulesService, withdrawalDue } from './kwanza-rules';
 import { TwoFactorService, maskEmail, maskPhone } from '../security/two-factor.service';
 
+/** Conversa do associado com o LPS Kwanza (Super Admin): mesma tabela, empresa «virtual» com este id. */
+export const KW_PLATFORM_ID = '00000000-0000-0000-0000-000000000000';
+export const KW_PLATFORM_CODE = 'lps-kwanza';
+
 /**
  * LPS KWANZA — marketplace central de associados (todas as empresas que aderirem).
  *  • Cada empresa publica, no seu painel LPS Vendas, os produtos para associados: % de comissão,
@@ -1211,6 +1215,27 @@ export class KwanzaService implements OnModuleInit {
     if (!c || c.status !== 'ACTIVE') throw new NotFoundException('Empresa não encontrada.');
     return c;
   }
+  /**
+   * O associado só escreve a uma empresa quando há relação com ela: associado (aprovado) a pelo menos
+   * um produto, conta criada por ela, ou a empresa já lhe escreveu. Até lá fala com o LPS Kwanza.
+   */
+  private async canTalk(associateId: string, companyId: string): Promise<boolean> {
+    const r = await this.prisma.$queryRaw<{ n: number }[]>(Prisma.sql`
+      SELECT 1 AS n FROM ${T('kwanza_affiliations')} WHERE "associateId" = ${associateId}::uuid AND "companyId" = ${companyId}::uuid AND status = 'APPROVED'
+      UNION ALL SELECT 1 FROM ${T('kwanza_associates')} WHERE id = ${associateId}::uuid AND "addedByCompanyId" = ${companyId}::uuid
+      UNION ALL SELECT 1 FROM ${T('kwanza_messages')} WHERE "associateId" = ${associateId}::uuid AND "companyId" = ${companyId}::uuid AND sender = 'COMPANY'
+      LIMIT 1`);
+    return r.length > 0;
+  }
+  /** Empresas com quem o associado pode conversar (para o mercado mostrar «Mensagem»). */
+  async associateTalkable(a: AssociateRow): Promise<string[]> {
+    const r = await this.prisma.$queryRaw<{ code: string }[]>(Prisma.sql`
+      SELECT DISTINCT c.code FROM nexus_public.companies c WHERE c.id IN (
+        SELECT "companyId" FROM ${T('kwanza_affiliations')} WHERE "associateId" = ${a.id}::uuid AND status = 'APPROVED'
+        UNION SELECT "addedByCompanyId" FROM ${T('kwanza_associates')} WHERE id = ${a.id}::uuid AND "addedByCompanyId" IS NOT NULL
+        UNION SELECT "companyId" FROM ${T('kwanza_messages')} WHERE "associateId" = ${a.id}::uuid AND sender = 'COMPANY')`);
+    return r.map((x) => x.code);
+  }
   async associateChats(a: AssociateRow) {
     const rows = await this.prisma.$queryRaw<{ cid: string; code: string; name: string; last: string; at: Date; unread: bigint }[]>(Prisma.sql`
       SELECT m."companyId"::text AS cid, c.code, c.name,
@@ -1219,14 +1244,25 @@ export class KwanzaService implements OnModuleInit {
         COUNT(*) FILTER (WHERE m.sender = 'COMPANY' AND m."readAt" IS NULL) AS unread
       FROM ${T('kwanza_messages')} m JOIN nexus_public.companies c ON c.id = m."companyId"
       WHERE m."associateId" = ${a.id}::uuid GROUP BY m."companyId", m."associateId", c.code, c.name ORDER BY at DESC`);
-    // Empresas com quem já trabalha (afiliações) aparecem mesmo sem mensagens.
+    const talk = new Set(await this.associateTalkable(a));
+    // Empresas a que está associado (aprovado) aparecem mesmo sem mensagens.
     const affs = await this.prisma.$queryRaw<{ code: string; name: string }[]>(Prisma.sql`
-      SELECT DISTINCT c.code, c.name FROM ${T('kwanza_affiliations')} f JOIN nexus_public.companies c ON c.id = f."companyId" WHERE f."associateId" = ${a.id}::uuid`);
-    const out = rows.map((r) => ({ companyCode: r.code, companyName: r.name, last: r.last, at: r.at.toISOString(), unread: Number(r.unread) }));
-    for (const f of affs) if (!out.some((o) => o.companyCode === f.code)) out.push({ companyCode: f.code, companyName: f.name, last: '', at: '', unread: 0 });
-    return out;
+      SELECT DISTINCT c.code, c.name FROM ${T('kwanza_affiliations')} f JOIN nexus_public.companies c ON c.id = f."companyId" WHERE f."associateId" = ${a.id}::uuid AND f.status = 'APPROVED'`);
+    const out = rows.map((r) => ({ companyCode: r.code, companyName: r.name, last: r.last, at: r.at.toISOString(), unread: Number(r.unread), canSend: talk.has(r.code), platform: false }));
+    for (const f of affs) if (!out.some((o) => o.companyCode === f.code)) out.push({ companyCode: f.code, companyName: f.name, last: '', at: '', unread: 0, canSend: true, platform: false });
+    // LPS Kwanza (Super Admin): sempre disponível e sempre no topo.
+    const p = await this.prisma.$queryRaw<{ last: string | null; at: Date | null; unread: bigint }[]>(Prisma.sql`
+      SELECT (SELECT body FROM ${T('kwanza_messages')} x WHERE x."associateId" = ${a.id}::uuid AND x."companyId" = ${KW_PLATFORM_ID}::uuid ORDER BY "createdAt" DESC LIMIT 1) AS last,
+        MAX("createdAt") AS at, COUNT(*) FILTER (WHERE sender = 'PLATFORM' AND "readAt" IS NULL) AS unread
+      FROM ${T('kwanza_messages')} WHERE "associateId" = ${a.id}::uuid AND "companyId" = ${KW_PLATFORM_ID}::uuid`);
+    return [{ companyCode: KW_PLATFORM_CODE, companyName: 'LPS Kwanza', last: p[0]?.last ?? '', at: p[0]?.at ? p[0].at.toISOString() : '', unread: Number(p[0]?.unread ?? 0), canSend: true, platform: true }, ...out];
   }
   async associateThread(a: AssociateRow, companyCode: string) {
+    if (companyCode === KW_PLATFORM_CODE) {
+      await this.prisma.$executeRaw(Prisma.sql`UPDATE ${T('kwanza_messages')} SET "readAt" = now() WHERE "associateId" = ${a.id}::uuid AND "companyId" = ${KW_PLATFORM_ID}::uuid AND sender = 'PLATFORM' AND "readAt" IS NULL`);
+      await this.prisma.$executeRaw(Prisma.sql`UPDATE ${T('kwanza_notifications')} SET "readAt" = now() WHERE "associateId" = ${a.id}::uuid AND kind = 'MESSAGE' AND link = ${`#/mensagens/${KW_PLATFORM_CODE}`} AND "readAt" IS NULL`).catch(() => undefined);
+      return this.thread(a.id, KW_PLATFORM_ID);
+    }
     const c = await this.companyByCode(companyCode);
     await this.prisma.$executeRaw(Prisma.sql`UPDATE ${T('kwanza_messages')} SET "readAt" = now() WHERE "associateId" = ${a.id}::uuid AND "companyId" = ${c.id}::uuid AND sender = 'COMPANY' AND "readAt" IS NULL`);
     // Abrir a conversa marca como lidos os avisos dessa conversa.
@@ -1234,9 +1270,14 @@ export class KwanzaService implements OnModuleInit {
     return this.thread(a.id, c.id);
   }
   async associateSend(a: AssociateRow, companyCode: string, body: string) {
-    const c = await this.companyByCode(companyCode);
     const text = (body ?? '').trim().slice(0, 2000);
     if (!text) throw new BadRequestException('Escreva a mensagem.');
+    if (companyCode === KW_PLATFORM_CODE) {
+      await this.prisma.$executeRaw(Prisma.sql`INSERT INTO ${T('kwanza_messages')} (id, "associateId", "companyId", sender, "senderName", body, "createdAt") VALUES (gen_random_uuid(), ${a.id}::uuid, ${KW_PLATFORM_ID}::uuid, 'ASSOCIATE', ${a.name}, ${text}, now())`);
+      return this.thread(a.id, KW_PLATFORM_ID);
+    }
+    const c = await this.companyByCode(companyCode);
+    if (!(await this.canTalk(a.id, c.id))) throw new ForbiddenException('Só pode escrever a esta empresa depois de estar associado a pelo menos um produto dela.');
     await this.prisma.$executeRaw(Prisma.sql`INSERT INTO ${T('kwanza_messages')} (id, "associateId", "companyId", sender, "senderName", body, "createdAt") VALUES (gen_random_uuid(), ${a.id}::uuid, ${c.id}::uuid, 'ASSOCIATE', ${a.name}, ${text}, now())`);
     await this.adminNotes.push(c.schemaName, { kind: 'KWANZA_MESSAGE', title: `Mensagem de ${a.name}`, body: text.slice(0, 160), section: 'kwanza', ref: `chat:${a.id}` });
     return this.thread(a.id, c.id);
@@ -1245,6 +1286,29 @@ export class KwanzaService implements OnModuleInit {
     const rows = await this.prisma.$queryRaw<{ id: string; sender: string; senderName: string; body: string; createdAt: Date }[]>(Prisma.sql`
       SELECT id, sender, "senderName", body, "createdAt" FROM ${T('kwanza_messages')} WHERE "associateId" = ${associateId}::uuid AND "companyId" = ${companyId}::uuid ORDER BY "createdAt" ASC LIMIT 500`);
     return rows.map((r) => ({ id: r.id, sender: r.sender, senderName: r.senderName, body: r.body, createdAt: r.createdAt.toISOString() }));
+  }
+  /* ── LPS Kwanza (Super Admin) ↔ associados ── */
+  async platformChats() {
+    const rows = await this.prisma.$queryRaw<{ aid: string; name: string; phone: string; code: string; photo: string | null; last: string; at: Date; unread: bigint }[]>(Prisma.sql`
+      SELECT a.id::text AS aid, a.name, a.phone, a.code, a."photoUrl" AS photo,
+        (SELECT body FROM ${T('kwanza_messages')} x WHERE x."associateId" = a.id AND x."companyId" = ${KW_PLATFORM_ID}::uuid ORDER BY "createdAt" DESC LIMIT 1) AS last,
+        MAX(m."createdAt") AS at, COUNT(*) FILTER (WHERE m.sender = 'ASSOCIATE' AND m."readAt" IS NULL) AS unread
+      FROM ${T('kwanza_messages')} m JOIN ${T('kwanza_associates')} a ON a.id = m."associateId"
+      WHERE m."companyId" = ${KW_PLATFORM_ID}::uuid GROUP BY a.id ORDER BY at DESC LIMIT 500`);
+    return rows.map((r) => ({ associateId: r.aid, name: r.name, phone: r.phone, code: r.code, photoUrl: r.photo, last: r.last, at: r.at.toISOString(), unread: Number(r.unread) }));
+  }
+  async platformThread(associateId: string) {
+    await this.prisma.$executeRaw(Prisma.sql`UPDATE ${T('kwanza_messages')} SET "readAt" = now() WHERE "associateId" = ${associateId}::uuid AND "companyId" = ${KW_PLATFORM_ID}::uuid AND sender = 'ASSOCIATE' AND "readAt" IS NULL`);
+    return this.thread(associateId, KW_PLATFORM_ID);
+  }
+  async platformSend(associateId: string, body: string) {
+    const text = (body ?? '').trim().slice(0, 2000);
+    if (!text) throw new BadRequestException('Escreva a mensagem.');
+    const ok = await this.prisma.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT 1 AS n FROM ${T('kwanza_associates')} WHERE id = ${associateId}::uuid AND status <> 'DELETED'`);
+    if (!ok.length) throw new NotFoundException('Associado não encontrado.');
+    await this.prisma.$executeRaw(Prisma.sql`INSERT INTO ${T('kwanza_messages')} (id, "associateId", "companyId", sender, "senderName", body, "createdAt") VALUES (gen_random_uuid(), ${associateId}::uuid, ${KW_PLATFORM_ID}::uuid, 'PLATFORM', 'LPS Kwanza', ${text}, now())`);
+    await this.notifyAssociate(associateId, { kind: 'MESSAGE', title: 'Mensagem do LPS Kwanza', body: text.slice(0, 160), link: `#/mensagens/${KW_PLATFORM_CODE}` });
+    return this.thread(associateId, KW_PLATFORM_ID);
   }
   async companyChats(companyId: string) {
     const rows = await this.prisma.$queryRaw<{ aid: string; name: string; phone: string; photo: string | null; last: string; at: Date; unread: bigint }[]>(Prisma.sql`

@@ -777,3 +777,23 @@
 @media (max-width: 520px) { .kh { padding: 0; } .kh-box { width: 100%; height: 100dvh; border-radius: 0; } }
 .kk-dark .kh-box { background: #0f1630; } .kk-dark .kh-body { background: #0b1124; } .kk-dark .kh-m.bot { background: #141d38; color: #e3e9f7; } .kk-dark .kh-f { background: #0f1630; border-color: #2b3655; } .kk-dark .kh-gt { color: #f1f4fc; }
 
+
+/* Mercado: escolher a empresa (logótipo + nº de produtos) e ver só os produtos dela. Quebra linha: sem scroll lateral. */
+.kv-coz { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 132px), 1fr)); gap: 10px; margin: 4px 0 12px; }
+.kv-co { position: relative; display: grid; justify-items: center; align-content: start; gap: 4px; min-width: 0; padding: 12px 8px 10px; border: 1.5px solid #e3e8f3; border-radius: 14px; background: #fff; color: var(--kk-ink, #0f1b33); text-align: center; cursor: pointer; transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease; }
+.kv-co:hover { border-color: #b9c3ff; transform: translateY(-2px); box-shadow: 0 10px 22px rgba(16, 24, 61, .08); }
+.kv-co.on { border-color: var(--kv-blue, #1a24c4); box-shadow: 0 0 0 3px rgba(26, 36, 196, .14); }
+.kv-co b { font-size: 13px; line-height: 1.25; max-width: 100%; overflow-wrap: anywhere; }
+.kv-co small { font-size: 11.5px; color: #5b6380; }
+.kv-co-logo { width: 46px; height: 46px; border-radius: 12px; overflow: hidden; display: grid; place-items: center; background: #f2f5fb; flex: none; }
+.kv-co-logo img { width: 100%; height: 100%; object-fit: cover; }
+.kv-co-logo.all { background: linear-gradient(135deg, #0b2a6f, #1a24c4); color: #f5b301; }
+.kv-co-ok { position: absolute; top: 6px; right: 6px; display: inline-flex; align-items: center; gap: 2px; padding: 1px 6px; border-radius: 999px; background: #e6f6ee; color: #1f7a4d; font-size: 10.5px; font-style: normal; font-weight: 700; }
+.kv-co-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 12px; margin: 0 0 12px; border: 1px solid #e3e8f3; border-radius: 14px; background: linear-gradient(180deg, #f8faff, #fff); }
+.kv-co-head > div { flex: 1 1 160px; min-width: 0; display: grid; gap: 2px; }
+.kv-co-head b { font-size: 16px; overflow-wrap: anywhere; }
+.kv-co-head small { font-size: 12.5px; color: #5b6380; }
+.kv-co-head .kk-ob { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; white-space: normal; }
+.kk-dark .kv-co, .kk-dark .kv-co-head { background: #121a33; border-color: #2b3655; color: #e3e9f7; }
+.kk-dark .kv-co small, .kk-dark .kv-co-head small { color: #a9b3cc; }
+.kk-dark .kv-co-logo { background: #1a2442; }
