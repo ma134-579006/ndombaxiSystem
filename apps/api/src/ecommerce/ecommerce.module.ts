@@ -43,12 +43,13 @@ import { AdminNotificationsController, AdminNotificationsService } from './admin
 import { NifLookupService } from './nif-lookup';
 import { NifReverifyService } from './nif-reverify.service';
 import { IdCheckService } from './id-check';
+import { KwanzaAccountsService, KwanzaAssociatesAdminController, KwanzaSelfAccountController } from './kwanza-accounts';
 import { KwanzaVisualController, KwanzaVisualService } from './kwanza-visual';
 import { KwanzaIdentityController } from './kwanza-identity';
 
 @Module({
   imports: [PosModule, SiteModule, PaymentsModule, AiModule, HotelModule, ServiceOrdersModule, ClinicModule, FiscalModule, JwtModule.register({})],
-  controllers: [StorefrontController, OrdersController, CustomerChatController, MarketingController, MembersController, BannersController, AffiliatesController, KwanzaAffiliateController, KwanzaPublicController, KwanzaVisualController, KwanzaAdminController, KwanzaTrustPublicController, KwanzaTrustAdminController, KwanzaCheckoutController, KwanzaBannersController, MediaR2Controller, KwanzaMediaController, KwanzaIdentityController, KwanzaAdsPublicController, KwanzaAdsAdminController, AdminNotificationsController, KwanzaPayoutsPublicController, KwanzaPayoutsAdminController, KwanzaPayoutsSuperController],
+  controllers: [StorefrontController, OrdersController, CustomerChatController, MarketingController, MembersController, BannersController, AffiliatesController, KwanzaAffiliateController, KwanzaPublicController, KwanzaVisualController, KwanzaAdminController, KwanzaTrustPublicController, KwanzaTrustAdminController, KwanzaCheckoutController, KwanzaBannersController, MediaR2Controller, KwanzaMediaController, KwanzaIdentityController, KwanzaSelfAccountController, KwanzaAssociatesAdminController, KwanzaAdsPublicController, KwanzaAdsAdminController, AdminNotificationsController, KwanzaPayoutsPublicController, KwanzaPayoutsAdminController, KwanzaPayoutsSuperController],
   providers: [
     StorefrontService,
     OrdersService,
@@ -66,6 +67,7 @@ import { KwanzaIdentityController } from './kwanza-identity';
     NifLookupService,
     NifReverifyService,
     IdCheckService,
+    KwanzaAccountsService,
     KwanzaVisualService,
     KwanzaTrustService,
     KwanzaCheckoutService,

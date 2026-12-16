@@ -81,6 +81,7 @@ export const kw = {
   interests: (t: string) => request<string[]>('GET', '/kwanza/me/interests', undefined, t),
   saveInterests: (t: string, interests: string[]) => request<string[]>('PUT', '/kwanza/me/interests', { interests }, t),
   saveProfile: (t: string, b: Partial<Associate>) => request<Associate>('PUT', '/kwanza/me', b, t),
+  deleteAccount: (t: string, password: string, confirm: string) => request<{ ok: true }>('POST', '/kwanza/me/delete', { password, confirm }, t),
   password: (t: string, current: string, next: string, twoFaCode?: string) => request<{ ok: true; token?: string }>('POST', '/kwanza/me/password', { current, next, twoFaCode }, t),
   twoFa: {
     status: (t: string) => request<TwoFaStatus>('GET', '/kwanza/me/two-factor', undefined, t),
