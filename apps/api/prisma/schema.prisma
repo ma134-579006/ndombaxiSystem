@@ -1289,3 +1289,21 @@ model KwanzaEvent {
   @@map("kwanza_events")
   @@schema("nexus_public")
 }
+
+/// Partilha de produtos por um associado (um ou vários): ligação curta com pré-visualização
+/// própria nas redes sociais (imagem do produto ou montagem dos 4 primeiros).
+model KwanzaShare {
+  id            String   @id
+  associateId   String   @db.Uuid
+  associateCode String
+  /// [{ c: código da empresa, p: código do produto }]
+  items         Json
+  title         String
+  /// Montagem 1200×630 (JPEG em data URL) gerada no aparelho; sem ela usa-se a foto do 1.º produto.
+  image         String?
+  createdAt     DateTime @default(now())
+
+  @@index([associateId, createdAt])
+  @@map("kwanza_shares")
+  @@schema("nexus_public")
+}

@@ -1,5 +1,8 @@
 {
   "version": 1,
-  "include": ["/papi/*"],
+  "include": [
+    "/papi/*",
+    "/kwanza/s/*"
+  ],
   "exclude": []
 }

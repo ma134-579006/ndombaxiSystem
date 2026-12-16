@@ -15,6 +15,8 @@ const DATA = /^data:(image\/(?:png|jpe?g|webp|gif));base64,([A-Za-z0-9+/=\s]+)$/
 const T = (name: string) => Prisma.raw(`nexus_public."${name}"`);
 const ver = (src: string) => createHash('sha1').update(src).digest('hex').slice(0, 10);
 const e = encodeURIComponent;
+/** Endereço público dos ficheiros do R2 (o mesmo que aparece nas imagens dos produtos). */
+const R2_FILES = 'https://ficheiros.lpsvendas.com.de/ficheiros';
 
 export interface MediaRow { postId?: unknown; companyCode: unknown; productCode: unknown; imageUrl?: unknown; gallery?: unknown; postImages?: unknown; associate?: unknown }
 
@@ -112,6 +114,22 @@ export class KwanzaMediaController {
     // (helmet) o navegador bloqueava o logótipo na loja (outro domínio).
     if ('redirect' in r) { res.setHeader('Cache-Control', 'public, max-age=300'); res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin'); res.redirect(302, r.redirect); return; }
     this.send(res, r, 'public, max-age=300');
+  }
+  /**
+   * Fotografias do R2 (ficheiros.lpsvendas.com.de) servidas com CORS: o domínio do R2 não as envia
+   * com Access-Control-Allow-Origin e a loja precisa delas para montar a imagem da partilha (canvas).
+   * Só nomes de ficheiro do próprio R2 (hash + extensão): não serve para ir buscar outros endereços.
+   */
+  @Get('f/:name') @ApiOperation({ summary: 'Fotografia do R2 com CORS (montagem da imagem de partilha)' })
+  async f(@Param('name') name: string, @Res() res: Response) {
+    if (!/^[a-f0-9]{16,64}\.(?:jpe?g|png|webp|gif)$/i.test(name)) throw new NotFoundException();
+    const r = await fetch(`${R2_FILES}/${name}`, { signal: AbortSignal.timeout(15_000), redirect: 'error' }).catch(() => null);
+    const mime = r?.headers.get('content-type') ?? '';
+    const len = Number(r?.headers.get('content-length') ?? 0);
+    if (!r || !r.ok || !/^image\/(jpeg|png|webp|gif)$/.test(mime) || len > 12_000_000) throw new NotFoundException();
+    const data = Buffer.from(await r.arrayBuffer());
+    if (data.length > 12_000_000) throw new NotFoundException();
+    this.send(res, { mime, data });
   }
   @Get('a/:code') @ApiOperation({ summary: 'Foto de perfil de um associado' })
   async a(@Param('code') code: string, @Res() res: Response) { this.send(res, await this.media.associate(code)); }
