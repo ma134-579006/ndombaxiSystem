@@ -771,3 +771,5 @@
 .kk-pick-mk label span { font-size: 13px; color: #5b6475; }
 .kk-pick-mk input { width: 64px; border: 0; outline: 0; font: inherit; font-weight: 700; text-align: right; background: transparent; }
 .kk-pick-mk i { font-style: normal; font-weight: 700; color: #5b6475; }
+
+.kk-box-n { color: #64748b; font-size: 13px; }

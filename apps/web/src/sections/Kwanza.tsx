@@ -5,7 +5,7 @@ import { Modal, Switch } from '../components/ui';
 import { STORE_URL } from '../config';
 import { useAuth } from '../auth/AuthContext';
 import { AffiliatesCard, BannersCard, MembersCard } from './StoreMarketing';
-import { Complaints, FreezeDialog, ReturnPolicy, Reviews, type KFreeze } from './KwanzaTrust';
+import { Complaints, FreezeDialog, ReturnPolicy, Reviews, StoreLocation, type KFreeze } from './KwanzaTrust';
 
 const kz = (n: number | string) => `${Number(n).toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Kz`;
 const dt = (s: string | null) => (s ? new Date(s).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
@@ -88,7 +88,7 @@ export function Kwanza({ onGo }: { onGo?(section: string): void } = {}) {
         </div>
       </div>
       {tab === 'products' ? <Products onChange={loadStats} onGo={onGo} /> : tab === 'requests' ? <Requests onChange={loadStats} /> : tab === 'posts' ? <Posts onChat={(id) => { setChatWith(id); go('chat'); }} /> : tab === 'associates' ? <Associates key={freezeCode ?? ''} freezeCode={freezeCode} onChat={(id) => { setChatWith(id); go('chat'); }} />
-        : tab === 'complaints' ? <Complaints onChange={loadStats} onFreeze={(code) => { setFreezeCode(code); go('associates'); }} /> : tab === 'reviews' ? <Reviews /> : tab === 'policy' ? <ReturnPolicy />
+        : tab === 'complaints' ? <Complaints onChange={loadStats} onFreeze={(code) => { setFreezeCode(code); go('associates'); }} /> : tab === 'reviews' ? <Reviews /> : tab === 'policy' ? <div className="kz-stack"><ReturnPolicy /><StoreLocation /></div>
         : tab === 'sales' ? <Sales /> : tab === 'withdrawals' ? <Withdrawals onChange={loadStats} /> : tab === 'banks' ? <Banks /> : tab === 'chat' ? <Chats key={chatWith ?? ''} initial={chatWith} onChange={loadStats} />
         : <div className="kz-own"><MembersCard /><BannersCard /><AffiliatesCard /></div>}
     </div>

@@ -6,6 +6,7 @@ import { GeoError, getHighAccuracyPosition, type GeoFix } from '../store/geo';
 import { readFileProgress } from '../transfer';
 import { I, KLoader, P, kz } from '../members/parts';
 import { kw, type KOrder, type Listing } from './api';
+import { track } from './ranking';
 import { InvoiceButton } from '../components/InvoiceButton';
 
 /* ═══════════════ carrinho (no aparelho; sem conta) ═══════════════ */
@@ -153,6 +154,7 @@ export function Checkout({ go, flash }: { go(r: { n: 'orders' } | { n: 'home' })
           geoLat: fix!.lat, geoLng: fix!.lng, geoAccuracy: fix!.accuracy, geoConsent: true, device: deviceId(),
         });
         myOrders.add(r.token);
+        for (const x of lines) track('BUY', { companyCode: x.companyCode, productCode: x.productCode, category: null });
         write(CART_KEY, cart.items().filter((x) => !lines.some((l) => sameLine(x, l))));
         done++;
       }
