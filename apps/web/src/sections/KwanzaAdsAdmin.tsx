@@ -80,8 +80,8 @@ export function KwanzaAdsAdmin() {
         {rows === null ? 'A carregar…' : rows.length === 0 ? 'Nenhum anúncio.' : rows.map((r) => (
           <div key={r.id} className="fe-doc">
             <div style={{ display: 'flex', gap: 12, alignItems: 'center', minWidth: 0, flexWrap: 'wrap' }}>
-              <span style={{ width: 96, height: 54, borderRadius: 8, overflow: 'hidden', background: TONES[r.tone]?.[1], flex: 'none' }}>{r.image ? <img src={/^https:\/\//.test(r.image) ? r.image : `${API_URL}${r.image}`} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : null}</span>
-              <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}><b>{r.title}</b><small style={{ display: 'block' }}>{SLOTS[r.slot]} · ordem {r.sortOrder}{r.link ? ` · ${r.link}` : ''}</small></span>
+              <span style={{ width: 96, height: 54, borderRadius: 8, overflow: 'hidden', background: TONES[r.tone]?.[1], flex: 'none' }}>{r.image ? <img src={/^https:\/\//.test(r.image) ? r.image : `${API_URL}${r.image}`} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : r.video ? <video src={r.video} muted playsInline preload="metadata" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : null}</span>
+              <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}><b>{r.title}</b><small style={{ display: 'block' }}>{r.video ? 'Vídeo · ' : ''}{SLOTS[r.slot]} · ordem {r.sortOrder}{r.link ? ` · ${r.link}` : ''}</small></span>
             </div>
             <div className="fe-doc-a">
               <Switch checked={r.active} onChange={(v) => void run(async () => setRows(await api.kwanzaAds.update(r.id, { ...inputOf(r), active: v })))} />
@@ -102,19 +102,18 @@ export function KwanzaAdsAdmin() {
             <div className="field"><label htmlFor="ka-link">Ligação (https://… ou #/…)</label><input id="ka-link" maxLength={400} value={edit.d.link} onChange={(e) => set({ link: e.target.value })} /></div>
             <div className="field"><label htmlFor="ka-tone">Cor</label><select id="ka-tone" value={edit.d.tone} onChange={(e) => set({ tone: e.target.value })}>{Object.entries(TONES).map(([k, v]) => <option key={k} value={k}>{v[0]}</option>)}</select></div>
             <div className="field"><label htmlFor="ka-ord">Ordem</label><input id="ka-ord" type="number" min={0} max={999} value={edit.d.sortOrder} onChange={(e) => set({ sortOrder: Math.max(0, Math.min(999, Math.trunc(Number(e.target.value) || 0))) })} /></div>
-            <div className="field"><label htmlFor="ka-img">Imagem (PNG, JPEG, WebP · 2 MB)</label><input id="ka-img" type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => { const f = e.target.files?.[0]; if (f) void run(async () => { const image = await readImage(f); setEdit((x) => (x ? { ...x, d: { ...x.d, image }, preview: image } : x)); }); }} /></div>
+            <div className="field"><label htmlFor="ka-img">Imagem ou vídeo (PNG, JPEG, WebP · 2 MB · MP4, WebM · 35 MB)</label><input id="ka-img" type="file" accept="image/png,image/jpeg,image/webp,video/mp4,video/webm" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void run(async () => {
+              // Vídeo → Cloudflare R2 (a imagem, se houver, fica como capa); imagem → cartaz ou capa.
+              if (f.type.startsWith('video/')) { const video = await readVideo(f); setEdit((x) => (x ? { ...x, d: { ...x.d, video }, vid: URL.createObjectURL(f) } : x)); return; }
+              const image = await readImage(f); setEdit((x) => (x ? { ...x, d: { ...x.d, image }, preview: image } : x));
+            }); }} /></div>
           </div>
-          {edit.d.slot === 'VIDEO' ? (
-            <div className="field" style={{ marginTop: 12 }}>
-              <label htmlFor="ka-vid">Vídeo (MP4 ou WebM · até 35 MB · vai para o Cloudflare R2) — a imagem acima é a capa</label>
-              <input id="ka-vid" type="file" accept="video/mp4,video/webm" onChange={(e) => { const f = e.target.files?.[0]; if (f) void run(async () => { const video = await readVideo(f); setEdit((x) => (x ? { ...x, d: { ...x.d, video }, vid: URL.createObjectURL(f) } : x)); }); }} />
-              {edit.vid ? <video src={edit.vid} controls playsInline preload="metadata" style={{ width: '100%', maxWidth: 260, maxHeight: 460, borderRadius: 12, marginTop: 10, background: '#000' }} /> : null}
-            </div>
-          ) : null}
+          {edit.vid ? <video src={edit.vid} controls playsInline preload="metadata" style={{ display: 'block', width: '100%', maxWidth: 260, maxHeight: 460, borderRadius: 12, marginTop: 12, background: '#000' }} /> : null}
           {edit.preview ? <img src={edit.preview} alt="" style={{ width: '100%', maxHeight: 260, objectFit: 'cover', borderRadius: 12, marginTop: 12 }} /> : null}
           <div className="fx-actions">
             <button className="btn primary" disabled={busy} onClick={() => void save()}>Guardar</button>
             {edit.preview ? <button className="btn ghost" disabled={busy} onClick={() => setEdit({ ...edit, d: { ...edit.d, image: '' }, preview: null })}>Retirar imagem</button> : null}
+            {edit.vid ? <button className="btn ghost" disabled={busy} onClick={() => setEdit({ ...edit, d: { ...edit.d, video: '' }, vid: null })}>Retirar vídeo</button> : null}
             <button className="btn ghost" disabled={busy} onClick={() => setEdit(null)}>Cancelar</button>
           </div>
         </div>

@@ -129,10 +129,18 @@ export function KwanzaApp() {
     get(); const t = window.setInterval(get, 15_000); window.addEventListener('focus', get);
     return () => { window.clearInterval(t); window.removeEventListener('focus', get); };
   }, [sess?.token]);
-  // Anúncios das empresas (geridos no painel de cada empresa).
+  // Publicidade em tempo real: a do LPS Kwanza a cada 10 s (e ao voltar à página); a das empresas a cada 60 s.
   useEffect(() => {
-    const get = () => { void loadPlatformAds().then(setOwn).catch(() => undefined); return loadBanners().then(setAds).catch(() => undefined); };
-    void get(); const t = window.setInterval(get, 60_000); return () => window.clearInterval(t);
+    let n = 0;
+    const get = () => {
+      if (document.visibilityState !== 'visible') return;
+      void loadPlatformAds().then((x) => setOwn((o) => (JSON.stringify(o) === JSON.stringify(x) ? o : x))).catch(() => undefined);
+      if (n++ % 6 === 0) void loadBanners().then(setAds).catch(() => undefined);
+    };
+    get(); const t = window.setInterval(get, 10_000);
+    const vis = () => { if (document.visibilityState === 'visible') { n = 0; get(); } };
+    document.addEventListener('visibilitychange', vis);
+    return () => { window.clearInterval(t); document.removeEventListener('visibilitychange', vis); };
   }, []);
   useEffect(() => {
     const l = route.n === 'product' ? list?.find((x) => x.companyCode === route.c && x.productCode === route.p && (!route.a || x.associate?.code === route.a)) : null;
@@ -508,7 +516,8 @@ function Home({ products, cats, own, ads, adGo, go, card, buyer, onType, lens }:
   const all = () => go({ n: 'search', s: { q: '' } });
   const follow = (a: PlatformAd) => () => { if (a.link.startsWith('#/')) go(parse(a.link)); else if (a.link) window.open(a.link, '_blank', 'noopener'); else all(); };
   const poster = (a: PlatformAd): Poster => ({ id: a.id, image: a.image ? adSrc(a.image) : null, title: a.title, subtitle: a.subtitle, cta: a.buttonLabel, tone: a.tone, onClick: follow(a) });
-  const slot = (k: PlatformAd['slot']) => own.filter((a) => a.slot === k);
+  // Anúncios com vídeo vão todos para o carrossel de vídeos (qualquer posição); os restantes por posição.
+  const slot = (k: PlatformAd['slot']) => own.filter((a) => a.slot === k && !a.video);
   const co: Poster[] = ads.map((b) => ({ id: b.id, image: bannerSrc(b), title: b.title, subtitle: b.subtitle, cta: b.buttonLabel, tone: 'navy', onClick: () => adGo(b) }));
   const defaults: Poster[] = [
     { id: 'd2', image: null, tone: 'blue', photo: '/kwanza-fotos/frescos.jpg', title: 'Vende sem stock', subtitle: 'Partilha a tua ligação e recebe comissão por cada venda.', cta: buyer ? 'Ser associado' : 'Ir para o mercado', onClick: () => go(buyer ? { n: 'register' } : { n: 'market' }) },
@@ -536,7 +545,7 @@ function Home({ products, cats, own, ads, adGo, go, card, buyer, onType, lens }:
   const mids = [...slot('MID').map(poster), ...co.slice(8, 10)];
   // Publicidade e tutoriais em vídeo: TODOS os ativos da posição VIDEO (guardados no R2),
   // em carrossel automático (sem botão de play).
-  const reel = slot('VIDEO').filter((a) => !!a.video).map((a) => ({
+  const reel = own.filter((a) => !!a.video).map((a) => ({
     id: a.id, video: a.video as string, poster: a.image ? adSrc(a.image) : null, title: a.title, subtitle: a.subtitle,
     cta: a.buttonLabel || (a.link ? 'Saber mais' : (buyer ? 'Criar conta grátis' : 'Ir para o mercado')),
     onCta: a.link ? follow(a) : () => go(buyer ? { n: 'register' } : { n: 'market' }),
