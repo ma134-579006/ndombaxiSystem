@@ -384,6 +384,9 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
     if (useLogo && t.name) { const r2 = await this.sendWaDetailed(token, phoneId, asTemplate(t.name, false)); if (r2.id) return r2; }
     // A Meta não conseguiu ir buscar a imagem? Envia o mesmo aviso só em texto.
     if (!template && image) { const r3 = await this.sendWaDetailed(token, phoneId, { messaging_product: 'whatsapp', to, type: 'text', text: { body } }); if (r3.id) return r3; }
+    // Modelo recusado (em revisão, nome errado, idioma): tenta texto livre, que a Meta entrega
+    // a quem escreveu ao número nas últimas 24 h. Se também falhar, fica o erro do modelo.
+    if (template) { const r4 = await this.sendWaDetailed(token, phoneId, { messaging_product: 'whatsapp', to, type: 'text', text: { body } }); if (r4.id) return r4; }
     return r;
   }
 
