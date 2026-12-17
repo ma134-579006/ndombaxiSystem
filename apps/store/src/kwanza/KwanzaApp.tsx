@@ -1038,8 +1038,28 @@ function Register({ onDone, go, cats }: { onDone(): void; go(r: Route): void; ca
 }
 function Recover({ go, flash }: { go(r: Route): void; flash(t: string): void }) {
   const [login, setLogin] = useState(''); const [code, setCode] = useState(''); const [pw, setPw] = useState(''); const [step, setStep] = useState<1 | 2>(1); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
-  const [via, setVia] = useState<{ via: string | null; to: string | null } | null>(null);
+  const [via, setVia] = useState<{ via: string | null; to: string | null; track?: string | null } | null>(null);
   const [ask, setAsk] = useState<CodeAsk | null>(null); const [tf, setTf] = useState('');
+  // Estado real da mensagem por WhatsApp (webhook da Meta): enviada → entregue → lida, ou falhou.
+  const [wa, setWa] = useState<{ status: string; error: string | null } | null>(null);
+  const [waWait, setWaWait] = useState(false);
+  useEffect(() => {
+    setWa(null); setWaWait(false);
+    const track = via?.track;
+    if (!track) return;
+    let stop = false; let timer = 0; const t0 = Date.now();
+    const tick = async () => {
+      if (stop) return;
+      const r = await kw.deliveryStatus(track).catch(() => null);
+      if (stop) return;
+      if (r) setWa(r);
+      if (r && ['DELIVERED', 'READ', 'FAILED'].includes(r.status)) return;
+      if (Date.now() - t0 > 90_000) { setWaWait(true); return; }
+      timer = window.setTimeout(() => void tick(), 3000);
+    };
+    timer = window.setTimeout(() => void tick(), 1500);
+    return () => { stop = true; window.clearTimeout(timer); };
+  }, [via]);
   // Por onde recebe o código: email ou WhatsApp do número da conta (se o WhatsApp não estiver ligado, segue por email).
   const [chan, setChan] = useState<'EMAIL' | 'WHATSAPP'>('EMAIL');
   const confirm = async (resend = false) => {
@@ -1052,7 +1072,7 @@ function Recover({ go, flash }: { go(r: Route): void; flash(t: string): void }) 
     e.preventDefault();
     if (step === 2) { await confirm(); return; }
     setErr(null); setBusy(true);
-    try { const r = await kw.recover(login, chan); setVia({ via: r.via, to: r.to }); setStep(2); }
+    try { const r = await kw.recover(login, chan); setVia({ via: r.via, to: r.to, track: r.track }); setStep(2); }
     catch (er) { setErr(er instanceof ApiError ? er.message : 'Não foi possível.'); } finally { setBusy(false); }
   };
   return (
@@ -1067,15 +1087,17 @@ function Recover({ go, flash }: { go(r: Route): void; flash(t: string): void }) 
         ) : null}
         {step === 2 ? (
           <>
-            <div className="kw-ok" role="status">{via?.to
-              ? `Enviámos um código de 6 dígitos ${via.via === 'WHATSAPP' ? 'por WhatsApp para' : 'para o email'} ${via.to}.${via.via === 'WHATSAPP' ? '' : ' Veja também a pasta Spam/Promoções.'}`
-              : 'Se existir uma conta com esse telefone ou email, enviámos um código de 6 dígitos. Confirme que escreveu o mesmo telefone ou email com que criou a conta.'}</div>
+            {wa?.status === 'FAILED'
+              ? <div className="kw-err" role="alert"><b>Mensagem não entregue no WhatsApp.</b> {wa.error ?? ''}</div>
+              : <div className="kw-ok" role="status" aria-live="polite">{via?.via === 'WHATSAPP'
+                ? `${wa?.status === 'READ' ? '✓✓ Código lido' : wa?.status === 'DELIVERED' ? '✓✓ Código entregue' : '✓ Código enviado'} por WhatsApp${via.to ? ` para ${via.to}` : ''}.${wa && ['DELIVERED', 'READ'].includes(wa.status) ? '' : waWait ? ' A Meta ainda não confirmou a entrega.' : via.track ? ' A confirmar a entrega…' : ''}`
+                : `✓ Código enviado para o email ${via?.to ?? ''}. Veja também a pasta Spam/Promoções.`}</div>}
             <label className="kw-f"><span>{via?.via === 'WHATSAPP' ? 'Código recebido por WhatsApp' : 'Código recebido'}</span><input value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="000000" /></label>
             <label className="kw-f"><span>Nova senha</span><input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" /></label>
             {ask ? <CodeBox ask={ask} code={tf} setCode={setTf} busy={busy} onResend={() => void confirm(true)} onEnter={() => void confirm()} /> : null}
           </>
         ) : null}
-        {step === 2 && !ask ? <ResendCode onResend={async () => { setErr(null); try { const r = await kw.recover(login, chan); setVia({ via: r.via, to: r.to }); } catch (er) { setErr(er instanceof ApiError ? er.message : 'Não foi possível reenviar.'); } }} /> : null}
+        {step === 2 && !ask ? <ResendCode onResend={async () => { setErr(null); try { const r = await kw.recover(login, chan); setVia({ via: r.via, to: r.to, track: r.track }); } catch (er) { setErr(er instanceof ApiError ? er.message : 'Não foi possível reenviar.'); } }} /> : null}
         {err ? <div className="kw-err" role="alert">{err}</div> : null}
         <button className="kw-btn kw-btn-primary kw-block" disabled={busy}>{busy ? 'Um momento…' : step === 1 ? 'Enviar código' : 'Guardar nova senha'}</button>
         <div className="kw-auth-links"><button type="button" className="kw-link" onClick={() => go({ n: 'login' })}>Voltar a entrar</button></div>

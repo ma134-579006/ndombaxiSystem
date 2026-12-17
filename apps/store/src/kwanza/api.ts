@@ -75,7 +75,9 @@ export const kw = {
   register: (b: { name: string; phone: string; email?: string; password: string; taxId?: string; province?: string; municipality?: string; interests?: string[]; document?: string; documentAi?: string; acceptTerms: boolean; termsVersion: string }) => request<Session>('POST', '/kwanza/auth/register', b),
   nif: (nif: string) => request<NifCheck>('POST', '/kwanza/nif', { nif }),
   login: (b: { login: string; password: string; twoFaCode?: string; twoFaResend?: boolean }) => request<Session>('POST', '/kwanza/auth/login', b),
-  recover: (login: string, via?: 'EMAIL' | 'WHATSAPP') => request<{ sent: true; viaEmail: boolean; via: 'EMAIL' | 'WHATSAPP' | null; to: string | null; twoFa: boolean }>('POST', '/kwanza/auth/recover', { login, via }),
+  recover: (login: string, via?: 'EMAIL' | 'WHATSAPP') => request<{ sent: true; viaEmail: boolean; via: 'EMAIL' | 'WHATSAPP' | null; to: string | null; twoFa: boolean; track?: string | null }>('POST', '/kwanza/auth/recover', { login, via }),
+  /** Estado de entrega da mensagem por WhatsApp (enviada → entregue → lida, ou falhou). */
+  deliveryStatus: (track: string) => request<{ status: string; error: string | null }>('GET', `/auth/forgot-password/status?t=${encodeURIComponent(track)}`),
   recoverConfirm: (b: { login: string; code: string; password: string; twoFaCode?: string; twoFaResend?: boolean }) => request<{ ok: true }>('POST', '/kwanza/auth/recover/confirm', b),
   me: (t: string) => request<Associate>('GET', '/kwanza/me', undefined, t),
   favorites: (t: string) => request<string[]>('GET', '/kwanza/me/favorites', undefined, t),

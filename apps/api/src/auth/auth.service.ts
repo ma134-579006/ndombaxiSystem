@@ -27,6 +27,9 @@ import { PlatformLoginDto, TenantLoginDto } from './dto/auth.dto';
 import { createHash, randomBytes } from 'crypto';
 import { StaffPassService } from './staff-pass.service';
 
+/** Resultado do envio da recuperação: SENT (e-mail aceite), ACCEPTED (WhatsApp aceite pela Meta; seguir por `track`) ou FAILED. */
+export type ResetDelivery = { status: 'SENT' | 'ACCEPTED' | 'FAILED'; error?: string; track?: string; to?: string };
+
 interface RequestCtx {
   ip?: string | null;
   userAgent?: string | null;
@@ -397,25 +400,27 @@ export class AuthService {
   }
 
   /**
-   * Pede a recuperação de senha (painel) ou PIN (caixa). Por segurança responde
-   * SEMPRE ok (não revela se o e-mail existe). Envia um link com token (1h) por e-mail ou WhatsApp (à escolha).
+   * Pede a recuperação de senha (painel) ou PIN (caixa). Envia um link com token (1h) por e-mail
+   * ou WhatsApp (à escolha) e diz SE A MENSAGEM SAIU: `delivery` = SENT (e-mail aceite pelo
+   * servidor), ACCEPTED (WhatsApp aceite pela Meta; o estado de entrega segue por `track`) ou
+   * FAILED com o motivo. Pedido do dono do produto: a pessoa tem de saber se recebeu ou não.
    */
-  async requestPasswordReset(email: string, kind: 'PASSWORD' | 'PIN', companyCode?: string, via: 'EMAIL' | 'WHATSAPP' = 'EMAIL'): Promise<{ ok: true; emailConfigured: boolean; channelConfigured: boolean; via: 'EMAIL' | 'WHATSAPP' }> {
+  async requestPasswordReset(email: string, kind: 'PASSWORD' | 'PIN', companyCode?: string, via: 'EMAIL' | 'WHATSAPP' = 'EMAIL'): Promise<{ ok: true; emailConfigured: boolean; channelConfigured: boolean; via: 'EMAIL' | 'WHATSAPP'; delivery: ResetDelivery }> {
     const e = email.trim().toLowerCase();
     const ch = await this.recoveryChannels();
     const emailConfigured = ch.email;
     const channelConfigured = via === 'WHATSAPP' ? ch.whatsapp : ch.email;
-    if (!/^\S+@\S+\.\S+$/.test(e) || !channelConfigured) {
-      return { ok: true, emailConfigured, channelConfigured, via };
-    }
+    const out = (delivery: ResetDelivery) => ({ ok: true as const, emailConfigured, channelConfigured, via, delivery });
+    if (!/^\S+@\S+\.\S+$/.test(e)) return out({ status: 'FAILED', error: 'Indique um e-mail válido.' });
+    if (!channelConfigured) return out({ status: 'FAILED', error: via === 'WHATSAPP' ? 'O WhatsApp ainda não está configurado.' : 'O envio de e-mail ainda não está configurado.' });
+    const notFound: ResetDelivery = { status: 'FAILED', error: via === 'WHATSAPP'
+      ? 'Não encontrámos uma conta ativa com este e-mail e um número de WhatsApp registado.'
+      : 'Não encontrámos uma conta ativa com este e-mail.' };
     try {
       // Super Admin (plataforma) — apenas senha
       if (kind === 'PASSWORD' && via === 'EMAIL') {
         const pu = await this.prisma.platformUser.findUnique({ where: { email: e } });
-        if (pu) {
-          void this.createAndSendReset({ email: e, scope: 'PLATFORM', userId: pu.id, kind }).catch(() => undefined);
-          return { ok: true, emailConfigured, channelConfigured, via };
-        }
+        if (pu) return out(await this.createAndSendReset({ email: e, scope: 'PLATFORM', userId: pu.id, kind }));
       }
       // Utilizador de empresa (tenant)
       const companies = companyCode
@@ -424,24 +429,29 @@ export class AuthService {
       for (const c of companies) {
         if (!c) continue;
         const u = await this.tenantUsers.findByEmail(c.schemaName, e).catch(() => null);
-        if (u && u.is_active === false) break; // conta desativada: não recebe link (resposta igual)
+        if (u && u.is_active === false) break; // conta desativada: não recebe link
         if (u) {
           const phone = (u as unknown as { phone?: string | null }).phone ?? null;
-          // WhatsApp sem telemóvel registado: não envia (a resposta é a mesma — não revela a conta).
           if (via === 'WHATSAPP' && !phone) break;
-          // Em segundo plano: o tempo de resposta é o mesmo com ou sem conta (não permite descobrir emails).
-          void this.createAndSendReset({ email: e, scope: 'TENANT', companyCode: c.code, tenantSchema: c.schemaName, userId: u.id, kind, via, phone, empresa: c.name }).catch(() => undefined);
-          break;
+          return out(await this.createAndSendReset({ email: e, scope: 'TENANT', companyCode: c.code, tenantSchema: c.schemaName, userId: u.id, kind, via, phone, empresa: c.name }));
         }
       }
-    } catch { /* nunca revela o motivo */ }
-    return { ok: true, emailConfigured, channelConfigured, via };
+    } catch (err) {
+      this.logger.warn(`Recuperação: ${(err as Error).message}`);
+      return out({ status: 'FAILED', error: 'Não foi possível enviar agora. Tente de novo dentro de momentos.' });
+    }
+    return out(notFound);
+  }
+
+  /** Estado de entrega de uma mensagem de recuperação por WhatsApp (seguido pelo webhook da Meta). */
+  async resetDeliveryStatus(track: string): Promise<{ status: string; error: string | null }> {
+    return (await this.fanout?.waTrackStatus(track)) ?? { status: 'UNKNOWN', error: null };
   }
 
   private async createAndSendReset(p: {
     email: string; scope: 'PLATFORM' | 'TENANT'; companyCode?: string; tenantSchema?: string; userId: string; kind: 'PASSWORD' | 'PIN';
     via?: 'EMAIL' | 'WHATSAPP'; phone?: string | null; empresa?: string;
-  }): Promise<void> {
+  }): Promise<ResetDelivery> {
     const token = randomBytes(32).toString('hex');
     const tokenHash = createHash('sha256').update(token).digest('hex');
     await this.prisma.passwordReset.create({
@@ -454,9 +464,12 @@ export class AuthService {
     const what = p.kind === 'PIN' ? 'PIN da caixa' : 'senha';
     const url = `${base.replace(/\/+$/, '')}/?reset=${token}&k=${p.kind === 'PIN' ? 'pin' : 'pw'}`;
     if (p.via === 'WHATSAPP') {
-      await this.fanout?.whatsappTo(p.phone, p.empresa ?? 'LPS Vendas',
-        `Recuperar a ${what}\nPara definir uma nova ${what}, abra o link abaixo (válido durante 1 hora):\n${url}\n\nSe não foi você que pediu, ignore esta mensagem — nada muda na sua conta.`);
-      return;
+      if (!this.fanout) return { status: 'FAILED', error: 'O WhatsApp não está disponível.' };
+      const logo = p.tenantSchema ? await this.fanout.companyLogo(p.tenantSchema).catch(() => undefined) : undefined;
+      const r = await this.fanout.whatsappTracked(p.phone, p.empresa ?? 'LPS Vendas',
+        `Recuperar a ${what}\nPara definir uma nova ${what}, abra o link abaixo (válido durante 1 hora):\n${url}\n\nSe não foi você que pediu, ignore esta mensagem — nada muda na sua conta.`, logo);
+      const to = String(p.phone ?? '').replace(/\D/g, '');
+      return r.status === 'ACCEPTED' ? { status: 'ACCEPTED', track: r.track, to: to ? `•••${to.slice(-3)}` : undefined } : { status: 'FAILED', error: r.error };
     }
     const html = `
       <div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;color:#16202c">
@@ -468,7 +481,13 @@ export class AuthService {
         </p>
         <p style="font-size:13px;color:#6b7686">Se não foste tu, ignora este e-mail — nada muda. Link: ${url}</p>
       </div>`;
-    await this.mail.sendHtml(p.email, `Recuperar ${what} — LPS Vendas`, html);
+    try {
+      await this.mail.sendHtml(p.email, `Recuperar ${what} — LPS Vendas`, html);
+      return { status: 'SENT' };
+    } catch (err) {
+      this.logger.warn(`Recuperação por e-mail: ${(err as Error).message}`);
+      return { status: 'FAILED', error: 'O servidor de e-mail recusou o envio. Tente o WhatsApp ou mais tarde.' };
+    }
   }
 
   /** Aplica a nova senha/PIN a partir do token recebido por e-mail. */

@@ -1,5 +1,7 @@
 import { BadRequestException, HttpException, HttpStatus, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
-import { createHash, randomInt } from 'node:crypto';
+import { createHash, randomBytes, randomInt } from 'node:crypto';
+import { Prisma } from '@prisma/client';
+import { waErrorText } from '../common/notify/notify-fanout.service';
 import { MailService } from '../common/mail/mail.service';
 import { IntegrationsService } from '../integrations/integrations.service';
 import { assertValidSchemaName, PrismaService } from '../prisma/prisma.service';
@@ -87,8 +89,8 @@ export class TwoFactorService {
   }
 
   /* ─────────── códigos ─────────── */
-  private async deliver(channel: TwoFaMethod, target: string, code: string, purpose: TwoFaPurpose, minutes: number): Promise<void> {
-    if (this.devEcho) { this.log.warn(`[2FA-DEV] ${purpose} ${channel} ${target} código ${code}`); return; }
+  private async deliver(channel: TwoFaMethod, target: string, code: string, purpose: TwoFaPurpose, minutes: number): Promise<string | null> {
+    if (this.devEcho) { this.log.warn(`[2FA-DEV] ${purpose} ${channel} ${target} código ${code}`); return null; }
     const text = `O seu código LPS é ${code}. Serve para ${PURPOSE_TEXT[purpose]} e vale ${minutes} minutos. Não o partilhe com ninguém.`;
     if (channel === 'EMAIL') {
       const html = `<div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;color:#16202c">
@@ -97,7 +99,7 @@ export class TwoFactorService {
         <p style="font-size:34px;font-weight:800;letter-spacing:8px;text-align:center;background:#f2f5fb;border-radius:12px;padding:16px 0;margin:18px 0">${code}</p>
         <p style="font-size:13px;color:#6b7686">Válido durante ${minutes} minutos. Se não foi você, ignore este e-mail e mude a sua senha.</p></div>`;
       await this.mail.sendHtml(target, `Código de verificação: ${code}`, html);
-      return;
+      return null;
     }
     const cfg = await this.config();
     const wa = await this.integrations.getActive('WHATSAPP');
@@ -118,17 +120,28 @@ export class TwoFactorService {
       method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${wa.secret}` },
       body: JSON.stringify(body), signal: AbortSignal.timeout(20_000),
     });
+    const raw = await res.text().catch(() => '');
     if (!res.ok) {
-      this.log.warn(`WhatsApp ${res.status}: ${(await res.text().catch(() => '')).slice(0, 200)}`);
-      throw new BadRequestException('Não foi possível enviar o código por WhatsApp. Tente de novo dentro de instantes.');
+      this.log.warn(`WhatsApp ${res.status}: ${raw.slice(0, 200)}`);
+      let err: { code?: number; message?: string; error_data?: { details?: string } } | undefined;
+      try { err = (JSON.parse(raw) as { error?: typeof err }).error; } catch { /* corpo não-JSON */ }
+      throw new BadRequestException(`Mensagem não enviada: ${waErrorText(err?.code, err?.error_data?.details || err?.message || 'a Meta recusou o envio.')}`);
     }
+    // Aceite pela Meta: guarda o id para seguir a entrega (webhook → enviada/entregue/lida/falhou).
+    let wamid: string | null = null;
+    try { wamid = (JSON.parse(raw) as { messages?: { id?: string }[] }).messages?.[0]?.id ?? null; } catch { /* sem id */ }
+    if (!wamid) return null;
+    const track = randomBytes(16).toString('hex');
+    await this.prisma.$executeRaw(Prisma.sql`INSERT INTO public.wa_status (wamid, track, status) VALUES (${wamid}, ${track}, 'ACCEPTED') ON CONFLICT (wamid) DO NOTHING`)
+      .catch((e) => this.log.warn(`wa_status: ${(e as Error).message}`));
+    return track;
   }
 
   /** Envia um código já gerado por outro fluxo (ex.: recuperação de senha do associado). */
   async sendRaw(channel: TwoFaMethod, target: string, code: string, purpose: TwoFaPurpose) {
     const ch = await this.channels();
     if ((channel === 'EMAIL' && !ch.email) || (channel === 'WHATSAPP' && !ch.whatsapp)) throw new BadRequestException(channel === 'EMAIL' ? 'O envio por e-mail não está disponível.' : 'O envio por WhatsApp não está disponível.');
-    await this.deliver(channel, target, code, purpose, 15);
+    return this.deliver(channel, target, code, purpose, 15);
   }
 
   /** Envia um código (limite: 1 a cada 30 s e 6 por hora, por conta e finalidade). */
