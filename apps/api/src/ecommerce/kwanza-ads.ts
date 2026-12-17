@@ -2,6 +2,7 @@ import { BadRequestException, Body, Controller, Delete, Get, Injectable, Logger,
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
 import { Prisma } from '@prisma/client';
+import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { Public } from '../auth/decorators/public.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -88,13 +89,16 @@ export class KwanzaAdsService {
 
   async list(onlyActive: boolean, companyId?: string) {
     const where = { ...(onlyActive ? { active: true } : {}), ...(companyId ? { companyId } : {}) };
-    let rows = await this.prisma.kwanzaPlatformAd.findMany({ where, orderBy: [{ slot: 'asc' }, { sortOrder: 'asc' }, { createdAt: 'asc' }], select: FIELDS, take: 100 });
+    let rows = await this.prisma.kwanzaPlatformAd.findMany({ where, orderBy: [{ slot: 'asc' }, { sortOrder: 'asc' }, { createdAt: 'asc' }], select: FIELDS, take: onlyActive && !companyId ? 2000 : 100 });
     // LPS Kwanza: dentro de cada posição, primeiro os anúncios da empresa mais procurada, depois a 2.ª, a 3.ª…;
     // os do próprio LPS Kwanza (sem empresa) a seguir. Em empate, a ordem definida no painel.
     if (onlyActive && !companyId) {
       const dem = await this.companyDemand();
       const sc = (id: string | null) => (id ? dem.get(id) ?? 0 : -1);
       rows = rows.map((r, i) => ({ r, i })).sort((a, b) => (a.r.slot === b.r.slot ? sc(b.r.companyId) - sc(a.r.companyId) || a.i - b.i : a.i - b.i)).map((x) => x.r);
+      // Corte só DEPOIS de ordenar: ficam de fora os menos procurados de cada posição (máx. 40 por posição).
+      const per = new Map<string, number>();
+      rows = rows.filter((r) => { const k = (per.get(r.slot) ?? 0) + 1; per.set(r.slot, k); return k <= 40; });
     }
     const ids = [...new Set(rows.map((r) => r.companyId).filter((x): x is string => !!x))];
     const cos = ids.length ? await this.prisma.company.findMany({ where: { id: { in: ids } }, select: { id: true, code: true, name: true } }) : [];
@@ -180,7 +184,7 @@ export class KwanzaAdsPublicController {
   constructor(private readonly ads: KwanzaAdsService) {}
   @Get() @ApiOperation({ summary: 'Publicidade ativa do LPS Kwanza' })
   list() { return this.ads.list(true); }
-  @Get('empresa/:code') @ApiOperation({ summary: 'Publicidade de uma empresa (2.º ecrã da caixa)' })
+  @Get('empresa/:code') @Throttle({ default: { limit: 30, ttl: 60_000 } }) @ApiOperation({ summary: 'Publicidade de uma empresa (2.º ecrã da caixa)' })
   company(@Param('code') code: string) {
     if (!/^[A-Za-z0-9_-]{1,60}$/.test(code)) throw new BadRequestException('Código inválido.');
     return this.ads.forCompany(code);
