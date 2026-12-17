@@ -1,6 +1,7 @@
-import { BadRequestException, Body, Controller, Delete, Get, Injectable, NotFoundException, Param, ParseUUIDPipe, Post, Put, Res } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Injectable, Logger, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
+import { Prisma } from '@prisma/client';
 import type { Response } from 'express';
 import { Public } from '../auth/decorators/public.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -32,6 +33,8 @@ export class KwanzaAdDto {
   @IsOptional() @IsString() @MaxLength(48_000_000) video?: string;
   @IsInt() @Min(0) @Max(999) sortOrder!: number;
   @IsBoolean() active!: boolean;
+  /** Empresa registada dona do anúncio (null = do próprio LPS Kwanza); ausente mantém. */
+  @IsOptional() @IsUUID() companyId?: string | null;
 }
 
 /** Assinatura dos ficheiros: o tipo declarado tem de ser o verdadeiro. */
@@ -55,23 +58,55 @@ export function cleanAdLink(raw?: string): string {
   throw new BadRequestException('Ligação inválida: use https://… ou uma página do Kwanza (#/busca, #/registar…).');
 }
 
-const FIELDS = { id: true, slot: true, title: true, subtitle: true, buttonLabel: true, link: true, tone: true, sortOrder: true, active: true, imageMime: true, imageUrl: true, videoUrl: true, updatedAt: true } as const;
+const FIELDS = { id: true, slot: true, title: true, subtitle: true, buttonLabel: true, link: true, tone: true, sortOrder: true, active: true, imageMime: true, imageUrl: true, videoUrl: true, companyId: true, updatedAt: true } as const;
 
 @Injectable()
 export class KwanzaAdsService {
   /** Imagens pequenas que já passaram pelo R2 (id → endereço). */
   private readonly r2Url = new Map<string, string>();
+  private readonly log = new Logger('KwanzaAds');
   constructor(private readonly prisma: PrismaService, private readonly r2: MediaR2Service) {}
 
-  async list(onlyActive: boolean) {
-    const rows = await this.prisma.kwanzaPlatformAd.findMany({ where: onlyActive ? { active: true } : {}, orderBy: [{ slot: 'asc' }, { sortOrder: 'asc' }, { createdAt: 'asc' }], select: FIELDS, take: 100 });
+  /** Procura de cada empresa no LPS Kwanza (últimos 30 dias): visualizações, gostos, partilhas, carrinho e
+   *  compras, com os mesmos pesos do ranking dos produtos. Guardada 10 min. */
+  private demand: { at: number; score: Map<string, number> } | null = null;
+  private async companyDemand(): Promise<Map<string, number>> {
+    if (this.demand && Date.now() - this.demand.at < 10 * 60_000) return this.demand.score;
+    const rows = await this.prisma.$queryRaw<{ id: string; s: number }[]>(Prisma.sql`
+      SELECT co.id::text AS id, SUM(CASE e.kind WHEN 'BUY' THEN 10 WHEN 'CART' THEN 6 WHEN 'SHARE' THEN 5 WHEN 'LIKE' THEN 3 WHEN 'SAVE' THEN 3 ELSE 1 END)::float8 AS s
+      FROM nexus_public.kwanza_events e JOIN nexus_public.companies co ON lower(co.code) = lower(e."companyCode")
+      WHERE e."createdAt" > now() - interval '30 days' GROUP BY co.id`).catch((e: unknown) => {
+      // Sem cache em caso de erro: a próxima visita tenta de novo (a ordem do painel fica entretanto).
+      this.log.warn(`Procura das empresas indisponível: ${e instanceof Error ? e.message : String(e)}`);
+      return null;
+    });
+    if (!rows) return this.demand?.score ?? new Map<string, number>();
+    const score = new Map(rows.map((r) => [r.id, Number(r.s) || 0]));
+    this.demand = { at: Date.now(), score };
+    return score;
+  }
+
+  async list(onlyActive: boolean, companyId?: string) {
+    const where = { ...(onlyActive ? { active: true } : {}), ...(companyId ? { companyId } : {}) };
+    let rows = await this.prisma.kwanzaPlatformAd.findMany({ where, orderBy: [{ slot: 'asc' }, { sortOrder: 'asc' }, { createdAt: 'asc' }], select: FIELDS, take: 100 });
+    // LPS Kwanza: dentro de cada posição, primeiro os anúncios da empresa mais procurada, depois a 2.ª, a 3.ª…;
+    // os do próprio LPS Kwanza (sem empresa) a seguir. Em empate, a ordem definida no painel.
+    if (onlyActive && !companyId) {
+      const dem = await this.companyDemand();
+      const sc = (id: string | null) => (id ? dem.get(id) ?? 0 : -1);
+      rows = rows.map((r, i) => ({ r, i })).sort((a, b) => (a.r.slot === b.r.slot ? sc(b.r.companyId) - sc(a.r.companyId) || a.i - b.i : a.i - b.i)).map((x) => x.r);
+    }
+    const ids = [...new Set(rows.map((r) => r.companyId).filter((x): x is string => !!x))];
+    const cos = ids.length ? await this.prisma.company.findMany({ where: { id: { in: ids } }, select: { id: true, code: true, name: true } }) : [];
+    const co = new Map(cos.map((c) => [c.id, c]));
     const res = onlyActive ? await this.r2.resolver().catch(() => null) : null;
     if (res) {
       const miss = rows.filter((x) => x.imageMime && !this.r2Url.has(`${x.id}:${x.updatedAt.getTime()}`)).slice(0, 10);
       const full = miss.length ? await this.prisma.kwanzaPlatformAd.findMany({ where: { id: { in: miss.map((x) => x.id) } }, select: { id: true, imageMime: true, imageData: true, updatedAt: true } }) : [];
       for (const f of full) { const u = f.imageData ? res(`data:${f.imageMime};base64,${Buffer.from(f.imageData).toString('base64')}`) : null; if (u) this.r2Url.set(`${f.id}:${f.updatedAt.getTime()}`, u); }
     }
-    return rows.map(({ imageMime, imageUrl, updatedAt, videoUrl, ...r }) => ({ ...r, video: videoUrl || null, image: imageUrl ? imageUrl : imageMime ? (res ? this.r2Url.get(`${r.id}:${updatedAt.getTime()}`) : undefined) ?? `/kwanza/ads/${r.id}/image?v=${updatedAt.getTime()}` : null }));
+    // Público: sem identificação da empresa (o código é o de acesso à caixa) — só o painel a vê.
+    return rows.map(({ imageMime, imageUrl, updatedAt, videoUrl, companyId, ...r }) => ({ ...r, ...(onlyActive ? {} : { companyId, company: companyId ? co.get(companyId) ?? null : null }), video: videoUrl || null, image: imageUrl ? imageUrl : imageMime ? (res ? this.r2Url.get(`${r.id}:${updatedAt.getTime()}`) : undefined) ?? `/kwanza/ads/${r.id}/image?v=${updatedAt.getTime()}` : null }));
   }
 
   /** Vídeo → Cloudflare R2 (automático). Sem R2 ligado não há onde o guardar: recusa com a indicação. */
@@ -101,7 +136,14 @@ export class KwanzaAdsService {
     } else if (d.image) { const p = parseAdImage(d.image); img = { imageMime: p.mime, imageData: p.data, imageUrl: '' }; }
     // Vídeo aceite em qualquer posição: na loja, todo o anúncio com vídeo entra no carrossel de vídeos.
     const vid = await this.videoUrl(d.video);
-    return { slot: d.slot, title: d.title.trim(), subtitle: (d.subtitle ?? '').trim(), buttonLabel: (d.buttonLabel ?? '').trim(), link: cleanAdLink(d.link), tone: d.tone, sortOrder: d.sortOrder, active: d.active, ...img, ...vid };
+    let owner: { companyId?: string | null } = {};
+    if (d.companyId === null || d.companyId === '') owner = { companyId: null };
+    else if (d.companyId) {
+      // Só empresas que já existem.
+      if (!(await this.prisma.company.findUnique({ where: { id: d.companyId }, select: { id: true } }))) throw new BadRequestException('Empresa não encontrada.');
+      owner = { companyId: d.companyId };
+    }
+    return { ...owner, slot: d.slot, title: d.title.trim(), subtitle: (d.subtitle ?? '').trim(), buttonLabel: (d.buttonLabel ?? '').trim(), link: cleanAdLink(d.link), tone: d.tone, sortOrder: d.sortOrder, active: d.active, ...img, ...vid };
   }
   async create(d: KwanzaAdDto) { await this.prisma.kwanzaPlatformAd.create({ data: await this.data(d) }); return this.list(false); }
   async update(id: string, d: KwanzaAdDto) {
@@ -109,6 +151,19 @@ export class KwanzaAdsService {
     await this.prisma.kwanzaPlatformAd.update({ where: { id }, data: await this.data(d) });
     return this.list(false);
   }
+  /** Anúncios ativos de UMA empresa (pelo código de acesso): o 2.º ecrã da caixa dessa empresa. */
+  async forCompany(code: string) {
+    const c = await this.prisma.company.findFirst({ where: { code: { equals: code, mode: 'insensitive' } }, select: { id: true } });
+    return c ? this.list(true, c.id) : [];
+  }
+
+  /** Empresas registadas para associar a um anúncio (pesquisa por nome, código ou NIF). */
+  async companies(q?: string) {
+    const t = (q ?? '').trim().slice(0, 80);
+    const where: Prisma.CompanyWhereInput = t ? { OR: [{ name: { contains: t, mode: 'insensitive' } }, { code: { contains: t, mode: 'insensitive' } }, { nif: { contains: t } }] } : {};
+    return this.prisma.company.findMany({ where, select: { id: true, code: true, name: true, nif: true, status: true }, orderBy: { name: 'asc' }, take: 20 });
+  }
+
   async remove(id: string) { await this.prisma.kwanzaPlatformAd.deleteMany({ where: { id } }); return this.list(false); }
 
   async image(id: string) {
@@ -125,6 +180,11 @@ export class KwanzaAdsPublicController {
   constructor(private readonly ads: KwanzaAdsService) {}
   @Get() @ApiOperation({ summary: 'Publicidade ativa do LPS Kwanza' })
   list() { return this.ads.list(true); }
+  @Get('empresa/:code') @ApiOperation({ summary: 'Publicidade de uma empresa (2.º ecrã da caixa)' })
+  company(@Param('code') code: string) {
+    if (!/^[A-Za-z0-9_-]{1,60}$/.test(code)) throw new BadRequestException('Código inválido.');
+    return this.ads.forCompany(code);
+  }
   @Get(':id/image') @ApiOperation({ summary: 'Imagem de um anúncio do LPS Kwanza' })
   async image(@Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
     const r = await this.ads.image(id);
@@ -144,6 +204,8 @@ export class KwanzaAdsAdminController {
   constructor(private readonly ads: KwanzaAdsService) {}
   @Get() @ApiOperation({ summary: 'Publicidade do LPS Kwanza' })
   list() { return this.ads.list(false); }
+  @Get('empresas') @ApiOperation({ summary: 'Empresas registadas (para associar a um anúncio)' })
+  companies(@Query('q') q?: string) { return this.ads.companies(q); }
   @Post() @ApiOperation({ summary: 'Cria um anúncio' })
   create(@Body() d: KwanzaAdDto) { return this.ads.create(d); }
   @Put(':id') @ApiOperation({ summary: 'Edita um anúncio' })

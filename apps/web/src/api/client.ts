@@ -181,7 +181,7 @@ import type {
   SecurityView,
   PayoutsView,
   KwanzaRules,
-  PlatformBackupOverview, KwanzaAdRow, KwanzaAdInput, MediaStorageView, MediaStorageInput,
+  PlatformBackupOverview, KwanzaAdRow, KwanzaAdInput, KwanzaAdCompany, MediaStorageView, MediaStorageInput,
   FiscalEngineOverview, FiscalEngineCompanyDetail, FiscalEngineCatalog, FiscalEngineDocSummary, FiscalEngineDocRow, FiscalEngineDocDetail, FiscalEngineTenantStatus, FiscalEngineBadge, FiscalEngineSyncResult, FiscalEngineSaft,
   ChatContact,
   ChatMessage,
@@ -956,6 +956,7 @@ export const api = {
     create: (d: KwanzaAdInput) => request<KwanzaAdRow[]>('POST', '/super-admin/kwanza/ads', d),
     update: (id: string, d: KwanzaAdInput) => request<KwanzaAdRow[]>('PUT', `/super-admin/kwanza/ads/${id}`, d),
     remove: (id: string) => request<KwanzaAdRow[]>('DELETE', `/super-admin/kwanza/ads/${id}`),
+    companies: (q: string) => request<KwanzaAdCompany[]>('GET', `/super-admin/kwanza/ads/empresas?q=${encodeURIComponent(q)}`),
   },
 
   // ── Backup COMPLETO da base de dados — Super Admin ───────────

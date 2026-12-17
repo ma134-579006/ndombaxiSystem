@@ -1186,12 +1186,16 @@ model KwanzaPlatformAd {
   imageUrl    String   @default("")
   /// Vídeo tutorial (slot VIDEO): endereço público no Cloudflare R2.
   videoUrl    String   @default("")
+  /// Empresa dona do anúncio (escolhida pelo Super Admin). O 2.º ecrã da caixa dessa empresa mostra
+  /// só os anúncios dela; no LPS Kwanza aparecem todos, primeiro os das empresas mais procuradas.
+  companyId   String?  @db.Uuid
   sortOrder   Int      @default(0)
   active      Boolean  @default(true)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   @@index([active, slot, sortOrder])
+  @@index([companyId, active])
   @@map("kwanza_platform_ads")
   @@schema("nexus_public")
 }

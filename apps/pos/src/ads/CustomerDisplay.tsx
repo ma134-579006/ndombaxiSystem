@@ -2,56 +2,82 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { API_URL } from '../config';
 import { LOGO_WIDE } from '../brand';
 import { formatKz } from '../format';
-import { AdReel, type ReelItem } from './AdReel';
+import { AdReel } from './AdReel';
 import { onCustomerState, readCustomerState, type CustomerState } from './customerBus';
 
 /**
  * ECRÃ DO CLIENTE (PC tátil com 2 ecrãs: lado da caixa + lado do cliente).
- *  • Sem venda: publicidade do LPS Kwanza em ecrã inteiro (vídeos; sem vídeos, os cartazes).
+ *  • Sem venda: publicidade DA EMPRESA desta caixa em ecrã inteiro (vídeos e imagens que o Super Admin
+ *    associou a esta empresa), em sequência.
  *  • Com produtos no carrinho: a publicidade continua à esquerda e à direita aparece o pedido
  *    em tempo real (linhas, desconto e TOTAL em grande) — a caixa envia cada alteração.
  *  • Venda paga: «Obrigado» com o total pago e o troco; depois volta à publicidade.
- * Não precisa de sessão: lê a publicidade pública e ouve a caixa do mesmo posto (customerBus).
+ * Não precisa de sessão: lê os anúncios públicos da empresa (código da caixa neste navegador) e ouve a caixa (customerBus).
  * Abre-se com `#/ecra-cliente` (a caixa abre-o no 2.º ecrã com «Ativar publicidade» no perfil).
  */
-interface PublicAd { id: string; slot: string; title: string; subtitle: string; image: string | null; video?: string | null }
-interface Poster { id: string; image: string; title: string; subtitle: string }
+interface PublicAd { id: string; slot: string; title: string; subtitle: string; image: string | null; video?: string | null; sortOrder?: number }
 
 export const isCustomerDisplay = () => /^#\/ecra-cliente\b/.test(window.location.hash);
 
 const abs = (u: string | null) => (!u ? null : /^https?:|^data:/.test(u) ? u : `${API_URL}${u.startsWith('/') ? '' : '/'}${u}`);
 const METHOD: Record<string, string> = { CASH: 'Numerário', CARD: 'Cartão (TPA)', TRANSFER: 'Transferência', REFERENCE: 'Pagamento por referência', EXPRESS: 'Multicaixa Express', CREDIT: 'Crédito', MIXED: 'Vários meios' };
 
-/** Cartazes (imagens) do LPS Kwanza em ciclo, quando não há vídeos. */
-function PosterShow({ items }: { items: Poster[] }) {
+/** Um anúncio da empresa: vídeo (passa até ao fim) ou imagem (fica IMAGE_MS no ecrã). */
+type Slide = { id: string; title: string; subtitle: string; video: string | null; image: string | null };
+const IMAGE_MS = 9000;
+
+/** Publicidade da empresa em sequência — vídeos e imagens misturados, pela ordem do painel. */
+function AdShow({ slides }: { slides: Slide[] }) {
   const [i, setI] = useState(0);
-  useEffect(() => { if (items.length < 2) return; const t = window.setInterval(() => setI((x) => (x + 1) % items.length), 8000); return () => window.clearInterval(t); }, [items.length]);
+  const n = slides.length;
+  const cur = slides[i % n];
+  const next = slides[(i + 1) % n];
+  const go = () => setI((x) => (x + 1) % n);
+  useEffect(() => { setI(0); }, [slides]);
+  // Imagem: avança ao fim de IMAGE_MS (com uma só imagem fica parada).
+  useEffect(() => {
+    if (!cur || cur.video || n < 2) return;
+    const t = window.setTimeout(go, IMAGE_MS);
+    return () => window.clearTimeout(t);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [i, n, cur?.id]);
+  if (!cur) return null;
+  const solo = n < 2;
   return (
-    <div className="cd-posters">
-      {items.map((p, k) => (
-        <figure key={p.id} className={`cd-poster${k === i % items.length ? ' on' : ''}`} aria-hidden={k !== i % items.length}>
-          <img src={p.image} alt="" />
-          {p.title ? <figcaption><b>{p.title}</b>{p.subtitle ? <span>{p.subtitle}</span> : null}</figcaption> : null}
-        </figure>
-      ))}
+    <div className="cd-show">
+      <div key={`${cur.id}:${i}`} className="cd-slide">
+        {cur.video ? (
+          <AdReel items={[{ id: cur.id, video: cur.video, poster: cur.image, title: cur.title, subtitle: cur.subtitle }]} variant="screen" eyebrow="Publicidade"
+            onEnded={solo ? undefined : go} onFailed={solo ? undefined : go} />
+        ) : (
+          <figure className="cd-poster on">
+            <img className="cd-poster-bg" src={cur.image ?? ''} alt="" aria-hidden="true" />
+            <img className="cd-poster-img" src={cur.image ?? ''} alt="" />
+            {cur.title ? <figcaption><b>{cur.title}</b>{cur.subtitle ? <span>{cur.subtitle}</span> : null}</figcaption> : null}
+          </figure>
+        )}
+      </div>
+      {/* O próximo vídeo já vai carregando (transição sem espera). */}
+      {next && next.id !== cur.id && next.video ? <video className="cd-pre" src={next.video} preload="auto" muted playsInline aria-hidden="true" tabIndex={-1} /> : null}
     </div>
   );
 }
 
-function Ads({ vids, posters }: { vids: ReelItem[] | null; posters: Poster[] }) {
-  if (vids && vids.length) return <AdReel items={vids} variant="screen" eyebrow="Publicidade" />;
-  if (posters.length) return <PosterShow items={posters} />;
+function Ads({ slides }: { slides: Slide[] | null }) {
+  if (slides && slides.length) return <AdShow slides={slides} />;
   return (
     <div className="cd-idle">
       <img src={LOGO_WIDE} alt="LPS Vendas" />
-      <p>{vids === null ? 'A carregar…' : 'Bem-vindo(a)'}</p>
+      <p>{slides === null ? 'A carregar…' : 'Bem-vindo(a)'}</p>
     </div>
   );
 }
 
+/** Código da empresa desta caixa (guardado no início de sessão da caixa, no mesmo navegador). */
+const companyCode = () => { try { return localStorage.getItem('nexus.pos.company') || ''; } catch { return ''; } };
+
 export function CustomerDisplay() {
-  const [vids, setVids] = useState<ReelItem[] | null>(null);
-  const [posters, setPosters] = useState<Poster[]>([]);
+  const [slides, setSlides] = useState<Slide[] | null>(null);
   const [needTap, setNeedTap] = useState(false);
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const t = window.setInterval(() => setNow(new Date()), 15_000); return () => window.clearInterval(t); }, []);
@@ -61,22 +87,25 @@ export function CustomerDisplay() {
   const [st, setSt] = useState<CustomerState>(() => readCustomerState() ?? { kind: 'idle' });
   const listRef = useRef<HTMLOListElement | null>(null);
 
-  // Publicidade do LPS Kwanza (a mesma da loja dos associados): vídeos + cartazes.
+  // Publicidade DA EMPRESA desta caixa (escolhida pelo Super Admin ao carregar o vídeo/imagem).
   useEffect(() => {
     document.title = 'LPS Vendas — Ecrã do cliente';
     document.documentElement.classList.add('ecra-cliente');
     let live = true;
     const load = async () => {
+      const code = companyCode();
+      if (!code) { if (live) setSlides((old) => old ?? []); return; }
       try {
-        const r = await fetch(`${API_URL}/kwanza/ads`, { cache: 'no-store' });
+        const r = await fetch(`${API_URL}/kwanza/ads/empresa/${encodeURIComponent(code)}`, { cache: 'no-store' });
         if (!r.ok) throw new Error(String(r.status));
         const ads = (await r.json()) as PublicAd[];
-        const v = ads.filter((a) => a.slot === 'VIDEO' && a.video).map((a) => ({ id: a.id, video: abs(a.video ?? null) as string, poster: abs(a.image), title: a.title, subtitle: a.subtitle }));
-        const p = ads.filter((a) => a.image && !a.video).map((a) => ({ id: a.id, image: abs(a.image) as string, title: a.title, subtitle: a.subtitle }));
+        const v: Slide[] = ads.filter((a) => a.video || a.image)
+          .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+          .map((a) => ({ id: a.id, title: a.title, subtitle: a.subtitle, video: abs(a.video ?? null), image: abs(a.image) }));
         if (!live) return;
-        setVids((old) => (old && old.map((o) => o.video).join('|') === v.map((o) => o.video).join('|') ? old : v));
-        setPosters((old) => (old.map((o) => o.image).join('|') === p.map((o) => o.image).join('|') ? old : p));
-      } catch { if (live) setVids((old) => old ?? []); }
+        const sig = (x: Slide[]) => x.map((o) => `${o.id}|${o.video}|${o.image}`).join(',');
+        setSlides((old) => (old && sig(old) === sig(v) ? old : v));
+      } catch { if (live) setSlides((old) => old ?? []); }
     };
     void load();
     const t = window.setInterval(() => void load(), 5 * 60_000); // novos anúncios entram sozinhos
@@ -143,7 +172,7 @@ export function CustomerDisplay() {
 
   return (
     <main className={`cd-root${live ? ' has-cart' : ''}`} onPointerDown={needTap ? tapFull : undefined}>
-      <section className="cd-ads" aria-label="Publicidade"><Ads vids={vids} posters={posters} /></section>
+      <section className="cd-ads" aria-label="Publicidade"><Ads slides={slides} /></section>
 
       {cart ? (
         <aside className={`cd-cart${leaving ? ' out' : ''}`} aria-live="polite" aria-label="O seu pedido">

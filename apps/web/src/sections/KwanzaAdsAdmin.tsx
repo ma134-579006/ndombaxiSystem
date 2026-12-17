@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api, ApiError } from '../api/client';
-import type { MediaStorageInput, MediaStorageView, KwanzaAdInput, KwanzaAdRow, KwanzaAdSlot } from '../api/types';
+import type { MediaStorageInput, MediaStorageView, KwanzaAdCompany, KwanzaAdInput, KwanzaAdRow, KwanzaAdSlot } from '../api/types';
 import { confirmDialog, toast } from '../components/feedback';
 import { Switch } from '../components/ui';
 import { API_URL } from '../config';
@@ -26,6 +26,54 @@ const readVideo = (f: File) => new Promise<string>((ok, bad) => {
   if (f.size > VIDEO_MAX) { bad(new Error('Máximo 35 MB.')); return; }
   const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => bad(new Error('Não foi possível ler o vídeo.')); r.readAsDataURL(f);
 });
+
+/**
+ * Empresa dona do anúncio — só empresas já registadas (pesquisa por nome, código ou NIF).
+ * O 2.º ecrã da caixa dessa empresa passa a mostrar só os anúncios dela; no LPS Kwanza aparecem todos.
+ */
+function CompanyPicker({ value, onChange }: { value: KwanzaAdCompany | null; onChange(c: KwanzaAdCompany | null): void }) {
+  const [q, setQ] = useState('');
+  const [list, setList] = useState<KwanzaAdCompany[] | null>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    const t = window.setTimeout(() => { api.kwanzaAds.companies(q).then((r) => { if (live) setList(r); }).catch(() => { if (live) setList([]); }); }, 220);
+    return () => { live = false; window.clearTimeout(t); };
+  }, [q, open]);
+  const pick = (c: KwanzaAdCompany | null) => { onChange(c); setOpen(false); setQ(''); };
+  return (
+    <div className="field ka-co">
+      {value && !open ? <span className="label" id="ka-co-l">Empresa</span> : <label htmlFor="ka-co-q">Empresa</label>}
+      {value && !open ? (
+        <div className="ka-co-sel" role="group" aria-labelledby="ka-co-l">
+          <span className="ka-co-av" aria-hidden="true">{value.name.trim().charAt(0).toUpperCase()}</span>
+          <span className="ka-co-t"><b>{value.name}</b><small>{value.code}{value.nif ? ` · NIF ${value.nif}` : ''}</small></span>
+          <button type="button" className="btn ghost" onClick={() => setOpen(true)}>Trocar</button>
+          <button type="button" className="btn ghost" onClick={() => pick(null)} aria-label="Retirar a empresa">×</button>
+        </div>
+      ) : (
+        <>
+          <input id="ka-co-q" type="search" autoComplete="off" placeholder="Pesquisar empresa (nome, código ou NIF)" value={q}
+            onFocus={() => setOpen(true)} onChange={(e) => { setQ(e.target.value); setOpen(true); }}
+            role="combobox" aria-expanded={open} aria-controls="ka-co-list" />
+          {open ? (
+            <ul id="ka-co-list" className="ka-co-list" role="listbox" aria-label="Empresas">
+              {list === null ? <li className="muted">A procurar…</li> : list.length === 0 ? <li className="muted">Nenhuma empresa encontrada.</li> : list.map((c) => (
+                <li key={c.id} role="option" aria-selected={value?.id === c.id}>
+                  <button type="button" onClick={() => pick(c)}>
+                    <span className="ka-co-av" aria-hidden="true">{c.name.trim().charAt(0).toUpperCase()}</span>
+                    <span className="ka-co-t"><b>{c.name}</b><small>{c.code}{c.nif ? ` · NIF ${c.nif}` : ''}{c.status && c.status !== 'ACTIVE' ? ` · ${c.status}` : ''}</small></span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </>
+      )}
+    </div>
+  );
+}
 
 /** Cloudflare R2: onde ficam as imagens do LPS Kwanza. */
 function MediaStorage() {
@@ -57,14 +105,14 @@ function MediaStorage() {
 
 export function KwanzaAdsAdmin() {
   const [rows, setRows] = useState<KwanzaAdRow[] | null>(null);
-  const [edit, setEdit] = useState<{ id: string | null; d: KwanzaAdInput; preview: string | null; vid?: string | null } | null>(null);
+  const [edit, setEdit] = useState<{ id: string | null; d: KwanzaAdInput; preview: string | null; vid?: string | null; company?: KwanzaAdCompany | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
     try { await fn(); } catch (e) { toast.error(e instanceof ApiError || e instanceof Error ? e.message : 'Operação falhou.'); } finally { setBusy(false); }
   };
   useEffect(() => { void run(async () => setRows(await api.kwanzaAds.list())); }, []);
-  const inputOf = ({ id: _id, image: _image, video: _video, ...d }: KwanzaAdRow): KwanzaAdInput => d;
+  const inputOf = ({ id: _id, image: _image, video: _video, company: _company, ...d }: KwanzaAdRow): KwanzaAdInput => d;
   const set = (p: Partial<KwanzaAdInput>) => setEdit((e) => (e ? { ...e, d: { ...e.d, ...p } } : e));
   const save = () => run(async () => {
     if (!edit) return;
@@ -81,11 +129,11 @@ export function KwanzaAdsAdmin() {
           <div key={r.id} className="fe-doc">
             <div style={{ display: 'flex', gap: 12, alignItems: 'center', minWidth: 0, flexWrap: 'wrap' }}>
               <span style={{ width: 96, height: 54, borderRadius: 8, overflow: 'hidden', background: TONES[r.tone]?.[1], flex: 'none' }}>{r.image ? <img src={/^https:\/\//.test(r.image) ? r.image : `${API_URL}${r.image}`} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : r.video ? <video src={r.video} muted playsInline preload="metadata" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : null}</span>
-              <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}><b>{r.title}</b><small style={{ display: 'block' }}>{r.video ? 'Vídeo · ' : ''}{SLOTS[r.slot]} · ordem {r.sortOrder}{r.link ? ` · ${r.link}` : ''}</small></span>
+              <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}><b>{r.title}</b><small style={{ display: 'block' }}>{r.company ? <b>{r.company.name} · </b> : 'LPS Kwanza · '}{r.video ? 'Vídeo · ' : r.image ? 'Imagem · ' : ''}{SLOTS[r.slot]} · ordem {r.sortOrder}{r.link ? ` · ${r.link}` : ''}</small></span>
             </div>
             <div className="fe-doc-a">
               <Switch checked={r.active} onChange={(v) => void run(async () => setRows(await api.kwanzaAds.update(r.id, { ...inputOf(r), active: v })))} />
-              <button className="btn ghost" disabled={busy} onClick={() => setEdit({ id: r.id, d: inputOf(r), preview: r.image ? (/^https:\/\//.test(r.image) ? r.image : `${API_URL}${r.image}`) : null, vid: r.video })}>Editar</button>
+              <button className="btn ghost" disabled={busy} onClick={() => setEdit({ id: r.id, d: inputOf(r), company: r.company, preview: r.image ? (/^https:\/\//.test(r.image) ? r.image : `${API_URL}${r.image}`) : null, vid: r.video })}>Editar</button>
               <button className="btn ghost" disabled={busy} onClick={() => void run(async () => { if (await confirmDialog({ message: `Apagar o anúncio «${r.title}»?` })) setRows(await api.kwanzaAds.remove(r.id)); })}>Apagar</button>
             </div>
           </div>
@@ -95,6 +143,7 @@ export function KwanzaAdsAdmin() {
         <div className="fx-card">
           <div className="fx-card-h"><h3>{edit.id ? 'Editar anúncio' : 'Novo anúncio'}</h3></div>
           <div className="fx-grid">
+            <CompanyPicker value={edit.company ?? null} onChange={(c) => setEdit((x) => (x ? { ...x, company: c, d: { ...x.d, companyId: c ? c.id : null } } : x))} />
             <div className="field"><label htmlFor="ka-slot">Posição</label><select id="ka-slot" value={edit.d.slot} onChange={(e) => set({ slot: e.target.value as KwanzaAdSlot })}>{Object.entries(SLOTS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
             <div className="field"><label htmlFor="ka-title">Título</label><input id="ka-title" maxLength={90} value={edit.d.title} onChange={(e) => set({ title: e.target.value })} /></div>
             <div className="field"><label htmlFor="ka-sub">Texto</label><input id="ka-sub" maxLength={180} value={edit.d.subtitle} onChange={(e) => set({ subtitle: e.target.value })} /></div>

@@ -1441,8 +1441,9 @@ export interface ServicesDashboard {
 
 // ── Publicidade do LPS Kwanza (Super Admin) ──────────────────
 export type KwanzaAdSlot = 'HERO' | 'MAIN' | 'MID' | 'VIDEO';
-export interface KwanzaAdInput { slot: KwanzaAdSlot; title: string; subtitle: string; buttonLabel: string; link: string; tone: string; sortOrder: number; active: boolean; image?: string; video?: string }
-export interface KwanzaAdRow extends Omit<KwanzaAdInput, 'image' | 'video'> { id: string; image: string | null; video: string | null }
+export interface KwanzaAdInput { slot: KwanzaAdSlot; title: string; subtitle: string; buttonLabel: string; link: string; tone: string; sortOrder: number; active: boolean; image?: string; video?: string; companyId?: string | null }
+export interface KwanzaAdCompany { id: string; code: string; name: string; nif?: string; status?: string }
+export interface KwanzaAdRow extends Omit<KwanzaAdInput, 'image' | 'video' | 'companyId'> { id: string; image: string | null; video: string | null; companyId: string | null; company: KwanzaAdCompany | null }
 
 export interface MediaStorageView {
   enabled: boolean; accountId: string; bucket: string; publicBase: string; accessKeyId: string; hasSecret: boolean; objects: number; bytes: number; pending: number;
