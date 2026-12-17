@@ -122,7 +122,8 @@ export interface ActiveIntegration {
 
 @Injectable()
 export class IntegrationsService {
-  /** Números cujo registo na Cloud API a Meta recusou nesta execução. */
+  /** Números já registados (ou tentados) na Cloud API desde o arranque. O registo só
+   *  acontece com WHATSAPP_REGISTER_PIN definido no ambiente (ação explícita do admin). */
   private static readonly registoRecusado = new Set<string>();
   private readonly logger = new Logger(IntegrationsService.name);
   constructor(
@@ -290,7 +291,8 @@ export class IntegrationsService {
           body: JSON.stringify({ messaging_product: 'whatsapp', pin }),
         });
         const rj = (await r.json().catch(() => ({}))) as { error?: { message?: string; error_user_msg?: string } };
-        if (!r.ok) IntegrationsService.registoRecusado.add(phoneId);
+        // Uma tentativa por número e por arranque (sucesso ou recusa): a Meta limita os registos.
+        IntegrationsService.registoRecusado.add(phoneId);
         avisos.push(r.ok ? 'número registado na API agora' : `registo recusado: ${rj.error?.error_user_msg ?? rj.error?.message ?? `HTTP ${r.status}`}`);
         const nova = await ler().catch(() => null);
         if (nova?.ok) ({ ok, j } = nova);
@@ -304,7 +306,7 @@ export class IntegrationsService {
       numero = `${numero} [${estado}]`;
       if (j.platform_type && j.platform_type !== 'CLOUD_API' && !registoTentado) {
         avisos.push(pin.length === 6
-          ? 'o número não está registado na Cloud API (registo recusado antes; corrija o PIN e reinicie)'
+          ? 'o número não está registado na Cloud API (registo já tentado; confirme o PIN e reinicie o serviço)'
           : 'o número não está registado na Cloud API: não recebe nem entrega mensagens (defina WHATSAPP_REGISTER_PIN e teste de novo)');
       }
     } catch (e) {
