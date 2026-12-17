@@ -38,7 +38,7 @@ export interface FanoutMessage {
   rich?: RichDetails | null;
   /** Chave de deduplicação própria (ex.: id da mensagem). */ dedupeKey?: string;
 }
-interface WaSend { id: string | null; error: string | null }
+interface WaSend { id: string | null; error: string | null; code?: number }
 interface WaTpl { name: string; logo: string; lang: string }
 export type WaTracked = { status: 'ACCEPTED'; track: string; error?: undefined } | { status: 'FAILED'; error: string; track?: undefined };
 
@@ -333,7 +333,7 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
         this.log.warn(`WhatsApp ${res.status}: ${body.slice(0, 200)}`);
         let err: { code?: number; message?: string; error_data?: { details?: string } } | undefined;
         try { err = (JSON.parse(body) as { error?: typeof err }).error; } catch { /* corpo não-JSON */ }
-        return { id: null, error: waErrorText(err?.code, err?.error_data?.details || err?.message || `HTTP ${res.status}`) };
+        return { id: null, error: waErrorText(err?.code, err?.error_data?.details || err?.message || `HTTP ${res.status}`), code: err?.code };
       }
       let id = 'ok';
       try { id = (JSON.parse(body) as { messages?: { id?: string }[] }).messages?.[0]?.id ?? 'ok'; } catch { /* aceite sem id */ }
@@ -384,6 +384,14 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
     if (useLogo && t.name) { const r2 = await this.sendWaDetailed(token, phoneId, asTemplate(t.name, false)); if (r2.id) return r2; }
     // A Meta não conseguiu ir buscar a imagem? Envia o mesmo aviso só em texto.
     if (!template && image) { const r3 = await this.sendWaDetailed(token, phoneId, { messaging_product: 'whatsapp', to, type: 'text', text: { body } }); if (r3.id) return r3; }
+    // Modelo recusado (em revisão, nome errado, idioma): tenta texto livre, que a Meta entrega
+    // a quem escreveu ao número nas últimas 24 h. Se também falhar, fica o erro do modelo.
+    // Só em erros do próprio modelo (1320xx): timeouts, 429 ou 5xx podem já ter sido entregues.
+    if (template && r.code && r.code >= 132000 && r.code < 133000) {
+      this.log.warn(`WhatsApp: modelo «${template}» recusado (${r.code}); a tentar texto livre`);
+      const r4 = await this.sendWaDetailed(token, phoneId, { messaging_product: 'whatsapp', to, type: 'text', text: { body } });
+      if (r4.id) return r4;
+    }
     return r;
   }
 
