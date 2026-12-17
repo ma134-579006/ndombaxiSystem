@@ -305,7 +305,9 @@ function arquivarApi(destino) {
   // O tar.exe do runner falha raramente um ficheiro (1 em ~15 700, sem dar erro): arquiva
   // de novo até 3 vezes antes de desistir — o instalador nunca sai com a API incompleta.
   let obtido = -1;
-  for (let tentativa = 1; tentativa <= 3; tentativa++) {
+  let limite = 3;
+  let docRetirada = false;
+  for (let tentativa = 1; tentativa <= limite; tentativa++) {
     fs.rmSync(zip, { force: true });
     execSync(`"${tar}" -a -c -L -f "${zip}" -C "${resources}" api`, { stdio: 'inherit' });
     // PROVA pela LISTA do arquivo (`tar -t`), não extraindo: extrair para uma pasta de
@@ -322,9 +324,16 @@ function arquivarApi(destino) {
     log(`api.zip: tentativa ${tentativa} com ${obtido} de ${esperado} ficheiros — a repetir. Em falta: ${faltam.join(', ') || '(nenhum por nome)'}`);
     // O tar.exe recusa por vezes ficheiros ligados (pnpm) com «Can't add archive to itself» — sempre os
     // mesmos, a repetição não resolve. Se forem só documentação, tiram-se da cópia e volta a arquivar.
-    if (todasEmFalta.length && todasEmFalta.every(soDoc)) {
-      for (const r of todasEmFalta) { try { fs.rmSync(path.join(destino, r), { force: true }); } catch { /* segue */ } }
+    if (!docRetirada && todasEmFalta.length && todasEmFalta.every(soDoc)) {
+      docRetirada = true;
+      // Só ficheiros que estão mesmo dentro da cópia (nunca seguir um atalho para o store do pnpm).
+      const raiz = fs.realpathSync(destino).toLowerCase() + path.sep;
+      for (const r of todasEmFalta) {
+        const f = path.join(destino, r);
+        try { if (fs.realpathSync(f).toLowerCase().startsWith(raiz)) fs.rmSync(f, { force: true }); } catch { /* segue */ }
+      }
       esperado = contarReais(destino);
+      limite = Math.max(limite, tentativa + 1); // arquiva de novo depois de retirar
       log(`api.zip: ${todasEmFalta.length} ficheiro(s) de documentação retirado(s) do pacote; ${esperado} ficheiros esperados.`);
     }
   }
