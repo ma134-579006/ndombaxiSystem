@@ -75,7 +75,8 @@ interface Health { ok: boolean; project: string | null }
 /** Lê o /health e confirma que é o servidor do LPS Vendas, com a base de dados ligada. */
 async function health(base: string): Promise<Health> {
   const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), 8000);
+  // O Render pode estar a acordar (até ~50 s): espera mais por ele; os outros respondem logo.
+  const t = setTimeout(() => ctrl.abort(), base === ANCHOR ? 25_000 : 8000);
   try {
     const r = await fetch(`${base}/health`, { cache: 'no-store', signal: ctrl.signal });
     if (!r.ok) return { ok: false, project: null }; // 503 «Service Suspended» do Render, 404 do Railway sem serviço…
@@ -100,7 +101,7 @@ export function pickCloudApi(h: Record<string, Health>, known: string | null): s
     const x = h[c];
     if (!x?.ok) continue;
     if (c === ANCHOR) return c;
-    // A ponte é o NOSSO domínio (reencaminha para o Railway/Render): de confiança.
+    // A ponte é o NOSSO domínio (reencaminha para o Render/Railway): de confiança.
     if (c === PROXY) return c;
     // Reserva (Railway): só se provar que é deste projeto. Sem referência nenhuma, não arrisca.
     if (ref && x.project === ref) return c;
@@ -146,7 +147,7 @@ export function watchCloudApi(current: () => string, onChange: (next: string) =>
       if (!next || next === current()) { streak = null; return false; }
       // O servidor atual NÃO responde → troca já (nunca deixar o utilizador «sem ligação» à espera).
       const currentDown = !h[current()]?.ok;
-      // Servidor atual a responder: só troca (ex.: voltar ao Railway preferido) após 2 verificações
+      // Servidor atual a responder: só troca (ex.: voltar ao Render principal) após 2 verificações
       // seguidas a pedir a MESMA troca — sem oscilações. Atual em baixo ou fora da lista → troca já.
       if (CLOUD_APIS.includes(current()) && !currentDown) {
         streak = streak?.to === next ? { to: next, n: streak.n + 1 } : { to: next, n: 1 };

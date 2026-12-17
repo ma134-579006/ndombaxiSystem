@@ -239,7 +239,7 @@
     var installed = window.__NDOMBAXI_APP_VERSION__, api = window.__NDOMBAXI_API_URL__;
     var platform = window.__NDOMBAXI_APP_PLATFORM__ || 'android';
     if (typeof installed !== 'string' || !VER.test(installed)) return;
-    // O do build (Railway), o Railway, o Render e, por fim, a ponte do site (Android antigo sem o certificado ISRG).
+    // O do build, o Render, o Railway (reserva) e, por fim, a ponte do site (Android antigo sem o certificado ISRG).
     var bases = [api, 'https://ndombaxi-api-bwwr.onrender.com', 'https://api-production-eb240263.up.railway.app', 'https://admin.lpsvendas.com.de/papi']
       .filter(function (b, i, all) { return typeof b === 'string' && /^https:\/\//.test(b) && all.indexOf(b) === i; });
     tryBase(0);
