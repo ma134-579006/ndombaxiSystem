@@ -206,10 +206,13 @@ export function AdReel({ items, variant = 'banner', eyebrow = 'Publicidade', id,
     if (!shouldPlay) return;
     let raf = 0, lastAmb = 0, lastBar = 0;
     const ctx = amb.current?.getContext('2d', { alpha: false });
+    // O desfoque/escurecer é feito aqui, numa imagem minúscula (32×18) — nunca com filtro CSS em ecrã inteiro.
+    if (ctx) ctx.filter = 'blur(1.5px) saturate(1.3) brightness(.6)';
     const tick = (t: number) => {
       const v = active();
-      if (v && v.duration && t - lastBar > 100) { lastBar = t; const pr = Math.min(1, v.currentTime / v.duration); setProgress(pr); onProgress?.(pr); } // ~10×/s chega
-      if (ctx && v && v.readyState >= 2 && t - lastAmb > 160) { lastAmb = t; try { ctx.drawImage(v, 0, 0, 48, 27); } catch { /* frame indisponível */ } }
+      // Pouco trabalho por segundo: o vídeo tem de ter o processador só para ele (senão perde quadros e «trava»).
+      if (v && v.duration && t - lastBar > 250) { lastBar = t; const pr = Math.min(1, v.currentTime / v.duration); setProgress(pr); onProgress?.(pr); }
+      if (ctx && v && v.readyState >= 2 && t - lastAmb > 1000) { lastAmb = t; try { ctx.drawImage(v, 0, 0, 32, 18); } catch { /* frame indisponível */ } }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
@@ -236,7 +239,7 @@ export function AdReel({ items, variant = 'banner', eyebrow = 'Publicidade', id,
 
   const videos = (
     <>
-      <canvas ref={amb} className="adr-amb" width={48} height={27} aria-hidden="true" />
+      <canvas ref={amb} className="adr-amb" width={32} height={18} aria-hidden="true" />
       {[0, 1].map((k) => (
         <video key={k} ref={(el) => { vids[k].current = el; inlineMuted(el); }} className={`adr-v${k === layer ? ' on' : ''}`}
           width={1280} height={720} muted={muted || k !== layer} playsInline disablePictureInPicture

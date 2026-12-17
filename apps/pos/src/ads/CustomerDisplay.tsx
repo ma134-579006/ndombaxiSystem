@@ -53,6 +53,11 @@ export function CustomerDisplay() {
   const [vids, setVids] = useState<ReelItem[] | null>(null);
   const [posters, setPosters] = useState<Poster[]>([]);
   const [needTap, setNeedTap] = useState(false);
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => { const t = window.setInterval(() => setNow(new Date()), 15_000); return () => window.clearInterval(t); }, []);
+  // O aviso de ecrã inteiro aparece só uns segundos (nunca fica por cima da publicidade).
+  const [tapHint, setTapHint] = useState(true);
+  useEffect(() => { if (!needTap) return; setTapHint(true); const t = window.setTimeout(() => setTapHint(false), 6000); return () => window.clearTimeout(t); }, [needTap]);
   const [st, setSt] = useState<CustomerState>(() => readCustomerState() ?? { kind: 'idle' });
   const [bump, setBump] = useState(0);
   const listRef = useRef<HTMLOListElement | null>(null);
@@ -103,31 +108,50 @@ export function CustomerDisplay() {
   }, []);
   const tapFull = () => { void document.documentElement.requestFullscreen().then(() => setNeedTap(false)).catch(() => setNeedTap(false)); };
 
-  const cart = st.kind === 'cart' && st.lines.length ? st : null;
+  // O pedido só aparece com produtos lançados; quando o carrinho fica vazio, sai com animação.
+  const live = st.kind === 'cart' && st.lines.length ? st : null;
+  const [cart, setCart] = useState(live);
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => {
+    if (live) { setCart(live); setLeaving(false); return; }
+    setLeaving(true);
+    const t = window.setTimeout(() => { setCart(null); setLeaving(false); }, 420);
+    return () => window.clearTimeout(t);
+  }, [live]);
   const paid = st.kind === 'paid' ? st : null;
+  const store = st.store || 'LPS Vendas';
+  const hhmm = now.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
+  const num = (v: number) => (v % 1 ? v.toLocaleString('pt-PT') : String(v));
+  const units = cart ? cart.lines.reduce((a, l) => a + l.qty, 0) : 0;
+  const gross = cart ? cart.total + cart.discount : 0;
+  const kz = (v: number) => { const t = formatKz(v); const m = /^(.*?)\s*Kz$/.exec(t); return m ? <>{m[1]}<span className="cur">Kz</span></> : t; };
 
   return (
-    <main className={`cd-root${cart ? ' has-cart' : ''}`} onPointerDown={needTap ? tapFull : undefined}>
+    <main className={`cd-root${live ? ' has-cart' : ''}`} onPointerDown={needTap ? tapFull : undefined}>
       <section className="cd-ads" aria-label="Publicidade"><Ads vids={vids} posters={posters} /></section>
 
       {cart ? (
-        <aside className="cd-cart" aria-live="polite" aria-label="O seu pedido">
+        <aside className={`cd-cart${leaving ? ' out' : ''}`} aria-live="polite" aria-label="O seu pedido">
           <header className="cd-cart-h">
-            <img src={LOGO_WIDE} alt="" />
-            <div><small>O seu pedido</small><b>{cart.store || 'LPS Vendas'}</b></div>
+            <div className="cd-cart-who"><small><i aria-hidden="true" />O seu pedido</small><b>{store}</b></div>
+            <time className="cd-clock" dateTime={now.toISOString()}>{hhmm}</time>
           </header>
           <ol className="cd-lines" ref={listRef}>
             {cart.lines.map((l, k) => (
               <li key={`${k}-${l.name}`} className={k === cart.lines.length - 1 ? 'new' : ''}>
-                <span className="q">{l.qty % 1 ? l.qty.toLocaleString('pt-PT') : l.qty}×</span>
-                <span className="n">{l.name}</span>
+                <span className="q">{num(l.qty)}<small>×</small></span>
+                <span className="n"><b>{l.name}</b><small>{formatKz(l.qty ? l.total / l.qty : l.total)} / un.</small></span>
                 <span className="v">{formatKz(l.total)}</span>
               </li>
             ))}
           </ol>
           <footer className="cd-sum">
-            <div><span>{cart.count % 1 ? cart.count.toLocaleString('pt-PT') : cart.count} {cart.count === 1 ? 'artigo' : 'artigos'}</span>{cart.discount > 0 ? <span className="d">Poupa {formatKz(cart.discount)}</span> : null}</div>
-            <div className="cd-total" key={cart.total}><small>Total a pagar</small><strong>{formatKz(cart.total)}</strong></div>
+            <dl className="cd-sum-rows">
+              <div><dt>{cart.lines.length} {cart.lines.length === 1 ? 'artigo' : 'artigos'} · {num(units)} {units === 1 ? 'unidade' : 'unidades'}</dt><dd>{formatKz(gross)}</dd></div>
+              {cart.discount > 0 ? <div className="d"><dt>Desconto</dt><dd>− {formatKz(cart.discount)}</dd></div> : null}
+            </dl>
+            <div className="cd-total"><small>Total a pagar</small><strong key={cart.total}>{kz(cart.total)}</strong></div>
+            <div className="cd-powered"><img src={LOGO_WIDE} alt="LPS Vendas" /></div>
           </footer>
         </aside>
       ) : null}
@@ -147,7 +171,7 @@ export function CustomerDisplay() {
         </div>
       ) : null}
 
-      {needTap ? <div className="cd-tap" aria-hidden="true">Toque no ecrã para ecrã inteiro</div> : null}
+      {needTap && tapHint ? <div className="cd-tap" aria-hidden="true">Toque para ecrã inteiro</div> : null}
     </main>
   );
 }
