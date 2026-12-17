@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import type { Env } from '../config/env.validation';
 import { decryptSecret, encryptSecret } from '../common/crypto/secret-box';
 import { PrismaService } from '../prisma/prisma.service';
+import { Prisma } from '@prisma/client';
 
 export interface IntegrationFieldDef { name: string; label: string }
 export interface IntegrationCatalogEntry {
@@ -61,6 +62,8 @@ export const INTEGRATION_CATALOG: IntegrationCatalogEntry[] = [
       { name: 'templateName', label: 'Modelo de aviso aprovado (Meta) — 2 variáveis: {{1}} empresa, {{2}} mensagem' },
       { name: 'templateLogoName', label: 'Modelo com logótipo (cabeçalho de imagem) — mesmas 2 variáveis' },
       { name: 'templateLang', label: 'Idioma do modelo (ex.: pt_PT ou pt_BR)' },
+      { name: 'wabaId', label: 'ID da conta WhatsApp Business (WABA) — liga as mensagens recebidas' },
+      { name: 'registerPin', label: 'PIN de 6 dígitos para registar o número na API (vazio = não regista)' },
       { name: 'adminPhone', label: 'WhatsApp do administrador — recebe os pedidos do chat do site (vários: separe por vírgula)' },
       { name: 'businessNumber', label: 'Número público do WhatsApp (botão «Falar no WhatsApp»; vazio = o da Meta)' },
     ],
@@ -266,14 +269,51 @@ export class IntegrationsService {
     const g = process.env.FACEBOOK_GRAPH_URL || 'https://graph.facebook.com/v20.0';
     const auth = { authorization: `Bearer ${token}` };
     let numero = '';
+    const avisos: string[] = [];
+    type Num = { display_phone_number?: string; verified_name?: string; status?: string; platform_type?: string; name_status?: string; code_verification_status?: string; account_mode?: string; error?: { message?: string } };
+    const ler = async (): Promise<{ ok: boolean; j: Num }> => {
+      const res = await fetch(`${g}/${encodeURIComponent(phoneId)}?fields=display_phone_number,verified_name,quality_rating,status,platform_type,name_status,code_verification_status,account_mode`, { headers: auth, signal: AbortSignal.timeout(10_000) });
+      return { ok: res.ok, j: (await res.json().catch(() => ({}))) as Num };
+    };
     try {
-      const res = await fetch(`${g}/${encodeURIComponent(phoneId)}?fields=display_phone_number,verified_name,quality_rating`, { headers: auth, signal: AbortSignal.timeout(10_000) });
-      const j = (await res.json().catch(() => ({}))) as { display_phone_number?: string; verified_name?: string; error?: { message?: string } };
-      if (!res.ok) return { ok: false, status: `Meta recusou: ${j.error?.message ?? `HTTP ${res.status}`}` };
+      let { ok, j } = await ler();
+      if (!ok) return { ok: false, status: `Meta recusou: ${j.error?.message ?? 'pedido inválido'}` };
+      // Número fora da Cloud API (ou desligado): não recebe nem entrega mensagens.
+      // Com PIN configurado, regista-o de novo na API (operação idempotente na Meta).
+      const pin = String(settings?.registerPin ?? '').replace(/\D/g, '');
+      if ((j.platform_type !== 'CLOUD_API' || (j.status && j.status !== 'CONNECTED')) && pin.length === 6) {
+        const r = await fetch(`${g}/${encodeURIComponent(phoneId)}/register`, {
+          method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, signal: AbortSignal.timeout(15_000),
+          body: JSON.stringify({ messaging_product: 'whatsapp', pin }),
+        });
+        const rj = (await r.json().catch(() => ({}))) as { error?: { message?: string; error_user_msg?: string } };
+        avisos.push(r.ok ? 'número registado na API agora' : `registo recusado: ${rj.error?.error_user_msg ?? rj.error?.message ?? 'erro'}`);
+        // O PIN não fica guardado no painel: serve só para este registo.
+        const { registerPin: _pin, ...resto } = settings ?? {};
+        await this.prisma.integration.update({ where: { key: 'WHATSAPP' }, data: { settings: resto as Prisma.InputJsonValue } }).catch(() => undefined);
+        ({ ok, j } = await ler());
+      }
       numero = `${j.display_phone_number ?? phoneId}${j.verified_name ? ` (${j.verified_name})` : ''}`;
+      const estado = [
+        `estado ${j.status ?? '?'}`, `plataforma ${j.platform_type ?? '?'}`,
+        `nome ${j.name_status ?? '?'}`, `verificação ${j.code_verification_status ?? '?'}`,
+        ...(j.account_mode ? [`modo ${j.account_mode}`] : []),
+      ].join(', ');
+      numero = `${numero} [${estado}]`;
+      if (j.platform_type !== 'CLOUD_API') avisos.push('o número não está registado na Cloud API: não recebe nem entrega mensagens (preencha o PIN e teste de novo)');
     } catch (e) {
       return { ok: false, status: `Sem ligação à Meta: ${(e as Error).message}` };
     }
+    // Liga a app à conta WABA para receber as mensagens e os estados de entrega.
+    const waba = String(settings?.wabaId ?? '').replace(/\D/g, '');
+    if (waba) {
+      try {
+        const r = await fetch(`${g}/${waba}/subscribed_apps`, { method: 'POST', headers: auth, signal: AbortSignal.timeout(10_000) });
+        const rj = (await r.json().catch(() => ({}))) as { error?: { message?: string } };
+        avisos.push(r.ok ? 'app ligada à conta WABA' : `ligação à WABA recusada: ${rj.error?.message ?? 'erro'}`);
+      } catch { avisos.push('sem ligação à Meta para a WABA'); }
+    }
+    if (avisos.length) numero = `${numero} · ${avisos.join(' · ')}`;
     // Mesmo formato dos avisos reais: 9 dígitos angolanos ganham o 244; «00» inicial sai.
     let to = (String(settings?.adminPhone ?? '').split(/[,;]/)[0] ?? '').replace(/\D/g, '');
     if (to.startsWith('00')) to = to.slice(2);
