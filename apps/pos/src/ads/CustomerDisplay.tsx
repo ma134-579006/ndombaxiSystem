@@ -51,11 +51,11 @@ function AdShow({ slides }: { slides: Slide[] }) {
   useEffect(() => { clearWait(); setI(0); fails.current.clear(); setResting(false); }, [slides]);
   // Imagem: avança ao fim de IMAGE_MS (com uma só imagem fica parada).
   useEffect(() => {
-    if (!cur || cur.video || n < 2) return;
+    if (!cur || cur.video || n < 2 || resting) return;
     const t = window.setTimeout(go, IMAGE_MS);
     return () => window.clearTimeout(t);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [i, n, cur?.id]);
+  }, [i, n, cur?.id, resting]);
   if (!cur) return null;
   if (resting) return <div className="cd-idle"><img src={LOGO_WIDE} alt="LPS Vendas" /><p>Bem-vindo(a)</p></div>;
   const solo = n < 2;
