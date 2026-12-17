@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, Get, Injectable, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query, Res } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Injectable, Logger, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
 import { Prisma } from '@prisma/client';
@@ -64,6 +64,7 @@ const FIELDS = { id: true, slot: true, title: true, subtitle: true, buttonLabel:
 export class KwanzaAdsService {
   /** Imagens pequenas que já passaram pelo R2 (id → endereço). */
   private readonly r2Url = new Map<string, string>();
+  private readonly log = new Logger('KwanzaAds');
   constructor(private readonly prisma: PrismaService, private readonly r2: MediaR2Service) {}
 
   /** Procura de cada empresa no LPS Kwanza (últimos 30 dias): visualizações, gostos, partilhas, carrinho e
@@ -73,8 +74,13 @@ export class KwanzaAdsService {
     if (this.demand && Date.now() - this.demand.at < 10 * 60_000) return this.demand.score;
     const rows = await this.prisma.$queryRaw<{ id: string; s: number }[]>(Prisma.sql`
       SELECT co.id::text AS id, SUM(CASE e.kind WHEN 'BUY' THEN 10 WHEN 'CART' THEN 6 WHEN 'SHARE' THEN 5 WHEN 'LIKE' THEN 3 WHEN 'SAVE' THEN 3 ELSE 1 END)::float8 AS s
-      FROM nexus_public.kwanza_events e JOIN nexus_public.companies co ON co.code = e."companyCode"
-      WHERE e."createdAt" > now() - interval '30 days' GROUP BY co.id`).catch(() => [] as { id: string; s: number }[]);
+      FROM nexus_public.kwanza_events e JOIN nexus_public.companies co ON lower(co.code) = lower(e."companyCode")
+      WHERE e."createdAt" > now() - interval '30 days' GROUP BY co.id`).catch((e: unknown) => {
+      // Sem cache em caso de erro: a próxima visita tenta de novo (a ordem do painel fica entretanto).
+      this.log.warn(`Procura das empresas indisponível: ${e instanceof Error ? e.message : String(e)}`);
+      return null;
+    });
+    if (!rows) return this.demand?.score ?? new Map<string, number>();
     const score = new Map(rows.map((r) => [r.id, Number(r.s) || 0]));
     this.demand = { at: Date.now(), score };
     return score;
@@ -99,7 +105,8 @@ export class KwanzaAdsService {
       const full = miss.length ? await this.prisma.kwanzaPlatformAd.findMany({ where: { id: { in: miss.map((x) => x.id) } }, select: { id: true, imageMime: true, imageData: true, updatedAt: true } }) : [];
       for (const f of full) { const u = f.imageData ? res(`data:${f.imageMime};base64,${Buffer.from(f.imageData).toString('base64')}`) : null; if (u) this.r2Url.set(`${f.id}:${f.updatedAt.getTime()}`, u); }
     }
-    return rows.map(({ imageMime, imageUrl, updatedAt, videoUrl, ...r }) => ({ ...r, company: r.companyId ? co.get(r.companyId) ?? null : null, video: videoUrl || null, image: imageUrl ? imageUrl : imageMime ? (res ? this.r2Url.get(`${r.id}:${updatedAt.getTime()}`) : undefined) ?? `/kwanza/ads/${r.id}/image?v=${updatedAt.getTime()}` : null }));
+    // Público: sem identificação da empresa (o código é o de acesso à caixa) — só o painel a vê.
+    return rows.map(({ imageMime, imageUrl, updatedAt, videoUrl, companyId, ...r }) => ({ ...r, ...(onlyActive ? {} : { companyId, company: companyId ? co.get(companyId) ?? null : null }), video: videoUrl || null, image: imageUrl ? imageUrl : imageMime ? (res ? this.r2Url.get(`${r.id}:${updatedAt.getTime()}`) : undefined) ?? `/kwanza/ads/${r.id}/image?v=${updatedAt.getTime()}` : null }));
   }
 
   /** Vídeo → Cloudflare R2 (automático). Sem R2 ligado não há onde o guardar: recusa com a indicação. */

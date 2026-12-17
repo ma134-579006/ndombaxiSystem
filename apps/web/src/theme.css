@@ -4328,6 +4328,7 @@ img, video, canvas { max-width: 100%; }
 @media (max-width: 640px) { .fe-doc { grid-template-columns: minmax(0, 1fr); } .fe-doc-a { justify-content: flex-start; } }
 /* Super Admin → Publicidade: empresa dona do anúncio (pesquisa só entre empresas registadas). */
 .ka-co { grid-column: 1 / -1; position: relative; min-width: 0; }
+.ka-co > .label { font-size: 13px; font-weight: 600; color: var(--muted); }
 .ka-co-sel { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--nx-border, #e2e8f0); border-radius: 12px; background: var(--nx-surface, #fff); min-width: 0; }
 .ka-co-av { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--nx-brand-600, #1a24c4); color: #fff; font-weight: 800; }
 .ka-co-t { flex: 1 1 140px; display: grid; gap: 2px; min-width: 0; text-align: left; }

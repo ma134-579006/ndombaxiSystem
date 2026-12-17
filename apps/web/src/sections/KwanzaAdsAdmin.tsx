@@ -44,9 +44,9 @@ function CompanyPicker({ value, onChange }: { value: KwanzaAdCompany | null; onC
   const pick = (c: KwanzaAdCompany | null) => { onChange(c); setOpen(false); setQ(''); };
   return (
     <div className="field ka-co">
-      <label htmlFor="ka-co-q">Empresa</label>
+      {value && !open ? <span className="label" id="ka-co-l">Empresa</span> : <label htmlFor="ka-co-q">Empresa</label>}
       {value && !open ? (
-        <div className="ka-co-sel">
+        <div className="ka-co-sel" role="group" aria-labelledby="ka-co-l">
           <span className="ka-co-av" aria-hidden="true">{value.name.trim().charAt(0).toUpperCase()}</span>
           <span className="ka-co-t"><b>{value.name}</b><small>{value.code}{value.nif ? ` · NIF ${value.nif}` : ''}</small></span>
           <button type="button" className="btn ghost" onClick={() => setOpen(true)}>Trocar</button>
