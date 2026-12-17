@@ -34,17 +34,21 @@ function AdShow({ slides }: { slides: Slide[] }) {
   const next = slides[(i + 1) % n];
   // Falhas seguidas (sem rede, ficheiro em falta): avança com calma e, se TODOS falharem, mostra o
   // ecrã de boas-vindas e tenta de novo daqui a 1 min — nunca fica a piscar em ciclo.
-  const fails = useRef(0);
+  const fails = useRef(new Set<string>());
+  const wait = useRef<number | null>(null);
+  const clearWait = () => { if (wait.current) { window.clearTimeout(wait.current); wait.current = null; } };
+  useEffect(() => clearWait, []);
   const [resting, setResting] = useState(false);
   const [round, setRound] = useState(0);
-  const go = () => { fails.current = 0; setI((x) => (x + 1) % n); };
+  const go = () => { clearWait(); fails.current.clear(); setI((x) => (x + 1) % n); };
   const failed = () => {
-    fails.current += 1;
-    if (fails.current >= n) { setResting(true); return; }
-    window.setTimeout(() => setI((x) => (x + 1) % n), 3000);
+    if (cur) fails.current.add(cur.id);
+    clearWait();
+    if (fails.current.size >= n) { setResting(true); return; }
+    wait.current = window.setTimeout(() => { wait.current = null; setI((x) => (x + 1) % n); }, 3000);
   };
-  useEffect(() => { if (!resting) return; const t = window.setTimeout(() => { fails.current = 0; setResting(false); setRound((r) => r + 1); setI((x) => (x + 1) % n); }, 60_000); return () => window.clearTimeout(t); }, [resting, n]);
-  useEffect(() => { setI(0); fails.current = 0; setResting(false); }, [slides]);
+  useEffect(() => { if (!resting) return; const t = window.setTimeout(() => { fails.current.clear(); setResting(false); setRound((r) => r + 1); setI((x) => (x + 1) % n); }, 60_000); return () => window.clearTimeout(t); }, [resting, n]);
+  useEffect(() => { clearWait(); setI(0); fails.current.clear(); setResting(false); }, [slides]);
   // Imagem: avança ao fim de IMAGE_MS (com uma só imagem fica parada).
   useEffect(() => {
     if (!cur || cur.video || n < 2) return;
