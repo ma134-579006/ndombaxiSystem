@@ -299,7 +299,9 @@ function arquivarApi(destino) {
   if (process.platform !== 'win32') { log('api.zip: só na build de Windows — mantém-se a pasta resources/api'); return; }
   const tar = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
   const zip = path.join(resources, 'api.zip');
-  const esperado = contarReais(destino);
+  let esperado = contarReais(destino);
+  // Documentação sem código (não é usada a correr): se o tar.exe a recusar, pode sair do pacote.
+  const soDoc = (r) => /(^|\/)(CHANGELOG|HISTORY|LICEN[CS]E|README|AUTHORS|NOTICE)[^/]*$|\.(md|markdown)$/i.test(r);
   // O tar.exe do runner falha raramente um ficheiro (1 em ~15 700, sem dar erro): arquiva
   // de novo até 3 vezes antes de desistir — o instalador nunca sai com a API incompleta.
   let obtido = -1;
@@ -315,8 +317,16 @@ function arquivarApi(destino) {
     obtido = new Set(lista).size;
     if (obtido === esperado && fs.existsSync(zip)) break;
     const noZip = new Set(lista.map((l) => l.replace(/^api\//, '')));
-    const faltam = listarReais(destino).filter((r) => !noZip.has(r)).slice(0, 10);
+    const todasEmFalta = listarReais(destino).filter((r) => !noZip.has(r));
+    const faltam = todasEmFalta.slice(0, 10);
     log(`api.zip: tentativa ${tentativa} com ${obtido} de ${esperado} ficheiros — a repetir. Em falta: ${faltam.join(', ') || '(nenhum por nome)'}`);
+    // O tar.exe recusa por vezes ficheiros ligados (pnpm) com «Can't add archive to itself» — sempre os
+    // mesmos, a repetição não resolve. Se forem só documentação, tiram-se da cópia e volta a arquivar.
+    if (todasEmFalta.length && todasEmFalta.every(soDoc)) {
+      for (const r of todasEmFalta) { try { fs.rmSync(path.join(destino, r), { force: true }); } catch { /* segue */ } }
+      esperado = contarReais(destino);
+      log(`api.zip: ${todasEmFalta.length} ficheiro(s) de documentação retirado(s) do pacote; ${esperado} ficheiros esperados.`);
+    }
   }
   if (obtido !== esperado || !fs.existsSync(zip)) {
     throw new Error(`api.zip incompleto: ${obtido} de ${esperado} ficheiros.`);
