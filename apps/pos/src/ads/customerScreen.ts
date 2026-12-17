@@ -26,21 +26,27 @@ export async function openCustomerScreen(): Promise<string | null> {
     return r.ok ? null : r.error ?? 'Não foi possível abrir o ecrã do cliente.';
   }
   if (win && !win.closed) { win.focus(); return null; }
-  let target: ScreenLike | null = null;
+  // A janela abre JÁ, ainda no toque do operador: se esperássemos pela autorização do navegador
+  // para ver os ecrãs, o toque deixava de contar e o navegador bloqueava a janela (o interruptor
+  // «Ativar publicidade» não ligava). Depois de aberta, passa para o 2.º ecrã se houver.
+  win = window.open(displayUrl(), 'lps-ecra-cliente', 'popup,width=1280,height=800');
+  if (!win) return 'O navegador bloqueou a janela. Permita janelas pop-up para a caixa e tente de novo.';
+  void moveToSecondScreen(win);
+  return null;
+}
+
+/** Leva a janela do cliente para o ecrã secundário (API de gestão de janelas, se autorizada). */
+async function moveToSecondScreen(w: Window): Promise<void> {
   try {
     const gsd = (window as unknown as { getScreenDetails?: () => Promise<{ screens: ScreenLike[] }> }).getScreenDetails;
-    if (gsd) {
-      const d = await gsd.call(window);
-      // Sem 2.º ecrã ligado: abre numa janela normal (pode ser arrastada para o ecrã do cliente).
-      target = d.screens.find((s) => !s.isPrimary) ?? null;
-    }
-  } catch { /* sem permissão: abre no ecrã atual */ }
-  const f = target
-    ? `popup,left=${target.availLeft ?? target.left},top=${target.availTop ?? target.top},width=${target.width},height=${target.height}`
-    : 'popup,width=1280,height=800';
-  win = window.open(displayUrl(), 'lps-ecra-cliente', f);
-  if (!win) return 'O navegador bloqueou a janela. Permita janelas pop-up para a caixa e tente de novo.';
-  return null;
+    if (!gsd) return;
+    const d = await gsd.call(window);
+    // Sem 2.º ecrã ligado: fica na janela normal (pode ser arrastada para o ecrã do cliente).
+    const t = d.screens.find((s) => !s.isPrimary);
+    if (!t || w.closed) return;
+    w.moveTo(t.availLeft ?? t.left, t.availTop ?? t.top);
+    w.resizeTo(t.width, t.height);
+  } catch { /* sem autorização: a janela fica onde abriu */ }
 }
 
 export async function closeCustomerScreen(): Promise<void> {
