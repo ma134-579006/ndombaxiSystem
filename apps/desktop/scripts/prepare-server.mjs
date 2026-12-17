@@ -301,7 +301,7 @@ function arquivarApi(destino) {
   const zip = path.join(resources, 'api.zip');
   let esperado = contarReais(destino);
   // Documentação sem código (não é usada a correr): se o tar.exe a recusar, pode sair do pacote.
-  const soDoc = (r) => /(^|\/)(CHANGELOG|HISTORY|LICEN[CS]E|README|AUTHORS|NOTICE)[^/]*$|\.(md|markdown)$/i.test(r);
+  const soDoc = (r) => /(^|\/)((CHANGELOG|HISTORY|LICEN[CS]E|README|AUTHORS|NOTICE)(\.(md|markdown|txt))?|[^/]+\.(md|markdown))$/i.test(r);
   // O tar.exe do runner falha raramente um ficheiro (1 em ~15 700, sem dar erro): arquiva
   // de novo até 3 vezes antes de desistir — o instalador nunca sai com a API incompleta.
   let obtido = -1;
@@ -334,7 +334,7 @@ function arquivarApi(destino) {
       }
       esperado = contarReais(destino);
       limite = Math.max(limite, tentativa + 1); // arquiva de novo depois de retirar
-      log(`api.zip: ${todasEmFalta.length} ficheiro(s) de documentação retirado(s) do pacote; ${esperado} ficheiros esperados.`);
+      log(`api.zip: documentação retirada do pacote (${todasEmFalta.length}): ${todasEmFalta.join(', ')}; ${esperado} ficheiros esperados.`);
     }
   }
   if (obtido !== esperado || !fs.existsSync(zip)) {
