@@ -3,16 +3,17 @@
  *
  * Os dois usam a MESMA base de dados e os mesmos segredos (uma sessão iniciada vale
  * nos dois). A app verifica o /health de minuto a minuto:
- *  1. RENDER (preferido) — quando volta a responder, a app passa SOZINHA para ele, mas só após 2
- *     verificações seguidas boas e se provar que é deste projeto (serviço «ndombaxi-api», base de
- *     dados ligada, mesma impressão digital `project` que o Railway).
- *  2. RAILWAY (sempre ativo) — usado enquanto o Render estiver suspenso/em baixo.
+ *  1. RENDER (principal e de referência) — a app arranca nele e é ele que dá a impressão
+ *     digital `project` do LPS Vendas (mantido acordado pelo keep-warm).
+ *  2. RAILWAY (reserva) — só é usado com o Render em baixo E se provar que é deste projeto
+ *     (mesma impressão digital já confirmada neste aparelho). Assim, se a conta do Railway
+ *     acabar e o endereço passar a outro dono, nunca é usado.
  *  3. PONTE do próprio site (`https://<site>/papi`, Cloudflare) — para aparelhos ANTIGOS (Android ≤ 7,
  *     Chrome antigo, Windows 7) que não confiam no certificado Let's Encrypt (ISRG) do Railway/Render:
- *     o certificado do site é aceite por todos e a ponte reencaminha para o Railway (ou Render).
+ *     o certificado do site é aceite por todos e a ponte reencaminha para o Render (ou Railway).
  *  - O servidor atual EM BAIXO → troca IMEDIATA. Um pedido que falhe por rede/502/503/504 pede uma
  *    verificação já e é repetido no servidor que responde (`checkCloudNow`) — o utilizador não nota.
- * Arranca SEMPRE no Railway (nunca num servidor guardado que entretanto foi suspenso).
+ * Arranca SEMPRE no Render (nunca num servidor guardado que entretanto foi suspenso).
  *
  * Mantenha este ficheiro IGUAL em apps/web, apps/pos e apps/store.
  */
@@ -28,10 +29,10 @@ const PROXY = (() => {
   return 'https://admin.lpsvendas.com.de/papi';
 })();
 
-/** Ordem de preferência: Render (quando ativo e verificado) → Railway (sempre ativo) → ponte (aparelhos antigos). */
+/** Ordem de preferência: Render (principal) → Railway (reserva verificada) → ponte (aparelhos antigos). */
 export const CLOUD_APIS = [RENDER, RAILWAY, PROXY];
-/** Servidor de referência (sempre ativo): arranque em aparelhos novos e origem da impressão digital. */
-const ANCHOR = RAILWAY;
+/** Servidor de referência: arranque em aparelhos novos e origem da impressão digital. */
+const ANCHOR = RENDER;
 
 /** Endereços que significam «a nuvem» (atuais e antigos): seguem a troca automática. */
 export const CLOUD_HOSTS = [
@@ -46,7 +47,7 @@ const FP_KEY = 'lps.api.project';
 /** Evento lançado em `window` quando a app passa a usar outro servidor. */
 export const CLOUD_API_CHANGED = 'lps:cloud-api-changed';
 
-/** Servidor a usar no arranque: SEMPRE o de referência (Railway). Se estiver em baixo, a 1.ª verificação troca já. */
+/** Servidor a usar no arranque: SEMPRE o de referência (Render). Se estiver em baixo, a 1.ª verificação troca já. */
 export function rememberedCloudApi(): string {
   try { localStorage.removeItem(KEY); } catch { /* sem armazenamento */ }
   return ANCHOR;
@@ -101,7 +102,7 @@ export function pickCloudApi(h: Record<string, Health>, known: string | null): s
     if (c === ANCHOR) return c;
     // A ponte é o NOSSO domínio (reencaminha para o Railway/Render): de confiança.
     if (c === PROXY) return c;
-    // Render: só se provar que é deste projeto. Sem referência nenhuma, não arrisca.
+    // Reserva (Railway): só se provar que é deste projeto. Sem referência nenhuma, não arrisca.
     if (ref && x.project === ref) return c;
   }
   return null;
@@ -116,7 +117,7 @@ export function watchCloudApi(current: () => string, onChange: (next: string) =>
   let inflight: Promise<boolean> | null = null;
   let streak: { to: string; n: number } | null = null;
   // Servidores em baixo (ex.: Render suspenso) só voltam a ser verificados de 10 em 10 min: não se gasta
-  // o tráfego deles nem se impede o Render de adormecer. O de referência (Railway) é sempre verificado.
+  // o tráfego deles. O de referência (Render) é sempre verificado.
   const lastDown = new Map<string, number>();
   const check = (): Promise<boolean> => {
     if (!inflight) inflight = doCheck().finally(() => { inflight = null; });
