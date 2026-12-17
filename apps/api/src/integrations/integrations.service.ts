@@ -3,7 +3,6 @@ import { ConfigService } from '@nestjs/config';
 import type { Env } from '../config/env.validation';
 import { decryptSecret, encryptSecret } from '../common/crypto/secret-box';
 import { PrismaService } from '../prisma/prisma.service';
-import { Prisma } from '@prisma/client';
 
 export interface IntegrationFieldDef { name: string; label: string }
 export interface IntegrationCatalogEntry {
@@ -63,7 +62,6 @@ export const INTEGRATION_CATALOG: IntegrationCatalogEntry[] = [
       { name: 'templateLogoName', label: 'Modelo com logótipo (cabeçalho de imagem) — mesmas 2 variáveis' },
       { name: 'templateLang', label: 'Idioma do modelo (ex.: pt_PT ou pt_BR)' },
       { name: 'wabaId', label: 'ID da conta WhatsApp Business (WABA) — liga as mensagens recebidas' },
-      { name: 'registerPin', label: 'PIN de 6 dígitos para registar o número na API (vazio = não regista)' },
       { name: 'adminPhone', label: 'WhatsApp do administrador — recebe os pedidos do chat do site (vários: separe por vírgula)' },
       { name: 'businessNumber', label: 'Número público do WhatsApp (botão «Falar no WhatsApp»; vazio = o da Meta)' },
     ],
@@ -278,23 +276,16 @@ export class IntegrationsService {
     try {
       let { ok, j } = await ler();
       if (!ok) return { ok: false, status: `Meta recusou: ${j.error?.message ?? 'pedido inválido'}` };
-      // Número fora da Cloud API (ou desligado): não recebe nem entrega mensagens.
-      // Com PIN configurado, regista-o de novo na API (operação idempotente na Meta).
-      const pin = String(settings?.registerPin ?? '').replace(/\D/g, '');
-      if ((j.platform_type !== 'CLOUD_API' || (j.status && j.status !== 'CONNECTED')) && pin.length === 6) {
+      // Número fora da Cloud API: não recebe nem entrega mensagens. Com o PIN de dois
+      // passos em WHATSAPP_REGISTER_PIN (segredo só no ambiente), regista-o na API.
+      const pin = String(process.env.WHATSAPP_REGISTER_PIN ?? '').replace(/\D/g, '');
+      if (j.platform_type && j.platform_type !== 'CLOUD_API' && pin.length === 6) {
         const r = await fetch(`${g}/${encodeURIComponent(phoneId)}/register`, {
           method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, signal: AbortSignal.timeout(15_000),
           body: JSON.stringify({ messaging_product: 'whatsapp', pin }),
         });
         const rj = (await r.json().catch(() => ({}))) as { error?: { message?: string; error_user_msg?: string } };
         avisos.push(r.ok ? 'número registado na API agora' : `registo recusado: ${rj.error?.error_user_msg ?? rj.error?.message ?? 'erro'}`);
-        if (r.ok) {
-          // O PIN não fica guardado no painel: serve só para este registo.
-          // Relê a configuração atual para não perder alterações feitas entretanto.
-          const atual = await this.prisma.integration.findUnique({ where: { key: 'WHATSAPP' } }).catch(() => null);
-          const { registerPin: _pin, ...resto } = (atual?.settings ?? {}) as Record<string, unknown>;
-          if (atual) await this.prisma.integration.update({ where: { key: 'WHATSAPP' }, data: { settings: resto as Prisma.InputJsonValue } }).catch(() => undefined);
-        }
         const nova = await ler().catch(() => null);
         if (nova?.ok) ({ ok, j } = nova);
       }
@@ -305,7 +296,7 @@ export class IntegrationsService {
         ...(j.account_mode ? [`modo ${j.account_mode}`] : []),
       ].join(', ');
       numero = `${numero} [${estado}]`;
-      if (j.platform_type !== 'CLOUD_API') avisos.push('o número não está registado na Cloud API: não recebe nem entrega mensagens (preencha o PIN e teste de novo)');
+      if (j.platform_type !== 'CLOUD_API') avisos.push('o número não está registado na Cloud API: não recebe nem entrega mensagens (defina WHATSAPP_REGISTER_PIN e teste de novo)');
     } catch (e) {
       return { ok: false, status: `Sem ligação à Meta: ${(e as Error).message}` };
     }
