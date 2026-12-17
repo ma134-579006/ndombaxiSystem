@@ -14,6 +14,15 @@ import { kz, type RichDetails } from '../common/mail/mail-template';
 export interface AdminNotificationInput { kind: string; title: string; body?: string | null; section?: string | null; ref?: string | null }
 
 /**
+ * Avisos das lojas online (loja da empresa e LPS Kwanza) que também chegam aos SUPERVISORES:
+ * encomendas, mensagens de associados/clientes, pedidos de afiliação, avaliações e reclamações.
+ * O resto (saques, banimentos, avisos financeiros) fica para a gerência e o administrador,
+ * que recebem TODOS os avisos.
+ */
+export const SUPERVISOR_KINDS = ['ORDER', 'KWANZA_MESSAGE', 'KWANZA_REQUEST', 'KWANZA_REVIEW', 'KWANZA_COMPLAINT'] as const;
+const forSupervisor = (kind: string) => (SUPERVISOR_KINDS as readonly string[]).includes(kind);
+
+/**
  * Central de notificações do painel de cada empresa: encomendas da loja online, pedidos e
  * mensagens dos associados do LPS Kwanza, saques… Cada notificação pode ser marcada como lida
  * ou eliminada (uma a uma ou várias de uma vez).
@@ -24,12 +33,12 @@ export class AdminNotificationsService {
 
   async push(schema: string, n: AdminNotificationInput): Promise<void> {
     // Também por e-mail e WhatsApp — enviados pelo servidor, chegam mesmo a quem não está online.
-    // Encomendas: a TODOS os que podem ver a página Encomendas (supervisor de turno para cima: supervisor,
-    // gerente de loja, gerente regional, administrador), com o cliente, a entrega e CADA produto.
-    // Restantes avisos (saques, associados…): gerente de loja para cima.
+    // Por nível de acesso: avisos das lojas online (encomendas, mensagens, pedidos, avaliações,
+    // reclamações) → supervisor de turno para cima; os restantes (saques…) → gerente de loja para
+    // cima. O administrador da empresa recebe sempre tudo. Encomendas levam cliente, entrega e produtos.
     const isOrder = n.kind === 'ORDER';
     const rich = isOrder && n.ref ? await this.orderDigest(schema, n.ref).catch(() => null) : null;
-    this.fanout.toRole(schema, isOrder ? Role.SHIFT_SUPERVISOR : Role.STORE_MANAGER, { title: n.title, body: n.body, section: n.section, ref: n.ref, rich });
+    this.fanout.toRole(schema, forSupervisor(n.kind) ? Role.SHIFT_SUPERVISOR : Role.STORE_MANAGER, { title: n.title, body: n.body, section: n.section, ref: n.ref, rich });
     await this.prisma.runInTenant(schema, (tx) => tx.$executeRaw(Prisma.sql`
       INSERT INTO admin_notifications (kind, title, body, section, ref)
       VALUES (${n.kind.slice(0, 40)}, ${n.title.slice(0, 160)}, ${(n.body ?? '').slice(0, 400) || null}, ${n.section ?? null}, ${n.ref ?? null})`)).catch(() => undefined);
@@ -72,13 +81,14 @@ export class AdminNotificationsService {
     });
   }
 
-  /** `ordersOnly`: o supervisor de turno vê no sino só as encomendas (o resto é da gerência). */
+  /** `ordersOnly`: o supervisor de turno vê no sino só os avisos das lojas online (o resto é da gerência). */
   async list(schema: string, unreadOnly = false, ordersOnly = false) {
+    const kinds = [...SUPERVISOR_KINDS];
     return this.prisma.runInTenant(schema, async (tx) => {
       const items = await tx.$queryRaw<{ id: string; kind: string; title: string; body: string | null; section: string | null; ref: string | null; read_at: Date | null; created_at: Date }[]>(Prisma.sql`
         SELECT id, kind, title, body, section, ref, read_at, created_at FROM admin_notifications
-        WHERE (${unreadOnly} = FALSE OR read_at IS NULL) AND (${ordersOnly} = FALSE OR kind = 'ORDER') ORDER BY created_at DESC LIMIT 200`);
-      const unread = await tx.$queryRaw<{ n: bigint }[]>(Prisma.sql`SELECT COUNT(*) AS n FROM admin_notifications WHERE read_at IS NULL AND (${ordersOnly} = FALSE OR kind = 'ORDER')`);
+        WHERE (${unreadOnly} = FALSE OR read_at IS NULL) AND (${ordersOnly} = FALSE OR kind = ANY(${kinds}::text[])) ORDER BY created_at DESC LIMIT 200`);
+      const unread = await tx.$queryRaw<{ n: bigint }[]>(Prisma.sql`SELECT COUNT(*) AS n FROM admin_notifications WHERE read_at IS NULL AND (${ordersOnly} = FALSE OR kind = ANY(${kinds}::text[]))`);
       return {
         unread: Number(unread[0]?.n ?? 0),
         items: items.map((i) => ({ id: i.id, kind: i.kind, title: i.title, body: i.body, section: i.section, ref: i.ref, read: !!i.read_at, createdAt: i.created_at.toISOString() })),
@@ -87,8 +97,8 @@ export class AdminNotificationsService {
   }
 
   async read(schema: string, ids: string[] | 'all', read = true, ordersOnly = false) {
-    // O supervisor só vê (e só pode marcar) os avisos de encomendas.
-    const scope = ordersOnly ? Prisma.sql`AND kind = 'ORDER'` : Prisma.empty;
+    // O supervisor só vê (e só pode marcar) os avisos das lojas online.
+    const scope = ordersOnly ? Prisma.sql`AND kind = ANY(${[...SUPERVISOR_KINDS]}::text[])` : Prisma.empty;
     await this.prisma.runInTenant(schema, (tx) => (ids === 'all'
       ? tx.$executeRaw(Prisma.sql`UPDATE admin_notifications SET read_at = ${read ? Prisma.sql`now()` : null} WHERE ${read ? Prisma.sql`read_at IS NULL` : Prisma.sql`TRUE`} ${scope}`)
       : ids.length ? tx.$executeRaw(Prisma.sql`UPDATE admin_notifications SET read_at = ${read ? Prisma.sql`now()` : null} WHERE id = ANY(${ids}::uuid[]) ${scope}`) : Promise.resolve(0)));

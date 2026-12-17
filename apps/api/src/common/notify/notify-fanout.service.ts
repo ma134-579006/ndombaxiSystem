@@ -14,6 +14,20 @@ const PANEL_URL = (process.env.PANEL_URL || 'https://admin.lpsvendas.com.de').re
 const DEDUPE_MS = 10 * 60_000;
 /** No máximo 30 envios por utilizador por hora em cada canal (protege a conta de email/WhatsApp). */
 const PER_HOUR = 30;
+/** Imagem dos avisos no WhatsApp quando a empresa não tem logótipo: o do LPS Vendas (PNG público). */
+const LPS_LOGO = process.env.LPS_LOGO_URL || 'https://admin.lpsvendas.com.de/logo.png';
+const API_PUBLIC = (process.env.PUBLIC_API_URL || 'https://ndombaxi-api-bwwr.onrender.com').replace(/\/+$/, '');
+
+/**
+ * URL pública do logótipo para o WhatsApp (a Meta só aceita JPEG/PNG por https):
+ * https direto, ou o logótipo guardado no painel servido pela API; senão o do LPS Vendas.
+ */
+export function waLogoUrl(logo: string | null | undefined, code: string | null, active: boolean): string {
+  const l = (logo ?? '').trim();
+  if (/^https:\/\/\S+\.(png|jpe?g)(\?\S*)?$/i.test(l)) return l;
+  if (code && active && /^data:image\/(png|jpe?g);/i.test(l)) return `${API_PUBLIC}/kwanza/media/c/${encodeURIComponent(code)}`;
+  return LPS_LOGO;
+}
 
 export interface FanoutMessage {
   title: string; body?: string | null; section?: string | null;
@@ -280,21 +294,39 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
     } catch (e) { this.log.warn(`WhatsApp: ${(e as Error).message}`); return null; }
   }
 
-  private async postWa(token: string, phoneId: string, to: string, template: string, lang: string, empresa: string, msg: string, link: string): Promise<boolean> {
+  private async postWa(token: string, phoneId: string, to: string, template: string, lang: string, empresa: string, msg: string, link: string, image?: string): Promise<boolean> {
     // O link vai sempre dentro da mensagem e nunca é cortado (só o texto é encurtado).
     // Modelo da Meta: parâmetro numa só linha e corpo até ~1024 carateres; texto livre aceita mais.
-    const room = (template ? 900 : 1500) - (link ? link.length + 1 : 0);
+    // Com imagem (logótipo da empresa), o texto vai na legenda, que a Meta limita a 1024 carateres.
+    const room = (template ? 900 : image ? 780 : 1500) - (link ? link.length + 1 : 0);
     const clean = `${msg.replace(/\s+/g, ' ').slice(0, Math.max(60, room))}${link ? ` ${link}` : ''}`;
+    const body = waText(empresa, msg.slice(0, Math.max(60, room)), link);
     const payload = template
       ? { messaging_product: 'whatsapp', to, type: 'template', template: { name: template, language: { code: lang }, components: [{ type: 'body', parameters: [{ type: 'text', text: empresa.slice(0, 60) }, { type: 'text', text: clean }] }] } }
-      : { messaging_product: 'whatsapp', to, type: 'text', text: { body: waText(empresa, msg.slice(0, Math.max(60, room)), link) } };
-    try {
-      const res = await fetch(`https://graph.facebook.com/v20.0/${encodeURIComponent(phoneId)}/messages`, {
-        method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(15_000),
-      });
-      if (!res.ok) { this.log.warn(`WhatsApp ${res.status}: ${(await res.text()).slice(0, 200)}`); return false; }
-      return true;
-    } catch (e) { this.log.warn(`WhatsApp: ${(e as Error).message}`); return false; }
+      : image
+        ? { messaging_product: 'whatsapp', to, type: 'image', image: { link: image, caption: body.slice(0, 1024) } }
+        : { messaging_product: 'whatsapp', to, type: 'text', text: { body } };
+    if (await this.sendWaPayload(token, phoneId, payload)) return true;
+    // A Meta não conseguiu ir buscar a imagem? Envia o mesmo aviso só em texto.
+    return !template && !!image && !!(await this.sendWaPayload(token, phoneId, { messaging_product: 'whatsapp', to, type: 'text', text: { body } }));
+  }
+
+  /** Logótipo da empresa para os avisos no WhatsApp (cache de 10 min). */
+  private readonly logos = new Map<string, { at: number; url: string }>();
+  async companyLogo(schema: string): Promise<string> {
+    const hit = this.logos.get(schema);
+    if (hit && hit.at > Date.now() - 10 * 60_000) return hit.url;
+    const c = await this.prisma.company.findFirst({ where: { schemaName: schema }, select: { code: true, status: true } }).catch(() => null);
+    let logo: string | null = null;
+    if (c) {
+      try {
+        assertValidSchemaName(schema);
+        logo = (await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ logo_url: string | null }[]>(Prisma.sql`SELECT logo_url FROM site_settings LIMIT 1`)))[0]?.logo_url ?? null;
+      } catch { /* sem definições do site: logótipo do LPS Vendas */ }
+    }
+    const url = waLogoUrl(logo, c?.code ?? null, c?.status === 'ACTIVE');
+    this.logos.set(schema, { at: Date.now(), url });
+    return url;
   }
 
   private recipients(schema: string, where: Prisma.Sql): Promise<Recipient[]> {
@@ -355,7 +387,8 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
     const phoneId = String(wa?.settings?.phoneNumberId ?? '').trim();
     const template = String(wa?.settings?.templateName ?? '').trim();
     const lang = String(wa?.settings?.templateLang ?? '').trim() || 'pt_PT';
-    for (const r of rs) await this.deliverOne(r, empresa, m, link, 'Abrir no painel', { waToken, phoneId, template, lang });
+    const image = await this.companyLogo(schema).catch(() => LPS_LOGO);
+    for (const r of rs) await this.deliverOne(r, empresa, m, link, 'Abrir no painel', { waToken, phoneId, template, lang, image });
   }
 
   /**
@@ -366,12 +399,12 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
     const wa = await this.integrations.getActive('WHATSAPP').catch(() => null);
     await this.deliverOne({ ...c, notify_email: true, notify_whatsapp: true }, empresa, m, m.link, m.cta ?? 'Abrir', {
       waToken: wa?.secret ?? null, phoneId: String(wa?.settings?.phoneNumberId ?? '').trim(),
-      template: String(wa?.settings?.templateName ?? '').trim(), lang: String(wa?.settings?.templateLang ?? '').trim() || 'pt_PT',
+      template: String(wa?.settings?.templateName ?? '').trim(), lang: String(wa?.settings?.templateLang ?? '').trim() || 'pt_PT', image: LPS_LOGO,
     }).catch((e) => this.log.warn(`notificação: ${(e as Error).message}`));
   }
 
-  private async deliverOne(r: Recipient, empresa: string, m: FanoutMessage, link: string, cta: string, w: { waToken: string | null; phoneId: string; template: string; lang: string }): Promise<void> {
-    const { waToken, phoneId, template, lang } = w;
+  private async deliverOne(r: Recipient, empresa: string, m: FanoutMessage, link: string, cta: string, w: { waToken: string | null; phoneId: string; template: string; lang: string; image?: string }): Promise<void> {
+    const { waToken, phoneId, template, lang, image } = w;
     const body = (m.body ?? '').trim();
     {
       const mk = `${r.id}|mail|${m.dedupeKey ?? `${m.title}|${body}`}`;
@@ -389,7 +422,7 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
         // WhatsApp (Meta): só o título e o link — os detalhes (clientes, valores) ficam no painel.
         // Com detalhes ricos (encomendas), segue também o resumo dos produtos e o total.
         const waMsg = m.rich ? `${m.title}\n${richText(m.rich, 5)}` : m.title;
-        if (await this.postWa(waToken, phoneId, to, template, lang, empresa, waMsg, link)) this.mark(wk);
+        if (await this.postWa(waToken, phoneId, to, template, lang, empresa, waMsg, link, image)) this.mark(wk);
       }
     }
   }

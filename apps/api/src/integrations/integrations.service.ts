@@ -222,6 +222,8 @@ export class IntegrationsService {
       } catch (e) {
         result = { ok: false, status: `Sem ligação à Windy: ${(e as Error).message}` };
       }
+    } else if (key === 'WHATSAPP') {
+      result = await this.testWhatsapp(row.settings as Record<string, unknown> | null);
     } else if (key === 'FACEBOOK_LOGIN') {
       // Teste real: pede o app token à Graph API com App ID + App Secret.
       const appId = String((row.settings as Record<string, unknown> | null)?.appId ?? '').trim();
@@ -251,6 +253,40 @@ export class IntegrationsService {
       data: { lastStatus: result.status, lastTestAt: new Date() },
     }).catch(() => undefined);
     return result;
+  }
+
+  /** Teste real do WhatsApp: valida token + Phone Number ID na Graph API e envia
+   *  uma mensagem de teste ao(s) WhatsApp do administrador. */
+  private async testWhatsapp(settings: Record<string, unknown> | null): Promise<{ ok: boolean; status: string }> {
+    const phoneId = String(settings?.phoneNumberId ?? '').trim();
+    const token = (await this.getActive('WHATSAPP').catch(() => null))?.secret;
+    if (!phoneId) return { ok: false, status: 'Falta o Phone Number ID' };
+    if (!token) return { ok: false, status: 'Falta o Access token' };
+    const g = process.env.FACEBOOK_GRAPH_URL || 'https://graph.facebook.com/v20.0';
+    const auth = { authorization: `Bearer ${token}` };
+    let numero = '';
+    try {
+      const res = await fetch(`${g}/${encodeURIComponent(phoneId)}?fields=display_phone_number,verified_name,quality_rating`, { headers: auth, signal: AbortSignal.timeout(10_000) });
+      const j = (await res.json().catch(() => ({}))) as { display_phone_number?: string; verified_name?: string; error?: { message?: string } };
+      if (!res.ok) return { ok: false, status: `Meta recusou: ${j.error?.message ?? `HTTP ${res.status}`}` };
+      numero = `${j.display_phone_number ?? phoneId}${j.verified_name ? ` (${j.verified_name})` : ''}`;
+    } catch (e) {
+      return { ok: false, status: `Sem ligação à Meta: ${(e as Error).message}` };
+    }
+    const to = String(settings?.adminPhone ?? '').split(',')[0]?.replace(/\D/g, '') ?? '';
+    if (!to) return { ok: true, status: `Token válido · ${numero}` };
+    try {
+      const res = await fetch(`${g}/${encodeURIComponent(phoneId)}/messages`, {
+        method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, signal: AbortSignal.timeout(10_000),
+        body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'text', text: { body: 'LPS Vendas: mensagem de teste do WhatsApp. A ligação está a funcionar.' } }),
+      });
+      const j = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
+      return res.ok
+        ? { ok: true, status: `Token válido · ${numero} · teste enviado para +${to}` }
+        : { ok: false, status: `Token válido · ${numero} · envio recusado: ${j.error?.message ?? `HTTP ${res.status}`}` };
+    } catch (e) {
+      return { ok: false, status: `Token válido · ${numero} · sem ligação no envio: ${(e as Error).message}` };
+    }
   }
 
   /**
