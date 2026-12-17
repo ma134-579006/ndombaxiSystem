@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { API_URL } from '../config';
 import { LOGO_WIDE } from '../brand';
 import { formatKz } from '../format';
@@ -59,7 +59,6 @@ export function CustomerDisplay() {
   const [tapHint, setTapHint] = useState(true);
   useEffect(() => { if (!needTap) return; setTapHint(true); const t = window.setTimeout(() => setTapHint(false), 6000); return () => window.clearTimeout(t); }, [needTap]);
   const [st, setSt] = useState<CustomerState>(() => readCustomerState() ?? { kind: 'idle' });
-  const [bump, setBump] = useState(0);
   const listRef = useRef<HTMLOListElement | null>(null);
 
   // Publicidade do LPS Kwanza (a mesma da loja dos associados): vídeos + cartazes.
@@ -85,11 +84,10 @@ export function CustomerDisplay() {
   }, []);
 
   // Carrinho da caixa em tempo real.
-  useEffect(() => onCustomerState((s) => { setSt(s); setBump((b) => b + 1); }), []);
+  useEffect(() => onCustomerState((s) => setSt(s)), []);
   // Venda paga: «Obrigado» durante 9 s e volta à publicidade.
   useEffect(() => { if (st.kind !== 'paid') return; const t = window.setTimeout(() => setSt({ kind: 'idle', store: st.store }), 9000); return () => window.clearTimeout(t); }, [st]);
   // A linha mais recente fica sempre à vista.
-  useEffect(() => { const el = listRef.current; if (el) el.scrollTop = el.scrollHeight; }, [bump]);
 
   // Ecrã inteiro e ecrã sempre ligado (onde o navegador deixar).
   useEffect(() => {
@@ -118,6 +116,23 @@ export function CustomerDisplay() {
     const t = window.setTimeout(() => { setCart(null); setLeaving(false); }, 420);
     return () => window.clearTimeout(t);
   }, [live]);
+  // SEM DESLOCAÇÃO no ecrã do cliente: se as linhas não cabem, as mais antigas juntam-se numa só
+  // («+N artigos anteriores») e ficam à vista as mais recentes. Recalcula ao mudar o pedido ou o ecrã.
+  const [fold, setFold] = useState(0);
+  const [box, setBox] = useState(0);
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => setBox(el.clientHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [!!cart]);
+  useLayoutEffect(() => { setFold(0); }, [cart, box]);
+  useLayoutEffect(() => {
+    const el = listRef.current;
+    const n = cart?.lines.length ?? 0;
+    if (el && el.scrollHeight > el.clientHeight + 1 && fold < n - 1) setFold((f) => f + 1);
+  });
   const paid = st.kind === 'paid' ? st : null;
   const store = st.store || 'LPS Vendas';
   const hhmm = now.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
@@ -136,8 +151,15 @@ export function CustomerDisplay() {
             <div className="cd-cart-who"><small><i aria-hidden="true" />O seu pedido</small><b>{store}</b></div>
             <time className="cd-clock" dateTime={now.toISOString()}>{hhmm}</time>
           </header>
-          <ol className="cd-lines" ref={listRef}>
-            {cart.lines.map((l, k) => (
+          <ol className={`cd-lines${cart.lines.length > 4 ? ' dense' : ''}`} ref={listRef}>
+            {fold > 0 ? (
+              <li className="cd-more">
+                <span className="q">+{fold + 1}</span>
+                <span className="n"><b>{fold + 1} artigos anteriores</b></span>
+                <span className="v">{formatKz(cart.lines.slice(0, fold + 1).reduce((a, l) => a + l.total, 0))}</span>
+              </li>
+            ) : null}
+            {cart.lines.map((l, k) => (fold > 0 && k <= fold) ? null : (
               <li key={`${k}-${l.name}`} className={k === cart.lines.length - 1 ? 'new' : ''}>
                 <span className="q">{num(l.qty)}<small>×</small></span>
                 <span className="n"><b>{l.name}</b><small>{formatKz(l.qty ? l.total / l.qty : l.total)} / un.</small></span>

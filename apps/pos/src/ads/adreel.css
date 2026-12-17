@@ -141,13 +141,18 @@ html.ecra-cliente, html.ecra-cliente body { margin: 0; background: #05070f; over
 .cd-cart-who b { font: 800 clamp(18px, 5.6cqi, 30px)/1.12 var(--nx-font-title, system-ui); letter-spacing: -.02em; color: var(--cd-navy); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cd-clock { flex: none; padding: 8px 12px; border-radius: 999px; background: #f1f4fa; color: var(--cd-navy); font: 700 clamp(13px, 3.2cqi, 17px)/1 inherit; font-variant-numeric: tabular-nums; }
 .cd-lines {
-  list-style: none; margin: 0; overflow-y: auto; scroll-behavior: smooth; scrollbar-width: none;
+  list-style: none; margin: 0; overflow: hidden;
   display: grid; align-content: start;
   padding: clamp(6px, 2cqi, 12px) clamp(10px, 3.4cqi, 20px);
-  mask-image: linear-gradient(180deg, transparent 0, #000 14px, #000 calc(100% - 22px), transparent 100%);
 }
-.cd-lines::-webkit-scrollbar { display: none; }
-.cd-root .cd-cart .cd-lines { scrollbar-width: none !important; }
+/* Muitos artigos: linhas mais baixas (cabe mais sem deslocação). */
+.cd-lines.dense li { padding-block: clamp(7px, 2cqi, 11px); }
+.cd-lines.dense .q { padding-block: clamp(5px, 1.6cqi, 8px); }
+.cd-lines.dense .n b { -webkit-line-clamp: 1; line-clamp: 1; }
+.cd-lines .cd-more { background: #f1f4fa; }
+.cd-lines .cd-more .q { background: var(--cd-navy); color: #fff; }
+.cd-lines .cd-more .n b { color: var(--cd-mut); font-weight: 600; }
+.cd-lines .cd-more + li::before { opacity: 0; }
 .cd-lines li {
   position: relative;
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: clamp(10px, 3.4cqi, 18px);
@@ -185,7 +190,7 @@ html.ecra-cliente, html.ecra-cliente body { margin: 0; background: #05070f; over
 }
 .cd-total::after { content: ''; position: absolute; inset: 0; z-index: -1; background: radial-gradient(60% 80% at 0% 100%, rgba(245, 179, 1, .22), transparent 70%); }
 .cd-total small { font: 700 clamp(11px, 2.8cqi, 14px)/1 inherit; letter-spacing: .18em; text-transform: uppercase; color: rgba(255, 255, 255, .72); }
-.cd-total strong { display: block; text-align: right; font: 900 clamp(32px, 13cqi, 78px)/1 var(--nx-font-title, system-ui); font-variant-numeric: tabular-nums; letter-spacing: -.03em; overflow-wrap: anywhere; animation: cd-pop .5s cubic-bezier(.16, 1, .3, 1) both; }
+.cd-total strong { display: block; text-align: right; font: 900 clamp(18px, 10.5cqi, 78px)/1 var(--nx-font-title, system-ui); font-variant-numeric: tabular-nums; letter-spacing: -.03em; white-space: nowrap; animation: cd-pop .5s cubic-bezier(.16, 1, .3, 1) both; }
 .cd-total strong .cur { display: inline-block; white-space: nowrap; margin-left: .22em; font-size: .42em; font-weight: 800; letter-spacing: 0; color: var(--cd-gold); vertical-align: .12em; }
 @keyframes cd-pop { from { opacity: .4; transform: translateY(6px); } }
 .cd-powered { display: flex; justify-content: center; opacity: .5; }
@@ -207,8 +212,9 @@ html.ecra-cliente, html.ecra-cliente body { margin: 0; background: #05070f; over
 .cd-paid .chg { background: #f0a500; color: #1b1403; }
 .cd-paid p { margin: 0; font: 500 clamp(14px, 1.3vw, 19px)/1.3 system-ui; opacity: .75; }
 @media (max-aspect-ratio: 4/5), (max-width: 700px) {
-  .cd-root.has-cart .cd-ads { right: 0; bottom: calc(64vh + 2 * clamp(10px, 1.4vw, 28px)); }
-  .cd-cart { top: auto; left: var(--cd-gap); width: auto; height: 64vh; }
+  .cd-root.has-cart .cd-ads { right: 0; bottom: calc(70vh + 2 * clamp(10px, 1.4vw, 28px)); }
+  .cd-cart { top: auto; left: var(--cd-gap); width: auto; height: 70vh; }
+  .cd-powered { display: none; }
   .cd-ads::after { top: auto; left: 0; width: auto; height: clamp(24px, 4vh, 90px); background: linear-gradient(180deg, transparent, #0b1446); }
 }
 /* «Obrigado» em ecrãs baixos: tudo à vista, sem cortes. */
@@ -226,6 +232,8 @@ html.ecra-cliente, html.ecra-cliente body { margin: 0; background: #05070f; over
   .cd-cart { top: var(--cd-gap); height: auto; }
   .cd-powered, .cd-sum-rows { display: none; }
 }
+/* Ecrã minúsculo: só a loja e o total (as linhas não caberiam sem deslocação). */
+@media (max-height: 400px) { .cd-cart .cd-lines { visibility: hidden; } .cd-powered, .cd-sum-rows { display: none; } }
 @media (prefers-reduced-motion: reduce) { .cd-cart, .cd-lines li.new, .cd-total, .cd-paid, .cd-ads, .cd-poster { animation: none; transition: none; } .cd-check circle, .cd-check path { animation: none; stroke-dashoffset: 0; } }
 
 /* Dentro da área da publicidade (com o carrinho ao lado), o vídeo e a legenda ficam nessa área. */
