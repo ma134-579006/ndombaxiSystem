@@ -4326,6 +4326,18 @@ img, video, canvas { max-width: 100%; }
 .fe-doc small { display: block; color: var(--muted); }
 .fe-doc-a { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 @media (max-width: 640px) { .fe-doc { grid-template-columns: minmax(0, 1fr); } .fe-doc-a { justify-content: flex-start; } }
+/* Super Admin → Publicidade: empresa dona do anúncio (pesquisa só entre empresas registadas). */
+.ka-co { grid-column: 1 / -1; position: relative; min-width: 0; }
+.ka-co-sel { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--nx-border, #e2e8f0); border-radius: 12px; background: var(--nx-surface, #fff); min-width: 0; }
+.ka-co-av { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--nx-brand-600, #1a24c4); color: #fff; font-weight: 800; }
+.ka-co-t { flex: 1 1 140px; display: grid; gap: 2px; min-width: 0; text-align: left; }
+.ka-co-t b { overflow-wrap: anywhere; }
+.ka-co-t small { color: var(--nx-text-muted, #64748b); overflow-wrap: anywhere; }
+.ka-co-list { list-style: none; margin: 6px 0 0; padding: 4px; display: grid; gap: 2px; max-height: 280px; overflow-y: auto; border: 1px solid var(--nx-border, #e2e8f0); border-radius: 12px; background: var(--nx-surface, #fff); box-shadow: 0 16px 40px -20px rgba(15, 23, 42, .35); }
+.ka-co-list > li.muted { padding: 10px 12px; }
+.ka-co-list button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; cursor: pointer; min-width: 0; }
+.ka-co-list button:hover, .ka-co-list button:focus-visible { background: color-mix(in srgb, var(--nx-brand-600, #1a24c4) 8%, transparent); }
+.ka-co-list [aria-selected="true"] button { background: color-mix(in srgb, var(--nx-brand-600, #1a24c4) 12%, transparent); }
 .fe-doc-agt { display: block; font-size: 12px; color: var(--muted); }
 
 /* Visualizador de PDF dentro da app (<dialog> nativo em modal). */
