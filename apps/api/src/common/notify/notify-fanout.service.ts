@@ -316,15 +316,18 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
   async companyLogo(schema: string): Promise<string> {
     const hit = this.logos.get(schema);
     if (hit && hit.at > Date.now() - 10 * 60_000) return hit.url;
-    const c = await this.prisma.company.findFirst({ where: { schemaName: schema }, select: { code: true, status: true } }).catch(() => null);
+    // Erros transitórios (base de dados) não ficam em cache: só o resultado de uma leitura bem-sucedida.
+    const c = await this.prisma.company.findFirst({ where: { schemaName: schema }, select: { code: true, status: true } }).catch(() => undefined);
+    if (c === undefined) return LPS_LOGO;
     let logo: string | null = null;
     if (c) {
       try {
         assertValidSchemaName(schema);
         logo = (await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ logo_url: string | null }[]>(Prisma.sql`SELECT logo_url FROM site_settings LIMIT 1`)))[0]?.logo_url ?? null;
-      } catch { /* sem definições do site: logótipo do LPS Vendas */ }
+      } catch { return LPS_LOGO; }
     }
     const url = waLogoUrl(logo, c?.code ?? null, c?.status === 'ACTIVE');
+    if (this.logos.size > 2000) this.logos.clear();
     this.logos.set(schema, { at: Date.now(), url });
     return url;
   }

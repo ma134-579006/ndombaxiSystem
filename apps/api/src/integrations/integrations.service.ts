@@ -273,7 +273,11 @@ export class IntegrationsService {
     } catch (e) {
       return { ok: false, status: `Sem ligação à Meta: ${(e as Error).message}` };
     }
-    const to = String(settings?.adminPhone ?? '').split(',')[0]?.replace(/\D/g, '') ?? '';
+    // Mesmo formato dos avisos reais: 9 dígitos angolanos ganham o 244; «00» inicial sai.
+    let to = (String(settings?.adminPhone ?? '').split(/[,;]/)[0] ?? '').replace(/\D/g, '');
+    if (to.startsWith('00')) to = to.slice(2);
+    if (to.length === 9 && to.startsWith('9')) to = `244${to}`;
+    if (to && (to.length < 10 || to.length > 15)) return { ok: true, status: `Token válido · ${numero} · número do administrador inválido` };
     if (!to) return { ok: true, status: `Token válido · ${numero}` };
     try {
       const res = await fetch(`${g}/${encodeURIComponent(phoneId)}/messages`, {
