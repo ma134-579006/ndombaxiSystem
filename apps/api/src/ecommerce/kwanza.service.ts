@@ -226,8 +226,9 @@ export class KwanzaService implements OnModuleInit {
     const ch = await this.twoFactor.channels();
     const emailOk = await this.mail.isEnabled().catch(() => false);
     const useWa = !!a && ch.whatsapp && (via === 'WHATSAPP' || !a.email || !emailOk);
-    // Resposta igual exista ou não a conta (não revela quem está registado).
-    if (!a || (!a.email && !useWa)) return { sent: true as const, viaEmail: false, via: null, to: null, twoFa: false };
+    // Pedido do dono do produto: a pessoa tem de saber se a mensagem saiu ou não (e porquê).
+    if (!a) throw new BadRequestException('Mensagem não enviada: não encontrámos uma conta com este telefone ou e-mail.');
+    if (!a.email && !useWa) throw new BadRequestException('Mensagem não enviada: esta conta não tem e-mail e o WhatsApp não está disponível.');
     if (!useWa && !emailOk && !ch.email) throw new BadRequestException('A recuperação da senha não está disponível de momento. Contacte o suporte.');
     // Reenvios: no máximo 1 a cada 15 s e 6 por hora por conta (evita spam e esgotar a quota de e-mail).
     const recent = await this.prisma.$queryRaw<{ n: number; fresh: boolean }[]>(Prisma.sql`
@@ -235,19 +236,20 @@ export class KwanzaService implements OnModuleInit {
       FROM ${T('kwanza_password_resets')} WHERE "associateId" = ${a.id}::uuid AND "createdAt" > now() - interval '1 hour'`);
     const masked = { sent: true as const, viaEmail: !useWa, via: useWa ? 'WHATSAPP' : 'EMAIL', to: useWa ? maskPhone(a.phone) : maskEmail(a.email!), twoFa: false };
     // Limite atingido: mesma resposta que uma conta inexistente (não revela quem está registado).
-    if ((recent[0]?.n ?? 0) >= 6) { this.log.warn('Recuperação Kwanza: limite de 6 códigos/h atingido para uma conta'); return { sent: true as const, viaEmail: false, via: null, to: null, twoFa: false }; }
+    if ((recent[0]?.n ?? 0) >= 6) { this.log.warn('Recuperação Kwanza: limite de 6 códigos/h atingido para uma conta'); throw new BadRequestException('Mensagem não enviada: pediu demasiados códigos. Tente de novo dentro de uma hora.'); }
     if (recent[0]?.fresh) return masked;
     const code = String(randomInt(100000, 1000000));
     await this.prisma.$executeRaw(Prisma.sql`UPDATE ${T('kwanza_password_resets')} SET "usedAt" = now() WHERE "associateId" = ${a.id}::uuid AND "usedAt" IS NULL`);
     await this.prisma.$executeRaw(Prisma.sql`
       INSERT INTO ${T('kwanza_password_resets')} (id, "associateId", "codeHash", attempts, "expiresAt", "createdAt")
       VALUES (gen_random_uuid(), ${a.id}::uuid, ${sha(code)}, 0, now() + interval '15 minutes', now())`);
-    if (useWa) await this.twoFactor.sendRaw('WHATSAPP', a.phone, code, 'RESET');
+    let track: string | null = null;
+    if (useWa) track = await this.twoFactor.sendRaw('WHATSAPP', a.phone, code, 'RESET');
     else if (emailOk) await this.mail.send(a.email!, 'LPS Kwanza — código para recuperar a senha', `O seu código é: ${code}\n\nVálido durante 15 minutos. Se não pediu, ignore este email.`)
       .catch((e) => { this.log.error(`Recuperação Kwanza: falha ao enviar o e-mail (${maskEmail(a.email!)}): ${(e as Error).message}`); throw new BadRequestException('Não foi possível enviar o email agora. Tente de novo dentro de 1 minuto.'); });
     else await this.twoFactor.sendRaw('EMAIL', a.email!, code, 'RESET');
     const twoFa = await this.twoFactor.isEnabled(TwoFactorService.kwanza(a.id));
-    return { sent: true as const, viaEmail: !useWa, via: useWa ? 'WHATSAPP' : 'EMAIL', to: useWa ? maskPhone(a.phone) : maskEmail(a.email!), twoFa };
+    return { sent: true as const, viaEmail: !useWa, via: useWa ? 'WHATSAPP' : 'EMAIL', to: useWa ? maskPhone(a.phone) : maskEmail(a.email!), twoFa, track };
   }
 
   async recoverConfirm(login: string, code: string, password: string, twoFaCode?: string, twoFaResend = false) {

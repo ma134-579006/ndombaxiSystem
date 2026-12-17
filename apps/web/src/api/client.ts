@@ -1,4 +1,5 @@
 import { API_URL, isNativeApp } from '../config';
+import type { ResetDelivery } from '../components/ResetDeliveryNote';
 import { checkCloudNow, cloudReady } from '../cloudApi';
 import { mirrorStaffWrite, mirrorsToCloud } from '../offline/cloudMirror';
 import { usingLocalServer } from '../offline/localServer';
@@ -673,7 +674,9 @@ export const api = {
     request<TenantTokenPair>('POST', '/auth/login/facebook', { companyCode, accessToken }, { auth: false }),
   /** Esqueci a senha — envia link de recuperação por e-mail. */
   forgotPassword: (email: string, companyCode?: string, via: 'EMAIL' | 'WHATSAPP' = 'EMAIL') =>
-    request<{ ok: boolean; emailConfigured: boolean; channelConfigured?: boolean }>('POST', '/auth/forgot-password', { email, kind: 'PASSWORD', companyCode, via }, { auth: false }),
+    request<{ ok: boolean; emailConfigured: boolean; channelConfigured?: boolean; delivery?: ResetDelivery }>('POST', '/auth/forgot-password', { email, kind: 'PASSWORD', companyCode, via }, { auth: false }),
+  /** Estado de entrega da mensagem de recuperação por WhatsApp. */
+  forgotStatus: (track: string) => request<{ status: string; error: string | null }>('GET', `/auth/forgot-password/status?t=${encodeURIComponent(track)}`, undefined, { auth: false }),
   /** Canais de recuperação ligados (e-mail, WhatsApp). */
   recoveryChannels: () => request<{ email: boolean; whatsapp: boolean }>('GET', '/auth/recovery-channels', undefined, { auth: false }),
   /** Define a nova senha a partir do token recebido por e-mail. */

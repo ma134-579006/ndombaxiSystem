@@ -59,6 +59,7 @@ export const INTEGRATION_CATALOG: IntegrationCatalogEntry[] = [
     settingsFields: [
       { name: 'phoneNumberId', label: 'Phone Number ID (Meta)' },
       { name: 'templateName', label: 'Modelo de aviso aprovado (Meta) — 2 variáveis: {{1}} empresa, {{2}} mensagem' },
+      { name: 'templateLogoName', label: 'Modelo com logótipo (cabeçalho de imagem) — mesmas 2 variáveis' },
       { name: 'templateLang', label: 'Idioma do modelo (ex.: pt_PT ou pt_BR)' },
       { name: 'adminPhone', label: 'WhatsApp do administrador — recebe os pedidos do chat do site (vários: separe por vírgula)' },
       { name: 'businessNumber', label: 'Número público do WhatsApp (botão «Falar no WhatsApp»; vazio = o da Meta)' },
@@ -222,6 +223,8 @@ export class IntegrationsService {
       } catch (e) {
         result = { ok: false, status: `Sem ligação à Windy: ${(e as Error).message}` };
       }
+    } else if (key === 'WHATSAPP') {
+      result = await this.testWhatsapp(row.settings as Record<string, unknown> | null);
     } else if (key === 'FACEBOOK_LOGIN') {
       // Teste real: pede o app token à Graph API com App ID + App Secret.
       const appId = String((row.settings as Record<string, unknown> | null)?.appId ?? '').trim();
@@ -251,6 +254,44 @@ export class IntegrationsService {
       data: { lastStatus: result.status, lastTestAt: new Date() },
     }).catch(() => undefined);
     return result;
+  }
+
+  /** Teste real do WhatsApp: valida token + Phone Number ID na Graph API e envia
+   *  uma mensagem de teste ao(s) WhatsApp do administrador. */
+  private async testWhatsapp(settings: Record<string, unknown> | null): Promise<{ ok: boolean; status: string }> {
+    const phoneId = String(settings?.phoneNumberId ?? '').trim();
+    const token = (await this.getActive('WHATSAPP').catch(() => null))?.secret;
+    if (!phoneId) return { ok: false, status: 'Falta o Phone Number ID' };
+    if (!token) return { ok: false, status: 'Falta o Access token' };
+    const g = process.env.FACEBOOK_GRAPH_URL || 'https://graph.facebook.com/v20.0';
+    const auth = { authorization: `Bearer ${token}` };
+    let numero = '';
+    try {
+      const res = await fetch(`${g}/${encodeURIComponent(phoneId)}?fields=display_phone_number,verified_name,quality_rating`, { headers: auth, signal: AbortSignal.timeout(10_000) });
+      const j = (await res.json().catch(() => ({}))) as { display_phone_number?: string; verified_name?: string; error?: { message?: string } };
+      if (!res.ok) return { ok: false, status: `Meta recusou: ${j.error?.message ?? `HTTP ${res.status}`}` };
+      numero = `${j.display_phone_number ?? phoneId}${j.verified_name ? ` (${j.verified_name})` : ''}`;
+    } catch (e) {
+      return { ok: false, status: `Sem ligação à Meta: ${(e as Error).message}` };
+    }
+    // Mesmo formato dos avisos reais: 9 dígitos angolanos ganham o 244; «00» inicial sai.
+    let to = (String(settings?.adminPhone ?? '').split(/[,;]/)[0] ?? '').replace(/\D/g, '');
+    if (to.startsWith('00')) to = to.slice(2);
+    if (to.length === 9 && to.startsWith('9')) to = `244${to}`;
+    if (to && (to.length < 10 || to.length > 15)) return { ok: true, status: `Token válido · ${numero} · número do administrador inválido` };
+    if (!to) return { ok: true, status: `Token válido · ${numero}` };
+    try {
+      const res = await fetch(`${g}/${encodeURIComponent(phoneId)}/messages`, {
+        method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, signal: AbortSignal.timeout(10_000),
+        body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'text', text: { body: 'LPS Vendas: mensagem de teste do WhatsApp. A ligação está a funcionar.' } }),
+      });
+      const j = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
+      return res.ok
+        ? { ok: true, status: `Token válido · ${numero} · teste enviado para +${to}` }
+        : { ok: false, status: `Token válido · ${numero} · envio recusado: ${j.error?.message ?? `HTTP ${res.status}`}` };
+    } catch (e) {
+      return { ok: false, status: `Token válido · ${numero} · sem ligação no envio: ${(e as Error).message}` };
+    }
   }
 
   /**

@@ -75,6 +75,14 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @Get('forgot-password/status')
+  @ApiOperation({ summary: 'Estado de entrega da mensagem de recuperação por WhatsApp (enviada, entregue, lida ou falhou)' })
+  forgotPasswordStatus(@Query('t') t: string) {
+    return this.auth.resetDeliveryStatus(String(t ?? ''));
+  }
+
+  @Public()
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @Get('recovery-channels')
   @ApiOperation({ summary: 'Canais disponíveis para recuperar senha/PIN (email, WhatsApp)' })

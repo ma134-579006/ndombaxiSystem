@@ -1,4 +1,5 @@
 import { aoPhone } from '../phone';
+import { ResetDeliveryNote, type ResetDelivery } from '../components/ResetDeliveryNote';
 import { TwoFaCodeInput, twoFaLen } from '../components/TwoFaCodeInput';
 import { ResendCode } from '../components/ResendCode';
 import { isRememberSession, setRememberSession } from '../auth/sessionStore';
@@ -275,6 +276,7 @@ function ForgotView({ initialEmail }: { initialEmail: string }) {
   const [warn, setWarn] = useState<string | null>(null);
   const [via, setVia] = useState<'EMAIL' | 'WHATSAPP'>('EMAIL');
   const [chans, setChans] = useState<{ email: boolean; whatsapp: boolean } | null>(null);
+  const [delivery, setDelivery] = useState<ResetDelivery | null>(null);
   useEffect(() => {
     let live = true;
     api.recoveryChannels().then((c) => { if (!live) return; setChans(c); if (!c.email && c.whatsapp) setVia('WHATSAPP'); }).catch(() => {});
@@ -282,23 +284,25 @@ function ForgotView({ initialEmail }: { initialEmail: string }) {
   }, []);
   const submit = async () => {
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) { setWarn('Indica o e-mail da tua conta.'); return; }
-    setBusy(true); setWarn(null);
+    setBusy(true); setWarn(null); setDelivery(null);
     try {
       const r = await api.forgotPassword(email.trim().toLowerCase(), undefined, via);
       if (!(r.channelConfigured ?? r.emailConfigured)) setWarn(via === 'WHATSAPP' ? 'O WhatsApp ainda não está configurado. Escolhe o e-mail ou pede ao administrador.' : 'O envio de e-mail ainda não está configurado. Escolhe o WhatsApp ou pede ao administrador.');
+      else if (r.delivery) { setDelivery(r.delivery); setDone(r.delivery.status !== 'FAILED'); }
       else setDone(true);
-    } catch { setDone(true); }
+    } catch (e) { setDelivery({ status: 'FAILED', error: (e as Error).message || 'Sem ligação ao servidor.' }); }
     finally { setBusy(false); }
   };
   return (
     <>
       <h1 className="va-h1">Recuperar Password</h1>
       {warn ? <div className="va-error">{warn}</div> : null}
-      {done ? (
+      {delivery ? <ResetDeliveryNote delivery={delivery} email={email.trim().toLowerCase()} poll={api.forgotStatus} /> : null}
+      {done ? (delivery ? null : (
         <div className="va-ok">{via === 'WHATSAPP'
-          ? 'Se existir uma conta com esse e-mail e um telemóvel registado, enviámos o link por WhatsApp (válido 1 hora).'
-          : 'Se existir uma conta com esse e-mail, enviámos um link para definir uma nova Password (válido 1 hora). Veja também a pasta Spam/Promoções.'}</div>
-      ) : (
+          ? 'Enviámos o link por WhatsApp (válido 1 hora).'
+          : 'Enviámos um link para definir uma nova Password (válido 1 hora). Veja também a pasta Spam/Promoções.'}</div>
+      )) : (
         <>
           <label className="va-label" htmlFor="va-forgot">E-Mail:</label>
           <input id="va-forgot" className="va-input" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="E-Mail" inputMode="email" type="email"
@@ -307,7 +311,7 @@ function ForgotView({ initialEmail }: { initialEmail: string }) {
           <button className="va-btn" onClick={() => void submit()} disabled={busy}>{busy ? 'A enviar…' : 'Recuperar Password'}</button>
         </>
       )}
-      {done ? <ResendCode label="Reenviar link" onResend={() => api.forgotPassword(email.trim().toLowerCase(), undefined, via).catch(() => undefined)} /> : null}
+      {done ? <ResendCode label="Reenviar link" onResend={() => api.forgotPassword(email.trim().toLowerCase(), undefined, via).then((r) => { if (r.delivery) setDelivery(r.delivery); }).catch(() => undefined)} /> : null}
       <p className="va-muted">{via === 'WHATSAPP' ? 'Receberá uma mensagem WhatsApp do LPS Vendas no telemóvel registado na sua conta.' : 'Receberá um e-mail do LPS Vendas com instruções para definir uma nova Password.'}</p>
     </>
   );

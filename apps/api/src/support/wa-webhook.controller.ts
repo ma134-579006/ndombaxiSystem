@@ -6,12 +6,14 @@ import { Public } from '../auth/decorators/public.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../rbac/roles.enum';
 import { WaBridgeService } from './wa-bridge.service';
+import { NotifyFanoutService } from '../common/notify/notify-fanout.service';
 
 const appSecret = (): string => (process.env.WHATSAPP_APP_SECRET ?? '').trim();
 
 interface WaWebhookBody {
   entry?: { changes?: { value?: {
     contacts?: { wa_id?: string; profile?: { name?: string } }[];
+    statuses?: { id?: string; status?: string; errors?: { code?: number; title?: string; message?: string; error_data?: { details?: string } }[] }[];
     messages?: { from?: string; id?: string; type?: string; text?: { body?: string }; button?: { text?: string }; interactive?: { button_reply?: { title?: string }; list_reply?: { title?: string } }; context?: { id?: string }; image?: { caption?: string }; document?: { caption?: string; filename?: string } }[];
   } }[] }[];
 }
@@ -25,7 +27,7 @@ interface WaWebhookBody {
 @Controller('webhooks/whatsapp')
 export class WaWebhookController {
   private readonly log = new Logger(WaWebhookController.name);
-  constructor(private readonly bridge: WaBridgeService) {}
+  constructor(private readonly bridge: WaBridgeService, private readonly fanout: NotifyFanoutService) {}
 
   @Public()
   @SkipThrottle()
@@ -53,6 +55,10 @@ export class WaWebhookController {
     for (const e of body?.entry ?? []) {
       for (const ch of e.changes ?? []) {
         const v = ch.value;
+        // Estado das mensagens enviadas (entregue, lida, falhou) — a recuperação mostra-o ao utilizador.
+        for (const st of v?.statuses ?? []) {
+          if (st.id && st.status) await this.fanout.waStatusUpdate(st.id, st.status, st.errors?.[0] ?? null);
+        }
         const names = new Map((v?.contacts ?? []).map((c) => [c.wa_id ?? '', c.profile?.name ?? '']));
         for (const m of v?.messages ?? []) {
           const text = m.text?.body ?? m.button?.text ?? m.interactive?.button_reply?.title ?? m.interactive?.list_reply?.title

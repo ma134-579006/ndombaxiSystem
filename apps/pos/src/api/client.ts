@@ -1,4 +1,5 @@
 import { API_URL } from '../config';
+import type { ResetDelivery } from '../components/ResetDeliveryNote';
 import { checkCloudNow, cloudReady } from '../cloudApi';
 import { isNativeApp } from '../config';
 import { anotarFalhaDaLoja, anotarSucessoDaLoja, baseParaPedido } from '../offline/shopLink';
@@ -360,7 +361,9 @@ export const api = {
     request<TokenPair & { companyCode: string }>('POST', '/auth/login/staff', { email, pin }, { auth: false }),
   /** Esqueci o PIN — envia link de recuperação por e-mail. */
   forgotPin: (email: string, companyCode?: string, via: 'EMAIL' | 'WHATSAPP' = 'EMAIL') =>
-    request<{ ok: boolean; emailConfigured: boolean; channelConfigured?: boolean }>('POST', '/auth/forgot-password', { email, kind: 'PIN', companyCode, via }, { auth: false }),
+    request<{ ok: boolean; emailConfigured: boolean; channelConfigured?: boolean; delivery?: ResetDelivery }>('POST', '/auth/forgot-password', { email, kind: 'PIN', companyCode, via }, { auth: false }),
+  /** Estado de entrega da mensagem de recuperação por WhatsApp. */
+  forgotStatus: (track: string) => request<{ status: string; error: string | null }>('GET', `/auth/forgot-password/status?t=${encodeURIComponent(track)}`, undefined, { auth: false }),
   /** Canais de recuperação ligados (e-mail, WhatsApp). */
   recoveryChannels: () => request<{ email: boolean; whatsapp: boolean }>('GET', '/auth/recovery-channels', undefined, { auth: false }),
   /** Define o novo PIN a partir do token recebido por e-mail. */
