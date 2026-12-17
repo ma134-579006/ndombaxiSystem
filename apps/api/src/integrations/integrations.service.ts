@@ -122,6 +122,8 @@ export interface ActiveIntegration {
 
 @Injectable()
 export class IntegrationsService {
+  /** Números cujo registo na Cloud API a Meta recusou nesta execução. */
+  private static readonly registoRecusado = new Set<string>();
   private readonly logger = new Logger(IntegrationsService.name);
   constructor(
     private readonly prisma: PrismaService,
@@ -276,16 +278,20 @@ export class IntegrationsService {
     try {
       let { ok, j } = await ler();
       if (!ok) return { ok: false, status: `Meta recusou: ${j.error?.message ?? 'pedido inválido'}` };
+      let registoTentado = false;
       // Número fora da Cloud API: não recebe nem entrega mensagens. Com o PIN de dois
       // passos em WHATSAPP_REGISTER_PIN (segredo só no ambiente), regista-o na API.
       const pin = String(process.env.WHATSAPP_REGISTER_PIN ?? '').replace(/\D/g, '');
-      if (j.platform_type && j.platform_type !== 'CLOUD_API' && pin.length === 6) {
+      // Uma recusa (ex.: PIN errado) não se repete até reiniciar: a Meta limita os registos.
+      if (j.platform_type && j.platform_type !== 'CLOUD_API' && pin.length === 6 && !IntegrationsService.registoRecusado.has(phoneId)) {
+        registoTentado = true;
         const r = await fetch(`${g}/${encodeURIComponent(phoneId)}/register`, {
           method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, signal: AbortSignal.timeout(15_000),
           body: JSON.stringify({ messaging_product: 'whatsapp', pin }),
         });
         const rj = (await r.json().catch(() => ({}))) as { error?: { message?: string; error_user_msg?: string } };
-        avisos.push(r.ok ? 'número registado na API agora' : `registo recusado: ${rj.error?.error_user_msg ?? rj.error?.message ?? 'erro'}`);
+        if (!r.ok) IntegrationsService.registoRecusado.add(phoneId);
+        avisos.push(r.ok ? 'número registado na API agora' : `registo recusado: ${rj.error?.error_user_msg ?? rj.error?.message ?? `HTTP ${r.status}`}`);
         const nova = await ler().catch(() => null);
         if (nova?.ok) ({ ok, j } = nova);
       }
@@ -296,7 +302,11 @@ export class IntegrationsService {
         ...(j.account_mode ? [`modo ${j.account_mode}`] : []),
       ].join(', ');
       numero = `${numero} [${estado}]`;
-      if (j.platform_type !== 'CLOUD_API') avisos.push('o número não está registado na Cloud API: não recebe nem entrega mensagens (defina WHATSAPP_REGISTER_PIN e teste de novo)');
+      if (j.platform_type && j.platform_type !== 'CLOUD_API' && !registoTentado) {
+        avisos.push(pin.length === 6
+          ? 'o número não está registado na Cloud API (registo recusado antes; corrija o PIN e reinicie)'
+          : 'o número não está registado na Cloud API: não recebe nem entrega mensagens (defina WHATSAPP_REGISTER_PIN e teste de novo)');
+      }
     } catch (e) {
       return { ok: false, status: `Sem ligação à Meta: ${(e as Error).message}` };
     }
