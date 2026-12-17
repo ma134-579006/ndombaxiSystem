@@ -12,10 +12,8 @@ import { fileURLToPath } from 'node:url';
 
 const shell = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repo = path.resolve(shell, '..', '..');
-// Railway primeiro (sempre ativo). O Render (ndombaxi-api-bwwr) está suspenso: se o CI ainda o injetar,
-// usa-se o Railway — a app troca sozinha para o Render só se ele voltar e provar ser deste projeto.
-const API_URL_RAW = process.env.NDOMBAXI_API_URL || 'https://api-production-eb240263.up.railway.app';
-const API_URL = /ndombaxi-api-bwwr\.onrender\.com/.test(API_URL_RAW) ? 'https://api-production-eb240263.up.railway.app' : API_URL_RAW;
+// Render primeiro (principal). O Railway é só reserva: a app troca sozinha (ver apps/web/src/cloudApi.ts).
+const API_URL = process.env.NDOMBAXI_API_URL || 'https://ndombaxi-api-bwwr.onrender.com';
 const VERSION = JSON.parse(fs.readFileSync(path.join(repo, 'apps', 'desktop', 'package.json'), 'utf-8')).version;
 const www = path.join(shell, 'www');
 // LPS_APP=kwanza → a app abre diretamente o marketplace LPS Kwanza.

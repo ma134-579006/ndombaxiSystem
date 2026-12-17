@@ -17,10 +17,8 @@ const desktop = path.resolve(here, '..');
 const repo = path.resolve(desktop, '..', '..');
 
 /** API de produção. Fica gravada no bundle dos frontends. */
-// Railway primeiro (sempre ativo). O Render (ndombaxi-api-bwwr) está suspenso: se o CI ainda o injetar,
-// usa-se o Railway — a app troca sozinha para o Render só se ele voltar e provar ser deste projeto.
-const API_URL_RAW = process.env.NDOMBAXI_API_URL || 'https://api-production-eb240263.up.railway.app';
-const API_URL = /ndombaxi-api-bwwr\.onrender\.com/.test(API_URL_RAW) ? 'https://api-production-eb240263.up.railway.app' : API_URL_RAW;
+// Render primeiro (principal). O Railway é só reserva: a app troca sozinha (ver apps/web/src/cloudApi.ts).
+const API_URL = process.env.NDOMBAXI_API_URL || 'https://ndombaxi-api-bwwr.onrender.com';
 
 /**
  * Apenas Gestão e Caixa. A Loja Online é uma montra para o CLIENTE FINAL, que
