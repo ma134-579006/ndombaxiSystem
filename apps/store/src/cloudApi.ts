@@ -75,8 +75,9 @@ interface Health { ok: boolean; project: string | null }
 /** Lê o /health e confirma que é o servidor do LPS Vendas, com a base de dados ligada. */
 async function health(base: string): Promise<Health> {
   const ctrl = new AbortController();
-  // O Render pode estar a acordar (até ~50 s): espera mais por ele; os outros respondem logo.
-  const t = setTimeout(() => ctrl.abort(), base === ANCHOR ? 25_000 : 8000);
+  // Só na 1.ª verificação (abrir a app) se espera mais pelo Render, que pode estar a acordar;
+  // depois, 8 s — com o Render em baixo a troca para a reserva é rápida.
+  const t = setTimeout(() => ctrl.abort(), base === ANCHOR && !firstDone ? 20_000 : 8000);
   try {
     const r = await fetch(`${base}/health`, { cache: 'no-store', signal: ctrl.signal });
     if (!r.ok) return { ok: false, project: null }; // 503 «Service Suspended» do Render, 404 do Railway sem serviço…
