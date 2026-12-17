@@ -135,7 +135,11 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
         updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
       )`).then(() => this.prisma.$executeRawUnsafe(`DELETE FROM public.wa_status WHERE created_at < now() - interval '7 days'`))
       .catch((e) => this.log.warn(`wa_status: ${(e as Error).message}`));
-    const run = () => void this.nudgeMissingPhones().catch((e) => this.log.warn(`lembrete telemóvel: ${(e as Error).message}`));
+    const run = () => {
+      void this.nudgeMissingPhones().catch((e) => this.log.warn(`lembrete telemóvel: ${(e as Error).message}`));
+      // Estados de entrega com mais de 7 dias já não servem a ninguém.
+      void this.prisma.$executeRawUnsafe(`DELETE FROM public.wa_status WHERE created_at < now() - interval '7 days'`).catch(() => undefined);
+    };
     this.nudgeTimer = setInterval(run, 6 * 3600_000);
     setTimeout(run, 3 * 60_000).unref?.();
     this.nudgeTimer.unref?.();
