@@ -288,10 +288,15 @@ export class IntegrationsService {
         });
         const rj = (await r.json().catch(() => ({}))) as { error?: { message?: string; error_user_msg?: string } };
         avisos.push(r.ok ? 'número registado na API agora' : `registo recusado: ${rj.error?.error_user_msg ?? rj.error?.message ?? 'erro'}`);
-        // O PIN não fica guardado no painel: serve só para este registo.
-        const { registerPin: _pin, ...resto } = settings ?? {};
-        await this.prisma.integration.update({ where: { key: 'WHATSAPP' }, data: { settings: resto as Prisma.InputJsonValue } }).catch(() => undefined);
-        ({ ok, j } = await ler());
+        if (r.ok) {
+          // O PIN não fica guardado no painel: serve só para este registo.
+          // Relê a configuração atual para não perder alterações feitas entretanto.
+          const atual = await this.prisma.integration.findUnique({ where: { key: 'WHATSAPP' } }).catch(() => null);
+          const { registerPin: _pin, ...resto } = (atual?.settings ?? {}) as Record<string, unknown>;
+          if (atual) await this.prisma.integration.update({ where: { key: 'WHATSAPP' }, data: { settings: resto as Prisma.InputJsonValue } }).catch(() => undefined);
+        }
+        const nova = await ler().catch(() => null);
+        if (nova?.ok) ({ ok, j } = nova);
       }
       numero = `${j.display_phone_number ?? phoneId}${j.verified_name ? ` (${j.verified_name})` : ''}`;
       const estado = [
