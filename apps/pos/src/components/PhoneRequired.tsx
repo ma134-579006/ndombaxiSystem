@@ -4,6 +4,8 @@ import { aoPhone } from '../phone';
 
 type Info = { phone: string | null; email: string | null; codeChannels: { email: boolean; whatsapp: boolean } };
 type Chan = 'whatsapp' | 'email';
+/** Só quando NENHUM canal conseguiu enviar o código: deixa passar nesta sessão (volta na próxima). */
+const SKIP_KEY = 'lps.phoneCodeSkip';
 
 /**
  * TELEMÓVEL OBRIGATÓRIO E CONFIRMADO: enquanto a conta não tiver um número confirmado por código
@@ -24,12 +26,14 @@ export function PhoneRequired({ enabled = true, onLogout }: { enabled?: boolean;
   const [err, setErr] = useState<string | null>(null);
   const dlg = useRef<HTMLDialogElement | null>(null);
   const shown = useRef(false);
+  const [failed, setFailed] = useState<Chan[]>([]);
 
   const check = useCallback(() => {
     if (!enabled) { setInfo(null); return; }
     api.preferences.notify().then((r) => {
       const anyChan = r.codeChannels?.whatsapp || r.codeChannels?.email;
       const need = r.supported && (!aoPhone(r.phone ?? '') || (!r.phoneVerified && !!anyChan));
+      try { if (sessionStorage.getItem(SKIP_KEY) === '1') { setInfo(null); return; } } catch { /* */ }
       if (!need) { shown.current = false; setInfo(null); return; }
       if (!shown.current) {
         shown.current = true;
@@ -47,11 +51,19 @@ export function PhoneRequired({ enabled = true, onLogout }: { enabled?: boolean;
     const t = window.setInterval(check, 10 * 60_000);
     return () => { window.clearTimeout(t0); window.removeEventListener('lps:phone-saved', on); window.clearInterval(t); };
   }, [check]);
+  // Nunca por cima do ecrã de bloqueio: enquanto ele estiver aberto, o diálogo sai e volta depois.
   useEffect(() => {
     const d = dlg.current;
     if (!d) return;
-    if (info && !d.open) d.showModal();
-    if (!info && d.open) d.close();
+    if (!info) { if (d.open) d.close(); return; }
+    const sync = () => {
+      const lock = !!document.querySelector('.lock-screen');
+      if (lock && d.open) d.close();
+      if (!lock && !d.open) d.showModal();
+    };
+    sync();
+    const t = window.setInterval(sync, 800);
+    return () => window.clearInterval(t);
   }, [info]);
   useEffect(() => {
     if (wait <= 0) return;
@@ -77,7 +89,11 @@ export function PhoneRequired({ enabled = true, onLogout }: { enabled?: boolean;
       }
       const r = await api.preferences.sendPhoneCode({ phone: typed, channel: via, password: secret || undefined });
       setChan(r.sent); setTo(r.to); setCode(''); setWait(60); setStep('code');
-    } catch (e) { msg(e, 'Não foi possível enviar o código.'); }
+    } catch (e) {
+      msg(e, 'Não foi possível enviar o código.');
+      // 400 do envio = o canal falhou (não um erro do número/senha, que vêm com outra mensagem).
+      if (e instanceof ApiError && /Não foi possível enviar/.test(e.message)) setFailed((f) => (f.includes(via) ? f : [...f, via]));
+    }
     finally { setBusy(false); }
   };
   const verify = async () => {
@@ -91,6 +107,19 @@ export function PhoneRequired({ enabled = true, onLogout }: { enabled?: boolean;
   const done = () => {
     setStep('ok');
     window.setTimeout(() => { shown.current = false; setInfo(null); setSecret(''); window.dispatchEvent(new Event('lps:phone-saved')); }, 1200);
+  };
+  // O servidor não consegue enviar por nenhum canal: guarda o número sem código (ninguém fica trancado).
+  const allFailed = !!info && (['whatsapp', 'email'] as Chan[]).filter((c) => info.codeChannels[c]).every((c) => failed.includes(c));
+  const saveNoCode = async () => {
+    setErr(null);
+    if (!typed) { setErr('Escreva um telemóvel de 9 dígitos (ex.: 923 456 789).'); return; }
+    setBusy(true);
+    try {
+      if (changing) await api.preferences.setNotify({ phone: typed, password: secret || undefined });
+      try { sessionStorage.setItem(SKIP_KEY, '1'); } catch { /* */ }
+      done();
+    } catch (e) { msg(e, 'Não foi possível guardar.'); }
+    finally { setBusy(false); }
   };
   const other: Chan = chan === 'whatsapp' ? 'email' : 'whatsapp';
   const otherOk = !!info?.codeChannels[other];
@@ -130,7 +159,9 @@ export function PhoneRequired({ enabled = true, onLogout }: { enabled?: boolean;
           )}
           <div className="phone-req-actions">
             <button type="button" className="phone-req-later" onClick={onLogout}>Terminar sessão</button>
-            <button type="submit" className="phone-req-save" disabled={busy}>{busy ? 'A enviar…' : noCode ? 'Guardar' : 'Enviar código'}</button>
+            {allFailed && !noCode
+              ? <button type="button" className="phone-req-save" disabled={busy} onClick={() => void saveNoCode()}>{busy ? 'A guardar…' : 'Guardar sem código'}</button>
+              : <button type="submit" className="phone-req-save" disabled={busy}>{busy ? 'A enviar…' : noCode ? 'Guardar' : 'Enviar código'}</button>}
           </div>
         </form>
       ) : null}

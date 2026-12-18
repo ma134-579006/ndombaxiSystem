@@ -52,7 +52,7 @@ function maskEmail(e: string | null): string | null {
   if (!e) return null;
   const [u, d] = e.split('@');
   if (!d) return null;
-  return `${u.slice(0, 2)}***${u.length > 3 ? u.slice(-1) : ''}@${d}`;
+  return `${u.length > 3 ? u.slice(0, 2) : u.slice(0, 1)}***${u.length > 4 ? u.slice(-1) : ''}@${d}`;
 }
 
 @Injectable()
@@ -245,12 +245,11 @@ export class AuthService {
     if (!t) throw new BadRequestException(PHONE_HELP);
     const channel = p.channel === 'email' ? 'email' : 'whatsapp';
     if (await this.tenantUsers.phoneTakenByOther(schema, t, user.sub)) throw new BadRequestException('Este telemóvel já está noutra conta desta empresa.');
-    const cur = (await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ phone: string | null; email: string | null; recent: boolean; has_secret: boolean }[]>(Prisma.sql`
-      SELECT phone, email, (phone_code_sent_at IS NOT NULL AND phone_code_sent_at > now() - interval '60 seconds') AS recent,
+    const cur = (await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ phone: string | null; email: string | null; has_secret: boolean }[]>(Prisma.sql`
+      SELECT phone, email,
         (password_hash IS NOT NULL AND password_hash <> '') OR (pin_hash IS NOT NULL AND pin_hash <> '') AS has_secret
       FROM users WHERE id = ${user.sub}::uuid`)))[0];
     if (!cur) throw new BadRequestException('Conta não encontrada.');
-    if (cur.recent) throw new BadRequestException('Aguarde um minuto antes de pedir outro código.');
     // Mesma regra do perfil: pôr um número DIFERENTE do guardado pede a senha ou o PIN (uma sessão
     // roubada não chega para ligar o telemóvel de outra pessoa). Confirmar o número já guardado não pede.
     if (aoPhone(cur.phone ?? '') !== t && (cur.has_secret || /\d/.test(cur.phone ?? ''))) {
@@ -258,6 +257,11 @@ export class AuthService {
       const ok = (await this.verifyPassword(user, secret)).ok || (/^\d{4,8}$/.test(secret) && (await this.verifyPin(user, secret)).ok);
       if (!ok) throw new ForbiddenException('Confirme com a sua senha atual (ou o PIN da caixa).');
     }
+    // Um envio por minuto, reservado de forma atómica (dois pedidos em paralelo não passam os dois).
+    const slot = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ id: string }[]>(Prisma.sql`
+      UPDATE users SET phone_code_sent_at = now() WHERE id = ${user.sub}::uuid
+        AND (phone_code_sent_at IS NULL OR phone_code_sent_at <= now() - interval '60 seconds') RETURNING id::text AS id`));
+    if (!slot.length) throw new BadRequestException('Aguarde um minuto antes de pedir outro código.');
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     const company = (await this.prisma.company.findFirst({ where: { schemaName: schema }, select: { name: true } }).catch(() => null))?.name ?? 'LPS Vendas';
     const text = `O seu código de confirmação do telemóvel é ${code}. Válido 10 minutos. Não o partilhe com ninguém.`;
@@ -265,6 +269,8 @@ export class AuthService {
     if (channel === 'whatsapp') sent = !!(await this.fanout?.whatsappTo(t, company, text).catch(() => false));
     else if (cur.email) sent = await this.mail.send(cur.email, `${company}: código de confirmação do telemóvel`, `${text}\n\n— ${company} · LPS Vendas`).then(() => true, () => false);
     if (!sent) {
+      // Falhou: liberta o minuto para poder tentar já pelo outro canal.
+      await this.prisma.runInTenant(schema, (tx) => tx.$executeRaw(Prisma.sql`UPDATE users SET phone_code_sent_at = NULL WHERE id = ${user.sub}::uuid`)).catch(() => undefined);
       throw new BadRequestException(channel === 'whatsapp'
         ? 'Não foi possível enviar pelo WhatsApp. Escolha receber o código por e-mail.'
         : 'Não foi possível enviar o e-mail. Escolha receber o código por WhatsApp.');
@@ -283,11 +289,13 @@ export class AuthService {
       SELECT phone_pending AS pending, phone_code_hash AS hash, (phone_code_exp IS NOT NULL AND phone_code_exp > now()) AS valid, phone_code_tries AS tries
       FROM users WHERE id = ${user.sub}::uuid`)))[0];
     if (!r?.pending || !r.hash || !r.valid) throw new BadRequestException('O código expirou. Peça um novo.');
-    if (r.tries >= 5) throw new BadRequestException('Demasiadas tentativas. Peça um novo código.');
+    // Conta a tentativa ANTES de comparar e de forma atómica (pedidos paralelos não passam das 5).
+    const tryOk = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ id: string }[]>(Prisma.sql`
+      UPDATE users SET phone_code_tries = phone_code_tries + 1 WHERE id = ${user.sub}::uuid AND phone_code_tries < 5 RETURNING id::text AS id`));
+    if (!tryOk.length) throw new BadRequestException('Demasiadas tentativas. Peça um novo código.');
     const a = Buffer.from(phoneCodeHash(user.sub, String(code ?? '').trim()));
     const b = Buffer.from(r.hash);
     if (a.length !== b.length || !timingSafeEqual(a, b)) {
-      await this.prisma.runInTenant(schema, (tx) => tx.$executeRaw(Prisma.sql`UPDATE users SET phone_code_tries = phone_code_tries + 1 WHERE id = ${user.sub}::uuid`));
       throw new BadRequestException('Código errado.');
     }
     if (await this.tenantUsers.phoneTakenByOther(schema, r.pending, user.sub)) throw new BadRequestException('Este telemóvel já está noutra conta desta empresa.');
