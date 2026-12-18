@@ -225,7 +225,7 @@ export class AuthService {
     const channels = await this.recoveryChannels();
     if (user.subjectType === 'PLATFORM' || !user.tenantSchema) return { supported: false, phone: null, phoneVerified: true, email: null, codeChannels: { email: false, whatsapp: false }, notifyEmail: false, notifyWhatsapp: false, channels };
     const rows = await this.prisma.runInTenant(user.tenantSchema, (tx) => tx.$queryRaw<{ phone: string | null; email: string | null; verified: boolean }[]>(Prisma.sql`
-      SELECT phone, email, (phone_verified_at IS NOT NULL) AS verified FROM users WHERE id = ${user.sub}::uuid`));
+      SELECT phone, email, (phone_verified_at IS NOT NULL AND phone_verified_num = right(regexp_replace(coalesce(phone, ''), '\\D', '', 'g'), 9)) AS verified FROM users WHERE id = ${user.sub}::uuid`));
     const r = rows[0];
     // Avisos OBRIGATÓRIOS pelos dois canais (já não se desligam no perfil).
     // Canais por onde o código de confirmação pode sair (sem nenhum, o painel não bloqueia a pessoa).
@@ -306,7 +306,7 @@ export class AuthService {
     // Atómico: só grava se o código ainda for o mesmo (sem reenvio pelo meio) e se o número não
     // tiver sido confirmado por outra conta entretanto.
     const n = await this.prisma.runInTenant(schema, (tx) => tx.$executeRaw(Prisma.sql`
-      UPDATE users u SET phone = phone_pending, phone_verified_at = now(), phone_pending = NULL, phone_code_hash = NULL, phone_code_exp = NULL,
+      UPDATE users u SET phone = phone_pending, phone_verified_at = now(), phone_verified_num = phone_pending, phone_pending = NULL, phone_code_hash = NULL, phone_code_exp = NULL,
         phone_code_tries = 0, notify_email = TRUE, notify_whatsapp = TRUE, updated_at = now()
       WHERE u.id = ${user.sub}::uuid AND u.phone_code_hash = ${r.hash} AND u.phone_pending = ${r.pending}
         AND NOT EXISTS (SELECT 1 FROM users o WHERE o.id <> u.id AND o.is_active = TRUE
