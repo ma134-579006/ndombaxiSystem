@@ -50,10 +50,12 @@ export function getPreciseFix(opts: { maxWaitMs?: number; target?: number; onPro
     let id = -1;
     let quickFailed = false;
     let gpsFailed = false;
-    const take = (f: GeoFix) => {
+    // `live`: leitura fresca do GPS (pode terminar). A de rede pode vir da cache: só mostra o
+    // progresso e serve de reserva — nunca encerra sozinha com uma posição antiga.
+    const take = (f: GeoFix, live = true) => {
       if (done) return;
       if (!best || f.accuracy < best.accuracy) { best = f; opts.onProgress?.(f); }
-      if (best.accuracy <= target) finish(best);
+      if (live && f.accuracy <= target) finish(f);
     };
     const failed = (err: GeolocationPositionError) => {
       if (err.code === err.PERMISSION_DENIED) { finish(null, new GeoError('denied', DENIED_HOW())); return; }
@@ -74,7 +76,7 @@ export function getPreciseFix(opts: { maxWaitMs?: number; target?: number; onPro
         { enableHighAccuracy: false, timeout: 10000, maximumAge: 120000 });
     }, maxWait);
     // 1) Rede: aparece logo (± dezenas/centenas de metros) — o GPS vai afinando por cima.
-    navigator.geolocation.getCurrentPosition((p) => take(toFix(p)), (err) => { quickFailed = true; failed(err); },
+    navigator.geolocation.getCurrentPosition((p) => take(toFix(p), false), (err) => { quickFailed = true; failed(err); },
       { enableHighAccuracy: false, maximumAge: 60000, timeout: Math.min(10000, maxWait) });
     // 2) GPS de alta precisão, sem cache.
     id = navigator.geolocation.watchPosition(
@@ -84,7 +86,8 @@ export function getPreciseFix(opts: { maxWaitMs?: number; target?: number; onPro
         if (err.code === err.TIMEOUT) gpsFailed = true;
         failed(err);
       },
-      { enableHighAccuracy: true, maximumAge: 0, timeout: maxWait },
+      // Um pouco antes do fim: se a rede também falhou, o erro aparece sem esperar o tempo todo.
+      { enableHighAccuracy: true, maximumAge: 0, timeout: Math.max(3000, maxWait - 1500) },
     );
   });
 }
