@@ -436,17 +436,17 @@ export class AgentToolsService {
   private async resolveProduct(schema: string, ident: string, exactOnly = false): Promise<{ one?: { id: string; name: string; unit_price: number; is_active: boolean }; many?: string[] }> {
     const t = ident.trim();
     if (!t) return {};
-    type R = { id: string; name: string; unit_price: number; is_active: boolean };
+    type R = { id: string; name: string; unit_price: number; is_active: boolean; code: string };
     const exact = await this.q<R>(schema, Prisma.sql`
-      SELECT id, name, unit_price::float, is_active FROM products
+      SELECT id, name, unit_price::float, is_active, code FROM products
       WHERE code = ${t} OR barcode = ${t} OR LOWER(btrim(name)) = LOWER(${t}) ORDER BY is_active DESC LIMIT 3`);
     if (exact.length === 1) return { one: exact[0] };
-    if (exact.length > 1) return { many: exact.map((r) => r.name) };
+    if (exact.length > 1) return { many: exact.map((r) => `${r.name} (código ${r.code})`) };
     const like = await this.q<R>(schema, Prisma.sql`
-      SELECT id, name, unit_price::float, is_active FROM products WHERE name ILIKE ${'%' + likeEsc(t) + '%'} ESCAPE '\\' ORDER BY is_active DESC, name LIMIT 6`);
+      SELECT id, name, unit_price::float, is_active, code FROM products WHERE name ILIKE ${'%' + likeEsc(t) + '%'} ESCAPE '\\' ORDER BY is_active DESC, name LIMIT 6`);
     // Para eliminar só vale o nome exato/código: um «parecido» é sempre devolvido como sugestão.
     if (like.length === 1 && !exactOnly) return { one: like[0] };
-    return like.length ? { many: like.map((r) => r.name) } : {};
+    return like.length ? { many: like.map((r) => `${r.name} (código ${r.code})`) } : {};
   }
 
   /** Funcionário inequívoco (nº ou nome exato; ou um único parecido). */
@@ -486,8 +486,9 @@ export class AgentToolsService {
   }
 
   private async editarProduto(schema: string, actor: { id: string; email: string; dryRun?: boolean }, args: Record<string, unknown>): Promise<ToolOutcome> {
-    const r = await this.resolveProduct(schema, String(args?.produto ?? ''));
-    if (r.many) return { result: `Há vários produtos parecidos: ${r.many.join(' · ')}. Pergunta qual (nome exato ou código). Nada alterado.` };
+    // Mexer em preço/custo mexe em dinheiro: só com o nome exato ou o código (um «parecido» vira sugestão).
+    const r = await this.resolveProduct(schema, String(args?.produto ?? ''), args?.preco !== undefined || args?.custo !== undefined);
+    if (r.many) return { result: `Indica o nome exato ou o código. Encontrei: ${r.many.join(' · ')}. Nada alterado.` };
     if (!r.one) return { result: `Produto «${String(args?.produto ?? '')}» não encontrado. Nada alterado.` };
     const p = r.one;
     const ch: Record<string, unknown> = {};
