@@ -168,8 +168,9 @@ export class AiConfigService {
     // em pausa, ainda se tenta). Quando a pausa acaba, voltam ao seu lugar — volta-se ao preferido sozinho.
     const now = Date.now();
     // Modelo de reserva em uso (a quota do modelo configurado acabou há pouco): usa-o diretamente.
+    // (Só no CHAT: os modelos de reserva são de texto — não servem para imagem/voz.)
     const withModel = out.map((r) => {
-      const o = this.modelOverride.get(r.provider.id);
+      const o = capability === 'CHAT' ? this.modelOverride.get(r.provider.id) : undefined;
       return o && o.until > now ? { ...r, provider: { ...r.provider, model: o.model } } : r;
     });
     return withModel.sort((a, b) => Number((this.pausedUntil.get(a.provider.id) ?? 0) > now) - Number((this.pausedUntil.get(b.provider.id) ?? 0) > now));

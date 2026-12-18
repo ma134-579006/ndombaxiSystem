@@ -531,7 +531,8 @@ function CallOverlay({ onClose }: { onClose(): void }) {
             <div style={{ position: 'absolute', inset: 0, borderRadius: 999, background: `radial-gradient(circle at 50% 40%, ${glow}, transparent 70%)`, opacity: .35,
               transform: `scale(${1 + (status === 'speaking' ? 0.25 : level * 0.5)})`, transition: 'transform .12s ease', filter: 'blur(6px)' }} />
             <button type="button" onClick={() => interruptRef.current()} disabled={status !== 'speaking'}
-              aria-label="Interromper" title={status === 'speaking' ? 'Interromper' : undefined} style={{
+              aria-label={status === 'speaking' ? 'Interromper' : undefined} aria-hidden={status === 'speaking' ? undefined : true} tabIndex={status === 'speaking' ? 0 : -1}
+              title={status === 'speaking' ? 'Interromper' : undefined} style={{
               width: 132, height: 132, borderRadius: 999, display: 'grid', placeItems: 'center', color: '#fff', border: 'none', padding: 0,
               cursor: status === 'speaking' ? 'pointer' : 'default', opacity: 1,
               background: 'var(--grad-primary, var(--primary))',

@@ -168,18 +168,20 @@ export class AssistantService {
    * que estão em pausa por quota vão para o fim) e depois TODAS as chaves Gemini configuradas
    * (cada chave tem a sua quota). Sem repetidos.
    */
-  private async voiceCandidates(cap: 'TTS' | 'STT'): Promise<{ provider: AiProvider | null; apiKey: string | null; gemini: boolean }[]> {
-    const out: { provider: AiProvider | null; apiKey: string | null; gemini: boolean }[] = [];
+  private async voiceCandidates(cap: 'TTS' | 'STT'): Promise<{ provider: AiProvider | null; apiKey: string | null; gemini: boolean; own: boolean }[]> {
+    const out: { provider: AiProvider | null; apiKey: string | null; gemini: boolean; own: boolean }[] = [];
     const seen = new Set<string>();
-    const add = (provider: AiProvider | null, apiKey: string | null) => {
+    // `own`: provedor configurado PARA esta capacidade — só esses entram em pausa/saem dela por
+    // causa da voz (a quota do TTS não pode empurrar o provedor do CHAT para o fim da fila).
+    const add = (provider: AiProvider | null, apiKey: string | null, own: boolean) => {
       const gemini = !provider || provider.baseUrl.includes('googleapis');
       const k = gemini ? `g:${apiKey}` : `p:${provider!.id}`;
       if (gemini && !apiKey) return;
       if (seen.has(k)) return;
-      seen.add(k); out.push({ provider, apiKey, gemini });
+      seen.add(k); out.push({ provider, apiKey, gemini, own });
     };
-    for (const r of await this.cfg.resolveAllForCapability(cap).catch(() => [])) add(r.provider, r.apiKey);
-    for (const r of await this.cfg.resolveAllForCapability('CHAT').catch(() => [])) if (r.provider.baseUrl.includes('googleapis')) add(r.provider, r.apiKey);
+    for (const r of await this.cfg.resolveAllForCapability(cap).catch(() => [])) add(r.provider, r.apiKey, true);
+    for (const r of await this.cfg.resolveAllForCapability('CHAT').catch(() => [])) if (r.provider.baseUrl.includes('googleapis')) add(r.provider, r.apiKey, false);
     return out;
   }
 
@@ -198,15 +200,15 @@ export class AssistantService {
       try {
         if (!c.gemini && c.provider) {
           const r = await this.client.tts(c.provider, c.apiKey, text, voice);
-          this.cfg.noteOk(c.provider.id);
+          if (c.own) this.cfg.noteOk(c.provider.id);
           return r;
         }
         const r = await this.geminiSpeak(c.apiKey!, text, voice);
-        if (c.provider) this.cfg.noteOk(c.provider.id);
+        if (c.provider && c.own) this.cfg.noteOk(c.provider.id);
         return r;
       } catch (e) {
         lastErr = e;
-        if (c.provider) this.cfg.notePaused(c.provider.id, e);
+        if (c.provider && c.own) this.cfg.notePaused(c.provider.id, e);
       }
     }
     this.logger.warn(`TTS: todos os provedores falharam (${(lastErr as Error)?.message?.slice(0, 160) ?? '?'})`);
@@ -249,15 +251,15 @@ export class AssistantService {
       try {
         if (!c.gemini && c.provider) {
           const r = await this.client.stt(c.provider, c.apiKey, audioBase64, mimeType);
-          this.cfg.noteOk(c.provider.id);
+          if (c.own) this.cfg.noteOk(c.provider.id);
           return r;
         }
         const r = await this.geminiTranscribe(c.apiKey!, c.provider?.model ?? null, audioBase64, mimeType);
-        if (c.provider) this.cfg.noteOk(c.provider.id);
+        if (c.provider && c.own) this.cfg.noteOk(c.provider.id);
         return r;
       } catch (e) {
         lastErr = e;
-        if (c.provider) this.cfg.notePaused(c.provider.id, e);
+        if (c.provider && c.own) this.cfg.notePaused(c.provider.id, e);
       }
     }
     this.logger.warn(`STT: todos os provedores falharam (${(lastErr as Error)?.message?.slice(0, 160) ?? '?'})`);
