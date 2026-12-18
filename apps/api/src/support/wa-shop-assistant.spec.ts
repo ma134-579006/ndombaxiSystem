@@ -1,4 +1,4 @@
-import { consentOf, itemCaption, itemLine, kz, parseIntent, ruleIntent } from './wa-shop-assistant';
+import { consentOf, itemCaption, itemLine, kz, parseIntent, ruleIntent, waPhotoOk } from './wa-shop-assistant';
 import { score, words } from '../ecommerce/kwanza-search';
 
 describe('assistente de compras no WhatsApp', () => {
@@ -43,6 +43,14 @@ describe('assistente de compras no WhatsApp', () => {
     const p = { name: 'Comando PS3', price: 10000.25, oldPrice: 12000, company: 'Loja Da Mulher', inStock: true, url: 'https://loja.lpsvendas.com.de/kwanza#/p/A/B', image: null, category: null };
     expect(itemLine(p)).toBe('• Comando PS3 — 10.000,25 Kz (antes 12.000,00 Kz) — Loja Da Mulher\n  https://loja.lpsvendas.com.de/kwanza#/p/A/B');
     expect(itemCaption(p)).toContain('10.000,25 Kz');
+  });
+
+  it('só fotos JPG/PNG vão como cartão', () => {
+    expect(waPhotoOk('https://ficheiros.lpsvendas.com.de/ficheiros/x.jpg')).toBe(true);
+    expect(waPhotoOk('https://ficheiros.lpsvendas.com.de/ficheiros/x.PNG?v=1')).toBe(true);
+    expect(waPhotoOk('https://ficheiros.lpsvendas.com.de/ficheiros/x.webp')).toBe(false);
+    expect(waPhotoOk('http://x/y.jpg')).toBe(false);
+    expect(waPhotoOk(null)).toBe(false);
   });
 
   it('pesquisa sem acentos, sem palavras vazias e com plural', () => {
