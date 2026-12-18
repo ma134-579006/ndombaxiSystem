@@ -348,7 +348,10 @@ export function AdStage({ posters, videos }: { posters: Poster[]; videos: ReelIt
     const ro = new ResizeObserver(() => {
       if (t.clientWidth === w) return;
       w = t.clientWidth;
-      t.scrollTo({ left: idxRef.current * w, behavior: 'instant' as ScrollBehavior });
+      const to = idxRef.current;
+      if (Math.abs(t.scrollLeft - to * w) <= 2) return;
+      pending.current = to; // salto nosso: não é anunciado como gesto da pessoa
+      t.scrollTo({ left: to * w, behavior: 'instant' as ScrollBehavior });
     });
     ro.observe(t);
     return () => ro.disconnect();
