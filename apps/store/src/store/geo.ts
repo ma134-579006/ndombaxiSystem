@@ -69,9 +69,9 @@ export function getPreciseFix(opts: { maxWaitMs?: number; target?: number; onPro
     };
     const timer = window.setTimeout(() => {
       if (best) { finish(best); return; }
-      // Nenhuma leitura a tempo: uma última tentativa de rede, aceitando uma posição recente.
+      // Nenhuma leitura a tempo: uma última tentativa de rede (posição de há 2 min, no máximo).
       navigator.geolocation.getCurrentPosition((p) => finish(toFix(p)), (err) => finish(null, err.code === err.PERMISSION_DENIED ? new GeoError('denied', DENIED_HOW()) : new GeoError(kindOf(err), MSG[kindOf(err)])),
-        { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
+        { enableHighAccuracy: false, timeout: 10000, maximumAge: 120000 });
     }, maxWait);
     // 1) Rede: aparece logo (± dezenas/centenas de metros) — o GPS vai afinando por cima.
     navigator.geolocation.getCurrentPosition((p) => take(toFix(p)), (err) => { quickFailed = true; failed(err); },
@@ -80,8 +80,8 @@ export function getPreciseFix(opts: { maxWaitMs?: number; target?: number; onPro
     id = navigator.geolocation.watchPosition(
       (pos) => take(toFix(pos)),
       (err) => {
-        // TIMEOUT só conta como falha do GPS; sem permissão → erro imediato.
-        if (err.code !== err.PERMISSION_DENIED) gpsFailed = true;
+        // Só o TIMEOUT conta como falha do GPS (sem sinal momentâneo, ele continua a tentar).
+        if (err.code === err.TIMEOUT) gpsFailed = true;
         failed(err);
       },
       { enableHighAccuracy: true, maximumAge: 0, timeout: maxWait },
