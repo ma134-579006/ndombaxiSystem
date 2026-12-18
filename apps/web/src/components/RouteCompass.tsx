@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { bestPosition, geoFailKind } from '../geo';
+import { bestPosition, geoFailKind, geoHelp } from '../geo';
 
 /**
  * "Como chegar" dentro do sistema: a partir da posição DESTE aparelho (quem vai
@@ -56,20 +56,7 @@ export interface NavState {
 
 /** Posição deste aparelho + caminho até `dest` (recalcula quando anda > 60 m). */
 /** Mensagem clara por plataforma quando o GPS falha (diz ONDE ligar). */
-export function geoErrorMessage(code: number): string {
-  const w = window as unknown as { ndombaxi?: { version?: unknown }; __NDOMBAXI_NATIVE__?: boolean; Capacitor?: unknown };
-  const app = w.ndombaxi?.version ? 'windows' : w.__NDOMBAXI_NATIVE__ || w.Capacitor ? 'android' : 'web';
-  if (code === 1) {
-    return app === 'android'
-      ? 'A localização está desligada para a app: Definições › Apps › LPS Vendas › Permissões › Localização › Permitir.'
-      : app === 'windows'
-        ? 'Ligue a localização do Windows: Definições › Privacidade e segurança › Localização (e "Permitir que as apps acedam à localização").'
-        : 'O navegador bloqueou a localização: toque no cadeado ao lado do endereço › Localização › Permitir, e recarregue.';
-  }
-  return app === 'windows'
-    ? 'O Windows não deu a posição: confirme que a localização do Windows está ligada.'
-    : 'Não foi possível obter a posição: ligue o GPS/localização do aparelho.';
-}
+export const geoErrorMessage = (code: number): string => geoHelp(code);
 
 export function useNavigation(dest: LatLng | null) {
   const [s, setS] = useState<NavState>({ active: false, start: null, route: null, distance: null, duration: null, mode: null, heading: null, error: null, fitKey: 0 });
@@ -118,6 +105,7 @@ export function useNavigation(dest: LatLng | null) {
       },
       (e) => {
         // TIMEOUT/sem sinal (comum num PC): continua a observar; só pára se a permissão for recusada.
+        if (e.code === e.POSITION_UNAVAILABLE) { setS((p) => (p.start ? p : { ...p, error: geoErrorMessage(e.code) })); return; }
         if (e.code !== e.PERMISSION_DENIED) return;
         if (watch.current != null) { navigator.geolocation.clearWatch(watch.current); watch.current = null; }
         setS((p) => ({ ...p, active: false, error: geoErrorMessage(e.code) }));
@@ -125,13 +113,14 @@ export function useNavigation(dest: LatLng | null) {
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 },
     );
     // Começa já com a posição de rede (rápida); o GPS substitui-a quando chegar.
+    const mine = watch.current; // só aplica se esta navegação ainda for a atual
     bestPosition({ target: 50, maxWaitMs: 12000 }).then((f) => {
-      if (watch.current == null) return;
+      if (watch.current == null || watch.current !== mine) return;
       const here = { lat: f.lat, lng: f.lng };
       setS((p) => (p.start ? p : { ...p, start: here }));
       if (!lastRouted.current) void route(here);
     }, (e) => {
-      if (watch.current == null) return;
+      if (watch.current == null || watch.current !== mine) return;
       const k = geoFailKind(e);
       if (k === 'denied' || k === 'unsupported') {
         navigator.geolocation.clearWatch(watch.current); watch.current = null;

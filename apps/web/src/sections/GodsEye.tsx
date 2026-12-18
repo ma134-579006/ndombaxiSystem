@@ -6,7 +6,7 @@ import { distanceM, formatDistance } from '../components/RouteCompass';
 import { Modal } from '../components/ui';
 import { PublicCamView, PublicCamsAttribution, camLinkLabel } from '../components/PublicCams';
 import { formatDate } from '../format';
-import { bestPosition, geoFailKind } from '../geo';
+import { bestPosition, geoFailKind, geoHelp } from '../geo';
 
 type Target = { lat: number; lng: number; label: string; sub: string; accuracy?: number; live?: boolean };
 
@@ -49,8 +49,8 @@ export function GodsEye() {
     if (sel !== 'me' || me) return;
     if (!navigator.geolocation) { setMeErr('Este aparelho não tem GPS.'); return; }
     bestPosition({ target: 30, maxWaitMs: 12000 }).then(
-      (p) => setMe({ lat: p.lat, lng: p.lng, accuracy: p.accuracy, label: 'A minha localização', sub: 'GPS deste aparelho', live: true }),
-      (e) => setMeErr(geoFailKind(e) === 'denied' ? 'O acesso à localização foi recusado neste aparelho.' : 'Sem acesso ao GPS deste aparelho.'),
+      (p) => setMe({ lat: p.lat, lng: p.lng, accuracy: p.accuracy, label: 'A minha localização', sub: p.accuracy > 100 ? `Localização aproximada (±${Math.round(p.accuracy)} m)` : 'GPS deste aparelho', live: true }),
+      (e) => setMeErr(geoHelp(geoFailKind(e) === 'denied' ? 1 : 2)),
     );
   }, [sel, me]);
 

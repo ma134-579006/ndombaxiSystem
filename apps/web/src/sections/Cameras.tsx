@@ -7,7 +7,7 @@ import { IconPlus } from '../components/Icons';
 import { Modal, Switch } from '../components/ui';
 import { decodeQrFromImage, makeQrDetector } from '../scan/decoder';
 import { UiIcon } from '../components/UiIcon';
-import { bestPosition } from '../geo';
+import { bestPosition, geoFailKind, geoHelp } from '../geo';
 
 /**
  * CÂMARAS de vigilância:
@@ -197,8 +197,11 @@ function CamForm({ cam, onClose, onSaved }: { cam: CameraRow | null; onClose(): 
     if (!navigator.geolocation) { toast.warning('Este aparelho não tem localização.'); return; }
     setLocating(true);
     bestPosition({ target: 25, maxWaitMs: 12000 }).then(
-      (p) => { setGeo(`${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}`); setLocating(false); },
-      () => { toast.warning('Não foi possível obter a localização. Permita o acesso ou escreva as coordenadas.'); setLocating(false); },
+      (p) => {
+        setGeo(`${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}`); setLocating(false);
+        if (p.accuracy > 100) toast.warning(`Localização aproximada (±${Math.round(p.accuracy)} m). Confirme ou corrija as coordenadas.`);
+      },
+      (e) => { toast.warning(geoHelp(geoFailKind(e) === 'denied' ? 1 : 2)); setLocating(false); },
     );
   };
   const [saving, setSaving] = useState(false);
