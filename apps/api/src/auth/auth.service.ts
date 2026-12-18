@@ -508,7 +508,8 @@ export class AuthService {
     if (hits.length >= 3) { this.phoneResetHits.set(phone, hits); return false; }
     hits.push(now);
     this.phoneResetHits.set(phone, hits);
-    if (this.phoneResetHits.size > 5000) this.phoneResetHits.clear();
+    // Limpa só os números sem pedidos recentes (nunca apaga limites ainda ativos).
+    if (this.phoneResetHits.size > 5000) for (const [k, v] of this.phoneResetHits) if (!v.some((t) => t > now - 10 * 60_000)) this.phoneResetHits.delete(k);
     return true;
   }
 
