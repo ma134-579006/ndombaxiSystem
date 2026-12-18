@@ -4,7 +4,7 @@ import { NeedsNetwork, useNetwork } from '../components/NeedsNetwork';
 import { api, ApiError } from '../api/client';
 import type { AgentEvent } from '../api/types';
 import { IconCpu } from '../components/Icons';
-import { micSupported, playBase64Audio, startRecording, startVoiceCall, stopAudio, type Recorder, type VoiceCall } from '../components/voice';
+import { micSupported, speakReply, startRecording, startVoiceCall, stopAudio, type Recorder, type VoiceCall } from '../components/voice';
 import { UiIcon } from '../components/UiIcon';
 
 /**
@@ -410,25 +410,42 @@ function CallOverlay({ onClose }: { onClose(): void }) {
 
   useEffect(() => {
     let alive = true;
-    const resume = () => { if (alive) engineRef.current?.setPaused(mutedRef.current); };
+    let turn = 0; // cada fala tem o seu número: uma resposta atrasada nunca toca por cima de uma nova
+    const listen = () => { if (!alive) return; busyRef.current = false; setStatus('listening'); engineRef.current?.setBargeIn(false); engineRef.current?.setPaused(mutedRef.current); };
+    /** Fala a resposta; enquanto fala, quem está do outro lado pode interromper (como ao telefone). */
+    const say = async (audio: { base64?: string | null; mimeType?: string | null } | null, text: string, my: number) => {
+      if (!alive || my !== turn) return;
+      setStatus('speaking');
+      if (!mutedRef.current) engineRef.current?.setBargeIn(true); else engineRef.current?.setPaused(true);
+      await speakReply(audio, text);
+      if (alive && my === turn) listen();
+    };
 
     const process = async (audio: { base64: string; mimeType: string }) => {
       if (!alive || busyRef.current) return;
+      const my = ++turn;
       busyRef.current = true;
       engineRef.current?.setPaused(true);
-      setHearing(false); setStatus('thinking');
+      setHearing(false); setStatus('thinking'); setErr(null);
       try {
-        const r = await api.assistant.voiceTurn(audio.base64, audio.mimeType);
-        if (!alive) return;
-        setTranscript((p) => [...p, { who: 'you', text: r.userText }, { who: 'ai', text: r.reply }]);
-        if (r.audioBase64) {
-          setStatus('speaking');
-          const a = playBase64Audio(r.audioBase64, r.mimeType);
-          a.onended = () => { if (!alive) return; setStatus('listening'); busyRef.current = false; resume(); };
-        } else { setStatus('listening'); busyRef.current = false; resume(); }
+        // Nunca pede «repita» com o pedido ainda a correr (a IA podia fazer a ação duas vezes):
+        // passados 20 s avisa que está a demorar e continua à espera da resposta, que é dita
+        // quando chegar. Só um erro real do pedido volta a ouvir.
+        // Limite final de 90 s (acima do tempo máximo do servidor): a chamada nunca fica presa.
+        const slow = window.setTimeout(() => { if (alive && my === turn) setErr('A resposta está a demorar…'); }, 20_000);
+        let cap = 0;
+        const r = await Promise.race([
+          api.assistant.voiceTurn(audio.base64, audio.mimeType),
+          new Promise<never>((_, rej) => { cap = window.setTimeout(() => rej(new Error('Sem resposta do servidor.')), 90_000); }),
+        ]).finally(() => { window.clearTimeout(slow); window.clearTimeout(cap); });
+        if (!alive || my !== turn) return;
+        setErr(null);
+        setTranscript((p) => (r.userText ? [...p, { who: 'you' as const, text: r.userText }, { who: 'ai' as const, text: r.reply }] : [...p, { who: 'ai' as const, text: r.reply }]));
+        await say({ base64: r.audioBase64, mimeType: r.mimeType }, r.spoken || stripForSpeech(r.reply), my);
       } catch (e) {
-        if (!alive) return;
-        setErr(voiceError(e)); setStatus('listening'); busyRef.current = false; resume();
+        if (!alive || my !== turn) return;
+        setErr(e instanceof ApiError ? e.message : (e as Error)?.message === 'Sem resposta do servidor.' ? 'Sem resposta do servidor. Confirme no histórico antes de repetir o pedido.' : voiceError(e));
+        listen();
       }
     };
 
@@ -447,21 +464,19 @@ function CallOverlay({ onClose }: { onClose(): void }) {
             onUtterance: (a) => void process(a),
             onState: (st) => { if (alive) setHearing(st === 'recording'); },
             onLevel: (l) => { if (alive) setLevel(l); },
+            // Interrompeu: cala-se logo e passa a ouvir (a fala dele vai ser respondida).
+            onBargeIn: () => { if (!alive) return; turn++; stopAudio(); busyRef.current = false; setStatus('listening'); },
             onError: () => { /* silencioso */ },
           });
         } catch {
           setErr('Permite o acesso ao microfone no navegador para a chamada.'); setStatus('error'); return;
         }
-        // saudação falada (motor em pausa enquanto fala p/ não se ouvir)
         if (s.greeting) {
-          busyRef.current = true; engineRef.current.setPaused(true); setStatus('speaking');
-          try {
-            const g = await api.assistant.tts(s.greeting);
-            if (!alive) return;
-            const a = playBase64Audio(g.audioBase64, g.mimeType);
-            a.onended = () => { if (!alive) return; setStatus('listening'); busyRef.current = false; resume(); };
-          } catch { setStatus('listening'); busyRef.current = false; resume(); }
-        } else setStatus('listening');
+          busyRef.current = true;
+          const my = ++turn;
+          const g = await api.assistant.tts(s.greeting).catch(() => null);
+          await say(g ? { base64: g.audioBase64, mimeType: g.mimeType } : null, s.greeting, my);
+        } else listen();
       } catch (e) {
         if (!alive) return;
         setErr(e instanceof ApiError ? e.message : 'Não foi possível iniciar a chamada.'); setStatus('error');
@@ -474,7 +489,9 @@ function CallOverlay({ onClose }: { onClose(): void }) {
 
   const toggleMute = () => {
     const m = !muted; setMuted(m); mutedRef.current = m;
-    engineRef.current?.setPaused(m || busyRef.current);
+    if (m) { engineRef.current?.setBargeIn(false); engineRef.current?.setPaused(true); }
+    else if (status === 'speaking') engineRef.current?.setBargeIn(true);
+    else engineRef.current?.setPaused(busyRef.current);
   };
 
   const label = status === 'connecting' ? 'A ligar…'
@@ -543,7 +560,6 @@ function CallOverlay({ onClose }: { onClose(): void }) {
               <IconPhone size={26} />
             </button>
           </div>
-          <div className="muted" style={{ fontSize: 12, marginTop: 14 }}>Fala normalmente — eu respondo quando terminares.</div>
         </div>
       </div>
     </div>

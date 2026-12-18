@@ -6,7 +6,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { AgentService } from './agent.service';
 import { AgentEvalService } from './agent-eval.service';
 import { Roles } from '../auth/decorators/roles.decorator';
-import { plainText } from '../common/plain-text';
+import { spokenText } from '../common/plain-text';
 import { Role } from '../rbac/roles.enum';
 import { AssistantService } from './assistant.service';
 import { AiMemoryService } from './ai-memory.service';
@@ -136,9 +136,9 @@ export class AiController {
       if (e.type === 'attachment' && e.navTo) navTo = e.navTo;
       if (e.type === 'error' && e.text) reply = e.text;
     }, { voice: true });
-    const spoken = plainText(reply) || 'Desculpe, não consegui responder agora.';
+    const spoken = spokenText(reply) || 'Desculpe, não consegui responder agora.';
     const audio = await this.assistant.speak(spoken);
-    return { userText, reply, audioBase64: audio.audioBase64, mimeType: audio.mimeType, navTo };
+    return { userText, reply, spoken, audioBase64: audio.audioBase64, mimeType: audio.mimeType, navTo };
   }
 
   @Get('history')
