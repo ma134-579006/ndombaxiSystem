@@ -381,6 +381,9 @@ CREATE TABLE IF NOT EXISTS "{{SCHEMA}}"."web_orders" (
   geo_lng          NUMERIC(10,7),
   geo_accuracy     NUMERIC(8,2),
   geo_source       TEXT,
+  geo_ref_lat      NUMERIC(10,7),
+  geo_ref_lng      NUMERIC(10,7),
+  geo_ref_acc      NUMERIC(8,2),
   geo_updated_at   TIMESTAMPTZ,
   geo_consent      BOOLEAN NOT NULL DEFAULT FALSE,
   delivery_method  TEXT NOT NULL DEFAULT 'DELIVERY', -- PICKUP (levantar na loja) / DELIVERY

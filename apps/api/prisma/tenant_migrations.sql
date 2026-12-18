@@ -128,6 +128,10 @@ ALTER TABLE IF EXISTS "{{SCHEMA}}"."web_orders" ADD COLUMN IF NOT EXISTS geo_upd
 ALTER TABLE IF EXISTS "{{SCHEMA}}"."web_orders" ADD COLUMN IF NOT EXISTS geo_consent    BOOLEAN NOT NULL DEFAULT FALSE;
 -- Fonte do ponto: GPS, NETWORK (Wi-Fi/antenas) ou MANUAL (o cliente confirmou o ponto no mapa).
 ALTER TABLE IF EXISTS "{{SCHEMA}}"."web_orders" ADD COLUMN IF NOT EXISTS geo_source     TEXT;
+-- Última posição MEDIDA (GPS/rede): referência fixa para limitar até onde o ponto do mapa pode ir.
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."web_orders" ADD COLUMN IF NOT EXISTS geo_ref_lat    NUMERIC(10,7);
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."web_orders" ADD COLUMN IF NOT EXISTS geo_ref_lng    NUMERIC(10,7);
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."web_orders" ADD COLUMN IF NOT EXISTS geo_ref_acc    NUMERIC(8,2);
 
 -- Segredo do callback EMIS do GESTOR (encomendas) — separado do contrato EMIS da
 -- plataforma (planos). Configurado pelo gestor em Loja → Pagamentos (referência).

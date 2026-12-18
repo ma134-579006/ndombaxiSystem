@@ -517,8 +517,10 @@ export class OrdersService {
     }
     const srcCol = await ensureGeoSource(this.prisma, schema);
     await this.prisma.runInTenant(schema, async (tx) => {
-      const rows = await tx.$queryRaw<{ status: string; customer_email: string | null; geo_accuracy: string | null; geo_updated_at: Date | null; geo_lat: string | null; geo_lng: string | null; geo_source: string | null }[]>(
-        Prisma.sql`SELECT status, customer_email, geo_accuracy, geo_updated_at, geo_lat, geo_lng, ${srcCol ? Prisma.sql`geo_source` : Prisma.sql`NULL::text AS geo_source`} FROM web_orders WHERE id = ${orderId}::uuid FOR UPDATE`,
+      const rows = await tx.$queryRaw<{ status: string; customer_email: string | null; geo_accuracy: string | null; geo_updated_at: Date | null; geo_lat: string | null; geo_lng: string | null; geo_source: string | null; geo_ref_lat: string | null; geo_ref_lng: string | null; geo_ref_acc: string | null }[]>(
+        Prisma.sql`SELECT status, customer_email, geo_accuracy, geo_updated_at, geo_lat, geo_lng,
+                          ${srcCol ? Prisma.sql`geo_source, geo_ref_lat, geo_ref_lng, geo_ref_acc` : Prisma.sql`NULL::text AS geo_source, NULL AS geo_ref_lat, NULL AS geo_ref_lng, NULL AS geo_ref_acc`}
+                   FROM web_orders WHERE id = ${orderId}::uuid FOR UPDATE`,
       );
       if (rows.length === 0) throw new NotFoundException('Encomenda não encontrada');
       if (email && rows[0].customer_email && rows[0].customer_email.toLowerCase() !== email.toLowerCase()) {
@@ -533,11 +535,23 @@ export class OrdersService {
       const src = input.source && ['GPS', 'NETWORK', 'MANUAL'].includes(input.source) ? input.source : null;
       // Ponto confirmado no mapa: a precisão é fixada AQUI (não se confia na que o cliente envia).
       const acc = src === 'MANUAL' ? MANUAL_ACCURACY : Number.isFinite(input.accuracy) ? Math.max(3, input.accuracy as number) : 150;
-      if (!keepNewFix(acc, o.geo_accuracy == null ? null : Number(o.geo_accuracy), o.geo_updated_at, Date.now(), { lat: input.lat, lng: input.lng }, oldPos, src, o.geo_source)) return;
+      const newPos = { lat: input.lat, lng: input.lng };
+      const oldAcc = o.geo_accuracy == null ? null : Number(o.geo_accuracy);
+      // Ponto do mapa: o salto mede-se contra a última posição MEDIDA (referência fixa — encadear
+      // confirmações não arrasta o ponto para longe). Sem referência guardada, usa o ponto atual.
+      const hasRef = o.geo_ref_lat != null && o.geo_ref_lng != null;
+      const ok = src === 'MANUAL'
+        ? keepNewFix(acc, hasRef ? Number(o.geo_ref_acc ?? 150) : oldAcc, o.geo_updated_at, Date.now(), newPos,
+            hasRef ? { lat: Number(o.geo_ref_lat), lng: Number(o.geo_ref_lng) } : oldPos, src, o.geo_source)
+        : keepNewFix(acc, oldAcc, o.geo_updated_at, Date.now(), newPos, oldPos, src, o.geo_source);
+      if (!ok) return;
+      // Uma leitura medida aceite passa a ser a nova referência; o ponto do mapa não mexe nela
+      // (a não ser que ainda não haja nenhuma: aí fica ancorado nele).
+      const setRef = srcCol && (src !== 'MANUAL' || !hasRef);
       await tx.$executeRaw(
         Prisma.sql`UPDATE web_orders
                    SET geo_lat = ${input.lat}, geo_lng = ${input.lng},
-                       geo_accuracy = ${acc}${srcCol ? Prisma.sql`, geo_source = ${src}` : Prisma.empty},
+                       geo_accuracy = ${acc}${srcCol ? Prisma.sql`, geo_source = ${src}` : Prisma.empty}${setRef ? Prisma.sql`, geo_ref_lat = ${input.lat}, geo_ref_lng = ${input.lng}, geo_ref_acc = ${acc}` : Prisma.empty},
                        geo_consent = TRUE, geo_updated_at = now(), updated_at = now()
                    WHERE id = ${orderId}::uuid`,
       );

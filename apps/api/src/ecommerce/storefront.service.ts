@@ -383,7 +383,7 @@ export class StorefrontService {
             (order_number, customer_name, customer_email, customer_phone, customer_tax_id,
              shipping_address, province, municipality, neighborhood, payment_method,
              status, net_total, iva_total, gross_total,
-             geo_lat, geo_lng, geo_accuracy${geoSrcCol ? Prisma.sql`, geo_source` : Prisma.empty}, geo_consent, geo_updated_at, delivery_method, notes${couponCode ? Prisma.sql`, coupon_code, coupon_discount` : Prisma.empty})
+             geo_lat, geo_lng, geo_accuracy${geoSrcCol ? Prisma.sql`, geo_source, geo_ref_lat, geo_ref_lng, geo_ref_acc` : Prisma.empty}, geo_consent, geo_updated_at, delivery_method, notes${couponCode ? Prisma.sql`, coupon_code, coupon_discount` : Prisma.empty})
           VALUES (${orderNumber}, ${dto.customerName || 'Cliente'}, ${dto.customerEmail ?? null},
                   ${dto.customerPhone ?? null}, ${dto.customerTaxId ?? null},
                   ${dto.shippingAddress ?? null}, ${dto.province ?? null}, ${dto.municipality ?? null},
@@ -391,7 +391,9 @@ export class StorefrontService {
                   ${totals.netTotal}, ${totals.ivaTotal}, ${totals.grossTotal},
                   ${hasGeo ? dto.geoLat : null}, ${hasGeo ? dto.geoLng : null},
                   ${hasGeo && dto.geoSource === 'MANUAL' ? MANUAL_ACCURACY : hasGeo && Number.isFinite(dto.geoAccuracy) ? dto.geoAccuracy : null}${geoSrcCol ? Prisma.sql`,
-                  ${hasGeo && dto.geoSource && ['GPS', 'NETWORK', 'MANUAL'].includes(dto.geoSource) ? dto.geoSource : null}` : Prisma.empty},
+                  ${hasGeo && dto.geoSource && ['GPS', 'NETWORK', 'MANUAL'].includes(dto.geoSource) ? dto.geoSource : null},
+                  ${hasGeo ? dto.geoLat : null}, ${hasGeo ? dto.geoLng : null},
+                  ${hasGeo && dto.geoSource === 'MANUAL' ? MANUAL_ACCURACY : hasGeo && Number.isFinite(dto.geoAccuracy) ? dto.geoAccuracy : null}` : Prisma.empty},
                   ${dto.geoConsent === true}, ${hasGeo ? Prisma.sql`now()` : Prisma.sql`NULL`},
                   ${dto.deliveryMethod === 'PICKUP' ? 'PICKUP' : 'DELIVERY'}, ${dto.notes?.trim() || null}${couponCode ? Prisma.sql`, ${couponCode}, ${couponDiscount}` : Prisma.empty})
           RETURNING id`,
