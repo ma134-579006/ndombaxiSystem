@@ -49,11 +49,17 @@ describe('spokenText (o que a voz lê)', () => {
       expect(conversational('Venceu a 5/1/2027.', 280, now)).toBe('Venceu a 5 de janeiro de 2027.');
       expect(conversational('Pago a 03/12/2026.', 280, now)).toBe('Pago a 3 de dezembro.');
     });
+    it('confirmação com detalhes antes da pergunta não é cortada; documento e 1 kwanza', () => {
+      const c = 'Vou anular a fatura FT 2026/15 do cliente Comandante Valodia, no valor exato de 10.000,25 Kz, emitida a 17/12/2026, e o stock do Comando PS3 volta para o armazém central. Confirmas a anulação?';
+      expect(conversational(c, 280, now)).toContain('10.000,25 kwanzas');
+      expect(conversational(c, 280, now).endsWith('Confirmas a anulação?')).toBe(true);
+      expect(conversational('Documento AB/12/2026/7 custa 1 Kz.', 280, now)).toBe('Documento AB/12/2026/7 custa 1 kwanza.');
+    });
     it('a pergunta final nunca é cortada', () => {
       const long = Array.from({ length: 20 }, (_, i) => `Linha ${i + 1} do resumo de vendas.`).join(' ');
       const t = conversational(`${long} Confirmas a anulação da fatura FT 2026/15?`, 280, now);
       expect(t.endsWith('Confirmas a anulação da fatura FT 2026/15?')).toBe(true);
-      expect(t.length).toBeLessThanOrEqual(300);
+      expect(t.length).toBeLessThanOrEqual(500);
     });
     it('parênteses ditos entre vírgulas; e/ou; data inválida fica', () => {
       expect(conversational('Total de 500 Kz (IVA incluído).', 280, now)).toBe('Total de 500 kwanzas, IVA incluído.');

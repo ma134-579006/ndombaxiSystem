@@ -52,12 +52,13 @@ const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julh
 export function conversational(s: string, max = 280, now = new Date()): string {
   let t = spokenText(s, 2000)
     .replace(/(^|[.!?]\s+)(?:Conclusão|Conclusao|Detalhes?|Resumo|Resposta|Nota|Observação|Sugestão|Próximo passo)\s*:\s*([a-zà-ÿ])?/giu, (_m, p: string, c?: string) => p + (c ? c.toUpperCase() : ''))
-    .replace(/(\d{1,2})\/(\d{1,2})\/(\d{4})/g, (_m, d: string, mo: string, y: string) => {
+    .replace(/(?<![\w/])(\d{1,2})\/(\d{1,2})\/(\d{4})(?![\w/])/g, (_m, d: string, mo: string, y: string) => {
       const m = MESES[Number(mo) - 1];
       if (!m || Number(d) < 1 || Number(d) > 31) return `${d}/${mo}/${y}`;
       return Number(y) === now.getFullYear() ? `${Number(d)} de ${m}` : `${Number(d)} de ${m} de ${y}`;
     })
     .replace(/≈\s*/g, 'cerca de ')
+    .replace(/(?<![\d.,])1\s*Kz\b/g, '1 kwanza')
     .replace(/(\d)\s*Kz\b/g, '$1 kwanzas')
     .replace(/\bKz\b/g, 'kwanzas')
     .replace(/(\d)\s*%/g, '$1 por cento')
@@ -69,6 +70,9 @@ export function conversational(s: string, max = 280, now = new Date()): string {
     .replace(/\s{2,}/g, ' ')
     .replace(/^\s*[a-zà-ÿ]/, (c) => c.toUpperCase())
     .trim();
+  // Uma resposta que acaba em pergunta (ex.: confirmar uma ação com valor e cliente) só é
+  // encurtada se for mesmo longa — os detalhes do que se confirma não podem ficar de fora.
+  if (t.trimEnd().endsWith('?')) max = Math.max(max, 500);
   if (t.length > max) {
     // A última pergunta (confirmação, «queres mais detalhe?») fica sempre, no fim.
     const q = t.trimEnd().endsWith('?') ? (t.match(/[^.!?]*\?\s*$/)?.[0].trim() ?? '') : '';
