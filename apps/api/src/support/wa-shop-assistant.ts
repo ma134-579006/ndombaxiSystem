@@ -59,6 +59,11 @@ export function parseIntent(raw: string, fallbackText: string): { intent: Intent
   return ruleIntent(fallbackText);
 }
 
+/** Foto que o WhatsApp aceita num cartão (https, JPG ou PNG). */
+export function waPhotoOk(url: string | null | undefined): boolean {
+  return !!url && /^https:\/\/\S+\.(jpe?g|png)(\?\S*)?$/i.test(url);
+}
+
 export function itemLine(p: ShopItem): string {
   const old = p.oldPrice && p.oldPrice > p.price ? ` (antes ${kz(p.oldPrice)})` : '';
   return `• ${p.name} — ${kz(p.price)}${old} — ${p.company}${p.inStock ? '' : ' (esgotado)'}\n  ${p.url}`;
@@ -189,7 +194,8 @@ export class WaShopAssistant implements OnModuleInit, OnModuleDestroy {
     const items = async (list: ShopItem[], kind: string, what: string): Promise<ShopAiAnswer> => {
       // Sem resultados: a equipa recebe a mensagem como de costume (pode ser outra coisa).
       if (!list.length) return { text: await this.nothing(text, what, history), needHuman: false, quiet: false };
-      const withImg = list.filter((p) => p.image).slice(0, 3);
+      // O WhatsApp só aceita fotos JPG/PNG: as outras (ex.: WebP) vão na lista de texto.
+      const withImg = list.filter((p) => waPhotoOk(p.image)).slice(0, 3);
       const rest = list.filter((p) => !withImg.includes(p));
       const intro = await this.opener(kind, text, list.map((p) => `${p.name} ${kz(p.price)} ${p.company}`).join('; '), history);
       const body = [intro, ...rest.map(itemLine)].join('\n\n');

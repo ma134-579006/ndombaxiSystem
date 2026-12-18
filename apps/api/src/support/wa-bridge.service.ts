@@ -307,7 +307,11 @@ export class WaBridgeService implements OnModuleInit {
           await this.botSaid(id, chatId, from, answer.text);
           needHuman = answer.needHuman;
           quiet = !!answer.quiet && !answer.needHuman;
-          for (const c of (answer.cards ?? []).slice(0, 3)) await this.fanout.waImage(from, c.image, c.caption).catch(() => null);
+          // Cartão com foto; se a Meta recusar a foto, o produto segue em texto (nunca se perde).
+          for (const c of (answer.cards ?? []).slice(0, 3)) {
+            const ok = await this.fanout.waImage(from, c.image, c.caption).catch(() => null);
+            if (!ok) await this.fanout.waPlain(from, c.caption).catch(() => null);
+          }
         }
       }
     }
