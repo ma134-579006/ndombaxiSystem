@@ -38,19 +38,31 @@ export class AiController {
   @Roles(Role.COMPANY_ADMIN)
   @ApiOperation({ summary: 'Exame do agente IA (simulação, nota 0–10)' })
   async agentEval(@CurrentUser() user: JwtPayload, @Res() res: Response) {
+    // Custa tokens: no máximo 1 exame por empresa a cada 10 minutos.
+    const key = user.tenantSchema ?? user.sub;
+    const last = AiController.lastEval.get(key) ?? 0;
+    if (Date.now() - last < 10 * 60_000) { res.status(429).json({ message: 'Já correu um exame há pouco. Tente daqui a 10 minutos.' }); return; }
+    AiController.lastEval.set(key, Date.now());
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
     res.flushHeaders?.();
-    const send = (e: unknown) => res.write(`data: ${JSON.stringify(e)}\n\n`);
+    let gone = false;
+    res.on('close', () => { gone = true; });
+    const send = (e: unknown) => { if (!gone) res.write(`data: ${JSON.stringify(e)}\n\n`); };
+    // Batimento para os proxies não cortarem a ligação durante cenários longos.
+    const beat = setInterval(() => { if (!gone) res.write(': ping\n\n'); }, 15_000);
     try {
-      const out = await this.evals.run(user, (r) => send({ type: 'case', ...r }));
+      const out = await this.evals.run(user, (r) => send({ type: 'case', ...r }), () => gone);
       send({ type: 'score', score: out.score, passed: out.passed, total: out.total });
     } catch (e) {
       send({ type: 'error', text: e instanceof Error ? e.message : 'Falha no exame.' });
     } finally {
+      clearInterval(beat);
       res.end();
     }
   }
+  private static readonly lastEval = new Map<string, number>();
 
   /**
    * AGENTE com ferramentas reais — stream de eventos (SSE) em tempo real:

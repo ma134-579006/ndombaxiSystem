@@ -150,7 +150,7 @@ export class AgentService {
     const baseDefs = this.tools.defsFor(user.role);
     const defs = baseDefs.some((d) => Object.values(SPECIALISTS).some((sp) => sp.tools.includes(d.name))) ? [...baseDefs, SPECIALIST_DEF] : baseDefs;
     // A última mensagem do utilizador vai para o portão das ações destrutivas (confirmação verificada no servidor).
-    const actor = { id: user.sub, email: user.email, storeId: user.storeId ?? null, role: user.role, lastUserText: newUserMsg, dryRun: opts?.dryRun === true };
+    const actor = { id: user.sub, email: user.email, storeId: user.storeId ?? null, role: user.role, lastUserText: newUserMsg, turn: `${user.sub}:${Date.now()}:${Math.random()}`, dryRun: opts?.dryRun === true };
 
     for (let round = 0; round < MAX_ROUNDS; round++) {
       const r = await callTools(messages, defs);

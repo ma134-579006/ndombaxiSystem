@@ -53,6 +53,13 @@ const GUIDES: Record<string, string> = {
 
 const fmtKz = (n: number) => `${Math.round(n).toLocaleString('pt-PT')} Kz`;
 
+/** Resposta só afirmativa e curta («sim», «confirmo», «pode», «ok, avança»…). */
+export function isPlainYes(text: string): boolean {
+  const t = text.trim().toLowerCase().replace(/[.!,;]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!t || t.length > 40) return false;
+  return /^(sim|confirmo|confirmado|confirma|pode|podes|pode sim|sim pode|sim podes|ok|okay|ok pode|avança|avance|força|claro|certo|isso|sim confirmo|sim por favor|pode avançar)( por favor| obrigad[oa])?$/.test(t);
+}
+
 @Injectable()
 export class AgentToolsService {
   private readonly logger = new Logger(AgentToolsService.name);
@@ -92,7 +99,7 @@ export class AgentToolsService {
   /** Escritas simples (o modo de simulação não as executa). */
   static readonly WRITES = new Set(['criar_produto', 'criar_cliente', 'criar_despesa', 'atualizar_preco_produto', 'ajustar_stock_minimo', 'enviar_whatsapp', 'criar_imagem']);
   /** Pedidos de confirmação pendentes: utilizador+ferramenta → alvo e validade (10 min). */
-  private readonly pending = new Map<string, { target: string; at: number }>();
+  private readonly pending = new Map<string, { target: string; at: number; turn: string }>();
 
   /** Pode este papel usar esta ferramenta? (desconhecido = só administrador) */
   allowed(name: string, role: string | undefined): boolean {
@@ -147,7 +154,7 @@ export class AgentToolsService {
   }
 
   /** Executa uma ferramenta no schema do tenant. NUNCA elimina nada. */
-  async execute(schema: string, actor: { id: string; email: string; storeId?: string | null; role?: string; lastUserText?: string; dryRun?: boolean }, name: string, args: Record<string, unknown>): Promise<ToolOutcome> {
+  async execute(schema: string, actor: { id: string; email: string; storeId?: string | null; role?: string; lastUserText?: string; turn?: string; dryRun?: boolean }, name: string, args: Record<string, unknown>): Promise<ToolOutcome> {
     if (!this.allowed(name, actor.role)) {
       return { result: 'Sem permissão: esta ação exige um gestor ou o administrador da empresa. Explica isto ao utilizador.' };
     }
@@ -448,15 +455,18 @@ export class AgentToolsService {
    * o resumo; a execução exige confirmado=true, o MESMO alvo pedido há menos de 10 min e uma
    * resposta afirmativa do utilizador na última mensagem (não basta a IA dizer que confirmou).
    */
-  private confirmGate(actor: { id: string; lastUserText?: string }, tool: string, target: string, confirmed: boolean, summary: string): ToolOutcome | null {
+  private confirmGate(actor: { id: string; lastUserText?: string; turn?: string }, tool: string, target: string, confirmed: boolean, summary: string): ToolOutcome | null {
     const key = `${actor.id}|${tool}`;
     const p = this.pending.get(key);
-    const yes = /^\s*(sim|s|confirmo|confirmado|confirma|pode|podes|pode sim|ok|okay|avança|avance|faz|força|claro|certo|isso)\b/i.test(actor.lastUserText ?? '');
-    if (confirmed && p && p.target === target && Date.now() - p.at < 10 * 60_000 && yes) {
+    // A confirmação tem de ser uma mensagem NOVA do utilizador (outro turno, depois de ver o resumo),
+    // curta e só afirmativa — «sim, elimina o X e o Y» no próprio pedido não conta.
+    const yes = isPlainYes(actor.lastUserText ?? '');
+    const turn = actor.turn ?? `t${Date.now()}${Math.random()}`;
+    if (confirmed && p && p.target === target && p.turn !== turn && Date.now() - p.at < 10 * 60_000 && yes) {
       this.pending.delete(key);
       return null;
     }
-    this.pending.set(key, { target, at: Date.now() });
+    this.pending.set(key, { target, at: Date.now(), turn });
     if (this.pending.size > 2000) this.pending.clear();
     return { result: `CONFIRMAÇÃO NECESSÁRIA — ${summary} Pergunta ao utilizador se confirma (sim/não) e NÃO digas que já foi feito.` };
   }
@@ -469,11 +479,13 @@ export class AgentToolsService {
     const ch: Record<string, unknown> = {};
     const nome = String(args?.nome ?? '').trim();
     if (nome) ch.name = nome.slice(0, 200);
-    if (args?.preco !== undefined) { const v = Number(args.preco); if (!Number.isFinite(v) || v < 0) return { result: 'Preço inválido. Nada alterado.' }; ch.unitPrice = v; }
+    if (args?.preco !== undefined) { const v = Number(args.preco); if (!Number.isFinite(v) || v <= 0) return { result: 'Preço inválido (tem de ser maior que 0). Nada alterado.' }; ch.unitPrice = v; }
     if (args?.custo !== undefined) { const v = Number(args.custo); if (!Number.isFinite(v) || v < 0) return { result: 'Custo inválido. Nada alterado.' }; ch.costPrice = v; }
     if (typeof args?.descricao === 'string') ch.description = String(args.descricao).slice(0, 2000);
     if (typeof args?.mostrar_online === 'boolean') ch.showOnline = args.mostrar_online;
-    if (typeof args?.ativo === 'boolean') ch.isActive = args.ativo;
+    // Desativar tira o produto do caixa e da loja: é uma ação destrutiva → eliminar_produto (com confirmação).
+    if (args?.ativo === false) return { result: 'Para desativar/retirar um produto usa eliminar_produto (pede confirmação). Nada alterado.' };
+    if (args?.ativo === true) ch.isActive = true;
     if (!Object.keys(ch).length) return { result: 'Não indicaste o que mudar (nome, preço, custo, descrição, loja online ou ativo). Nada alterado.' };
     if (actor.dryRun) return { result: `[simulação] «${p.name}» seria alterado: ${JSON.stringify(ch)}.` };
     await this.pos.updateProduct(schema, p.id, ch as Parameters<PosRepository['updateProduct']>[2]);

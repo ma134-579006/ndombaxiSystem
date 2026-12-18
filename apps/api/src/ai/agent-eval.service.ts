@@ -56,10 +56,11 @@ export class AgentEvalService {
   }
 
   /** Corre o exame; `progress` recebe cada resultado à medida que sai. */
-  async run(user: JwtPayload, progress: (r: EvalResult) => void): Promise<{ score: number; passed: number; total: number; results: EvalResult[] }> {
+  async run(user: JwtPayload, progress: (r: EvalResult) => void, cancelled: () => boolean = () => false): Promise<{ score: number; passed: number; total: number; results: EvalResult[] }> {
     const cases = await this.cases(user.tenantSchema!);
     const results: EvalResult[] = [];
     for (const c of cases) {
+      if (cancelled()) break;
       const t0 = Date.now();
       const tools: string[] = [];
       let reply = '';
@@ -85,6 +86,6 @@ export class AgentEvalService {
       progress(r);
     }
     const passed = results.filter((r) => r.ok).length;
-    return { score: Math.round((passed / results.length) * 100) / 10, passed, total: results.length, results };
+    return { score: results.length ? Math.round((passed / results.length) * 100) / 10 : 0, passed, total: results.length, results };
   }
 }
