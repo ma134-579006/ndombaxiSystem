@@ -41,6 +41,7 @@ describe('confirmação das ações destrutivas', () => {
   it('só aceita respostas curtas e afirmativas', () => {
     expect(isPlainYes('Sim.')).toBe(true);
     expect(isPlainYes('ok, pode')).toBe(true);
+    expect(isPlainYes('claro')).toBe(false);
     expect(isPlainYes('pode avançar')).toBe(true);
     expect(isPlainYes('sim, elimina também o açúcar e o óleo')).toBe(false);
     expect(isPlainYes('simplesmente não')).toBe(false);

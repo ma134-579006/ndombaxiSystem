@@ -148,7 +148,8 @@ export class AgentService {
     const ctxMsgs = opts?.noMemory ? [] : await this.memory.context(schema, user.sub, 12000);
     const messages: AgentMessage[] = (ctxMsgs.length ? ctxMsgs : history.slice(-16)).map((h) => ({ role: h.role, content: h.content.slice(0, 4000) }));
     // Na voz não há resumo no ecrã: as ações destrutivas ficam só no chat escrito.
-    const baseDefs = this.tools.defsFor(user.role).filter((d) => !(opts?.voice && AgentToolsService.DESTRUCTIVE.has(d.name)));
+    // Na voz não há resumo no ecrã: nada que altere dados (preços, despesas, eliminações) — só consultas.
+    const baseDefs = this.tools.defsFor(user.role).filter((d) => !(opts?.voice && (AgentToolsService.DESTRUCTIVE.has(d.name) || AgentToolsService.WRITES.has(d.name) || d.name === 'editar_produto')));
     const defs = baseDefs.some((d) => Object.values(SPECIALISTS).some((sp) => sp.tools.includes(d.name))) ? [...baseDefs, SPECIALIST_DEF] : baseDefs;
     // A última mensagem do utilizador vai para o portão das ações destrutivas (confirmação verificada no servidor).
     const actor = { id: user.sub, email: user.email, storeId: user.storeId ?? null, role: user.role, lastUserText: newUserMsg, seq: this.tools.nextTurn(user.sub), dryRun: opts?.dryRun === true };
