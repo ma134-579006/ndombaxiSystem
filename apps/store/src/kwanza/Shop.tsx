@@ -363,12 +363,13 @@ function OrderCard({ o, onChange }: { o: KOrder; onChange(): void }) {
   );
 }
 
+/** Texto do assistente sem marcas de Markdown (**negrito**, `código`). */
+const plain = (t: string) => t.replace(/\*\*(.+?)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1').replace(/(^|\s)\*(\S[^*]*\S)\*/g, '$1$2');
+
 /**
  * Conversa com a loja sobre a encomenda: a equipa responde no painel ou no próprio WhatsApp
  * (e o comprador também recebe as respostas no WhatsApp). Mensagem nova da loja → abre sozinha.
  */
-/** Texto do assistente sem marcas de Markdown (**negrito**, `código`). */
-const plain = (t: string) => t.replace(/\*\*(.+?)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1').replace(/(^|\s)\*(\S[^*]*\S)\*/g, '$1$2');
 function OrderChat({ o }: { o: KOrder }) {
   const [msgs, setMsgs] = useState<OrderMessage[]>([]);
   const [open, setOpen] = useState(false);

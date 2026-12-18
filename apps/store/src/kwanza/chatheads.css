@@ -66,5 +66,5 @@
 .kw-ochat-b { max-height: 280px; min-height: 60px; }
 /* «Meus Pedidos» tem estilo próprio para os botões (.kw-orders button): a conversa repõe o seu. */
 .kw-orders .kw-ochat > .kw-btn { width: auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px; grid-template-columns: none; text-align: center; padding: 8px 14px; border: 1px solid var(--kw-p, #2430e8); border-radius: 999px; }
-.kw-orders .kw-ochat .ch-send { width: 36px; height: 36px; padding: 0; display: grid; place-items: center; grid-template-columns: none; background: #2430e8; color: #fff; border: 0; border-radius: 50%; box-shadow: none; }
+.kw-orders .kw-ochat .ch-send { width: 36px; height: 36px; padding: 0; display: grid; place-items: center; grid-template-columns: none; background: var(--kw-p, #2430e8); color: #fff; border: 0; border-radius: 50%; box-shadow: none; }
 .kw-orders .kw-ochat .ch-send:disabled { opacity: .45; }
