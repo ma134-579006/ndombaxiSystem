@@ -18,7 +18,7 @@ export function kz(n: number): string {
   return `${n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Kz`;
 }
 const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-const STATUS: Record<string, string> = { PENDING: 'encomenda feita', PAID: 'paga', SHIPPED: 'em entrega', DELIVERED: 'entregue', CANCELLED: 'cancelada' };
+const STATUS: Record<string, string> = { UNKNOWN: 'estado a confirmar', PENDING: 'encomenda feita', PAID: 'paga', SHIPPED: 'em entrega', DELIVERED: 'entregue', CANCELLED: 'cancelada' };
 
 /** Resposta de consentimento (antes de qualquer IA). «yes»/«no» só valem logo a seguir ao seguimento. */
 export function consentOf(text: string): 'yes' | 'no' | 'stop' | null {
@@ -34,7 +34,7 @@ export function consentOf(text: string): 'yes' | 'no' | 'stop' | null {
 export function ruleIntent(text: string): { intent: Intent; query: string } {
   const t = fold(text);
   if (/\b(humano|pessoa|atendente|funcionario|falar com alguem|gerente|reclama)/.test(t)) return { intent: 'humano', query: '' };
-  if (/\b(minha[s]? (encomenda|compra)s?|meu[s]? pedidos?|estado d[ao] minha|onde esta (a|o) minha?|(a minha|o meu) .{0,20}ja (saiu|chegou|foi)|entrega da minha)/.test(t)) return { intent: 'encomenda', query: '' };
+  if (/\b(minha[s]? (encomenda|compra)s?|meu[s]? pedidos?|estado d[ao] minha|onde esta (a minha|o meu)|(a minha|o meu) .{0,20}ja (saiu|chegou|foi)|entrega da minha)/.test(t)) return { intent: 'encomenda', query: '' };
   if (/\b(novidade|lancamento|chegou de novo|novos produtos|o que ha de novo|ultimos)/.test(t)) return { intent: 'novidades', query: '' };
   if (/\b(promo|desconto|saldos|oferta)/.test(t)) return { intent: 'promocoes', query: '' };
   if (/\b(lojas|empresas|que lojas|quais lojas|vendedores)\b/.test(t)) return { intent: 'empresas', query: t.replace(/.*\b(lojas|empresas|vendedores)\b( de)?/, '').trim() };
@@ -244,13 +244,13 @@ export class WaShopAssistant implements OnModuleInit, OnModuleDestroy {
   private lastRetention = 0;
   async retention(): Promise<void> {
     if (Date.now() - this.lastRetention < 24 * 3600_000) return;
-    this.lastRetention = Date.now();
     await this.prisma.$executeRaw(Prisma.sql`
       DELETE FROM public.wa_contacts
       WHERE opt_out_at IS NULL AND GREATEST(COALESCE(last_inbound_at, 'epoch'), COALESCE(first_order_at, 'epoch'), created_at) < now() - interval '12 months'
         AND NOT EXISTS (SELECT 1 FROM nexus_public."kwanza_orders" o WHERE o.phone = right(public.wa_contacts.phone, 9) AND o."createdAt" > now() - interval '12 months')`);
     await this.prisma.$executeRaw(Prisma.sql`
       UPDATE public.wa_contacts SET name = NULL WHERE opt_out_at IS NOT NULL AND opt_out_at < now() - interval '12 months' AND name IS NOT NULL`);
+    this.lastRetention = Date.now(); // só depois de correr bem (uma falha volta a tentar na próxima volta)
   }
 
   /** Uma única mensagem, dentro da janela de 24 h, a quem comprou e já conversou connosco. */

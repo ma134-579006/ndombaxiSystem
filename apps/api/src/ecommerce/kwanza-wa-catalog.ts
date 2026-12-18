@@ -1,4 +1,4 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { NotifyFanoutService, type ShopCatalog, type ShopCompany, type ShopItem, type ShopOrder } from '../common/notify/notify-fanout.service';
 import { assertValidSchemaName, PrismaService } from '../prisma/prisma.service';
@@ -20,6 +20,7 @@ type Post = Awaited<ReturnType<KwanzaService['posts']>>[number];
 @Injectable()
 export class KwanzaWaCatalog implements ShopCatalog, OnModuleInit {
   private cache: { at: number; rows: Post[] } | null = null;
+  private readonly log = new Logger(KwanzaWaCatalog.name);
 
   constructor(
     private readonly prisma: PrismaService,
@@ -110,14 +111,22 @@ export class KwanzaWaCatalog implements ShopCatalog, OnModuleInit {
       FROM nexus_public."kwanza_orders" o JOIN nexus_public.companies c ON c.id = o."companyId"
       WHERE o.phone = ${nine} ORDER BY o."createdAt" DESC LIMIT ${limit}`);
     const out: ShopOrder[] = [];
+    let failed = 0;
     for (const k of ko) {
-      try { assertValidSchemaName(k.schemaName); } catch { continue; }
-      // Falha a ler o estado: o erro sobe (o assistente diz para tentar daqui a pouco) — nunca inventa «encomenda feita».
-      const w = await this.prisma.runInTenant(k.schemaName, (tx) => tx.$queryRaw<{ status: string; total: string | null }[]>(Prisma.sql`
-        SELECT status, gross_total::text AS total FROM web_orders WHERE id = ${k.orderId}::uuid`));
-      if (!w[0]) continue;
-      out.push({ number: k.orderNumber, company: k.name, status: w[0].status, total: w[0]?.total == null ? null : Number(w[0].total), at: k.createdAt, url: `${STORE_URL}/kwanza#/compras` });
+      // Uma empresa com problema não esconde as compras das outras; o estado nunca é inventado.
+      let w: { status: string; total: string | null }[] = [];
+      try {
+        assertValidSchemaName(k.schemaName);
+        w = await this.prisma.runInTenant(k.schemaName, (tx) => tx.$queryRaw<{ status: string; total: string | null }[]>(Prisma.sql`
+          SELECT status, gross_total::text AS total FROM web_orders WHERE id = ${k.orderId}::uuid`));
+      } catch (e) {
+        failed++;
+        this.log.warn(`estado da compra ${k.orderNumber}: ${(e as Error).message}`);
+      }
+      out.push({ number: k.orderNumber, company: k.name, status: w[0]?.status ?? 'UNKNOWN', total: w[0]?.total == null ? null : Number(w[0].total), at: k.createdAt, url: `${STORE_URL}/kwanza#/compras` });
     }
+    // Nenhuma consulta funcionou: o erro sobe (o assistente pede para tentar daqui a pouco).
+    if (ko.length && failed === ko.length) throw new Error('Não foi possível ler o estado das compras.');
     return out;
   }
 }

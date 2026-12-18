@@ -26,6 +26,7 @@ describe('assistente de compras no WhatsApp', () => {
     expect(ruleIntent('onde está a minha encomenda').intent).toBe('encomenda');
     expect(ruleIntent('as minhas compras').intent).toBe('encomenda');
     expect(ruleIntent('onde está o comando ps3').intent).not.toBe('encomenda');
+    expect(ruleIntent('onde está o meu pedido').intent).toBe('encomenda');
     expect(ruleIntent('que lojas vendem roupa').intent).toBe('empresas');
     expect(ruleIntent('Olá').intent).toBe('conversa');
     expect(ruleIntent('comando ps3')).toEqual({ intent: 'produtos', query: 'comando ps3' });
