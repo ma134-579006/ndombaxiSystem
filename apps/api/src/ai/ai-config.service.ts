@@ -190,7 +190,7 @@ export class AiConfigService {
   }
   /** Modelo de reserva que funcionou, por provedor (enquanto durar a pausa do modelo original). */
   private readonly modelOverride = new Map<string, { model: string; until: number }>();
-  noteModel(providerId: string, model: string, ms = 30 * 60_000): void {
+  noteModel(providerId: string, model: string, ms = 10 * 60_000): void {
     this.modelOverride.set(providerId, { model, until: Date.now() + ms });
     this.logger.warn(`Provedor de IA ${providerId}: quota do modelo esgotada — a usar ${model} durante ${Math.round(ms / 60_000)} min`);
   }
@@ -248,7 +248,8 @@ export class AiConfigService {
     let lastErr: unknown = null;
     for (const { provider, apiKey } of providers) {
       try {
-        const r = await this.withModelFallback(provider, apiKey, fn);
+        // Modelos de reserva (texto) só no CHAT; nas imagens o erro de quota passa ao provedor seguinte.
+        const r = capability === 'CHAT' ? await this.withModelFallback(provider, apiKey, fn) : await fn(provider, apiKey);
         this.noteOk(provider.id);
         return r;
       } catch (e) {
