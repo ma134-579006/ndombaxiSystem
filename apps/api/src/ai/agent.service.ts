@@ -118,7 +118,8 @@ export class AgentService {
       let allQuota = true;
       for (let i = pi; i < providers.length; i++) {
         for (let attempt = 0; attempt < 3; attempt++) {
-          try { const r = await this.client.chatTools(providers[i].provider, providers[i].apiKey, msgs, system, toolDefs); pi = i; this.cfg.noteOk(providers[i].provider.id); return r; }
+          // Quota do modelo esgotada (Gemini) → tenta os modelos de reserva na mesma chave antes de mudar de provedor.
+          try { const r = await this.cfg.withModelFallback(providers[i].provider, providers[i].apiKey, (p, k) => this.client.chatTools(p, k, msgs, system, toolDefs)); pi = i; this.cfg.noteOk(providers[i].provider.id); return r; }
           catch (e) {
             lastErr = e;
             this.cfg.notePaused(providers[i].provider.id, e);

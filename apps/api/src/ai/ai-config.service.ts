@@ -167,7 +167,65 @@ export class AiConfigService {
     // Provedores com a quota esgotada há pouco vão para o FIM da fila (não saem: se todos estiverem
     // em pausa, ainda se tenta). Quando a pausa acaba, voltam ao seu lugar — volta-se ao preferido sozinho.
     const now = Date.now();
-    return [...out].sort((a, b) => Number((this.pausedUntil.get(a.provider.id) ?? 0) > now) - Number((this.pausedUntil.get(b.provider.id) ?? 0) > now));
+    // Modelo de reserva em uso (a quota do modelo configurado acabou há pouco): usa-o diretamente.
+    // (Só no CHAT: os modelos de reserva são de texto — não servem para imagem/voz.)
+    const withModel = out.map((r) => {
+      const o = capability === 'CHAT' ? this.modelOverride.get(r.provider.id) : undefined;
+      return o && o.until > now ? { ...r, provider: { ...r.provider, model: o.model } } : r;
+    });
+    return withModel.sort((a, b) => Number((this.pausedUntil.get(a.provider.id) ?? 0) > now) - Number((this.pausedUntil.get(b.provider.id) ?? 0) > now));
+  }
+
+  /** Erro de quota/limite (429, RESOURCE_EXHAUSTED…): vale a pena outro modelo ou outro provedor. */
+  static isQuotaError(e: unknown): boolean {
+    const m = e instanceof Error ? e.message : String(e ?? '');
+    // Só o código HTTP devolvido pelo provedor ou as mensagens claras de quota (não «429» solto).
+    return /respondeu (429|402)\b|resource.?exhausted|exceeded your current quota|quota (exceeded|esgotad)|free.?limit|rate.?limit(ed| exceeded| reached)/i.test(m);
+  }
+
+  /** Modelos Gemini de reserva (cada modelo tem a sua quota na mesma chave). */
+  private static readonly GEMINI_RESERVE = ['gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+  /** Variantes do provedor com outros modelos (só Gemini): a tentar quando a quota do modelo acaba. */
+  modelFallbacks(p: AiProvider): AiProvider[] {
+    if (!p.baseUrl.includes('googleapis')) return [];
+    return AiConfigService.GEMINI_RESERVE.filter((m) => m !== p.model).map((model) => ({ ...p, model }));
+  }
+  /** Modelo de reserva que funcionou, por provedor (enquanto durar a pausa do modelo original). */
+  private readonly modelOverride = new Map<string, { model: string; until: number; orig: string }>();
+  noteModel(providerId: string, model: string, orig = '', ms = 10 * 60_000): void {
+    this.modelOverride.set(providerId, { model, until: Date.now() + ms, orig });
+    this.logger.warn(`Provedor de IA ${providerId}: quota do modelo esgotada — a usar ${model} durante ${Math.round(ms / 60_000)} min`);
+  }
+
+  /**
+   * Corre `fn` num provedor; se a quota do MODELO acabar (Gemini), tenta os modelos de reserva
+   * na mesma chave antes de desistir do provedor. Devolve o resultado ou lança o último erro.
+   */
+  async withModelFallback<R>(provider: AiProvider, apiKey: string | null, fn: (p: AiProvider, k: string | null) => Promise<R>): Promise<R> {
+    try { return await fn(provider, apiKey); }
+    catch (e) {
+      if (!AiConfigService.isQuotaError(e)) throw e;
+      let last: unknown = e;
+      // Se já estava num modelo de reserva e também esgotou: volta a tentar primeiro o modelo
+      // configurado (a quota dele pode ter recuperado) e larga a reserva.
+      const o = this.modelOverride.get(provider.id);
+      const usingReserve = !!o && o.until > Date.now() && o.model === provider.model;
+      const orig = usingReserve ? o!.orig : provider.model ?? '';
+      if (usingReserve) this.modelOverride.delete(provider.id);
+      const alts = [
+        ...(usingReserve && orig && orig !== provider.model ? [{ ...provider, model: orig }] : []),
+        ...this.modelFallbacks(provider).filter((a) => a.model !== orig || !usingReserve),
+      ];
+      for (const alt of alts) {
+        try {
+          const r = await fn(alt, apiKey);
+          if (alt.model !== orig) this.noteModel(provider.id, alt.model ?? '', orig);
+          return r;
+        }
+        catch (e2) { last = e2; if (!AiConfigService.isQuotaError(e2) && !/respondeu (400|404|5\d\d)|overloaded|timeout|aborted/i.test((e2 as Error)?.message ?? '')) break; }
+      }
+      throw last;
+    }
   }
 
   /** Pausa por provedor (quota/limite gratuito esgotado), em memória. */
@@ -206,7 +264,8 @@ export class AiConfigService {
     let lastErr: unknown = null;
     for (const { provider, apiKey } of providers) {
       try {
-        const r = await fn(provider, apiKey);
+        // Modelos de reserva (texto) só no CHAT; nas imagens o erro de quota passa ao provedor seguinte.
+        const r = capability === 'CHAT' ? await this.withModelFallback(provider, apiKey, fn) : await fn(provider, apiKey);
         this.noteOk(provider.id);
         return r;
       } catch (e) {
