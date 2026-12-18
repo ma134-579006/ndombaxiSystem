@@ -60,6 +60,12 @@ describe('spokenText (o que a voz lê)', () => {
       const t = conversational(`${long} Confirmas o pagamento de 10.000,25 Kz ao fornecedor Angola Import?`, 280, now);
       expect(t.endsWith('Confirmas o pagamento de 10.000,25 kwanzas ao fornecedor Angola Import?')).toBe(true);
     });
+    it('confirmação sem «?» não é encurtada; parênteses aninhados', () => {
+      const long = Array.from({ length: 30 }, (_, i) => `Linha ${i + 1} do resumo.`).join(' ');
+      const t = conversational(`${long} Para confirmar o pagamento de 10.000,25 Kz ao fornecedor Angola Import, diga sim.`, 280, now);
+      expect(t).toContain('10.000,25 kwanzas ao fornecedor Angola Import, diga sim.');
+      expect(conversational('Total de 500 Kz (com IVA (14%) incluído).', 280, now)).toBe('Total de 500 kwanzas, com IVA, 14 por cento, incluído.');
+    });
     it('a pergunta final nunca é cortada', () => {
       const long = Array.from({ length: 20 }, (_, i) => `Linha ${i + 1} do resumo de vendas.`).join(' ');
       const t = conversational(`${long} Confirmas a anulação da fatura FT 2026/15?`, 280, now);

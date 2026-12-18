@@ -50,7 +50,11 @@ const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julh
  * final (ex.: confirmar uma ação) nunca se perde.
  */
 export function conversational(s: string, max = 280, now = new Date()): string {
-  let t = spokenText(s, 2000)
+  // Parênteses (também aninhados) → entre vírgulas; um parêntese solto desaparece.
+  let src = s;
+  for (let i = 0; i < 4 && /\([^()]*\)/.test(src); i++) src = src.replace(/\s*\(([^()]*)\)/g, ', $1,');
+  src = src.replace(/[()]/g, '');
+  let t = spokenText(src, 2000)
     .replace(/(^|[.!?]\s+)(?:Conclusão|Conclusao|Detalhes?|Resumo|Resposta|Nota|Observação|Sugestão|Próximo passo)\s*:\s*([a-zà-ÿ])?/giu, (_m, p: string, c?: string) => p + (c ? c.toUpperCase() : ''))
     .replace(/(?<![\w/])(\d{1,2})\/(\d{1,2})\/(\d{4})(?![\w/])/g, (_m, d: string, mo: string, y: string) => {
       const m = MESES[Number(mo) - 1];
@@ -66,13 +70,14 @@ export function conversational(s: string, max = 280, now = new Date()): string {
     // «Excel/PDF», «sim/não» → «ou»; séries de documentos (FT/FR, NC/ND) ficam como estão.
     .replace(/\b([A-Za-zÀ-ÿ][a-zà-ÿ]+)\/([A-Za-zÀ-ÿ][a-zà-ÿ]+|PDF|CSV|XML)\b/g, '$1 ou $2')
     // Parênteses → entre vírgulas (como se diz), sem vírgulas duplicadas antes da pontuação.
-    .replace(/\s*\(([^()]*)\)/g, ', $1,')
     .replace(/,\s*([,.!?;:])/g, '$1')
     .replace(/\s{2,}/g, ' ')
     .replace(/^\s*[a-zà-ÿ]/, (c) => c.toUpperCase())
     .trim();
   // Uma resposta que acaba em pergunta (ex.: confirmar uma ação com valor e cliente) só é
   // encurtada se for mesmo longa — os detalhes do que se confirma não podem ficar de fora.
+  // Confirmações/autorizações (valor, documento, cliente) nunca são encurtadas, seja qual for a forma.
+  if (/\b(confirm|autoriz|posso avançar|queres que|deseja que|devo avançar|prosseguir)/i.test(t)) return t;
   if (t.trimEnd().endsWith('?')) max = Math.max(max, 700);
   if (t.length > max) {
     // A última pergunta (confirmação, «queres mais detalhe?») fica sempre, no fim.
