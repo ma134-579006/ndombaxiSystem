@@ -3,8 +3,9 @@
  *
  * O Electron, no Windows, não usa a localização do sistema: o Chromium pede a posição a um
  * serviço da Google que exige uma chave de API, e sem ela `navigator.geolocation` falha sempre.
- * Aqui pede-se a posição ao Windows (System.Device.Location.GeoCoordinateWatcher do .NET, que
- * existe do Windows 7 ao 11 e usa GPS, Wi-Fi ou rede, conforme o aparelho), sem chaves.
+ * Aqui pede-se a posição ao Windows (System.Device.Location.GeoCoordinateWatcher do .NET 4; no
+ * Windows 7 com PowerShell 2.0, a API de localização COM do Windows 7), sem chaves. Usa GPS, Wi-Fi
+ * ou rede, conforme o aparelho.
  *
  * Um único processo PowerShell fica a vigiar a posição enquanto alguém a usa e escreve uma linha
  * JSON sempre que muda; a app responde logo com a última posição. Ao fim de 2 minutos sem pedidos
@@ -19,26 +20,52 @@ export type GeoResult = { ok: true; fix: GeoFix } | { ok: false; code: 1 | 2 | 3
 // Script do vigia: escreve {permission,status,fix?} sempre que algo muda (no máximo 2x/s).
 const SCRIPT = `
 $ErrorActionPreference = 'Stop'
+$ic = [Globalization.CultureInfo]::InvariantCulture
+function Esc([string]$t) { return $t.Replace('\\', '\\\\').Replace('"', '\\"') }
+function Emit([string]$j) { if ($j -ne $script:last) { [Console]::Out.WriteLine($j); [Console]::Out.Flush(); $script:last = $j } }
+$script:last = ''
+$w = $null
 try {
   Add-Type -AssemblyName System.Device
   $w = New-Object System.Device.Location.GeoCoordinateWatcher([System.Device.Location.GeoPositionAccuracy]::High)
-  $w.MovementThreshold = 1
-  $null = $w.TryStart($false, [TimeSpan]::FromMilliseconds(1500))
-  $last = ''
-  while ($true) {
-    $p = $w.Position; $l = $p.Location
-    $o = [ordered]@{ permission = "$($w.Permission)"; status = "$($w.Status)" }
-    if (-not $l.IsUnknown) {
-      $o.lat = $l.Latitude; $o.lon = $l.Longitude; $o.acc = $l.HorizontalAccuracy
-      if (-not [double]::IsNaN($l.Altitude)) { $o.alt = $l.Altitude }
-      $o.ts = [int64](($p.Timestamp.UtcDateTime - [datetime]'1970-01-01').TotalMilliseconds)
+} catch { $w = $null }
+try {
+  if ($w) {
+    # Windows 8 a 11 (e 7 com .NET 4): GeoCoordinateWatcher.
+    $w.MovementThreshold = 1
+    $null = $w.TryStart($false, [TimeSpan]::FromMilliseconds(1500))
+    while ($true) {
+      $p = $w.Position; $l = $p.Location
+      # JSON montado à mão: funciona também no PowerShell 2.0 (sem ConvertTo-Json).
+      $j = '{"permission":"' + $w.Permission + '","status":"' + $w.Status + '"'
+      if (-not $l.IsUnknown) {
+        $ts = [int64](($p.Timestamp.UtcDateTime - [datetime]'1970-01-01').TotalMilliseconds)
+        $j += [string]::Format($ic, ',"lat":{0:R},"lon":{1:R},"acc":{2:R},"ts":{3}', $l.Latitude, $l.Longitude, $l.HorizontalAccuracy, $ts)
+        if (-not [double]::IsNaN($l.Altitude)) { $j += [string]::Format($ic, ',"alt":{0:R}', $l.Altitude) }
+      }
+      Emit ($j + '}')
+      Start-Sleep -Milliseconds 500
     }
-    $j = $o | ConvertTo-Json -Compress
-    if ($j -ne $last) { [Console]::Out.WriteLine($j); [Console]::Out.Flush(); $last = $j }
-    Start-Sleep -Milliseconds 500
+  } else {
+    # Windows 7 com PowerShell 2.0 (.NET 2, sem System.Device): API de localização COM do Windows 7.
+    $f = New-Object -ComObject LocationDisp.LatLongReportFactory
+    $f.ListenForReports(1000)
+    while ($true) {
+      $st = [int]$f.Status  # 0 sem suporte, 1 erro, 2 acesso negado, 3 a iniciar, 4 a funcionar
+      $perm = 'Granted'; if ($st -eq 2) { $perm = 'Denied' }
+      $stat = 'Initializing'; if ($st -eq 4) { $stat = 'Ready' } elseif ($st -le 1) { $stat = 'Disabled' }
+      $j = '{"permission":"' + $perm + '","status":"' + $stat + '"'
+      $r = $null; try { $r = $f.LatLongReport } catch { $r = $null }
+      if ($r) {
+        $ts = [int64](([datetime]::UtcNow - [datetime]'1970-01-01').TotalMilliseconds)
+        $j += [string]::Format($ic, ',"lat":{0:R},"lon":{1:R},"acc":{2:R},"ts":{3}', [double]$r.Latitude, [double]$r.Longitude, [double]$r.ErrorRadius, $ts)
+      }
+      Emit ($j + '}')
+      Start-Sleep -Milliseconds 500
+    }
   }
 } catch {
-  [Console]::Out.WriteLine((@{ error = $_.Exception.Message } | ConvertTo-Json -Compress)); [Console]::Out.Flush()
+  [Console]::Out.WriteLine('{"error":"' + (Esc $_.Exception.Message) + '"}'); [Console]::Out.Flush()
 }
 `;
 
@@ -51,6 +78,7 @@ let permission = 'Unknown';
 let status = 'NoData';
 let failure: string | null = null;
 let lastUse = 0;
+let lastSpawn = 0; // espera 30 s antes de voltar a arrancar um vigia que falhou
 let idleTimer: NodeJS.Timeout | null = null;
 const waiters = new Set<() => void>();
 
@@ -61,6 +89,8 @@ function stop(): void {
 
 function ensure(log: (m: string) => void): void {
   if (proc || process.platform !== 'win32') return;
+  if (failure && Date.now() - lastSpawn < 30_000) return;
+  lastSpawn = Date.now();
   // Vigia novo = estado novo (ex.: a pessoa acabou de ligar a localização do Windows).
   failure = null;
   permission = 'Unknown';
