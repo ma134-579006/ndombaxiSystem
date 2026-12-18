@@ -253,8 +253,12 @@ export class WaBridgeService implements OnModuleInit {
         INSERT INTO public.support_chats (visitor_name, visitor_phone, visitor_phone_verified, status) VALUES (${name}, ${from}, true, 'HUMAN') RETURNING id::text AS id`);
       chatId = r[0].id;
       isNew = true;
-      const id = await this.fanout.waConverse(from, 'Suporte', 'Olá! Recebemos a sua mensagem. Um membro da equipa do LPS Vendas responde-lhe já aqui no WhatsApp.');
-      await this.remember(id, chatId, from, 'VISITOR');
+      // A resposta automática de boas-vindas é só para clientes: quem trabalha no sistema
+      // (equipa de uma empresa ou admin da plataforma) não a recebe.
+      if (!isAdmin && !(await this.fanout.isSystemUser(from).catch(() => false))) {
+        const id = await this.fanout.waConverse(from, 'Suporte', 'Olá! Recebemos a sua mensagem. Um membro da equipa do LPS Vendas responde-lhe já aqui no WhatsApp.');
+        await this.remember(id, chatId, from, 'VISITOR');
+      }
     }
     await this.prisma.$executeRaw(Prisma.sql`INSERT INTO public.support_messages (chat_id, sender, body) VALUES (${chatId}::uuid, 'VISITOR', ${text})`);
     await this.prisma.$executeRaw(Prisma.sql`UPDATE public.support_chats SET status = 'HUMAN', unread_admin = unread_admin + 1, last_msg_at = now() WHERE id = ${chatId}::uuid`);

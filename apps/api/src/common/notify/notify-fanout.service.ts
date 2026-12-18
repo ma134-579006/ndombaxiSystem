@@ -343,18 +343,44 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
     if (contextId) {
       row = (await this.prisma.$queryRaw<Row[]>(Prisma.sql`
         SELECT kind, schema_name, target, user_id, phone, created_at FROM public.wa_reply_links WHERE wamid = ${contextId} AND phone = ${phone}`).catch(() => []))[0];
-    } else {
-      // Sem citação só valem as conversas do CLIENTE/ASSOCIADO (uma pessoa, uma conversa). Para a
-      // equipa, que fala com muitos, é obrigatório citar: uma mensagem solta nunca segue para terceiros.
+      // Citou uma mensagem sem ligação (ex.: um aviso antigo) que também não é do chat da equipa:
+      // trata como resposta sem citação.
+      if (!row) {
+        const staffChat = await this.prisma.$queryRaw<{ n: number }[]>(Prisma.sql`
+          SELECT 1 AS n FROM public.wa_staff_threads WHERE wamid = ${contextId} LIMIT 1`).catch(() => [{ n: 1 }]);
+        if (staffChat.length) return false;
+        contextId = null;
+      }
+    }
+    if (!contextId && !row) {
+      // Sem citação: primeiro as conversas do CLIENTE/ASSOCIADO (uma pessoa, uma conversa). A equipa,
+      // que fala com muitos, só segue sem citar se tiver UMA conversa aberta nas últimas 24 h; com
+      // várias, pede para citar a mensagem certa (uma mensagem solta nunca adivinha o destinatário).
       row = (await this.prisma.$queryRaw<Row[]>(Prisma.sql`
         SELECT kind, schema_name, target, user_id, phone, created_at FROM public.wa_reply_links
         WHERE phone = ${phone} AND kind IN (${Prisma.join(UNCITED_KINDS)}) AND created_at > now() - interval '24 hours' ORDER BY created_at DESC LIMIT 1`).catch(() => []))[0];
+      let several = false;
+      if (!row) {
+        const staff = await this.prisma.$queryRaw<Row[]>(Prisma.sql`
+          SELECT * FROM (
+            SELECT DISTINCT ON (kind, schema_name, target) kind, schema_name, target, user_id, phone, created_at FROM public.wa_reply_links
+            WHERE phone = ${phone} AND kind NOT IN (${Prisma.join(UNCITED_KINDS)}) AND created_at > now() - interval '24 hours'
+            ORDER BY kind, schema_name, target, created_at DESC) x
+          ORDER BY created_at DESC LIMIT 2`).catch(() => [] as Row[]);
+        row = staff[0];
+        several = staff.length > 1;
+      }
       if (row) {
+        // O chat do site e o chat da equipa mais recentes têm prioridade (seguem os seus caminhos).
         const other = await this.prisma.$queryRaw<{ at: Date | null }[]>(Prisma.sql`
           SELECT GREATEST(
             (SELECT MAX(created_at) FROM public.wa_threads WHERE phone = ${phone}),
             (SELECT MAX(created_at) FROM public.wa_staff_threads WHERE phone = ${phone})) AS at`).catch(() => []);
-        if (other[0]?.at && other[0].at > row.created_at) row = undefined;
+        if (other[0]?.at && other[0].at > row.created_at) return false;
+      }
+      if (several) {
+        await this.waConverse(phone, 'LPS Vendas', 'Tem várias conversas abertas. Para responder à pessoa certa, deslize para a direita na mensagem dela (Responder) e escreva a resposta.').catch(() => null);
+        return true;
       }
     }
     if (!row) return false;
@@ -371,6 +397,38 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
       await this.waConverse(phone, 'LPS Vendas', `Não foi possível entregar a sua resposta: ${(e as Error).message}`).catch(() => null);
     }
     return true;
+  }
+
+  /**
+   * Este número é de alguém da equipa de uma empresa (utilizador do sistema) e não de um cliente?
+   * Serve para não mandar a resposta automática de boas-vindas a quem trabalha no sistema.
+   */
+  private readonly staffPhoneCache = new Map<string, { at: number; v: boolean }>();
+  async isSystemUser(phone: string): Promise<boolean> {
+    const to = waNumber(phone);
+    if (!to) return false;
+    const c = this.staffPhoneCache.get(to);
+    if (c && c.at > Date.now() - 10 * 60_000) return c.v;
+    let v = (await this.waAdminNumbers()).includes(to);
+    if (!v) {
+      const seen = await this.prisma.$queryRaw<{ n: number }[]>(Prisma.sql`
+        SELECT 1 AS n FROM public.wa_reply_links WHERE phone = ${to} AND kind NOT IN (${Prisma.join(UNCITED_KINDS)})
+        UNION ALL SELECT 1 FROM public.wa_staff_threads WHERE phone = ${to} LIMIT 1`).catch(() => []);
+      v = seen.length > 0;
+    }
+    if (!v) {
+      const nine = to.slice(-9);
+      const companies = await this.prisma.company.findMany({ where: { status: { notIn: ['SUSPENDED', 'CANCELLED'] } }, select: { schemaName: true } }).catch(() => []);
+      for (const co of companies) {
+        try { assertValidSchemaName(co.schemaName); } catch { continue; }
+        const u = await this.prisma.runInTenant(co.schemaName, (tx) => tx.$queryRaw<{ n: number }[]>(Prisma.sql`
+          SELECT 1 AS n FROM users WHERE is_active = TRUE AND ${Prisma.raw(PHONE9_SQL)} = ${nine} LIMIT 1`)).catch(() => []);
+        if (u.length) { v = true; break; }
+      }
+    }
+    if (this.staffPhoneCache.size > 5000) this.staffPhoneCache.clear();
+    this.staffPhoneCache.set(to, { at: Date.now(), v });
+    return v;
   }
 
   /**
