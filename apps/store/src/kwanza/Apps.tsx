@@ -70,21 +70,29 @@ export function useKwanzaManifest(): void {
 /** Ícone de transferência (seta para o tabuleiro). */
 export const DownloadIcon = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a1 1 0 0 1 1 1v9.6l3.3-3.3a1 1 0 1 1 1.4 1.4l-5 5a1 1 0 0 1-1.4 0l-5-5a1 1 0 1 1 1.4-1.4l3.3 3.3V4a1 1 0 0 1 1-1M5 19h14a1 1 0 1 1 0 2H5a1 1 0 1 1 0-2" /></svg>;
 
-/** Botão que abre a janela das apps (no topo e no rodapé). */
-export function AppsButton({ className, children, label }: { className?: string; children: React.ReactNode; label?: string }) {
-  const ref = useRef<HTMLDialogElement>(null);
+/** Uma só janela na página: os botões só a abrem (no separador pedido ou no do sistema detetado). */
+let openApps: ((os?: Os) => void) | null = null;
+
+export function AppsButton({ className, children, label, os }: { className?: string; children: React.ReactNode; label?: string; os?: Os }) {
   if (inKwanzaApp) return null;
-  return (
-    <>
-      <button type="button" className={className} aria-label={label} title={label} onClick={() => ref.current?.showModal()}>{children}</button>
-      {/* Fora da barra/rodapé: não herda os estilos dos botões de navegação. */}
-      {createPortal(<AppsDialog dialogRef={ref} />, document.body)}
-    </>
-  );
+  return <button type="button" className={className} aria-label={label} title={label} onClick={() => openApps?.(os)}>{children}</button>;
 }
 
-function AppsDialog({ dialogRef }: { dialogRef: React.RefObject<HTMLDialogElement> }) {
+/** Monta a janela uma vez (fora da barra/rodapé: não herda os estilos dos botões de navegação). */
+export function AppsHost() {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [want, setWant] = useState<{ os?: Os; n: number }>({ n: 0 });
+  useEffect(() => {
+    openApps = (os) => { setWant((w) => ({ os, n: w.n + 1 })); ref.current?.showModal(); };
+    return () => { openApps = null; };
+  }, []);
+  if (inKwanzaApp) return null;
+  return createPortal(<AppsDialog dialogRef={ref} want={want} />, document.body);
+}
+
+function AppsDialog({ dialogRef, want }: { dialogRef: React.RefObject<HTMLDialogElement>; want: { os?: Os; n: number } }) {
   const [os, setOs] = useState<Os>(() => (typeof navigator === 'undefined' ? 'windows' : detectOs()));
+  useEffect(() => { if (want.os) setOs(want.os); }, [want]);
   const [rel, setRel] = useState<Partial<Record<'windows' | 'android', Release | null>>>({});
   const [canPrompt, setCanPrompt] = useState(!!deferred);
 
@@ -158,14 +166,23 @@ function AppsDialog({ dialogRef }: { dialogRef: React.RefObject<HTMLDialogElemen
         <div><h1 id="kap-title">LPS Kwanza</h1><p>Windows · Android · iPhone · Mac</p></div>
         <form method="dialog"><button className="kap-x" aria-label="Fechar">×</button></form>
       </div>
-      <div className="kap-tabs" role="tablist" aria-label="Sistema">
+      <div className="kap-tabs" role="tablist" aria-label="Sistema" onKeyDown={(e) => {
+        // Setas esquerda/direita mudam de separador (padrão dos separadores acessíveis).
+        const keys = Object.keys(NAME) as Os[];
+        const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+        if (!d) return;
+        e.preventDefault();
+        const next = keys[(keys.indexOf(os) + d + keys.length) % keys.length];
+        setOs(next);
+        (e.currentTarget.querySelector(`#kap-tab-${next}`) as HTMLElement | null)?.focus();
+      }}>
         {(Object.keys(NAME) as Os[]).map((k) => (
-          <button key={k} type="button" role="tab" aria-selected={os === k} className={os === k ? 'on' : ''} onClick={() => setOs(k)}>
+          <button key={k} id={`kap-tab-${k}`} type="button" role="tab" aria-selected={os === k} aria-controls="kap-panel" tabIndex={os === k ? 0 : -1} className={os === k ? 'on' : ''} onClick={() => setOs(k)}>
             {LOGO[k]}<span>{NAME[k]}</span>
           </button>
         ))}
       </div>
-      <div className="kap-body" role="tabpanel" aria-label={NAME[os]}>{body[os]}</div>
+      <div className="kap-body" id="kap-panel" role="tabpanel" aria-labelledby={`kap-tab-${os}`}>{body[os]}</div>
     </dialog>
   );
 }

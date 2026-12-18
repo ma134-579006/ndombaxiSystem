@@ -118,7 +118,8 @@ export function HeroSearch({ slides, cats, popular, onSearch, onType, lens }: { 
   const [q, setQ] = useState('');
   const { i, setI } = useRotate(slides.length, 6000);
   // A 1.ª foto chega primeiro (prioridade alta); as vizinhas só depois dela, para não disputarem a rede.
-  const [ready, setReady] = useState(false);
+  // Sem foto no 1.º destaque (arte), as vizinhas podem carregar logo.
+  const [ready, setReady] = useState(() => !slides[0]?.image);
   return (
     <section className="kv-hero" aria-label="Pesquisar no LPS Kwanza">
       {slides.map((s, k) => (

@@ -25,7 +25,7 @@ import { KW_TERMS_VERSION, TermsCheck, TermsDialog, useTerms } from './Terms';
 import { useAuthFit } from '../authFit';
 import { GoogleKw, googleOn } from './GoogleKw';
 import { ChatHeads } from './ChatHeads';
-import { AppsButton, DownloadIcon, useKwanzaManifest } from './Apps';
+import { AppsButton, AppsHost, DownloadIcon, useKwanzaManifest } from './Apps';
 import { enablePush } from '../pushClient';
 
 /* LPS Kwanza — marketplace de associados com a estrutura do Kikolo Online (cabeçalho por cima
@@ -243,6 +243,7 @@ export function KwanzaApp() {
         </main>
         {toast ? <div key={toast.id} className="kw-toast" role="status"><span className="kw-toast-ic"><I d={P.check} size={16} /></span>{toast.t}<i className="kw-toast-bar" /></div> : null}
         {sess && route.n !== 'msgs' ? <ChatHeads token={sess.token} /> : null}
+        <AppsHost />
       </div>
     );
   }
@@ -258,6 +259,7 @@ export function KwanzaApp() {
       {drawer ? <CartDrawer onClose={() => setDrawer(false)} onCart={() => go({ n: 'cart' })} /> : null}
       {route.n !== 'msgs' ? <MsgFab sess={!!sess} unread={unread} go={go} lifted={route.n === 'product'} /> : null}
       {sess && route.n !== 'msgs' ? <ChatHeads token={sess.token} lifted={route.n === 'product'} /> : null}
+      <AppsHost />
       {route.n === 'home' || route.n === 'search' ? <PageTools onCopied={() => flash('Ligação copiada')} /> : null}
       <Footer go={go} sess={!!sess} />
     </div>
@@ -393,7 +395,7 @@ function Footer({ go, sess }: { go(r: Route): void; sess: boolean }) {
         <div><h4>LPS Kwanza</h4><button onClick={() => go({ n: 'home' })}>Marketplace</button><button onClick={() => go({ n: 'search', s: { q: '' } })}>Todos os produtos</button><button onClick={() => go({ n: sess ? 'panel' : 'register' })}>Central do Associado</button></div>
         <div><h4>Consumidor</h4><button onClick={() => go({ n: 'orders' })}>Minhas compras</button><button onClick={() => go({ n: 'claims' })}>Reclamações</button><button onClick={() => go({ n: 'claims' })}>Devoluções e reembolsos</button></div>
         <div><h4>Associados</h4><button onClick={() => go({ n: 'market' })}>Mercado de Associados</button><button onClick={() => go({ n: 'withdraw' })}>Transações (Saques)</button><button onClick={() => go({ n: 'profile' })}>Perfil</button></div>
-        <div><h4>Aplicações</h4><AppsButton className="kap-open"><DownloadIcon /> Windows · Android</AppsButton><AppsButton className="kap-open"><DownloadIcon /> iPhone · Mac</AppsButton></div>
+        <div><h4>Aplicações</h4><AppsButton className="kap-open" os="windows"><DownloadIcon /> Windows</AppsButton><AppsButton className="kap-open" os="android"><DownloadIcon /> Android</AppsButton><AppsButton className="kap-open" os="ios"><DownloadIcon /> iPhone e iPad</AppsButton><AppsButton className="kap-open" os="mac"><DownloadIcon /> Mac</AppsButton></div>
       </div>
     </footer>
   );
