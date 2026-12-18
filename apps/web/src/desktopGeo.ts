@@ -44,11 +44,16 @@ export function installDesktopGeo(): void {
     watchPosition(ok, fail, o) {
       const id = ++seq;
       let lastTs = -1;
+      let lastErr = 0;
+      let busy = false; // nunca dois pedidos ao mesmo tempo (o anterior pode esperar até ao timeout)
       const tick = () => {
+        if (busy) return;
+        busy = true;
         void ask(o, 5000).then((r) => {
+          busy = false;
           if (!watches.has(id)) return;
-          if (r.ok) { if (r.fix.ts !== lastTs) { lastTs = r.fix.ts; ok(toPosition(r.fix)); } }
-          else fail?.(toError(r.code, r.message));
+          if (r.ok) { lastErr = 0; if (r.fix.ts !== lastTs) { lastTs = r.fix.ts; ok(toPosition(r.fix)); } }
+          else if (r.code !== lastErr) { lastErr = r.code; fail?.(toError(r.code, r.message)); } // o mesmo erro só uma vez
         });
       };
       watches.set(id, window.setInterval(tick, 3000));

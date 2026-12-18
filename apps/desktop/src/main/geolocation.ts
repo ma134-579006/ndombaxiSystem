@@ -61,7 +61,10 @@ function stop(): void {
 
 function ensure(log: (m: string) => void): void {
   if (proc || process.platform !== 'win32') return;
+  // Vigia novo = estado novo (ex.: a pessoa acabou de ligar a localização do Windows).
   failure = null;
+  permission = 'Unknown';
+  status = 'NoData';
   // -EncodedCommand (UTF-16LE em base64): sem problemas de aspas nem de política de scripts.
   const encoded = Buffer.from(SCRIPT, 'utf16le').toString('base64');
   const p = spawn('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded], { windowsHide: true });
@@ -78,7 +81,12 @@ function ensure(log: (m: string) => void): void {
     } catch { /* linha incompleta */ }
     waiters.forEach((w) => w());
   });
-  p.on('error', (e) => { failure = e.message; log(`localização do Windows: ${e.message}`); });
+  p.on('error', (e) => {
+    failure = e.message;
+    log(`localização do Windows: ${e.message}`);
+    if (proc === p) proc = null; // o próximo pedido volta a tentar arrancar o vigia
+    waiters.forEach((w) => w());
+  });
   p.on('exit', () => { if (proc === p) proc = null; waiters.forEach((w) => w()); });
   if (!idleTimer) idleTimer = setInterval(() => { if (Date.now() - lastUse > IDLE_MS) stop(); }, 30_000);
 }
@@ -105,11 +113,17 @@ export function getWindowsPosition(opts: { maxAgeMs?: number; timeoutMs?: number
   return new Promise((resolve) => {
     const done = (r: GeoResult) => { clearTimeout(t); waiters.delete(check); resolve(r); };
     const check = () => { const r = answer(); if (r) done(r); };
-    const t = setTimeout(() => done(last
-      ? { ok: true, fix: last } // melhor uma posição um pouco antiga do que nenhuma
+    // No fim do tempo só serve uma posição dentro da idade aceite (maximumAge).
+    const t = setTimeout(() => done(last && maxAge > 0 && Date.now() - last.ts <= maxAge
+      ? { ok: true, fix: last }
       : { ok: false, code: 3, message: status === 'Disabled' ? DENIED_MSG : 'O Windows ainda não tem a localização. Tente de novo.' }), timeout);
     waiters.add(check);
   });
 }
 
 export function stopWindowsPosition(): void { stop(); }
+
+/** Windows 7/8: abre «Localização e outros sensores» no Painel de Controlo (não há ms-settings:). */
+export function openWindows7LocationSettings(): void {
+  try { spawn('control.exe', ['/name', 'Microsoft.LocationAndOtherSensors'], { detached: true, stdio: 'ignore', windowsHide: false }).unref(); } catch { /* */ }
+}
