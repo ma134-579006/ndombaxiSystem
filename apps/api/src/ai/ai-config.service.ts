@@ -222,7 +222,7 @@ export class AiConfigService {
           if (alt.model !== orig) this.noteModel(provider.id, alt.model ?? '', orig);
           return r;
         }
-        catch (e2) { last = e2; if (!AiConfigService.isQuotaError(e2) && !/respondeu (400|404)/.test((e2 as Error)?.message ?? '')) break; }
+        catch (e2) { last = e2; if (!AiConfigService.isQuotaError(e2) && !/respondeu (400|404|5\d\d)|overloaded|timeout|aborted/i.test((e2 as Error)?.message ?? '')) break; }
       }
       throw last;
     }

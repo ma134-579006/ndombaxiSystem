@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { conversational } from '../common/plain-text';
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import type { AiProvider } from '@prisma/client';
@@ -190,8 +191,12 @@ export class AssistantService {
    * quota esgotada → esse modelo nessa chave é saltado durante 1 min (limite por minuto) ou 30 min.
    */
   private readonly voicePause = new Map<string, number>();
-  private vkey(key: string, model: string) { return `${key.slice(-8)}:${model}`; }
-  private voicePaused(key: string, model: string) { return (this.voicePause.get(this.vkey(key, model)) ?? 0) > Date.now(); }
+  private vkey(key: string, model: string) { return `${createHash('sha256').update(key).digest('hex').slice(0, 16)}:${model}`; }
+  private voicePaused(key: string, model: string) {
+    const now = Date.now();
+    for (const [k, t] of this.voicePause) if (t <= now) this.voicePause.delete(k); // limpa as expiradas
+    return (this.voicePause.get(this.vkey(key, model)) ?? 0) > now;
+  }
   private noteVoice(key: string, model: string, e: Error) {
     if (!AiConfigService.isQuotaError(e)) return;
     const perMin = /per.?minute|por minuto|rpm/i.test(e.message);
