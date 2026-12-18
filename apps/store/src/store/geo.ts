@@ -14,44 +14,86 @@ const MSG: Record<GeoErrorKind, string> = {
   timeout: 'Demorou a obter o GPS. Verifique o sinal e tente novamente.',
 };
 
+/** Precisão a partir da qual o ponto é bom para entregar (GPS ao ar livre: 5–20 m). */
+export const GOOD_ACCURACY = 30;
+
+const kindOf = (err: GeolocationPositionError): GeoErrorKind =>
+  err.code === err.PERMISSION_DENIED ? 'denied' : err.code === err.TIMEOUT ? 'timeout' : 'unavailable';
+const toFix = (pos: GeolocationPosition): GeoFix =>
+  ({ lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy ?? 99999 });
+
 /**
- * Pede UMA posição (para o checkout). Tenta ALTA PRECISÃO (GPS) primeiro; se
- * demorar/falhar o sinal (típico em interiores), faz fallback para precisão
- * normal para não bloquear o cliente. PERMISSION_DENIED falha de imediato.
- * Funciona em Chrome/Edge/Firefox/Safari (Windows, macOS, iOS, Android).
- * Deve ser chamada DENTRO do gesto do utilizador (clique) — é o que fazemos.
+ * Posição PRECISA para a entrega. A primeira leitura do telemóvel costuma ser a das antenas/Wi-Fi
+ * (centenas de metros); o GPS a sério chega uns segundos depois. Por isso observa as leituras
+ * (watchPosition, alta precisão, sem cache) e fica com a MELHOR: termina logo que chega a ±30 m,
+ * ou ao fim de `maxWaitMs` com a melhor que houver. `onProgress` mostra a precisão a melhorar.
+ * Sem GPS (computador), devolve a melhor posição de rede. Recusa da permissão → erro imediato.
+ * Deve ser chamada dentro do gesto do utilizador ou ao abrir o ecrã que precisa dela.
  */
-export function getHighAccuracyPosition(timeoutMs = 15000): Promise<GeoFix> {
+export function getPreciseFix(opts: { maxWaitMs?: number; target?: number; onProgress?: (f: GeoFix) => void } = {}): Promise<GeoFix> {
+  const maxWait = opts.maxWaitMs ?? 20000;
+  const target = opts.target ?? GOOD_ACCURACY;
   return new Promise((resolve, reject) => {
-    if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      reject(new GeoError('unsupported', MSG.unsupported));
-      return;
-    }
-    // A Geolocation só funciona em contexto seguro (HTTPS). Em produção é HTTPS.
+    if (typeof navigator === 'undefined' || !navigator.geolocation) { reject(new GeoError('unsupported', MSG.unsupported)); return; }
     if (typeof window !== 'undefined' && window.isSecureContext === false) {
-      reject(new GeoError('unavailable', 'A localização só funciona em ligação segura (HTTPS).'));
-      return;
+      reject(new GeoError('unavailable', 'A localização só funciona em ligação segura (HTTPS).')); return;
     }
-    const ok = (pos: GeolocationPosition) =>
-      resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy ?? 0 });
-    const fail = (err: GeolocationPositionError) => {
-      const kind: GeoErrorKind = err.code === err.PERMISSION_DENIED ? 'denied'
-        : err.code === err.TIMEOUT ? 'timeout' : 'unavailable';
-      reject(new GeoError(kind, MSG[kind]));
+    let best: GeoFix | null = null;
+    let done = false;
+    let id = -1;
+    const finish = (f: GeoFix | null, e?: GeoError) => {
+      if (done) return;
+      done = true;
+      window.clearTimeout(timer);
+      try { navigator.geolocation.clearWatch(id); } catch { /* */ }
+      if (f) resolve(f); else reject(e ?? new GeoError('timeout', MSG.timeout));
     };
-    navigator.geolocation.getCurrentPosition(
-      ok,
-      (err) => {
-        // Se o utilizador RECUSOU, não insistir. Caso contrário (timeout/sem
-        // sinal de GPS), tentar uma vez com precisão normal para não bloquear.
-        if (err.code === err.PERMISSION_DENIED) { fail(err); return; }
-        navigator.geolocation.getCurrentPosition(ok, fail, {
-          enableHighAccuracy: false, timeout: 12000, maximumAge: 60000,
-        });
+    const timer = window.setTimeout(() => {
+      if (best) { finish(best); return; }
+      // Nenhuma leitura de alta precisão a tempo (interiores/computador): uma última tentativa de rede.
+      navigator.geolocation.getCurrentPosition((p) => finish(toFix(p)), (err) => finish(null, new GeoError(kindOf(err), MSG[kindOf(err)])),
+        { enableHighAccuracy: false, timeout: 10000, maximumAge: 120000 });
+    }, maxWait);
+    id = navigator.geolocation.watchPosition(
+      (pos) => {
+        const f = toFix(pos);
+        if (!best || f.accuracy < best.accuracy) { best = f; opts.onProgress?.(f); }
+        if (best.accuracy <= target) finish(best);
       },
-      { enableHighAccuracy: true, timeout: timeoutMs, maximumAge: 0 },
+      (err) => {
+        if (err.code === err.PERMISSION_DENIED) finish(null, new GeoError('denied', MSG.denied));
+        // TIMEOUT/sem sinal: continua à espera até ao fim; o temporizador decide.
+      },
+      { enableHighAccuracy: true, maximumAge: 0, timeout: maxWait },
     );
   });
+}
+
+/** Compatibilidade: uma posição precisa (ver getPreciseFix). */
+export function getHighAccuracyPosition(timeoutMs = 20000): Promise<GeoFix> {
+  return getPreciseFix({ maxWaitMs: timeoutMs });
+}
+
+/** Distância em metros entre dois pontos (Haversine). */
+export function distanceM(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+  const R = 6371000, r = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * r, dLng = (b.lng - a.lng) * r;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+/**
+ * Filtro para o acompanhamento em tempo real: só envia leituras que valem a pena — melhores do
+ * que a última enviada, ou uma deslocação real (maior do que o erro das duas leituras), e nunca
+ * pontos de antena (> 1,5 km) depois de já haver um bom.
+ */
+export function worthSending(prev: GeoFix | null, f: GeoFix, msSincePrev: number): boolean {
+  if (!prev) return true;
+  if (f.accuracy > 1500 && prev.accuracy <= 1500) return false;
+  if (f.accuracy < prev.accuracy * 0.7) return true;
+  const moved = distanceM(prev, f) > Math.max(15, f.accuracy + prev.accuracy * 0.5);
+  if (moved && f.accuracy <= Math.max(100, prev.accuracy * 2)) return true;
+  return msSincePrev > 60_000 && f.accuracy <= prev.accuracy * 1.5;
 }
 
 /**
@@ -64,13 +106,13 @@ export function watchHighAccuracy(onFix: (fix: GeoFix) => void, onError?: (e: Ge
     return () => undefined;
   }
   const id = navigator.geolocation.watchPosition(
-    (pos) => onFix({ lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy ?? 0 }),
+    (pos) => onFix(toFix(pos)),
     (err) => {
       const kind: GeoErrorKind = err.code === err.PERMISSION_DENIED ? 'denied'
         : err.code === err.TIMEOUT ? 'timeout' : 'unavailable';
       onError?.(new GeoError(kind, MSG[kind]));
     },
-    { enableHighAccuracy: true, timeout: 27000, maximumAge: 5000 },
+    { enableHighAccuracy: true, timeout: 30000, maximumAge: 0 },
   );
   return () => { try { navigator.geolocation.clearWatch(id); } catch { /* */ } };
 }

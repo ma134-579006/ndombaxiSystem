@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { ShopAiService } from './shop-ai.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
-import { NotifyFanoutService } from '../common/notify/notify-fanout.service';
+import { NotifyFanoutService, samePhone } from '../common/notify/notify-fanout.service';
 import { Role } from '../rbac/roles.enum';
 
 const STORE_URL = (process.env.STORE_URL || 'https://loja.lpsvendas.com.de').replace(/\/+$/, '');
@@ -150,7 +150,9 @@ export class OrderChatService implements OnModuleInit {
   ): Promise<OrderMessageRow> {
     await this.requireOpenOrder(schema, orderId);
     const msg = await this.insert(schema, orderId, 'STAFF', senderName || 'Equipa da loja', body, senderId);
-    void this.toBuyer(schema, orderId, body).catch((e) => this.logger.warn(`aviso ao comprador: ${(e as Error).message}`));
+    // Quem escreveu (membro da equipa) não recebe a própria mensagem se também for o comprador.
+    void this.fanout.userPhone(schema, senderId).then((me) => this.toBuyer(schema, orderId, body, undefined, me))
+      .catch((e) => this.logger.warn(`aviso ao comprador: ${(e as Error).message}`));
     return msg;
   }
 
@@ -163,9 +165,9 @@ export class OrderChatService implements OnModuleInit {
   }
 
   /** Mensagem da equipa → WhatsApp do comprador (que pode responder ali). */
-  private async toBuyer(schema: string, orderId: string, body: string, who?: string): Promise<void> {
+  private async toBuyer(schema: string, orderId: string, body: string, who?: string, exceptPhone: string | null = null): Promise<void> {
     const { o, empresa, link } = await this.orderInfo(schema, orderId);
-    if (!o?.customer_phone) return;
+    if (!o?.customer_phone || samePhone(o.customer_phone, exceptPhone)) return;
     await this.fanout.converse(o.customer_phone, empresa, `Mensagem de ${empresa}${who ? ` (${who})` : ''} sobre a encomenda ${o.order_number}\n\n${body.slice(0, 1500)}`, link,
       { kind: 'ORDER_BUYER', schema, target: orderId });
   }
@@ -175,7 +177,7 @@ export class OrderChatService implements OnModuleInit {
     const { o } = await this.orderInfo(schema, orderId);
     await this.fanout.converseToRole(schema, Role.SHIFT_SUPERVISOR,
       `⚠ ${who} precisa de uma pessoa da equipa — encomenda ${o?.order_number ?? ''}`,
-      `?s=orders&ref=${encodeURIComponent(orderId)}`, { kind: 'ORDER', target: orderId }, 'notification');
+      `?s=orders&ref=${encodeURIComponent(orderId)}`, { kind: 'ORDER', target: orderId }, 'notification', o?.customer_phone ?? null);
   }
 
   /** Mensagem do cliente → equipa (WhatsApp com resposta + notificação). */
@@ -183,7 +185,7 @@ export class OrderChatService implements OnModuleInit {
     const { o } = await this.orderInfo(schema, orderId);
     await this.fanout.converseToRole(schema, Role.SHIFT_SUPERVISOR,
       `Mensagem de ${who} — encomenda ${o?.order_number ?? ''}\n\n«${body.slice(0, 1200)}»`,
-      `?s=orders&ref=${encodeURIComponent(orderId)}`, { kind: 'ORDER', target: orderId });
+      `?s=orders&ref=${encodeURIComponent(orderId)}`, { kind: 'ORDER', target: orderId }, 'message', o?.customer_phone ?? null);
   }
 
   /**

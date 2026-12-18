@@ -1,3 +1,4 @@
+import { keepNewFix } from './geo-fix';
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { DocumentType } from '@nexus/agt-xml';
@@ -514,8 +515,8 @@ export class OrdersService {
       throw new BadRequestException('Coordenadas inválidas.');
     }
     await this.prisma.runInTenant(schema, async (tx) => {
-      const rows = await tx.$queryRaw<{ status: string; customer_email: string | null }[]>(
-        Prisma.sql`SELECT status, customer_email FROM web_orders WHERE id = ${orderId}::uuid FOR UPDATE`,
+      const rows = await tx.$queryRaw<{ status: string; customer_email: string | null; geo_accuracy: string | null; geo_updated_at: Date | null }[]>(
+        Prisma.sql`SELECT status, customer_email, geo_accuracy, geo_updated_at FROM web_orders WHERE id = ${orderId}::uuid FOR UPDATE`,
       );
       if (rows.length === 0) throw new NotFoundException('Encomenda não encontrada');
       if (email && rows[0].customer_email && rows[0].customer_email.toLowerCase() !== email.toLowerCase()) {
@@ -523,6 +524,8 @@ export class OrdersService {
       }
       // Só rastreia enquanto faz sentido para a entrega.
       if (!['PENDING', 'PAID', 'SHIPPED'].includes(rows[0].status)) return;
+      // Nunca troca um ponto bom por um pior (ex.: GPS preciso → posição aproximada por antena).
+      if (!keepNewFix(input.accuracy, rows[0].geo_accuracy == null ? null : Number(rows[0].geo_accuracy), rows[0].geo_updated_at)) return;
       await tx.$executeRaw(
         Prisma.sql`UPDATE web_orders
                    SET geo_lat = ${input.lat}, geo_lng = ${input.lng},

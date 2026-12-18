@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { MailService } from '../common/mail/mail.service';
-import { NotifyFanoutService, waNumber } from '../common/notify/notify-fanout.service';
+import { NotifyFanoutService, samePhone, waNumber } from '../common/notify/notify-fanout.service';
 import type { ShopAiAnswer } from '../ecommerce/shop-ai.service';
 
 const PANEL = (process.env.PANEL_URL || 'https://admin.lpsvendas.com.de').replace(/\/$/, '');
@@ -141,6 +141,7 @@ export class WaBridgeService implements OnModuleInit {
     this.fanout.pushTo({ audience: 'platform', userId: 'super' }, 'message', link);
     if (quiet) return;
     for (const admin of await this.fanout.waAdminNumbers()) {
+      if (samePhone(admin, c.visitor_phone)) continue; // o admin que escreve do próprio número não recebe a cópia
       const id = await this.fanout.waConverse(admin, 'Suporte',
         `${title}\nDe: ${name}${c.visitor_phone ? ` (WhatsApp +${c.visitor_phone})` : ''}\n\n«${text.slice(0, 700)}»\n\nResponda a esta mensagem para responder ao visitante, ou abra a conversa:`, link);
       await this.remember(id, chatId, admin, 'ADMIN');

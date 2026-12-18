@@ -82,7 +82,7 @@ export class KwanzaService implements OnModuleInit {
       if (!c) return;
       const u = await this.fanout.staffMember(link.schema!, link.userId);
       if (!u) return;
-      await this.companySend(c.id, link.target, u.name, text);
+      await this.companySend(c.id, link.target, u.name, text, await this.fanout.userPhone(link.schema!, u.id));
     });
     // Só quem continua a ser número do Super Admin (Integrações → WhatsApp) responde pelo LPS Kwanza.
     this.fanout.onReply('KW_PL', async ({ text, link }) => { if ((await this.fanout.waAdminNumbers()).includes(link.phone)) await this.platformSend(link.target, text); });
@@ -1254,7 +1254,7 @@ export class KwanzaService implements OnModuleInit {
     if (c) await this.adminNotes.push(c.schemaName, n);
   }
   /** `chatWith`: código da conversa — a mensagem pode ser respondida no WhatsApp e volta a ela. */
-  private async notifyAssociate(associateId: string, n: { kind: string; title: string; body?: string; link?: string }, chatWith: string | null = null) {
+  private async notifyAssociate(associateId: string, n: { kind: string; title: string; body?: string; link?: string }, chatWith: string | null = null, exceptPhone: string | null = null) {
     await this.prisma.$executeRaw(Prisma.sql`
       INSERT INTO ${T('kwanza_notifications')} (id, "associateId", kind, title, body, link, "createdAt")
       VALUES (gen_random_uuid(), ${associateId}::uuid, ${n.kind}, ${n.title.slice(0, 160)}, ${(n.body ?? '').slice(0, 400) || null}, ${n.link ?? null}, now())`).catch(() => undefined);
@@ -1266,6 +1266,7 @@ export class KwanzaService implements OnModuleInit {
       dedupeKey: `kw|${n.kind}|${n.title}|${n.body ?? ''}${chatWith ? `|${Date.now()}` : ''}`,
       reply: chatWith ? { kind: 'KW_AS', schema: null, target: `${associateId}|${chatWith}` } : null,
       push: n.kind === 'MESSAGE' ? 'message' : 'notification',
+      exceptPhone,
     });
   }
   async notifications(a: AssociateRow) {
@@ -1351,14 +1352,14 @@ export class KwanzaService implements OnModuleInit {
       await this.prisma.$executeRaw(Prisma.sql`INSERT INTO ${T('kwanza_messages')} (id, "associateId", "companyId", sender, "senderName", body, "createdAt") VALUES (gen_random_uuid(), ${a.id}::uuid, ${KW_PLATFORM_ID}::uuid, 'ASSOCIATE', ${a.name}, ${text}, now())`);
       // Super Admin: WhatsApp (pode responder ali) e notificação.
       void this.fanout.converseToAdmins(`Mensagem de ${a.name} (associado ${a.code}) no LPS Kwanza\n\n«${text.slice(0, 1200)}»`,
-        `${PANEL}/?s=kwanza-chats&ref=${encodeURIComponent(a.id)}`, { kind: 'KW_PL', schema: null, target: a.id }).catch(() => undefined);
+        `${PANEL}/?s=kwanza-chats&ref=${encodeURIComponent(a.id)}`, { kind: 'KW_PL', schema: null, target: a.id }, a.phone).catch(() => undefined);
       return this.thread(a.id, KW_PLATFORM_ID);
     }
     const c = await this.companyByCode(companyCode);
     if (!(await this.canTalk(a.id, c.id))) throw new ForbiddenException('Só pode escrever a esta empresa depois de estar associado a pelo menos um produto dela.');
     await this.prisma.$executeRaw(Prisma.sql`INSERT INTO ${T('kwanza_messages')} (id, "associateId", "companyId", sender, "senderName", body, "createdAt") VALUES (gen_random_uuid(), ${a.id}::uuid, ${c.id}::uuid, 'ASSOCIATE', ${a.name}, ${text}, now())`);
     await this.adminNotes.push(c.schemaName, { kind: 'KWANZA_MESSAGE', title: `Mensagem de ${a.name}`, body: text.slice(0, 700), section: 'kwanza', ref: `chat:${a.id}`,
-      reply: { kind: 'KW_CO', schema: c.schemaName, target: a.id }, push: 'message' });
+      reply: { kind: 'KW_CO', schema: c.schemaName, target: a.id }, push: 'message', exceptPhone: a.phone });
     return this.thread(a.id, c.id);
   }
   private async thread(associateId: string, companyId: string) {
@@ -1406,14 +1407,17 @@ export class KwanzaService implements OnModuleInit {
     }
     return this.thread(associateId, companyId);
   }
-  async companySend(companyId: string, associateId: string, senderName: string, body: string) {
+  /** Telefone do membro da equipa que escreve (para não lhe devolver a própria mensagem). */
+  staffPhone(schema: string, userId: string | null | undefined) { return this.fanout.userPhone(schema, userId); }
+
+  async companySend(companyId: string, associateId: string, senderName: string, body: string, senderPhone: string | null = null) {
     const text = (body ?? '').trim().slice(0, 2000);
     if (!text) throw new BadRequestException('Escreva a mensagem.');
     const ok = await this.prisma.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT 1 AS n FROM ${T('kwanza_associates')} WHERE id = ${associateId}::uuid`);
     if (!ok.length) throw new NotFoundException('Associado não encontrado.');
     const c = await this.prisma.company.findUnique({ where: { id: companyId } });
     await this.prisma.$executeRaw(Prisma.sql`INSERT INTO ${T('kwanza_messages')} (id, "associateId", "companyId", sender, "senderName", body, "createdAt") VALUES (gen_random_uuid(), ${associateId}::uuid, ${companyId}::uuid, 'COMPANY', ${c?.name ?? senderName}, ${text}, now())`);
-    await this.notifyAssociate(associateId, { kind: 'MESSAGE', title: `Mensagem de ${c?.name ?? 'uma empresa'}`, body: text.slice(0, 700), link: `#/mensagens/${c?.code ?? ''}` }, c?.code ?? null);
+    await this.notifyAssociate(associateId, { kind: 'MESSAGE', title: `Mensagem de ${c?.name ?? 'uma empresa'}`, body: text.slice(0, 700), link: `#/mensagens/${c?.code ?? ''}` }, c?.code ?? null, senderPhone);
     return this.thread(associateId, companyId);
   }
 }

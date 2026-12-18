@@ -11,7 +11,7 @@ import { TenantContext } from '../tenancy/tenant-context';
 import { NotifyFanoutService, type WaReplyTarget } from '../common/notify/notify-fanout.service';
 import { kz, type RichDetails } from '../common/mail/mail-template';
 
-export interface AdminNotificationInput { kind: string; title: string; body?: string | null; section?: string | null; ref?: string | null; reply?: WaReplyTarget | null; push?: 'message' | 'notification' }
+export interface AdminNotificationInput { kind: string; title: string; body?: string | null; section?: string | null; ref?: string | null; reply?: WaReplyTarget | null; push?: 'message' | 'notification'; exceptPhone?: string | null }
 
 /**
  * Avisos das lojas online (loja da empresa e LPS Kwanza) que também chegam aos SUPERVISORES:
@@ -40,7 +40,7 @@ export class AdminNotificationsService {
     const rich = isOrder && n.ref ? await this.orderDigest(schema, n.ref).catch(() => null) : null;
     // Encomendas e mensagens de associados: quem recebe pode responder no próprio WhatsApp.
     const reply = n.reply ?? (isOrder && n.ref ? { kind: 'ORDER', schema, target: n.ref } : null);
-    this.fanout.toRole(schema, forSupervisor(n.kind) ? Role.SHIFT_SUPERVISOR : Role.STORE_MANAGER, { title: n.title, body: n.body, section: n.section, ref: n.ref, rich, reply, push: n.push });
+    this.fanout.toRole(schema, forSupervisor(n.kind) ? Role.SHIFT_SUPERVISOR : Role.STORE_MANAGER, { title: n.title, body: n.body, section: n.section, ref: n.ref, rich, reply, push: n.push, exceptPhone: n.exceptPhone ?? null });
     await this.prisma.runInTenant(schema, (tx) => tx.$executeRaw(Prisma.sql`
       INSERT INTO admin_notifications (kind, title, body, section, ref)
       VALUES (${n.kind.slice(0, 40)}, ${n.title.slice(0, 160)}, ${(n.body ?? '').slice(0, 400) || null}, ${n.section ?? null}, ${n.ref ?? null})`)).catch(() => undefined);

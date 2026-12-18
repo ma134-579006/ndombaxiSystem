@@ -44,6 +44,8 @@ export interface FanoutMessage {
   reply?: WaReplyTarget | null;
   /** Notificação do telemóvel/computador: «mensagem» (chat) ou «notificação» (o resto). */
   push?: 'message' | 'notification';
+  /** Telefone de quem escreveu: nunca recebe de volta a própria mensagem (equipa que também é cliente/associado). */
+  exceptPhone?: string | null;
 }
 /** Para onde volta uma resposta dada no WhatsApp (ver `onReply`). */
 export interface WaReplyTarget { kind: string; schema: string | null; target: string }
@@ -108,6 +110,12 @@ export function waText(empresa: string, msg: string, link: string, replyable = f
   const body = msg.trim().replace(/\n{3,}/g, '\n\n');
   return [head, '━━━━━━━━━━━━', `*${body.split('\n')[0]}*${body.includes('\n') ? `\n${body.split('\n').slice(1).join('\n')}` : ''}`,
     link ? `\n▸ Ver no painel:\n${link}` : '', (replyable ? '\n_Pode responder aqui mesmo: a resposta chega à conversa._' : '\n_Mensagem automática do LPS Vendas — abra o link para responder._')].filter(Boolean).join('\n');
+}
+
+/** O mesmo número (com ou sem indicativo)? */
+export function samePhone(a: string | null | undefined, b: string | null | undefined): boolean {
+  const x = waNumber(a); const y = waNumber(b);
+  return !!x && x === y;
 }
 
 /** Número angolano/internacional → formato da Meta (só dígitos, com indicativo). */
@@ -340,7 +348,7 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Conversa com a equipa (supervisor para cima, por omissão) — cada um pode responder no WhatsApp. */
-  async converseToRole(schema: string, minRole: Role, text: string, path: string, reply: Omit<WaReplyTarget, 'schema'>, kind: 'message' | 'notification' = 'message'): Promise<void> {
+  async converseToRole(schema: string, minRole: Role, text: string, path: string, reply: Omit<WaReplyTarget, 'schema'>, kind: 'message' | 'notification' = 'message', exceptPhone: string | null = null): Promise<void> {
     assertValidSchemaName(schema);
     const roles = (Object.keys(ROLE_LEVEL) as Role[]).filter((r) => ROLE_LEVEL[r] <= ROLE_LEVEL[minRole] && r !== Role.SUPER_ADMIN);
     const rs = await this.recipients(schema, Prisma.sql`role IN (${Prisma.join(roles)})`).catch(() => [] as Recipient[]);
@@ -354,6 +362,7 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
     const wa = !this.overLimit(hk, 8) && !this.overLimit(hc, 120);
     if (wa) { this.bump(hk); this.bump(hc); }
     for (const r of rs) {
+      if (exceptPhone && samePhone(r.phone, exceptPhone)) continue; // quem escreveu não recebe a própria mensagem
       this.pushTo({ audience: 'staff', schema, userId: r.id }, kind, link);
       // Só as mensagens dos clientes aceitam resposta sem citar; os avisos exigem citação.
       if (wa && r.phone && r.notify_whatsapp) await this.converse(r.phone, empresa, text, link, { ...reply, schema, userId: r.id, uncited: kind === 'message' }).catch(() => false);
@@ -361,12 +370,12 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Super Admin (números de Integrações → WhatsApp): conversa com resposta. */
-  async converseToAdmins(text: string, link: string, reply: WaReplyTarget): Promise<void> {
+  async converseToAdmins(text: string, link: string, reply: WaReplyTarget, exceptPhone: string | null = null): Promise<void> {
     this.pushTo({ audience: 'platform', userId: 'super' }, 'message', link);
     const hk = `conv|platform|${reply.kind}|${reply.target}`;
     if (this.overLimit(hk, 8) || this.overLimit('conv|platform', 120)) return;
     this.bump(hk); this.bump('conv|platform');
-    for (const n of await this.waAdminNumbers()) await this.converse(n, 'LPS Kwanza', text, link, reply).catch(() => false);
+    for (const n of await this.waAdminNumbers()) if (!samePhone(n, exceptPhone)) await this.converse(n, 'LPS Kwanza', text, link, reply).catch(() => false);
   }
 
   /**
@@ -545,6 +554,15 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
     }
     if (id) this.bump(hk);
     return id;
+  }
+
+  /** Telefone de um utilizador da empresa (para não lhe devolver a própria mensagem). */
+  async userPhone(schema: string, userId: string | null | undefined): Promise<string | null> {
+    if (!userId) return null;
+    assertValidSchemaName(schema);
+    const r = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ phone: string | null }[]>(Prisma.sql`
+      SELECT phone FROM users WHERE id = ${userId}::uuid`)).catch(() => []);
+    return r[0]?.phone ?? null;
   }
 
   /**
@@ -836,7 +854,9 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
     return name;
   }
 
-  private async deliver(schema: string, rs: Recipient[], m: FanoutMessage): Promise<void> {
+  private async deliver(schema: string, all: Recipient[], m: FanoutMessage): Promise<void> {
+    // Quem escreveu a mensagem não a recebe de volta (mesmo número noutra conta).
+    const rs = m.exceptPhone ? all.filter((r) => !samePhone(r.phone, m.exceptPhone)) : all;
     if (!rs.length) return;
     const empresa = await this.company(schema);
     const q = [m.section ? `s=${encodeURIComponent(m.section)}` : '', m.ref ? `ref=${encodeURIComponent(m.ref)}` : ''].filter(Boolean).join('&');
@@ -857,6 +877,7 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
    * direto (`link` absoluto), mesmo sem a pessoa estar ligada. Respeita os mesmos limites.
    */
   async toContact(c: { id: string; name: string; email: string | null; phone: string | null }, empresa: string, m: FanoutMessage & { link: string; cta?: string }): Promise<void> {
+    if (m.exceptPhone && samePhone(c.phone, m.exceptPhone)) return;
     this.pushTo({ audience: 'associate', userId: c.id }, m.push ?? 'notification', m.link);
     const wa = await this.integrations.getActive('WHATSAPP').catch(() => null);
     await this.deliverOne({ ...c, notify_email: true, notify_whatsapp: true }, empresa, m, m.link, m.cta ?? 'Abrir', {
