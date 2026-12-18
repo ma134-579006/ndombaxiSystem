@@ -379,6 +379,10 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
         if (other[0]?.at && other[0].at > row.created_at) return false;
       }
       if (several) {
+        // A mensagem fica retida (nunca vai para terceiros); o aviso para citar sai no máximo 3 vezes por hora.
+        const hk = `wa-cite|${phone}`;
+        if (this.overLimit(hk, 3)) return true;
+        this.bump(hk);
         await this.waConverse(phone, 'LPS Vendas', 'Tem várias conversas abertas. Para responder à pessoa certa, deslize para a direita na mensagem dela (Responder) e escreva a resposta.').catch(() => null);
         return true;
       }
@@ -408,7 +412,7 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
     const to = waNumber(phone);
     if (!to) return false;
     const c = this.staffPhoneCache.get(to);
-    if (c && c.at > Date.now() - 10 * 60_000) return c.v;
+    if (c && c.at > Date.now() - (c.v ? 3600_000 : 10 * 60_000)) return c.v;
     let v = (await this.waAdminNumbers()).includes(to);
     if (!v) {
       const seen = await this.prisma.$queryRaw<{ n: number }[]>(Prisma.sql`
@@ -416,16 +420,22 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
         UNION ALL SELECT 1 FROM public.wa_staff_threads WHERE phone = ${to} LIMIT 1`).catch(() => []);
       v = seen.length > 0;
     }
+    let failed = false;
     if (!v) {
+      // Uma só consulta a todas as empresas ativas (nomes de esquema validados antes de entrar no SQL).
       const nine = to.slice(-9);
-      const companies = await this.prisma.company.findMany({ where: { status: { notIn: ['SUSPENDED', 'CANCELLED'] } }, select: { schemaName: true } }).catch(() => []);
-      for (const co of companies) {
-        try { assertValidSchemaName(co.schemaName); } catch { continue; }
-        const u = await this.prisma.runInTenant(co.schemaName, (tx) => tx.$queryRaw<{ n: number }[]>(Prisma.sql`
-          SELECT 1 AS n FROM users WHERE is_active = TRUE AND ${Prisma.raw(PHONE9_SQL)} = ${nine} LIMIT 1`)).catch(() => []);
-        if (u.length) { v = true; break; }
+      const companies = await this.prisma.company.findMany({ where: { status: { notIn: ['SUSPENDED', 'CANCELLED'] } }, select: { schemaName: true } }).catch(() => null);
+      const schemas = (companies ?? []).map((c) => c.schemaName).filter((n) => { try { assertValidSchemaName(n); return true; } catch { return false; } });
+      if (!companies) failed = true;
+      else if (schemas.length) {
+        const parts = schemas.map((n) => Prisma.sql`SELECT 1 AS n FROM ${Prisma.raw(`"${n}"`)}.users WHERE is_active = TRUE AND ${Prisma.raw(PHONE9_SQL)} = ${nine}`);
+        const u = await this.prisma.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT 1 AS n FROM (${Prisma.join(parts, ' UNION ALL ')}) x LIMIT 1`).catch(() => null);
+        if (u === null) failed = true;
+        else v = u.length > 0;
       }
     }
+    // Falha a consultar: não guarda (a próxima mensagem volta a verificar).
+    if (failed) return v;
     if (this.staffPhoneCache.size > 5000) this.staffPhoneCache.clear();
     this.staffPhoneCache.set(to, { at: Date.now(), v });
     return v;
