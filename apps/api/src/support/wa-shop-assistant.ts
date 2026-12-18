@@ -22,10 +22,10 @@ const STATUS: Record<string, string> = { PENDING: 'encomenda feita', PAID: 'paga
 /** Resposta de consentimento (antes de qualquer IA). «yes»/«no» só valem logo a seguir ao seguimento. */
 export function consentOf(text: string): 'yes' | 'no' | 'stop' | null {
   const t = fold(text).replace(/[!.?,;]+/g, ' ').replace(/\s+/g, ' ').trim();
-  if (t.split(' ').length > 5) return null;
-  if (/^(parar|pare|para de|sair|stop|cancelar|cancela|nao quero mais|remover|descadastrar)\b/.test(t)) return 'stop';
-  if (/^(sim|s|quero|aceito|claro|pode ser|pode|ok|okay|yes|bora|com certeza)\b/.test(t)) return 'yes';
-  if (/^(nao|n|no|agora nao|nao obrigad)/.test(t)) return 'no';
+  // Só mensagens que são EXATAMENTE isto (nunca «quero um telemóvel» nem «cancelar a encomenda»).
+  if (/^(parar|pare|sair|stop|remover|descadastrar|parar (as )?(mensagens|novidades)|cancelar (as )?(mensagens|novidades)|nao quero mais (mensagens|novidades))$/.test(t)) return 'stop';
+  if (/^(sim|s|quero|aceito|claro|pode ser|pode|ok|okay|yes|bora|com certeza|sim quero|quero sim)( (obrigad[oa]|por favor|pf))?$/.test(t)) return 'yes';
+  if (/^(nao|n|no|agora nao|nao quero)( (obrigad[oa]|por agora))?$/.test(t)) return 'no';
   return null;
 }
 
@@ -175,7 +175,8 @@ export class WaShopAssistant implements OnModuleInit, OnModuleDestroy {
     if (!cat) return null;
     const { intent, query } = await this.classify(text, history);
     const items = async (list: ShopItem[], kind: string, what: string): Promise<ShopAiAnswer> => {
-      if (!list.length) return { text: await this.nothing(text, what, history), needHuman: false, quiet: true };
+      // Sem resultados: a equipa recebe a mensagem como de costume (pode ser outra coisa).
+      if (!list.length) return { text: await this.nothing(text, what, history), needHuman: false, quiet: false };
       const withImg = list.filter((p) => p.image).slice(0, 3);
       const rest = list.filter((p) => !withImg.includes(p));
       const intro = await this.opener(kind, text, list.map((p) => `${p.name} ${kz(p.price)} ${p.company}`).join('; '), history);
@@ -188,7 +189,7 @@ export class WaShopAssistant implements OnModuleInit, OnModuleDestroy {
       case 'promocoes': return items(await cat.promos(5), 'promocoes', 'promoções');
       case 'empresas': {
         const cs = await cat.companies(query, 6);
-        if (!cs.length) return { text: await this.nothing(text, 'lojas com isso', history), needHuman: false, quiet: true };
+        if (!cs.length) return { text: await this.nothing(text, 'lojas com isso', history), needHuman: false, quiet: false };
         const intro = await this.opener('empresas', text, cs.map((c) => `${c.name} (${c.products})`).join('; '), history);
         return { text: [intro, ...cs.map(companyLine)].join('\n\n'), needHuman: false, quiet: true };
       }
@@ -263,10 +264,15 @@ export class WaShopAssistant implements OnModuleInit, OnModuleDestroy {
     const list = top.map((p) => `${p.name} ${kz(p.price)} (${p.company})`).join(' · ');
     let sent = 0;
     for (const d of due) {
-      const claimed = await this.prisma.$executeRaw(Prisma.sql`
-        UPDATE public.wa_contacts SET last_news_at = now() WHERE phone = ${d.phone} AND (last_news_at IS NULL OR last_news_at < now() - interval '7 days')`).catch(() => 0);
-      if (!claimed) continue;
-      if (await this.fanout.waTemplate(d.phone, template, [(d.name ?? '').trim().split(/\s+/)[0] || 'cliente', `${list}. Veja em ${STORE}/kwanza`])) sent++;
+      const prev = (await this.prisma.$queryRaw<{ at: Date | null }[]>(Prisma.sql`
+        UPDATE public.wa_contacts SET last_news_at = now() WHERE phone = ${d.phone} AND (last_news_at IS NULL OR last_news_at < now() - interval '7 days')
+        RETURNING (SELECT last_news_at FROM public.wa_contacts WHERE phone = ${d.phone}) AS at`).catch(() => null));
+      if (!prev?.length) continue;
+      const ok = await this.fanout.waTemplate(d.phone, template, [(d.name ?? '').trim().split(/\s+/)[0] || 'cliente', `${list}. Veja em ${STORE}/kwanza`]);
+      if (ok) { sent++; continue; }
+      // Falhou (modelo por aprovar, erro da Meta): repõe, para tentar na próxima volta; e pára a ronda.
+      await this.prisma.$executeRaw(Prisma.sql`UPDATE public.wa_contacts SET last_news_at = ${prev[0].at} WHERE phone = ${d.phone}`).catch(() => undefined);
+      break;
     }
     return sent;
   }

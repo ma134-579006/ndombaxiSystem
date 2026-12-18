@@ -10,6 +10,11 @@ describe('assistente de compras no WhatsApp', () => {
     expect(consentOf('sair')).toBe('stop');
     expect(consentOf('sim, tem sapatos de mulher em tamanho 38 para hoje?')).toBeNull();
     expect(consentOf('tem comandos?')).toBeNull();
+    expect(consentOf('novidades?')).toBeNull();
+    expect(consentOf('nada')).toBeNull();
+    expect(consentOf('quero um telemóvel')).toBeNull();
+    expect(consentOf('cancelar a minha encomenda')).toBeNull();
+    expect(consentOf('cancelar novidades')).toBe('stop');
   });
 
   it('intenção por palavras (sem IA)', () => {

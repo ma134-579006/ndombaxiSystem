@@ -7,7 +7,7 @@ Pedido do dono do produto (18/12/2026): o cliente que já comprou no LPS Kwanza 
 | Princípio | Regra |
 |---|---|
 | Consentimento | Só se escreve primeiro ao cliente dentro da janela de 24 h da Meta (depois de ele ter escrito) e uma única vez. Fora dessa janela, só com «SIM» explícito e um modelo de marketing aprovado. |
-| Saída fácil | «PARAR», «SAIR» ou «NÃO» a qualquer momento → deixa de receber mensagens nossas, com confirmação curta. |
+| Saída fácil | «PARAR» ou «SAIR» (a mensagem inteira) a qualquer momento → deixa de receber novidades, com confirmação curta. «NÃO» em resposta ao seguimento também recusa. |
 | Dados reais | Os produtos, preços e lojas vêm sempre do catálogo (o mesmo que o cliente vê no site). A IA só escreve a conversa; nunca inventa preços nem stock. |
 | Humano por perto | Quando a IA não percebe ou o cliente pede uma pessoa, avisa a equipa (WhatsApp + notificação). Quando o admin responde, a IA cala-se 24 h. |
 | Sem ruído para a equipa | Pedidos de catálogo resolvidos pela IA ficam só no painel; a equipa só recebe no WhatsApp o que precisa dela. |
@@ -44,9 +44,9 @@ A mensagem fica ligada à conversa de suporte do número (`wa_threads`). Por iss
 
 | O cliente escreve | Efeito |
 |---|---|
-| SIM / Quero / Aceito (resposta ao seguimento) | `opt_in = true` + confirmação |
-| NÃO (resposta ao seguimento) | `opt_in = false` (continua a poder pedir; não recebe novidades) |
-| PARAR / SAIR / STOP / CANCELAR | `opt_in = false`, `opt_out_at` + confirmação; nada proativo |
+| SIM / Quero / Aceito (a mensagem inteira, em resposta ao seguimento) | `opt_in = true` + confirmação |
+| NÃO (a mensagem inteira, em resposta ao seguimento) | `opt_in = false` (continua a poder pedir; não recebe novidades) |
+| PARAR / SAIR / STOP / «cancelar novidades» (a mensagem inteira) | `opt_in = false`, `opt_out_at` + confirmação; nada proativo |
 
 ## 5. Assistente (cada mensagem do cliente)
 
