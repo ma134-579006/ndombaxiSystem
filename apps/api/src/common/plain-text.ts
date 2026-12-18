@@ -76,9 +76,9 @@ export function conversational(s: string, max = 280, now = new Date()): string {
     .trim();
   // Uma resposta que acaba em pergunta (ex.: confirmar uma ação com valor e cliente) só é
   // encurtada se for mesmo longa — os detalhes do que se confirma não podem ficar de fora.
-  // Confirmações/autorizações (valor, documento, cliente) nunca são encurtadas, seja qual for a forma.
-  if (/\b(confirm|autoriz|posso avançar|queres que|deseja que|devo avançar|prosseguir)/i.test(t)) return t;
-  if (t.trimEnd().endsWith('?')) max = Math.max(max, 700);
+  // Confirmações (valor, documento, cliente) e respostas que acabam em pergunta: até 700 caracteres,
+  // para os detalhes do que se confirma não ficarem de fora; o resto fica curto (`max`).
+  if (t.trimEnd().endsWith('?') || /\b(confirm|autoriz)/i.test(t)) max = Math.max(max, 700);
   if (t.length > max) {
     // A última pergunta (confirmação, «queres mais detalhe?») fica sempre, no fim.
     // Última frase = depois do último «. », «! » ou «? » (pontuação SEGUIDA de espaço — os pontos
@@ -96,7 +96,8 @@ export function conversational(s: string, max = 280, now = new Date()): string {
     if (body.length > room) {
       const cut = body.slice(0, room);
       const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('? '), cut.lastIndexOf('! '));
-      head = end > room * 0.35 ? cut.slice(0, end + 1) : `${cut.replace(/\s+\S*$/, '')}…`;
+      // Sempre numa frase completa (o «…» soa mal na voz).
+      head = end > 0 ? cut.slice(0, end + 1) : `${cut.replace(/[\s,;:]+\S*$/, '')}.`;
     }
     t = q ? `${head} ${q}`.trim() : head;
   }
