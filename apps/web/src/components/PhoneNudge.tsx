@@ -169,7 +169,7 @@ export function PhoneNudge({ enabled = true, onLogout }: { enabled?: boolean; on
               </label>
             </fieldset>
           )}
-          <div className="phone-req-actions">
+          <div className={`phone-req-actions${info && !info.required ? ' opt' : ''}`}>
             <button type="button" className="phone-req-later" onClick={onLogout}>Terminar sessão</button>
             {info && !info.required ? <button type="button" className="phone-req-later" onClick={later}>Mais tarde</button> : null}
             {allFailed && !noCode
@@ -189,7 +189,7 @@ export function PhoneNudge({ enabled = true, onLogout }: { enabled?: boolean; on
             {otherOk ? <button type="button" disabled={busy || wait > 0} onClick={() => void send(other)}>{other === 'whatsapp' ? 'Por WhatsApp' : 'Por e-mail'}</button> : null}
             <button type="button" disabled={busy} onClick={() => { setErr(null); setStep('phone'); }}>Mudar número</button>
           </div>
-          <div className="phone-req-actions">
+          <div className={`phone-req-actions${info && !info.required ? ' opt' : ''}`}>
             <button type="button" className="phone-req-later" onClick={onLogout}>Terminar sessão</button>
             {info && !info.required ? <button type="button" className="phone-req-later" onClick={later}>Mais tarde</button> : null}
             <button type="submit" className="phone-req-save" disabled={busy || code.length !== 6}>{busy ? 'A confirmar…' : 'Confirmar'}</button>

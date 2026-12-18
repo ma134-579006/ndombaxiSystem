@@ -4582,7 +4582,7 @@ dialog.pdfv::backdrop { background: rgb(0 0 0 / .55); overflow: hidden; overscro
 .phone-req-actions { flex-wrap: wrap; }
 .phone-req-actions .phone-req-later:first-child { margin-right: auto; }
 .phone-req-actions .phone-req-later + .phone-req-later { padding: 0 12px; }
-.phone-req-actions .phone-req-later:first-child:has(+ .phone-req-later) { margin-right: 0; padding: 0 12px; }
+.phone-req-actions.opt .phone-req-later:first-child { margin-right: 0; padding: 0 12px; }
 .phone-req-actions .phone-req-save { margin-left: auto; padding: 0 16px; }
 .notify-card.is-missing { border-color: #f3c969; box-shadow: 0 0 0 3px rgba(243, 201, 105, .25); }
 .notify-chans { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
