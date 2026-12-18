@@ -247,7 +247,9 @@ export function AdStage({ posters, videos }: { posters: Poster[]; videos: ReelIt
   const mark = live ?? idx;
   const cur = slides[idx];
   const [prog, setProg] = useState(0);
-  const [hold, setHold] = useState(false);
+  const [hover, setHover] = useState(false); // rato por cima
+  const [kbd, setKbd] = useState(false); // foco de teclado lá dentro
+  const hold = hover || kbd;
   const [visible, setVisible] = useState(true);
   const box = useRef<HTMLElement | null>(null);
   const track = useRef<HTMLDivElement | null>(null);
@@ -265,10 +267,12 @@ export function AdStage({ posters, videos }: { posters: Poster[]; videos: ReelIt
     const t = track.current;
     if (!t || !n) return;
     const to = ((k % n) + n) % n;
-    pending.current = to;
-    setLive(to);
     spent.current = 0; setProg(0);
     setCurKey(slides[to].key);
+    // Já está nesse anúncio: não há scroll (nem scrollend), por isso nada fica pendente.
+    if (Math.abs(t.scrollLeft - to * t.clientWidth) < 2) { pending.current = null; setLive(null); return; }
+    pending.current = to;
+    setLive(to);
     t.scrollTo({ left: to * t.clientWidth, behavior: still() ? 'auto' : 'smooth' });
   }, [n, slides]);
   const next = useCallback(() => go((pending.current ?? idx) + 1), [go, idx]);
@@ -302,14 +306,23 @@ export function AdStage({ posters, videos }: { posters: Poster[]; videos: ReelIt
   }, [nearest, slides]);
 
   // Mudou a largura (rodar o telemóvel, redimensionar): mantém o mesmo anúncio enquadrado.
+  // Registado uma só vez; só reage a mudanças REAIS de largura (o disparo inicial e as alturas
+  // não contam), para não cortar o deslizar suave das setas e dos marcadores.
+  const idxRef = useRef(idx);
+  idxRef.current = pending.current ?? idx;
   useEffect(() => {
     const t = track.current;
     if (!t || typeof ResizeObserver === 'undefined') return;
+    let w = t.clientWidth;
     // 'instant': o CSS tem scroll-behavior smooth, e uma animação aqui podia mudar de anúncio.
-    const ro = new ResizeObserver(() => { t.scrollTo({ left: idx * t.clientWidth, behavior: 'instant' as ScrollBehavior }); });
+    const ro = new ResizeObserver(() => {
+      if (t.clientWidth === w) return;
+      w = t.clientWidth;
+      t.scrollTo({ left: idxRef.current * w, behavior: 'instant' as ScrollBehavior });
+    });
     ro.observe(t);
     return () => ro.disconnect();
-  }, [idx]);
+  }, []);
 
   // Fora de vista: pára (poupa dados e bateria) — e continua de onde estava ao voltar.
   useEffect(() => {
@@ -355,8 +368,9 @@ export function AdStage({ posters, videos }: { posters: Poster[]; videos: ReelIt
   const after = slides[(idx + 1) % n];
   return (
     <section ref={box} id="kv-tutorial" className="kv-stage" aria-roledescription="carrossel" aria-label="Publicidade"
-      onPointerEnter={(e) => { if (e.pointerType === 'mouse') setHold(true); }} onPointerLeave={(e) => { if (e.pointerType === 'mouse') setHold(false); }}
-      onFocus={(e) => { if ((e.target as HTMLElement).matches?.(':focus-visible')) setHold(true); }} onBlur={() => setHold(false)}>
+      onPointerEnter={(e) => { if (e.pointerType === 'mouse') setHover(true); }} onPointerLeave={(e) => { if (e.pointerType === 'mouse') setHover(false); }}
+      onFocus={(e) => { if ((e.target as HTMLElement).matches?.(':focus-visible')) setKbd(true); }}
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setKbd(false); }}>
       {n > 1 ? (
         <>
           <button type="button" className="kv-arrow l" onClick={() => go((pending.current ?? idx) - 1)} aria-label="Anúncio anterior"><I d={P.back} size={20} /></button>
