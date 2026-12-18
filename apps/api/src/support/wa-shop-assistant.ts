@@ -5,6 +5,7 @@ import { AiProviderClient, type ChatTurn } from '../ai/ai-provider.client';
 import { NotifyFanoutService, type ShopCompany, type ShopItem, type ShopOrder } from '../common/notify/notify-fanout.service';
 import { plainText } from '../common/plain-text';
 import { HUMAN_STYLE, type ShopAiAnswer } from '../ecommerce/shop-ai.service';
+import { words } from '../ecommerce/kwanza-search';
 import { PrismaService } from '../prisma/prisma.service';
 import { WaBridgeService } from './wa-bridge.service';
 
@@ -35,11 +36,14 @@ export function ruleIntent(text: string): { intent: Intent; query: string } {
   if (/\b(humano|pessoa|atendente|funcionario|falar com alguem|gerente|reclama)/.test(t)) return { intent: 'humano', query: '' };
   if (/\b(minha[s]? (encomenda|compra)|meu[s]? pedido|estado d[ao]|onde esta|ja (saiu|chegou|foi)|entrega da minha)/.test(t)) return { intent: 'encomenda', query: '' };
   if (/\b(novidade|lancamento|chegou de novo|novos produtos|o que ha de novo|ultimos)/.test(t)) return { intent: 'novidades', query: '' };
-  if (/\b(promo|desconto|saldo|barato|oferta|em conta)/.test(t)) return { intent: 'promocoes', query: '' };
+  if (/\b(promo|desconto|saldos|oferta)/.test(t)) return { intent: 'promocoes', query: '' };
   if (/\b(lojas|empresas|que lojas|quais lojas|vendedores)\b/.test(t)) return { intent: 'empresas', query: t.replace(/.*\b(lojas|empresas|vendedores)\b( de)?/, '').trim() };
-  if (/\b(lps vendas|criar (a minha )?conta|registar|caixa|painel|fatura|saf-?t|stock|funcionario|plano|subscri)/.test(t)) return { intent: 'ajuda_lps', query: '' };
+  if (/\b(lps vendas|criar (a minha )?conta|registar a (minha )?empresa|painel|faturacao|saf-?t|subscricao)/.test(t)) return { intent: 'ajuda_lps', query: '' };
   if (/^(ola|oi|bom dia|boa tarde|boa noite|obrigad|tudo bem|ok|beleza|valeu)\b/.test(t) && t.split(' ').length <= 4) return { intent: 'conversa', query: '' };
-  return { intent: 'produtos', query: text.trim() };
+  // Frase curta com o nome de uma coisa → procura no catálogo; frases longas/perguntas gerais → suporte.
+  const n = words(text).length;
+  if (n >= 1 && n <= 4 && t.split(/\s+/).length <= 7) return { intent: 'produtos', query: text.trim() };
+  return { intent: 'conversa', query: '' };
 }
 
 /** Lê o JSON do classificador (tolerante a texto à volta). */
@@ -155,7 +159,8 @@ export class WaShopAssistant implements OnModuleInit, OnModuleDestroy {
       SELECT followup_sent_at, opt_in FROM public.wa_contacts WHERE phone = ${phone}`).catch(() => []))[0];
     if (c === 'stop') {
       await this.prisma.$executeRaw(Prisma.sql`
-        UPDATE public.wa_contacts SET opt_in = false, opt_out_at = now() WHERE phone = ${phone}`).catch(() => undefined);
+        INSERT INTO public.wa_contacts (phone, source, opt_in, opt_out_at) VALUES (${phone}, 'whatsapp', false, now())
+        ON CONFLICT (phone) DO UPDATE SET opt_in = false, opt_out_at = now()`).catch(() => undefined);
       return { text: 'Feito, não lhe envio mais novidades. Se precisar de alguma coisa, é só escrever aqui. 🙂', needHuman: false, quiet: true };
     }
     // «Sim»/«Não» só contam como resposta ao seguimento (enviado nas últimas 48 h e ainda por responder).
@@ -226,6 +231,8 @@ export class WaShopAssistant implements OnModuleInit, OnModuleDestroy {
     const due = await this.prisma.$queryRaw<{ phone: string; name: string | null }[]>(Prisma.sql`
       SELECT c.phone, c.name FROM public.wa_contacts c
       WHERE c.first_order_at IS NOT NULL AND c.followup_sent_at IS NULL AND c.opt_out_at IS NULL
+        -- só quem comprou no LPS Kwanza nos últimos 7 dias («correu bem a sua compra?» tem de fazer sentido)
+        AND EXISTS (SELECT 1 FROM nexus_public."kwanza_orders" o WHERE o.phone = right(c.phone, 9) AND o."createdAt" > now() - interval '7 days')
         AND c.last_inbound_at < now() - (${hours}::int * interval '1 hour') AND c.last_inbound_at > now() - interval '22 hours'
         -- a equipa ainda está a falar com o cliente: espera
         AND NOT EXISTS (SELECT 1 FROM public.wa_reply_links l WHERE l.phone = c.phone AND l.created_at > now() - (${hours}::int * interval '1 hour'))

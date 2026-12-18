@@ -27,6 +27,8 @@ describe('assistente de compras no WhatsApp', () => {
     expect(ruleIntent('que lojas vendem roupa').intent).toBe('empresas');
     expect(ruleIntent('Olá').intent).toBe('conversa');
     expect(ruleIntent('comando ps3')).toEqual({ intent: 'produtos', query: 'comando ps3' });
+    expect(ruleIntent('como faço para devolver uma coisa que comprei e veio com defeito na caixa').intent).toBe('conversa');
+    expect(ruleIntent('sapatos baratos').intent).toBe('produtos');
   });
 
   it('lê o JSON do classificador e cai nas regras quando é inválido', () => {
