@@ -231,9 +231,11 @@ export class AuthService {
     // Canais por onde o código de confirmação pode sair (sem nenhum, o painel não bloqueia a pessoa).
     // O código por WhatsApp só chega a números novos com o modelo aprovado pela Meta. Até lá o
     // telemóvel fica OPCIONAL («Mais tarde»); quando a Meta aprovar passa sozinho a obrigatório.
-    const waOk = channels.whatsapp && !!(await this.fanout?.whatsappTemplateApproved().catch(() => false));
+    const tpl = channels.whatsapp ? await this.fanout?.whatsappTemplateState().catch(() => null) ?? null : false;
+    const waOk = tpl === true;
     const codeChannels = { email: channels.email && !!r?.email, whatsapp: waOk };
-    const phoneRequired = waOk;
+    // «Não se sabe» (a Meta não respondeu) não abre o «Mais tarde»: só um «não aprovado» confirmado.
+    const phoneRequired = tpl !== false;
     return { supported: true, phone: r?.phone ?? null, phoneVerified: !!(r?.phone && r.verified), email: maskEmail(r?.email ?? null), codeChannels, phoneRequired, notifyEmail: true, notifyWhatsapp: true, channels };
   }
 

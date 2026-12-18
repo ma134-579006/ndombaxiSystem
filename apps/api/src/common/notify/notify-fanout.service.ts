@@ -524,29 +524,38 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
    * ele, a Meta aceita o pedido mas não entrega a quem nunca escreveu ao número da empresa.
    * Consulta a Meta pela WABA, com cache de 10 min (1 min quando a Meta não responde).
    */
-  private tplApproved: { at: number; ok: boolean; ttl: number } | null = null;
-  async whatsappTemplateApproved(): Promise<boolean> {
+  private tplApproved: { at: number; v: boolean | null; ttl: number } | null = null;
+  private tplInFlight: Promise<boolean | null> | null = null;
+  /** true = aprovado, false = a Meta diz que não está aprovado, null = não se sabe (a Meta não respondeu). */
+  async whatsappTemplateState(): Promise<boolean | null> {
     const c = this.tplApproved;
-    if (c && Date.now() - c.at < c.ttl) return c.ok;
-    const wa = await this.integrations.getActive('WHATSAPP').catch(() => null);
-    const name = String(wa?.settings?.templateName ?? '').trim();
-    const waba = String(wa?.settings?.wabaId ?? '').replace(/\D/g, '');
-    if (!wa?.secret || !name || !waba) { this.tplApproved = { at: Date.now(), ok: false, ttl: 60_000 }; return false; }
-    try {
-      const r = await fetch(`https://graph.facebook.com/v20.0/${waba}/message_templates?name=${encodeURIComponent(name)}&fields=name,status&limit=20`, {
-        headers: { authorization: `Bearer ${wa.secret}` }, signal: AbortSignal.timeout(10_000),
-      });
-      const j = (await r.json().catch(() => ({}))) as { data?: { name?: string; status?: string }[] };
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      const ok = (j.data ?? []).some((t) => t.name === name && t.status === 'APPROVED');
-      this.tplApproved = { at: Date.now(), ok, ttl: 10 * 60_000 };
-      return ok;
-    } catch (e) {
-      this.log.warn(`Estado do modelo WhatsApp: ${(e as Error).message}`);
-      this.tplApproved = { at: Date.now(), ok: c?.ok ?? false, ttl: 60_000 };
-      return c?.ok ?? false;
-    }
+    if (c && Date.now() - c.at < c.ttl) return c.v;
+    if (this.tplInFlight) return this.tplInFlight; // pedidos em paralelo partilham a mesma consulta
+    this.tplInFlight = (async () => {
+      const wa = await this.integrations.getActive('WHATSAPP').catch(() => null);
+      const name = String(wa?.settings?.templateName ?? '').trim();
+      const waba = String(wa?.settings?.wabaId ?? '').replace(/\D/g, '');
+      if (!wa?.secret || !name || !waba) { this.tplApproved = { at: Date.now(), v: false, ttl: 60_000 }; return false; }
+      try {
+        const r = await fetch(`https://graph.facebook.com/v20.0/${waba}/message_templates?name=${encodeURIComponent(name)}&fields=name,status&limit=20`, {
+          headers: { authorization: `Bearer ${wa.secret}` }, signal: AbortSignal.timeout(10_000),
+        });
+        const j = (await r.json().catch(() => ({}))) as { data?: { name?: string; status?: string }[] };
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const v = (j.data ?? []).some((t) => t.name === name && t.status === 'APPROVED');
+        this.tplApproved = { at: Date.now(), v, ttl: 10 * 60_000 };
+        return v;
+      } catch (e) {
+        this.log.warn(`Estado do modelo WhatsApp: ${(e as Error).message}`);
+        const v = c ? c.v : null; // sem resposta: mantém o último estado conhecido (ou «não se sabe»)
+        this.tplApproved = { at: Date.now(), v, ttl: 60_000 };
+        return v;
+      }
+    })().finally(() => { this.tplInFlight = null; });
+    return this.tplInFlight;
   }
+  /** O WhatsApp entrega a QUALQUER número? (modelo aprovado pela Meta) */
+  async whatsappTemplateApproved(): Promise<boolean> { return (await this.whatsappTemplateState()) === true; }
 
   /** Envio direto por WhatsApp (ex.: link de recuperação de senha/PIN). Devolve se a Meta aceitou. */
   async whatsappTo(phone: string | null | undefined, empresa: string, text: string): Promise<boolean> {
