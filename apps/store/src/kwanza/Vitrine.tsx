@@ -242,6 +242,9 @@ export function AdStage({ posters, videos }: { posters: Poster[]; videos: ReelIt
   // se a lista mudar (novos anúncios, vídeo que falhou), o carrossel fica no mesmo anúncio.
   const [curKey, setCurKey] = useState<string | null>(null);
   const idx = Math.max(0, curKey ? slides.findIndex((s) => s.key === curKey) : 0);
+  // Marcador que acompanha o dedo durante o gesto (o anúncio só «muda» quando o trilho assenta).
+  const [live, setLive] = useState<number | null>(null);
+  const mark = live ?? idx;
   const cur = slides[idx];
   const [prog, setProg] = useState(0);
   const [hold, setHold] = useState(false);
@@ -263,6 +266,7 @@ export function AdStage({ posters, videos }: { posters: Poster[]; videos: ReelIt
     if (!t || !n) return;
     const to = ((k % n) + n) % n;
     pending.current = to;
+    setLive(to);
     spent.current = 0; setProg(0);
     setCurKey(slides[to].key);
     t.scrollTo({ left: to * t.clientWidth, behavior: still() ? 'auto' : 'smooth' });
@@ -280,6 +284,7 @@ export function AdStage({ posters, videos }: { posters: Poster[]; videos: ReelIt
     const debounce = () => { window.clearTimeout(settle); settle = window.setTimeout(settled, 140); };
     const settled = () => {
       pending.current = null;
+      setLive(null);
       const k = nearest();
       setCurKey((old) => {
         if (slides[k] && old !== slides[k].key) { spent.current = 0; setProg(0); return slides[k].key; }
@@ -288,7 +293,7 @@ export function AdStage({ posters, videos }: { posters: Poster[]; videos: ReelIt
     };
     const onScroll = () => {
       if (pending.current !== null) { if (!hasEnd) debounce(); return; }
-      if (!raf) raf = requestAnimationFrame(() => { raf = 0; const k = nearest(); if (slides[k]) setCurKey((old) => old === slides[k].key ? old : slides[k].key); });
+      if (!raf) raf = requestAnimationFrame(() => { raf = 0; const k = nearest(); setLive((old) => old === k ? old : k); });
       if (!hasEnd) debounce();
     };
     t.addEventListener('scroll', onScroll, { passive: true });
@@ -300,7 +305,8 @@ export function AdStage({ posters, videos }: { posters: Poster[]; videos: ReelIt
   useEffect(() => {
     const t = track.current;
     if (!t || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => { t.scrollTo({ left: idx * t.clientWidth, behavior: 'auto' }); });
+    // 'instant': o CSS tem scroll-behavior smooth, e uma animação aqui podia mudar de anúncio.
+    const ro = new ResizeObserver(() => { t.scrollTo({ left: idx * t.clientWidth, behavior: 'instant' as ScrollBehavior }); });
     ro.observe(t);
     return () => ro.disconnect();
   }, [idx]);
@@ -350,7 +356,7 @@ export function AdStage({ posters, videos }: { posters: Poster[]; videos: ReelIt
   return (
     <section ref={box} id="kv-tutorial" className="kv-stage" aria-roledescription="carrossel" aria-label="Publicidade"
       onPointerEnter={(e) => { if (e.pointerType === 'mouse') setHold(true); }} onPointerLeave={(e) => { if (e.pointerType === 'mouse') setHold(false); }}
-      onFocus={() => setHold(true)} onBlur={() => setHold(false)}>
+      onFocus={(e) => { if ((e.target as HTMLElement).matches?.(':focus-visible')) setHold(true); }} onBlur={() => setHold(false)}>
       {n > 1 ? (
         <>
           <button type="button" className="kv-arrow l" onClick={() => go((pending.current ?? idx) - 1)} aria-label="Anúncio anterior"><I d={P.back} size={20} /></button>
@@ -377,9 +383,9 @@ export function AdStage({ posters, videos }: { posters: Poster[]; videos: ReelIt
       {n > 1 ? (
         <div className="kv-stage-bars" role="group" aria-label="Escolher anúncio">
           {slides.map((s, k) => (
-            <button key={s.key} type="button" aria-current={k === idx ? 'true' : undefined} className={s.kind === 'video' ? 'is-video' : undefined}
+            <button key={s.key} type="button" aria-current={k === mark ? 'true' : undefined} className={s.kind === 'video' ? 'is-video' : undefined}
               aria-label={`Anúncio ${k + 1} de ${n}${s.kind === 'video' ? ' (vídeo)' : ''}`} onClick={() => go(k)}>
-              <b style={{ transform: `scaleX(${k < idx ? 1 : k === idx ? prog : 0})` }} />
+              <b style={{ transform: `scaleX(${k < mark ? 1 : k === mark && mark === idx ? prog : 0})` }} />
             </button>
           ))}
         </div>
