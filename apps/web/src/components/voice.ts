@@ -189,9 +189,12 @@ function browserSpeak(text: string): Promise<void> {
     u.voice = vs.find((v) => /^pt-(PT|AO)/i.test(v.lang)) ?? vs.find((v) => /^pt/i.test(v.lang)) ?? null;
     u.lang = u.voice?.lang ?? 'pt-PT';
     u.rate = 1.02;
-    const done = () => resolve();
+    let over = false;
+    const done = () => { if (over) return; over = true; window.clearTimeout(guard); resolve(); };
     u.onend = done; u.onerror = done;
-    window.setTimeout(done, Math.min(60_000, 4000 + text.length * 90)); // nunca fica preso
+    // Nunca fica preso: ao fim do tempo máximo CALA a voz (senão continuava a falar enquanto a app
+    // já ouve — eco e falsas interrupções).
+    const guard = window.setTimeout(() => { try { ss.cancel(); } catch { /* */ } done(); }, Math.min(60_000, 4000 + text.length * 90));
     ss.speak(u);
   });
 }
