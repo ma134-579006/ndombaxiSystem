@@ -100,7 +100,7 @@ export function useNavigation(dest: LatLng | null) {
     watch.current = navigator.geolocation.watchPosition(
       (pos) => {
         const here = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        setS((p) => ({ ...p, start: here, heading: pos.coords.heading != null && !Number.isNaN(pos.coords.heading) && (pos.coords.speed ?? 0) > 1 ? pos.coords.heading : p.heading }));
+        setS((p) => ({ ...p, start: here, error: null, heading: pos.coords.heading != null && !Number.isNaN(pos.coords.heading) && (pos.coords.speed ?? 0) > 1 ? pos.coords.heading : p.heading }));
         if (!lastRouted.current || distanceM(lastRouted.current, here) > 60) void route(here);
       },
       (e) => {
@@ -117,7 +117,7 @@ export function useNavigation(dest: LatLng | null) {
     bestPosition({ target: 50, maxWaitMs: 12000 }).then((f) => {
       if (watch.current == null || watch.current !== mine) return;
       const here = { lat: f.lat, lng: f.lng };
-      setS((p) => (p.start ? p : { ...p, start: here }));
+      setS((p) => (p.start ? p : { ...p, start: here, error: null }));
       if (!lastRouted.current) void route(here);
     }, (e) => {
       if (watch.current == null || watch.current !== mine) return;
@@ -125,6 +125,9 @@ export function useNavigation(dest: LatLng | null) {
       if (k === 'denied' || k === 'unsupported') {
         navigator.geolocation.clearWatch(watch.current); watch.current = null;
         setS((p) => ({ ...p, active: false, error: geoErrorMessage(k === 'denied' ? 1 : 2) }));
+      } else {
+        // Nem rede nem GPS responderam: diz o que fazer (o watch continua e apanha o GPS se chegar).
+        setS((p) => (p.start ? p : { ...p, error: geoErrorMessage(3) }));
       }
     });
   }, [route]);
