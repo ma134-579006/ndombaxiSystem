@@ -44,3 +44,14 @@ describe('pushEndpointOk', () => {
     expect(pushEndpointOk('http://fcm.googleapis.com/x')).toBe(false);
   });
 });
+
+import { samePhone } from './notify-fanout.service';
+describe('samePhone (a mensagem não volta a quem a escreveu)', () => {
+  it('reconhece o mesmo número com e sem indicativo', () => {
+    expect(samePhone('931569224', '+244 931 569 224')).toBe(true);
+    expect(samePhone('244931569224', '00244931569224')).toBe(true);
+    expect(samePhone('931569224', '929705093')).toBe(false);
+    expect(samePhone(null, '931569224')).toBe(false);
+    expect(samePhone(null, null)).toBe(false);
+  });
+});

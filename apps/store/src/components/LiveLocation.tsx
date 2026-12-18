@@ -1,29 +1,36 @@
 import { useEffect, useRef } from 'react';
 import { api } from '../api/client';
-import { watchHighAccuracy } from '../store/geo';
+import { watchHighAccuracy, worthSending, type GeoFix } from '../store/geo';
 
 /**
  * Transmite a localização GPS do cliente em TEMPO REAL para a loja, enquanto a
  * encomenda está ativa (página de confirmação/seguimento). Não desenha nada.
- * Envia no máximo a cada 4s (ou quando a posição muda significativamente).
+ * Envia leituras melhores e deslocações reais; parado, repete o melhor ponto a cada
+ * minuto (sinal de vida: a loja vê «atualizado agora» e não um cliente desligado).
  */
+const HEARTBEAT_MS = 60_000;
 export function LiveLocation({ code, orderId, token }: { code: string; orderId: string; token?: string }) {
-  const lastSent = useRef(0);
-  const lastPos = useRef<{ lat: number; lng: number } | null>(null);
+  const last = useRef<{ f: GeoFix; at: number } | null>(null);
 
   useEffect(() => {
     if (!code || !orderId || !token) return;
+    let beatAt = 0; // último envio (inclui o sinal de vida); `last.at` é a última leitura NOVA
+    const send = (f: GeoFix, beat = false) => {
+      if (!beat) last.current = { f, at: Date.now() };
+      beatAt = Date.now();
+      void api.updateLocation(code, orderId, token, { lat: f.lat, lng: f.lng, accuracy: f.accuracy }).catch(() => undefined);
+    };
     const stop = watchHighAccuracy((fix) => {
-      const now = Date.now();
-      const moved = !lastPos.current
-        || Math.abs(lastPos.current.lat - fix.lat) > 0.00002
-        || Math.abs(lastPos.current.lng - fix.lng) > 0.00002;
-      if (now - lastSent.current < 4000 && !moved) return;
-      lastSent.current = now;
-      lastPos.current = { lat: fix.lat, lng: fix.lng };
-      void api.updateLocation(code, orderId, token, { lat: fix.lat, lng: fix.lng, accuracy: fix.accuracy }).catch(() => undefined);
+      // Só leituras melhores ou deslocações reais (nunca piora o ponto que a loja vê).
+      const prev = last.current;
+      if (worthSending(prev?.f ?? null, fix, prev ? Date.now() - prev.at : 0)) send(fix);
     });
-    return stop;
+    // Sinal de vida: o mesmo ponto (mesma precisão → o servidor aceita e atualiza a hora).
+    const beat = window.setInterval(() => {
+      const prev = last.current;
+      if (prev && !document.hidden && Date.now() - beatAt >= HEARTBEAT_MS) send(prev.f, true);
+    }, 15_000);
+    return () => { stop(); window.clearInterval(beat); };
   }, [code, orderId, token]);
 
   return null;

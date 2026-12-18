@@ -1143,6 +1143,9 @@
 .kw-gps small { font-size: 12.5px; }
 .kw-gps.ok { background: #eafaf1; border-color: #bfe9d0; color: #116b3a; }
 .kw-gps.ok > span { color: var(--kw-green); }
+.kw-gps.weak { background: #fff7e6; border-color: #ffe2a8; color: #7a5200; }
+.kw-gps > .kw-btn { flex: none; }
+.kw-gps { flex-wrap: wrap; }
 .kw-gps.bad { background: #fff0ed; border-color: #ffc9bd; color: #9a2600; }
 .kw-gps .kw-btn { flex: none; }
 .kw-spin { width: 22px; height: 22px; border-radius: 50%; border: 3px solid rgba(0,0,0,.12); border-top-color: currentColor; animation: kw-rot .8s linear infinite; flex: none; }

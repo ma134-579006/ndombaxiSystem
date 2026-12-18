@@ -44,6 +44,8 @@ export interface FanoutMessage {
   reply?: WaReplyTarget | null;
   /** Notificação do telemóvel/computador: «mensagem» (chat) ou «notificação» (o resto). */
   push?: 'message' | 'notification';
+  /** Telefone de quem escreveu: nunca recebe de volta a própria mensagem (equipa que também é cliente/associado). */
+  exceptPhone?: string | null;
 }
 /** Para onde volta uma resposta dada no WhatsApp (ver `onReply`). */
 export interface WaReplyTarget { kind: string; schema: string | null; target: string }
@@ -108,6 +110,12 @@ export function waText(empresa: string, msg: string, link: string, replyable = f
   const body = msg.trim().replace(/\n{3,}/g, '\n\n');
   return [head, '━━━━━━━━━━━━', `*${body.split('\n')[0]}*${body.includes('\n') ? `\n${body.split('\n').slice(1).join('\n')}` : ''}`,
     link ? `\n▸ Ver no painel:\n${link}` : '', (replyable ? '\n_Pode responder aqui mesmo: a resposta chega à conversa._' : '\n_Mensagem automática do LPS Vendas — abra o link para responder._')].filter(Boolean).join('\n');
+}
+
+/** O mesmo número (com ou sem indicativo)? */
+export function samePhone(a: string | null | undefined, b: string | null | undefined): boolean {
+  const x = waNumber(a); const y = waNumber(b);
+  return !!x && x === y;
 }
 
 /** Número angolano/internacional → formato da Meta (só dígitos, com indicativo). */
@@ -340,7 +348,7 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Conversa com a equipa (supervisor para cima, por omissão) — cada um pode responder no WhatsApp. */
-  async converseToRole(schema: string, minRole: Role, text: string, path: string, reply: Omit<WaReplyTarget, 'schema'>, kind: 'message' | 'notification' = 'message'): Promise<void> {
+  async converseToRole(schema: string, minRole: Role, text: string, path: string, reply: Omit<WaReplyTarget, 'schema'>, kind: 'message' | 'notification' = 'message', exceptPhone: string | null = null): Promise<void> {
     assertValidSchemaName(schema);
     const roles = (Object.keys(ROLE_LEVEL) as Role[]).filter((r) => ROLE_LEVEL[r] <= ROLE_LEVEL[minRole] && r !== Role.SUPER_ADMIN);
     const rs = await this.recipients(schema, Prisma.sql`role IN (${Prisma.join(roles)})`).catch(() => [] as Recipient[]);
@@ -355,18 +363,19 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
     if (wa) { this.bump(hk); this.bump(hc); }
     for (const r of rs) {
       this.pushTo({ audience: 'staff', schema, userId: r.id }, kind, link);
+      if (exceptPhone && samePhone(r.phone, exceptPhone)) continue; // sem cópia no WhatsApp para quem escreveu
       // Só as mensagens dos clientes aceitam resposta sem citar; os avisos exigem citação.
       if (wa && r.phone && r.notify_whatsapp) await this.converse(r.phone, empresa, text, link, { ...reply, schema, userId: r.id, uncited: kind === 'message' }).catch(() => false);
     }
   }
 
   /** Super Admin (números de Integrações → WhatsApp): conversa com resposta. */
-  async converseToAdmins(text: string, link: string, reply: WaReplyTarget): Promise<void> {
+  async converseToAdmins(text: string, link: string, reply: WaReplyTarget, exceptPhone: string | null = null): Promise<void> {
     this.pushTo({ audience: 'platform', userId: 'super' }, 'message', link);
     const hk = `conv|platform|${reply.kind}|${reply.target}`;
     if (this.overLimit(hk, 8) || this.overLimit('conv|platform', 120)) return;
     this.bump(hk); this.bump('conv|platform');
-    for (const n of await this.waAdminNumbers()) await this.converse(n, 'LPS Kwanza', text, link, reply).catch(() => false);
+    for (const n of await this.waAdminNumbers()) if (!samePhone(n, exceptPhone)) await this.converse(n, 'LPS Kwanza', text, link, reply).catch(() => false);
   }
 
   /**
@@ -545,6 +554,15 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
     }
     if (id) this.bump(hk);
     return id;
+  }
+
+  /** Telefone de um utilizador da empresa (para não lhe devolver a própria mensagem). */
+  async userPhone(schema: string, userId: string | null | undefined): Promise<string | null> {
+    if (!userId) return null;
+    assertValidSchemaName(schema);
+    const r = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ phone: string | null }[]>(Prisma.sql`
+      SELECT phone FROM users WHERE id = ${userId}::uuid`)).catch(() => []);
+    return r[0]?.phone ?? null;
   }
 
   /**
@@ -848,7 +866,10 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
     const image = await this.companyLogo(schema).catch(() => LPS_LOGO);
     for (const r of rs) {
       this.pushTo({ audience: 'staff', schema, userId: r.id }, m.push ?? 'notification', link);
-      await this.deliverOne(r, empresa, m, link, 'Abrir no painel', { waToken, phoneId, t, image }, schema);
+      // Quem escreveu (o mesmo número noutra conta) não recebe a cópia no WhatsApp; o e-mail e a
+      // notificação dentro da aplicação continuam.
+      const echo = !!m.exceptPhone && samePhone(r.phone, m.exceptPhone);
+      await this.deliverOne(r, empresa, m, link, 'Abrir no painel', { waToken, phoneId, t, image }, schema, echo);
     }
   }
 
@@ -858,14 +879,16 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
    */
   async toContact(c: { id: string; name: string; email: string | null; phone: string | null }, empresa: string, m: FanoutMessage & { link: string; cta?: string }): Promise<void> {
     this.pushTo({ audience: 'associate', userId: c.id }, m.push ?? 'notification', m.link);
+    // O mesmo número de quem escreveu: sem cópia no WhatsApp (o e-mail continua).
+    const echo = !!m.exceptPhone && samePhone(c.phone, m.exceptPhone);
     const wa = await this.integrations.getActive('WHATSAPP').catch(() => null);
     await this.deliverOne({ ...c, notify_email: true, notify_whatsapp: true }, empresa, m, m.link, m.cta ?? 'Abrir', {
       waToken: wa?.secret ?? null, phoneId: String(wa?.settings?.phoneNumberId ?? '').trim(),
       t: this.tpl(wa), image: LPS_LOGO,
-    }).catch((e) => this.log.warn(`notificação: ${(e as Error).message}`));
+    }, null, echo).catch((e) => this.log.warn(`notificação: ${(e as Error).message}`));
   }
 
-  private async deliverOne(r: Recipient, empresa: string, m: FanoutMessage, link: string, cta: string, w: { waToken: string | null; phoneId: string; t: WaTpl; image?: string }, schema: string | null = null): Promise<void> {
+  private async deliverOne(r: Recipient, empresa: string, m: FanoutMessage, link: string, cta: string, w: { waToken: string | null; phoneId: string; t: WaTpl; image?: string }, schema: string | null = null, noWa = false): Promise<void> {
     const { waToken, phoneId, t, image } = w;
     const body = (m.body ?? '').trim();
     {
@@ -880,7 +903,7 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
       }
       const to = waNumber(r.phone);
       const wk = `${r.id}|wa|${m.dedupeKey ?? `${m.title}|${body}`}`;
-      if (r.notify_whatsapp && to && waToken && phoneId && this.allow(wk)) {
+      if (!noWa && r.notify_whatsapp && to && waToken && phoneId && this.allow(wk)) {
         // WhatsApp (Meta): só o título e o link — os detalhes (clientes, valores) ficam no painel.
         // Com detalhes ricos (encomendas), segue também o resumo dos produtos e o total.
         // Conversa que se pode responder: leva o texto e a indicação para responder ali mesmo.

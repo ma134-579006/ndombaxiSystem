@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { NotifyFanoutService } from '../common/notify/notify-fanout.service';
+import { NotifyFanoutService, samePhone } from '../common/notify/notify-fanout.service';
 import { Role } from '../rbac/roles.enum';
 import { ShopAiService } from './shop-ai.service';
 
@@ -62,17 +62,25 @@ export class CustomerChatService implements OnModuleInit {
 
   /** Mensagem do cliente: a IA responde (se puder) e a equipa é avisada — com destaque se a IA não soube. */
   private async afterCustomer(schema: string, m: CustomerMsgRow, viaWhatsapp: boolean): Promise<void> {
-    void this.toStaff(schema, m).catch((e) => this.log.warn(`aviso à equipa: ${(e as Error).message}`));
+    void this.toStaff(schema, m, false, viaWhatsapp).catch((e) => this.log.warn(`aviso à equipa: ${(e as Error).message}`));
     const needHuman = await this.aiReply(schema, m, viaWhatsapp).catch((e) => { this.log.warn(`IA: ${(e as Error).message}`); return false; });
-    if (needHuman) await this.toStaff(schema, m, true).catch(() => undefined);
+    if (needHuman) await this.toStaff(schema, m, true, viaWhatsapp).catch(() => undefined);
   }
 
-  private async toStaff(schema: string, m: CustomerMsgRow, needHuman = false): Promise<void> {
+  private async toStaff(schema: string, m: CustomerMsgRow, needHuman = false, viaWhatsapp = false): Promise<void> {
+    // O cliente que também é da equipa (mesmo número) não recebe a própria mensagem — só quando
+    // escreveu desse WhatsApp (número provado pela Meta); senão ninguém da equipa fica de fora.
+    const own = viaWhatsapp ? await this.customerPhone(schema, m.customer_id) : null;
     if (needHuman) {
-      await this.fanout.converseToRole(schema, Role.SHIFT_SUPERVISOR, `⚠ O cliente ${m.sender_name} precisa de uma pessoa da equipa`, '', { kind: 'CCHAT', target: m.customer_id }, 'notification');
+      await this.fanout.converseToRole(schema, Role.SHIFT_SUPERVISOR, `⚠ O cliente ${m.sender_name} precisa de uma pessoa da equipa`, '', { kind: 'CCHAT', target: m.customer_id }, 'notification', own);
       return;
     }
-    await this.fanout.converseToRole(schema, Role.SHIFT_SUPERVISOR, `Mensagem do cliente ${m.sender_name}\n\n«${m.body.slice(0, 1200)}»`, '', { kind: 'CCHAT', target: m.customer_id });
+    await this.fanout.converseToRole(schema, Role.SHIFT_SUPERVISOR, `Mensagem do cliente ${m.sender_name}\n\n«${m.body.slice(0, 1200)}»`, '', { kind: 'CCHAT', target: m.customer_id }, 'message', own);
+  }
+
+  private async customerPhone(schema: string, customerId: string): Promise<string | null> {
+    const c = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ phone: string | null }[]>(Prisma.sql`SELECT phone FROM customers WHERE id = ${customerId}::uuid`)).catch(() => []);
+    return c[0]?.phone ?? null;
   }
 
   /**
@@ -105,6 +113,8 @@ export class CustomerChatService implements OnModuleInit {
   private async toCustomer(schema: string, m: CustomerMsgRow): Promise<void> {
     const c = (await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ phone: string | null }[]>(Prisma.sql`SELECT phone FROM customers WHERE id = ${m.customer_id}::uuid`)))[0];
     if (!c?.phone) return;
+    // Quem escreveu (equipa) não recebe a própria mensagem se também for este cliente.
+    if (m.sender_id && samePhone(c.phone, await this.fanout.userPhone(schema, m.sender_id))) return;
     const co = await this.prisma.company.findFirst({ where: { schemaName: schema }, select: { name: true, code: true } });
     await this.fanout.converse(c.phone, co?.name ?? 'Loja', `Mensagem de ${co?.name ?? 'a loja'} (${m.sender_name})\n\n${m.body.slice(0, 1500)}`,
       `${STORE_URL}/${encodeURIComponent(co?.code ?? '')}`, { kind: 'CCHAT_C', schema, target: m.customer_id });

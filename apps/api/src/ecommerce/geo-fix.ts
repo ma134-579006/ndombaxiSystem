@@ -1,0 +1,32 @@
+/**
+ * Decide se uma nova posição do cliente substitui a guardada.
+ * - Mais precisa ou igual → substitui sempre.
+ * - Pior, mas a guardada já é antiga (o cliente pode ter-se deslocado) → substitui se for razoável.
+ * - Muito imprecisa (> 2 km, típica de antenas/IP) → só se não houver nada melhor há 10 min.
+ * - Deslocação real: uma leitura boa (≤ 150 m) longe do ponto guardado — mais longe do que as
+ *   duas margens de erro somadas — substitui logo (o cliente está a andar).
+ */
+export type GeoPoint = { lat: number; lng: number };
+
+/** Distância em metros entre dois pontos (haversine). */
+export function metersBetween(a: GeoPoint, b: GeoPoint): number {
+  const r = (d: number) => (d * Math.PI) / 180;
+  const dLat = r(b.lat - a.lat); const dLng = r(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * 6_371_000 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+export function keepNewFix(
+  newAcc: number | undefined | null, oldAcc: number | null, oldAt: Date | null, now = Date.now(),
+  newPos?: GeoPoint | null, oldPos?: GeoPoint | null,
+): boolean {
+  // Sem precisão indicada (clientes antigos): conta como uma leitura razoável, não como antena.
+  const n = Number.isFinite(newAcc as number) ? (newAcc as number) : 150;
+  if (oldAcc == null || !oldAt) return true;
+  if (n <= oldAcc) return true;
+  if (n <= 150 && newPos && oldPos && metersBetween(newPos, oldPos) > n + oldAcc) return true;
+  const age = now - oldAt.getTime();
+  if (n > 2000) return age > 10 * 60_000;
+  if (age > 2 * 60_000) return n <= Math.max(150, oldAcc * 4);
+  return age > 10 * 60_000;
+}

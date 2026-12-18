@@ -257,7 +257,10 @@ export class KwanzaAdminController {
   @Get('chats/:associateId') @Roles(Role.SHIFT_SUPERVISOR) @ApiOperation({ summary: 'Conversa com um associado' })
   async chat(@Param('associateId') id: string) { return this.k.companyThread((await this.tenant()).companyId, id); }
   @Post('chats/:associateId') @Roles(Role.SHIFT_SUPERVISOR) @ApiOperation({ summary: 'Responde a um associado' })
-  async send(@Param('associateId') id: string, @Body() d: MsgAdminDto) { return this.k.companySend((await this.tenant()).companyId, id, 'Empresa', d.body); }
+  async send(@Param('associateId') id: string, @Body() d: MsgAdminDto, @CurrentUser() u: JwtPayload) {
+    const t = await this.tenant();
+    return this.k.companySend(t.companyId, id, 'Empresa', d.body, await this.k.staffPhone(t.schema, u?.sub));
+  }
   @Get('withdrawals') @Roles(Role.STORE_MANAGER) @ApiOperation({ summary: 'Pedidos de saque dos associados' })
   async withdrawals() { return this.k.companyWithdrawals((await this.tenant()).companyId); }
   @Post('withdrawals/:id/pay') @Roles(Role.STORE_MANAGER) @ApiOperation({ summary: 'Marca o saque como pago (com comprovativo)' })
