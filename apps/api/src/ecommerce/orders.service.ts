@@ -527,11 +527,13 @@ export class OrdersService {
       // Nunca troca um ponto bom por um pior (ex.: GPS preciso → posição aproximada por antena).
       const o = rows[0];
       const oldPos = o.geo_lat != null && o.geo_lng != null ? { lat: Number(o.geo_lat), lng: Number(o.geo_lng) } : null;
-      if (!keepNewFix(input.accuracy, o.geo_accuracy == null ? null : Number(o.geo_accuracy), o.geo_updated_at, Date.now(), { lat: input.lat, lng: input.lng }, oldPos)) return;
+      // Precisão vinda do cliente: nunca abaixo de 3 m (um «0» não pode prender o ponto).
+      const acc = Number.isFinite(input.accuracy) ? Math.max(3, input.accuracy as number) : 150;
+      if (!keepNewFix(acc, o.geo_accuracy == null ? null : Number(o.geo_accuracy), o.geo_updated_at, Date.now(), { lat: input.lat, lng: input.lng }, oldPos)) return;
       await tx.$executeRaw(
         Prisma.sql`UPDATE web_orders
                    SET geo_lat = ${input.lat}, geo_lng = ${input.lng},
-                       geo_accuracy = ${Number.isFinite(input.accuracy) ? input.accuracy : 150},
+                       geo_accuracy = ${acc},
                        geo_consent = TRUE, geo_updated_at = now(), updated_at = now()
                    WHERE id = ${orderId}::uuid`,
       );
