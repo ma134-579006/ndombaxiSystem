@@ -3,7 +3,8 @@ import { AiConfigService } from './ai-config.service';
 /** Troca automática quando a quota acaba: outro modelo na mesma chave (Gemini). */
 describe('AiConfigService — reserva de modelo quando a quota acaba', () => {
   const svc = Object.create(AiConfigService.prototype) as AiConfigService;
-  (svc as unknown as { modelOverride: Map<string, unknown>; logger: { warn(): void } }).modelOverride = new Map();
+  const overrides = () => (svc as unknown as { modelOverride: Map<string, unknown> }).modelOverride;
+  beforeEach(() => { (svc as unknown as { modelOverride: Map<string, unknown> }).modelOverride = new Map(); });
   (svc as unknown as { logger: { warn(): void } }).logger = { warn: () => undefined };
   const gemini = { id: 'g1', name: 'Gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-3.5-flash' } as never;
   const groq = { id: 'q1', name: 'Groq', baseUrl: 'https://api.groq.com/openai/v1', model: 'llama' } as never;
@@ -23,7 +24,7 @@ describe('AiConfigService — reserva de modelo quando a quota acaba', () => {
     expect(used).toEqual(['gemini-3.5-flash', 'gemini-3.5-flash-lite']);
   });
   it('reserva também esgotada → volta primeiro ao modelo configurado', async () => {
-    // após o teste anterior, g1 está na reserva gemini-3.5-flash-lite
+    overrides().set('g1', { model: 'gemini-3.5-flash-lite', until: Date.now() + 60_000, orig: 'gemini-3.5-flash' });
     const used: string[] = [];
     const reserve = { ...(gemini as object), model: 'gemini-3.5-flash-lite' } as never;
     const r = await svc.withModelFallback(reserve, 'k', async (p) => {
@@ -33,7 +34,7 @@ describe('AiConfigService — reserva de modelo quando a quota acaba', () => {
     });
     expect(r).toBe('ok');
     expect(used).toEqual(['gemini-3.5-flash-lite', 'gemini-3.5-flash']);
-    expect((svc as unknown as { modelOverride: Map<string, unknown> }).modelOverride.has('g1')).toBe(false);
+    expect(overrides().has('g1')).toBe(false);
   });
   it('erro que não é de quota → não troca de modelo', async () => {
     await expect(svc.withModelFallback(gemini, 'k', async () => { throw new Error('Provedor de IA respondeu 401: chave'); })).rejects.toThrow('401');

@@ -46,6 +46,12 @@ function download(blob: Blob, name: string, popup: Window | null): void {
 }
 
 /** Devolve `null` se correu bem; senão a mensagem a mostrar. */
+/** O utilizador fechou a folha de partilha (Web Share: AbortError; Capacitor: «Share canceled»). */
+function isCancel(e: unknown): boolean {
+  const x = e as { name?: string; message?: string } | null;
+  return x?.name === 'AbortError' || /cancel/i.test(x?.message ?? '');
+}
+
 export async function saveAiFile(f: SavableFile): Promise<string | null> {
   const name = safeName(f.name);
   let popup: Window | null = null;
@@ -67,14 +73,14 @@ export async function saveAiFile(f: SavableFile): Promise<string | null> {
       const file = new File([blob], name, { type: blob.type });
       if (!navigator.canShare || navigator.canShare({ files: [file] })) {
         try { await navigator.share({ files: [file], title: name }); popup?.close(); return null; }
-        catch (e) { if ((e as Error)?.name === 'AbortError') { popup?.close(); return null; } /* sem partilha: descarrega */ }
+        catch (e) { if (isCancel(e)) { popup?.close(); return null; } /* sem partilha: descarrega */ }
       }
     }
     download(blob, name, popup);
     return null;
   } catch (e) {
     try { popup?.close(); } catch { /* já fechado */ }
-    if ((e as Error)?.name === 'AbortError') return null;
+    if (isCancel(e)) return null;
     return 'Não foi possível guardar o ficheiro. Tente de novo.';
   }
 }
