@@ -20,6 +20,13 @@ describe('spokenText (o que a voz lê)', () => {
     expect(t).not.toMatch(/\b2\. Feche|3\) Imprima/);
     expect(t).toContain('1.5 kg');
   });
+  it('não estraga «>» nem «_» no meio do texto', () => {
+    const t = spokenText('> Nota\nStock > 5 unidades no armazem_central e _promoção_ ativa.');
+    expect(t).toContain('Stock > 5');
+    expect(t).toContain('armazem_central');
+    expect(t).toContain('promoção ativa');
+    expect(t.startsWith('Nota')).toBe(true);
+  });
   it('texto vazio continua vazio', () => {
     expect(spokenText('   ')).toBe('');
   });

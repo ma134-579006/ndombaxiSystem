@@ -428,18 +428,18 @@ function CallOverlay({ onClose }: { onClose(): void }) {
       engineRef.current?.setPaused(true);
       setHearing(false); setStatus('thinking'); setErr(null);
       try {
-        // Nunca fica preso em «A pensar…»: 40 s no máximo.
-        let guard = 0;
-        const r = await Promise.race([
-          api.assistant.voiceTurn(audio.base64, audio.mimeType),
-          new Promise<never>((_, rej) => { guard = window.setTimeout(() => rej(new Error('timeout')), 40_000); }),
-        ]).finally(() => window.clearTimeout(guard));
+        // Nunca pede «repita» com o pedido ainda a correr (a IA podia fazer a ação duas vezes):
+        // passados 20 s avisa que está a demorar e continua à espera da resposta, que é dita
+        // quando chegar. Só um erro real do pedido volta a ouvir.
+        const slow = window.setTimeout(() => { if (alive && my === turn) setErr('A resposta está a demorar…'); }, 20_000);
+        const r = await api.assistant.voiceTurn(audio.base64, audio.mimeType).finally(() => window.clearTimeout(slow));
         if (!alive || my !== turn) return;
+        setErr(null);
         setTranscript((p) => (r.userText ? [...p, { who: 'you' as const, text: r.userText }, { who: 'ai' as const, text: r.reply }] : [...p, { who: 'ai' as const, text: r.reply }]));
         await say({ base64: r.audioBase64, mimeType: r.mimeType }, r.reply, my);
       } catch (e) {
         if (!alive || my !== turn) return;
-        setErr((e as Error)?.message === 'timeout' ? 'A resposta demorou demasiado. Pode repetir?' : voiceError(e));
+        setErr(voiceError(e));
         listen();
       }
     };

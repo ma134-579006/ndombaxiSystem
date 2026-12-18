@@ -24,7 +24,11 @@ export function spokenText(s: string, max = 420): string {
     // Só marcadores de lista («- », «1. », «2) », «3️⃣»): um número a abrir a frase («1500 Kz…») fica.
     .replace(/^\s*(?:[-*•▸➜→]|\d{1,2}[.)](?!\d)|\d\uFE0F?\u20E3)\s+/gmu, '')
     .replace(/[\p{Extended_Pictographic}\u{FE0F}\u{20E3}]/gu, '')
-    .replace(/[*_#>`~|]/g, '')
+    // Markdown sem estragar texto normal: «>» só como citação no início da linha, «_» só a
+    // envolver palavras (_assim_); «> 5» e nomes_com_traço ficam.
+    .replace(/^\s*>+\s?/gm, '')
+    .replace(/(^|[\s(])_([^_\s](?:[^_]*[^_\s])?)_(?=[\s.,;:!?)]|$)/gm, '$1$2')
+    .replace(/[*#`~|]/g, '')
     .replace(/\s*\n+\s*/g, '. ')
     .replace(/\.\s*\./g, '.')
     .replace(/\s{2,}/g, ' ')
