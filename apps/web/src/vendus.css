@@ -1415,7 +1415,7 @@ tr.kz-late td:first-child { box-shadow: inset 4px 0 0 #dc2626; }
   .admin.nav-rail:not(.menu-fixo) .sidebar.vds:not(:hover):not(:has(:focus-visible)) .vds-company { padding-left: 14px !important; }
 }
 @media (min-width: 901px) and (hover: hover) and (pointer: fine) {
-  .admin.nav-rail:has(.sidebar.vds:hover) .main, .admin.nav-rail:has(.sidebar.vds :focus-visible) .main { margin-left: 277px !important; }
+  html:not(.touch-ui) .admin.nav-rail:has(.sidebar.vds:hover) .main, html:not(.touch-ui) .admin.nav-rail:has(.sidebar.vds :focus-visible) .main { margin-left: 277px !important; }
 }
 @media (min-width: 901px) and (hover: none), (min-width: 901px) and (pointer: coarse) {
   .admin.nav-rail .sidebar.vds.open { width: 277px !important; }
@@ -2154,10 +2154,12 @@ html.touch-ui .admin.nav-rail .topbar::before { display: none !important; }
    Continua sem sobreposição: o menu nunca tapa a página. */
 @media (min-width: 901px) and (hover: hover) and (pointer: fine) {
   .admin.nav-rail:not(.menu-fixo) { overflow-x: clip; }
-  .admin.nav-rail:not(.menu-fixo) .main { transition: transform .25s cubic-bezier(.42,0,1,1), margin-left .25s cubic-bezier(.42,0,1,1) !important; }
+  html:not(.touch-ui) .admin.nav-rail:not(.menu-fixo) .main { transition: transform .25s cubic-bezier(.42,0,1,1), margin-left .25s cubic-bezier(.42,0,1,1) !important; }
   /* Só com o RATO (efémero). Com o foco do teclado mantém-se o empurrar normal,
      para nada da página ficar escondido enquanto se navega pelo menu. */
-  .admin.nav-rail:not(.menu-fixo):has(.sidebar.vds:hover):not(:has(.sidebar.vds :focus-visible)) .main { margin-left: 60px !important; transform: translateX(217px); }
+  /* Ecrãs táteis (html.touch-ui) usam a gaveta ☰: num toque o :hover fica PRESO na barra e a
+     página ficava empurrada e cortada depois de fechar o menu (tablets com caneta/2-em-1). */
+  html:not(.touch-ui) .admin.nav-rail:not(.menu-fixo):has(.sidebar.vds:hover):not(:has(.sidebar.vds :focus-visible)) .main { margin-left: 60px !important; transform: translateX(217px); }
 }
 @media (min-width: 901px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: reduce) {
   .admin.nav-rail:not(.menu-fixo) .main { transition: none !important; }
