@@ -1,4 +1,4 @@
-import { spokenText } from '../common/plain-text';
+import { conversational } from '../common/plain-text';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { AiConfigService } from './ai-config.service';
 import { AiProviderClient, type ChatTurn } from './ai-provider.client';
@@ -262,7 +262,7 @@ export class AssistantService {
     const result = await this.chat(turns, { ...ctx, channel: 'voice' });
     if (mem?.schema && mem?.userId) await this.memory.append(mem.schema, mem.userId, 'assistant', result.reply);
     // A voz lê só texto limpo e curto (sem Markdown, emojis nem endereços).
-    const spoken = spokenText(result.reply) || 'Desculpe, não consegui responder agora.';
+    const spoken = conversational(result.reply) || 'Desculpe, não consegui responder agora.';
     const audio = await this.speak(spoken);
     return { userText, reply: result.reply, spoken, audioBase64: audio.audioBase64, mimeType: audio.mimeType };
   }

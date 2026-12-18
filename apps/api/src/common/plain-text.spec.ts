@@ -1,4 +1,4 @@
-import { spokenText } from './plain-text';
+import { conversational, spokenText } from './plain-text';
 
 describe('spokenText (o que a voz lê)', () => {
   it('tira Markdown, emojis, listas e endereços', () => {
@@ -34,5 +34,23 @@ describe('spokenText (o que a voz lê)', () => {
   });
   it('texto vazio continua vazio', () => {
     expect(spokenText('   ')).toBe('');
+  });
+  describe('conversational (chamada de voz)', () => {
+    const now = new Date('2026-12-18T12:00:00Z');
+    it('resposta em formato de relatório soa como uma pessoa', () => {
+      const r = '**Conclusão:** Até hoje (18/12/2026) faturaste **≈ 846 mil Kz** no mês de dezembro.\n\n**Detalhe:** soma das faturas dos dias 1 a 16 de dezembro (dias 13, 17 e 18 ainda sem registo). Se quiseres o relatório completo (incluindo os dias restantes ou exportar para Excel/PDF), avisa‑me que gero‑o para ti.';
+      const t = conversational(r, 280, now);
+      expect(t).not.toMatch(/Conclus|Detalhe|\(|\)|≈|\d+\/\d+\/\d+|Kz/);
+      expect(t.startsWith('Até hoje faturaste cerca de 846 mil kwanzas')).toBe(true);
+      expect(t).toContain('. Soma das faturas');
+      expect(t.length).toBeLessThanOrEqual(280);
+    });
+    it('datas por extenso (com ano só se não for o atual)', () => {
+      expect(conversational('Venceu a 5/1/2027.', 280, now)).toBe('Venceu a 5 de janeiro de 2027.');
+      expect(conversational('Pago a 03/12/2026.', 280, now)).toBe('Pago a 3 de dezembro.');
+    });
+    it('Excel/PDF → Excel ou PDF; 15% → 15 por cento', () => {
+      expect(conversational('Exporto em Excel/PDF com 15% de desconto.', 280, now)).toBe('Exporto em Excel ou PDF com 15 por cento de desconto.');
+    });
   });
 });

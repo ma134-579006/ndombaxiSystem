@@ -138,7 +138,10 @@ export class AgentService {
 
     const persona = await this.cfg.getAssistantConfig();
     // Conhecimento do sistema (menus reais, filtrados pelo papel) + estilo das respostas (caminho com setas, passos).
-    const system = `${persona.persona ? persona.persona + '\n' : ''}${AGENT_RULES}\nEMPRESA: ${user.tenantSchema} · UTILIZADOR: ${user.name ?? user.email} (${user.role}). Data de hoje: ${new Date().toLocaleDateString('pt-PT')}.\n\n${knowledgeFor(user.role)}${opts?.voice ? '\n\nCANAL DE VOZ: a resposta vai ser FALADA — 1 a 3 frases curtas, sem Markdown, sem listas nem emojis, como numa conversa ao telefone.' : ''}`;
+    // Voz: a regra vem PRIMEIRO e repete-se no fim — sobrepõe-se a qualquer formato da persona
+    // (ex.: «Conclusão / Detalhe»), que numa chamada soa a relatório lido.
+    const VOICE = 'CANAL DE VOZ (prioridade máxima — ignora qualquer formato de resposta indicado a seguir, como «Conclusão»/«Detalhe», títulos ou listas): a resposta vai ser FALADA ao telefone. Responde em 1 a 2 frases curtas (no máximo 40 palavras), como uma pessoa, sem Markdown, listas, parênteses, emojis nem datas em números (diz «18 de dezembro»). Valores arredondados («cerca de 846 mil kwanzas»). Se for preciso mais detalhe, oferece-o numa pergunta curta.';
+    const system = `${opts?.voice ? VOICE + '\n\n' : ''}${persona.persona ? persona.persona + '\n' : ''}${AGENT_RULES}\nEMPRESA: ${user.tenantSchema} · UTILIZADOR: ${user.name ?? user.email} (${user.role}). Data de hoje: ${new Date().toLocaleDateString('pt-PT')}.\n\n${knowledgeFor(user.role)}${opts?.voice ? '\n\n' + VOICE : ''}`;
 
     // MEMÓRIA POR UTILIZADOR: guarda a nova pergunta e constrói o contexto a
     // partir do histórico GUARDADO (cortado ao orçamento de token), em vez de

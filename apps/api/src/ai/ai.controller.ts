@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Res } from '@nestjs/common';
+import { Body, Controller, Get, Logger, Post, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import type { JwtPayload } from '@nexus/types';
@@ -6,7 +6,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { AgentService } from './agent.service';
 import { AgentEvalService } from './agent-eval.service';
 import { Roles } from '../auth/decorators/roles.decorator';
-import { spokenText } from '../common/plain-text';
+import { conversational } from '../common/plain-text';
 import { Role } from '../rbac/roles.enum';
 import { AssistantService } from './assistant.service';
 import { AiMemoryService } from './ai-memory.service';
@@ -124,7 +124,9 @@ export class AiController {
     // Fora de uma empresa (Super Admin): conversa simples.
     if (!user?.tenantSchema) return this.assistant.voiceTurn(dto.audioBase64, dto.mimeType, { userRole: user?.role }, { schema: user?.tenantSchema, userId: user?.sub });
     // Na empresa: a voz usa o AGENTE (consulta dados e executa ações com as mesmas permissões e confirmações).
+    const t0 = Date.now();
     const { text: userText } = await this.assistant.transcribe(dto.audioBase64, dto.mimeType);
+    const t1 = Date.now();
     if (!userText?.trim()) {
       const a = await this.assistant.speak('Não consegui ouvir. Pode repetir?');
       return { userText: '', reply: 'Não consegui ouvir. Pode repetir?', audioBase64: a.audioBase64, mimeType: a.mimeType };
@@ -136,8 +138,11 @@ export class AiController {
       if (e.type === 'attachment' && e.navTo) navTo = e.navTo;
       if (e.type === 'error' && e.text) reply = e.text;
     }, { voice: true });
-    const spoken = spokenText(reply) || 'Desculpe, não consegui responder agora.';
+    const t2 = Date.now();
+    const spoken = conversational(reply) || 'Desculpe, não consegui responder agora.';
     const audio = await this.assistant.speak(spoken);
+    // Tempo de cada etapa (sem conteúdo): para ver onde a conversa por voz demora.
+    new Logger('Voz').log(`turno: stt ${t1 - t0} ms · agente ${t2 - t1} ms · tts ${Date.now() - t2} ms · ${spoken.length} car.`);
     return { userText, reply, spoken, audioBase64: audio.audioBase64, mimeType: audio.mimeType, navTo };
   }
 
