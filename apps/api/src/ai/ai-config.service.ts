@@ -179,7 +179,8 @@ export class AiConfigService {
   /** Erro de quota/limite (429, RESOURCE_EXHAUSTED…): vale a pena outro modelo ou outro provedor. */
   static isQuotaError(e: unknown): boolean {
     const m = e instanceof Error ? e.message : String(e ?? '');
-    return /respondeu (429|402)\b|\b429\b|resource.?exhausted|quota|free.?limit|rate.?limit/i.test(m);
+    // Só o código HTTP devolvido pelo provedor ou as mensagens claras de quota (não «429» solto).
+    return /respondeu (429|402)\b|resource.?exhausted|exceeded your current quota|quota (exceeded|esgotad)|free.?limit|rate.?limit(ed| exceeded| reached)/i.test(m);
   }
 
   /** Modelos Gemini de reserva (cada modelo tem a sua quota na mesma chave). */

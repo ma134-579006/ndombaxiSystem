@@ -45,6 +45,7 @@ function download(blob: Blob, name: string, popup: Window | null): void {
 /** Devolve `null` se correu bem; senão a mensagem a mostrar. */
 export async function saveAiFile(f: SavableFile): Promise<string | null> {
   const name = safeName(f.name);
+  let popup: Window | null = null;
   try {
     const cap = (window as unknown as CapWin).Capacitor;
     const P = cap?.Plugins;
@@ -54,7 +55,7 @@ export async function saveAiFile(f: SavableFile): Promise<string | null> {
       return null;
     }
     // Sem `download`: o separador abre JÁ, ainda no toque (senão o navegador bloqueia-o).
-    const popup = !('download' in HTMLAnchorElement.prototype) ? window.open('', '_blank') : null;
+    popup = !('download' in HTMLAnchorElement.prototype) ? window.open('', '_blank') : null;
     const blob = base64ToBlob(f.base64, f.mime);
     const coarse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
     if (coarse && typeof navigator.share === 'function' && typeof File !== 'undefined') {
@@ -67,6 +68,7 @@ export async function saveAiFile(f: SavableFile): Promise<string | null> {
     download(blob, name, popup);
     return null;
   } catch (e) {
+    try { popup?.close(); } catch { /* já fechado */ }
     if ((e as Error)?.name === 'AbortError') return null;
     return 'Não foi possível guardar o ficheiro. Tente de novo.';
   }

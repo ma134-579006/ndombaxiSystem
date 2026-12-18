@@ -270,6 +270,7 @@ export class AssistantService {
   private async geminiTranscribe(key: string, chatModel: string | null, audioBase64: string, mimeType?: string) {
     const mt = (mimeType ?? 'audio/webm').split(';')[0];
     let last: Error | null = null;
+    let answered = false; // algum modelo respondeu (mesmo sem texto): áudio sem fala
     const sttModels = (await this.geminiModels(key, /^gemini-[\d.]+-flash(-lite)?$/i, [chatModel ?? '', 'gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-2.5-flash'].filter(Boolean))).slice(0, 4);
     for (const model of sttModels.length ? sttModels : ['gemini-3.5-flash-lite', 'gemini-2.5-flash']) {
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
@@ -286,9 +287,10 @@ export class AssistantService {
       if (!res.ok) { last = this.httpErr(`STT Gemini ${model}`, res.status, await res.text().catch(() => '')); continue; }
       const json = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
       const text = json.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join(' ').trim() ?? '';
-      // Áudio sem fala: texto vazio é uma resposta válida (não troca de provedor).
-      return { text };
+      if (text) return { text };
+      answered = true; // sem texto: tenta o modelo seguinte antes de dizer «não consegui ouvir»
     }
+    if (answered) return { text: '' };
     throw last ?? new Error('STT Gemini falhou');
   }
 
