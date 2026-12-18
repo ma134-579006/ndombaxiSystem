@@ -65,10 +65,10 @@ export function PhoneRequired({ enabled = true, onLogout }: { enabled?: boolean;
       if (!lock && !d.open) d.showModal();
     };
     sync();
-    // Reage logo que o ecrã de bloqueio aparece ou sai (sem esperar por um temporizador).
-    const mo = new MutationObserver(sync);
-    mo.observe(document.body, { childList: true, subtree: true });
-    return () => mo.disconnect();
+    // Reage logo que o ecrã de bloqueio aparece ou sai (evento do IdleLock).
+    const on = () => window.setTimeout(sync, 0);
+    window.addEventListener('lps:lock-change', on);
+    return () => window.removeEventListener('lps:lock-change', on);
   }, [info]);
   useEffect(() => {
     if (wait <= 0) return;
@@ -84,7 +84,6 @@ export function PhoneRequired({ enabled = true, onLogout }: { enabled?: boolean;
   const send = async (via: Chan = chan) => {
     setErr(null);
     if (!typed) { setErr('Escreva um telemóvel de 9 dígitos (ex.: 923 456 789).'); return; }
-    if (changing && !secret) { setErr('Confirme com o seu PIN da caixa.'); return; }
     setBusy(true);
     try {
       if (noCode) {
@@ -144,8 +143,8 @@ export function PhoneRequired({ enabled = true, onLogout }: { enabled?: boolean;
             onChange={(e) => setPhone(e.target.value)} required />
           {changing ? (
             <>
-              <label htmlFor="phone-req-p">PIN da caixa</label>
-              <input id="phone-req-p" type="password" inputMode="numeric" maxLength={8} autoComplete="off" value={secret}
+              <label htmlFor="phone-req-p">PIN da caixa ou senha</label>
+              <input id="phone-req-p" type="password" autoComplete="off" value={secret}
                 onChange={(e) => setSecret(e.target.value)} />
             </>
           ) : null}

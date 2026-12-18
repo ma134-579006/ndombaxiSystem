@@ -68,10 +68,10 @@ export function PhoneNudge({ enabled = true, onLogout }: { enabled?: boolean; on
       if (!lock && !d.open) d.showModal();
     };
     sync();
-    // Reage logo que o ecrã de bloqueio aparece ou sai (sem esperar por um temporizador).
-    const mo = new MutationObserver(sync);
-    mo.observe(document.body, { childList: true, subtree: true });
-    return () => mo.disconnect();
+    // Reage logo que o ecrã de bloqueio aparece ou sai (evento do IdleLock).
+    const on = () => window.setTimeout(sync, 0);
+    window.addEventListener('lps:lock-change', on);
+    return () => window.removeEventListener('lps:lock-change', on);
   }, [info]);
   useEffect(() => {
     if (wait <= 0) return;
@@ -87,7 +87,6 @@ export function PhoneNudge({ enabled = true, onLogout }: { enabled?: boolean; on
   const send = async (via: Chan = chan) => {
     setErr(null);
     if (!typed) { setErr('Escreva um telemóvel de 9 dígitos (ex.: 923 456 789).'); return; }
-    if (changing && !secret) { setErr('Confirme com a sua senha atual (ou o PIN da caixa).'); return; }
     setBusy(true);
     try {
       if (noCode) {

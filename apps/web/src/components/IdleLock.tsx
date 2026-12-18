@@ -194,6 +194,8 @@ export function IdleLock({ photo, name, role }: { photo: string | null; name: st
   // Passar o pass no leitor USB desbloqueia logo (sem abrir a janela do pass).
   // O cursor fica sempre no campo do PIN/senha (o passe lido pelo leitor entra aí e o Enter dele desbloqueia).
   useLockFocus(locked && !passOpen && !busy, inputRef);
+  // Avisa o resto do ecrã (ex.: o diálogo do telemóvel sai enquanto está bloqueado).
+  useEffect(() => { window.dispatchEvent(new Event('lps:lock-change')); }, [locked]);
   usePassWedge(locked && !passOpen && !shadow, (code) => {
     setPw('');
     void unlockWithPass(code).then((m) => { if (m) setErr(m); }).catch((e) => setErr(e instanceof Error ? e.message : 'Não foi possível validar o pass.'));

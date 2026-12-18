@@ -49,6 +49,8 @@ export function IdleLock({ photo, name, role }: { photo: string | null; name: st
   const inputRef = useRef<HTMLInputElement | null>(null);
   // O cursor fica sempre no campo do PIN/senha (o passe lido pelo leitor entra aí e o Enter dele desbloqueia).
   useLockFocus(locked && !passOpen && !busy, inputRef);
+  // Avisa o resto do ecrã (ex.: o diálogo do telemóvel sai enquanto está bloqueado).
+  useEffect(() => { window.dispatchEvent(new Event('lps:lock-change')); }, [locked]);
 
   const arm = useCallback(() => {
     if (timer.current) window.clearTimeout(timer.current);
