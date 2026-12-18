@@ -520,12 +520,14 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * O WhatsApp entrega a QUALQUER número? Só com o modelo (templateName) APROVADO pela Meta: sem
-   * ele, a Meta aceita o pedido mas não entrega a quem nunca escreveu ao número da empresa.
-   * Consulta a Meta pela WABA, com cache de 10 min (1 min quando a Meta não responde).
+   * Códigos de confirmação por WhatsApp: a Meta exige um modelo da categoria AUTENTICAÇÃO
+   * (authTemplateName, por omissão «codigo_lps»); os de marketing não servem para códigos e não
+   * chegam de forma fiável a números novos. Consulta a Meta pela WABA, com cache de 10 min
+   * (1 min quando a Meta não responde).
    */
   private tplApproved: { at: number; v: boolean | null; ttl: number } | null = null;
   private tplInFlight: Promise<boolean | null> | null = null;
+  private authLang: string | null = null;
   /** true = aprovado, false = a Meta diz que não está aprovado, null = não se sabe (a Meta não respondeu). */
   async whatsappTemplateState(): Promise<boolean | null> {
     const c = this.tplApproved;
@@ -533,16 +535,18 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
     if (this.tplInFlight) return this.tplInFlight; // pedidos em paralelo partilham a mesma consulta
     this.tplInFlight = (async () => {
       const wa = await this.integrations.getActive('WHATSAPP').catch(() => null);
-      const name = String(wa?.settings?.templateName ?? '').trim();
+      const name = authTemplate(wa);
       const waba = String(wa?.settings?.wabaId ?? '').replace(/\D/g, '');
       if (!wa?.secret || !name || !waba) { this.tplApproved = { at: Date.now(), v: false, ttl: 60_000 }; return false; }
       try {
-        const r = await fetch(`https://graph.facebook.com/v20.0/${waba}/message_templates?name=${encodeURIComponent(name)}&fields=name,status&limit=20`, {
+        const r = await fetch(`https://graph.facebook.com/v20.0/${waba}/message_templates?name=${encodeURIComponent(name)}&fields=name,status,category,language&limit=20`, {
           headers: { authorization: `Bearer ${wa.secret}` }, signal: AbortSignal.timeout(10_000),
         });
-        const j = (await r.json().catch(() => ({}))) as { data?: { name?: string; status?: string }[] };
+        const j = (await r.json().catch(() => ({}))) as { data?: { name?: string; status?: string; category?: string; language?: string }[] };
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        const v = (j.data ?? []).some((t) => t.name === name && t.status === 'APPROVED');
+        const hit = (j.data ?? []).find((t) => t.name === name && t.status === 'APPROVED' && t.category === 'AUTHENTICATION');
+        const v = !!hit;
+        this.authLang = hit?.language || null; // envia no idioma em que a Meta aprovou o modelo
         this.tplApproved = { at: Date.now(), v, ttl: 10 * 60_000 };
         return v;
       } catch (e) {
@@ -554,8 +558,33 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
     })().finally(() => { this.tplInFlight = null; });
     return this.tplInFlight;
   }
-  /** O WhatsApp entrega a QUALQUER número? (modelo aprovado pela Meta) */
+  /** O modelo de autenticação para códigos está aprovado pela Meta? */
   async whatsappTemplateApproved(): Promise<boolean> { return (await this.whatsappTemplateState()) === true; }
+
+  /**
+   * Envia um CÓDIGO de confirmação pelo modelo de autenticação da Meta (corpo com o código e
+   * botão «Copiar código»). Devolve se a Meta aceitou. No máximo 5 por número por hora.
+   */
+  async whatsappCode(phone: string | null | undefined, code: string): Promise<boolean> {
+    const to = waNumber(phone);
+    const wa = await this.integrations.getActive('WHATSAPP').catch(() => null);
+    const phoneId = String(wa?.settings?.phoneNumberId ?? '').trim();
+    if (!to || !wa?.secret || !phoneId || !/^\d{4,8}$/.test(code)) return false;
+    const hk = `wa-code|${to}`;
+    if (this.overLimit(hk, 5)) { this.log.warn('Código por WhatsApp: limite de 5/h atingido para um número'); return false; }
+    await this.whatsappTemplateState().catch(() => null); // garante o idioma aprovado
+    const lang = this.authLang || String(wa.settings?.templateLang ?? '').trim() || 'pt_PT';
+    const r = await this.sendWaDetailed(wa.secret, phoneId, {
+      messaging_product: 'whatsapp', to, type: 'template',
+      template: { name: authTemplate(wa), language: { code: lang }, components: [
+        { type: 'body', parameters: [{ type: 'text', text: code }] },
+        { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: code }] },
+      ] },
+    });
+    if (r.id) { this.bump(hk); return true; }
+    this.log.warn(`Código por WhatsApp recusado pela Meta (${r.code ?? '?'}): ${r.error ?? ''}`);
+    return false;
+  }
 
   /** Envio direto por WhatsApp (ex.: link de recuperação de senha/PIN). Devolve se a Meta aceitou. */
   async whatsappTo(phone: string | null | undefined, empresa: string, text: string): Promise<boolean> {
@@ -955,4 +984,9 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
       }
     }
   }
+}
+
+/** Nome do modelo de AUTENTICAÇÃO da Meta para códigos (Super Admin; por omissão «codigo_lps»). */
+function authTemplate(wa: { settings?: Record<string, unknown> } | null | undefined): string {
+  return String(wa?.settings?.authTemplateName ?? '').trim() || 'codigo_lps';
 }

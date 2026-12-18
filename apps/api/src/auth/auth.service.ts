@@ -279,7 +279,8 @@ export class AuthService {
     const company = (await this.prisma.company.findFirst({ where: { schemaName: schema }, select: { name: true } }).catch(() => null))?.name ?? 'LPS Vendas';
     const text = `O seu código de confirmação do telemóvel é ${code}. Válido 10 minutos. Não o partilhe com ninguém.`;
     let sent = false;
-    if (channel === 'whatsapp') sent = !!(await this.fanout?.whatsappTo(t, company, text).catch(() => false));
+    // Modelo de AUTENTICAÇÃO da Meta (chega a qualquer número; os de marketing não servem para códigos).
+    if (channel === 'whatsapp') sent = !!(await this.fanout?.whatsappCode(t, code).catch(() => false));
     else if (cur.email) sent = await this.mail.send(cur.email, `${company}: código de confirmação do telemóvel`, `${text}\n\n— ${company} · LPS Vendas`).then(() => true, () => false);
     if (!sent) {
       // Falhou: liberta o minuto (sem apagar a janela das tentativas) para tentar já pelo outro canal.
