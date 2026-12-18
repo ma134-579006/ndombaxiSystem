@@ -100,8 +100,11 @@ export class KwanzaWaCatalog implements ShopCatalog, OnModuleInit {
 
   /** Compras deste número no LPS Kwanza, com o estado atual na loja. */
   async orders(phone: string, limit: number): Promise<ShopOrder[]> {
-    const nine = phone.replace(/\D/g, '').slice(-9);
-    if (!/^9\d{8}$/.test(nine)) return [];
+    // Só números angolanos (+244): as compras do LPS Kwanza são guardadas com os 9 dígitos locais,
+    // e um número estrangeiro com os mesmos 9 dígitos nunca pode ver as compras de outra pessoa.
+    const d = phone.replace(/\D/g, '');
+    if (!/^2449\d{8}$/.test(d)) return [];
+    const nine = d.slice(-9);
     const ko = await this.prisma.$queryRaw<{ orderId: string; orderNumber: string; companyCode: string; createdAt: Date; schemaName: string; name: string }[]>(Prisma.sql`
       SELECT o."orderId"::text AS "orderId", o."orderNumber", o."companyCode", o."createdAt", c."schemaName", c.name
       FROM nexus_public."kwanza_orders" o JOIN nexus_public.companies c ON c.id = o."companyId"

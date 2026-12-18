@@ -78,7 +78,7 @@ export class WaBridgeService implements OnModuleInit {
     if (t[0]) return t[0].id;
     const r = await this.prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
       INSERT INTO public.support_chats (visitor_name, visitor_phone, visitor_phone_verified, status)
-      VALUES (${(name ?? '').trim().slice(0, 80) || `WhatsApp +${phone}`}, ${phone}, true, 'HUMAN') RETURNING id::text AS id`);
+      VALUES (${(name ?? '').trim().slice(0, 80) || `WhatsApp +${phone}`}, ${phone}, true, 'BOT') RETURNING id::text AS id`);
     return r[0].id;
   }
 

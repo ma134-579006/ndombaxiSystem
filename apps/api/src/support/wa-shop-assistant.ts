@@ -24,7 +24,7 @@ export function consentOf(text: string): 'yes' | 'no' | 'stop' | null {
   const t = fold(text).replace(/[!.?,;]+/g, ' ').replace(/\s+/g, ' ').trim();
   // Só mensagens que são EXATAMENTE isto (nunca «quero um telemóvel» nem «cancelar a encomenda»).
   if (/^(parar|pare|sair|stop|remover|descadastrar|parar (as )?(mensagens|novidades)|cancelar (as )?(mensagens|novidades)|nao quero mais (mensagens|novidades))$/.test(t)) return 'stop';
-  if (/^(sim|s|quero|aceito|claro|pode ser|pode|ok|okay|yes|bora|com certeza|sim quero|quero sim)( (obrigad[oa]|por favor|pf))?$/.test(t)) return 'yes';
+  if (/^(sim|aceito|sim quero|quero sim|sim aceito|sim por favor)( (obrigad[oa]|por favor|pf))?$/.test(t)) return 'yes';
   if (/^(nao|n|no|agora nao|nao quero)( (obrigad[oa]|por agora))?$/.test(t)) return 'no';
   return null;
 }
@@ -158,6 +158,11 @@ export class WaShopAssistant implements OnModuleInit, OnModuleDestroy {
     }
     // «Sim»/«Não» só contam como resposta ao seguimento (enviado nas últimas 48 h e ainda por responder).
     if (!row?.followup_sent_at || row.opt_in !== null || row.followup_sent_at.getTime() < Date.now() - 48 * 3600_000) return null;
+    // E só a 1.ª resposta do cliente depois do seguimento (a mensagem atual já está gravada).
+    const after = await this.prisma.$queryRaw<{ n: number }[]>(Prisma.sql`
+      SELECT COUNT(*)::int AS n FROM public.support_messages m JOIN public.support_chats c ON c.id = m.chat_id
+      WHERE c.visitor_phone = ${phone} AND m.sender = 'VISITOR' AND m.created_at > ${row.followup_sent_at}`).catch(() => [{ n: 99 }]);
+    if ((after[0]?.n ?? 99) > 1) return null;
     if (c === 'yes') {
       await this.prisma.$executeRaw(Prisma.sql`UPDATE public.wa_contacts SET opt_in = true, opt_in_at = now(), opt_out_at = NULL WHERE phone = ${phone}`).catch(() => undefined);
       return { text: 'Combinado! Vou mandando as novidades de vez em quando (pode escrever PARAR quando quiser). E já agora: está à procura de alguma coisa? 🙂', needHuman: false, quiet: true };
@@ -242,9 +247,13 @@ export class WaShopAssistant implements OnModuleInit, OnModuleDestroy {
         await this.prisma.$executeRaw(Prisma.sql`UPDATE public.wa_contacts SET followup_sent_at = NULL WHERE phone = ${d.phone}`).catch(() => undefined);
         continue;
       }
-      const chatId = await this.bridge.visitorChat(d.phone, d.name);
-      await this.bridge.botSaid(id, chatId, d.phone, msg);
       sent++;
+      try {
+        const chatId = await this.bridge.visitorChat(d.phone, d.name);
+        await this.bridge.botSaid(id, chatId, d.phone, msg);
+      } catch (e) {
+        this.log.warn(`seguimento enviado mas não ligado à conversa: ${(e as Error).message}`);
+      }
     }
     if (sent) this.log.log(`Seguimento WhatsApp enviado a ${sent} cliente(s).`);
     return sent;

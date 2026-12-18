@@ -4,7 +4,9 @@ import { score, words } from '../ecommerce/kwanza-search';
 describe('assistente de compras no WhatsApp', () => {
   it('consentimento: sim, não e parar', () => {
     expect(consentOf('Sim!')).toBe('yes');
-    expect(consentOf('quero')).toBe('yes');
+    expect(consentOf('sim quero')).toBe('yes');
+    expect(consentOf('ok')).toBeNull();
+    expect(consentOf('quero')).toBeNull();
     expect(consentOf('Não, obrigado')).toBe('no');
     expect(consentOf('PARAR')).toBe('stop');
     expect(consentOf('sair')).toBe('stop');
