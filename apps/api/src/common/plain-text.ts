@@ -60,7 +60,9 @@ export function conversational(s: string, max = 280, now = new Date()): string {
     .replace(/(?<![\w/])(\d{1,2})\/(\d{1,2})\/(\d{4})(?![\w/])/g, (_m, d: string, mo: string, y: string) => {
       const m = MESES[Number(mo) - 1];
       if (!m || Number(d) < 1 || Number(d) > 31) return `${d}/${mo}/${y}`;
-      return Number(y) === now.getFullYear() ? `${Number(d)} de ${m}` : `${Number(d)} de ${m} de ${y}`;
+      // Ano atual na hora de Luanda (o servidor pode estar noutro fuso).
+      const yNow = Number(new Intl.DateTimeFormat('en', { timeZone: 'Africa/Luanda', year: 'numeric' }).format(now));
+      return Number(y) === yNow ? `${Number(d)} de ${m}` : `${Number(d)} de ${m} de ${y}`;
     })
     .replace(/≈\s*/g, 'cerca de ')
     .replace(/(?<![\d.,])1\s*Kz\b/g, '1 kwanza')
@@ -79,7 +81,8 @@ export function conversational(s: string, max = 280, now = new Date()): string {
   // encurtada se for mesmo longa — os detalhes do que se confirma não podem ficar de fora.
   // Confirmações (valor, documento, cliente) e respostas que acabam em pergunta: até 700 caracteres,
   // para os detalhes do que se confirma não ficarem de fora; o resto fica curto (`max`).
-  const confirm = /\b(confirm|autoriz)/i.test(t);
+  // Só quando se PEDE confirmação (não «pagamento confirmado»).
+  const confirm = /\b(confirmas|confirma[- ]?me|para confirmar|diga sim|diz sim|autorizas|posso avançar)\b/i.test(t);
   if (t.trimEnd().endsWith('?') || confirm) max = Math.max(max, 700);
   if (t.length > max) {
     // A última pergunta (confirmação, «queres mais detalhe?») fica sempre, no fim.

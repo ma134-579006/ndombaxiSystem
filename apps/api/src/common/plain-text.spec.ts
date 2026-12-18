@@ -73,6 +73,10 @@ describe('spokenText (o que a voz lê)', () => {
       expect(t.endsWith('Para confirmar o pagamento de 10.000,25 kwanzas, diga sim.')).toBe(true);
       expect(t.length).toBeLessThanOrEqual(700);
     });
+    it('«pagamento confirmado» não alarga a resposta', () => {
+      const long = Array.from({ length: 30 }, (_, i) => `Pagamento confirmado na linha ${i + 1}.`).join(' ');
+      expect(conversational(long, 280, now).length).toBeLessThanOrEqual(280);
+    });
     it('a pergunta final nunca é cortada', () => {
       const long = Array.from({ length: 20 }, (_, i) => `Linha ${i + 1} do resumo de vendas.`).join(' ');
       const t = conversational(`${long} Confirmas a anulação da fatura FT 2026/15?`, 280, now);
