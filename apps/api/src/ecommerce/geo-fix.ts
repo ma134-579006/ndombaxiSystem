@@ -20,10 +20,11 @@ export function metersBetween(a: GeoPoint, b: GeoPoint): number {
 export const MANUAL_ACCURACY = 15;
 /**
  * Até onde o cliente pode levar o ponto no mapa a partir da última posição medida: 3 km ou 3× a
- * margem de erro dessa medição (uma posição por antenas de ±5 km permite ir mais longe).
+ * margem de erro dessa medição, com teto de 5 km.
  */
+export const MANUAL_MAX_JUMP = 5000;
 export function manualJumpLimit(oldAcc: number | null): number {
-  return Math.max(3000, 3 * (oldAcc ?? 0));
+  return Math.min(MANUAL_MAX_JUMP, Math.max(3000, 3 * (oldAcc ?? 0)));
 }
 
 export function keepNewFix(

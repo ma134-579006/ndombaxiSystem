@@ -62,13 +62,16 @@ export function PinMap({ lat, lng, accuracy, onConfirm, onClose }: {
   const ptrs = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef<{ d: number } | null>(null);
 
+  // `onClose` pode mudar a cada render: o ouvinte lê a versão atual por ref (regista-se uma vez).
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
     const d = dlg.current;
     if (d && !d.open) { try { d.showModal(); } catch { d.setAttribute('open', ''); } }
-    const onClose2 = () => onClose();
+    const onClose2 = () => closeRef.current();
     d?.addEventListener('close', onClose2);
     return () => d?.removeEventListener('close', onClose2);
-  }, [onClose]);
+  }, []);
 
   useLayoutEffect(() => {
     const el = box.current;
@@ -134,7 +137,7 @@ export function PinMap({ lat, lng, accuracy, onConfirm, onClose }: {
   const rPx = Math.max(6, accuracy / metersPerPixel(lat, z));
   const moved = Math.round(Math.hypot(det.x - center.x, det.y - center.y) * metersPerPixel(c.lat, z));
   // Igual ao servidor (manualJumpLimit): o ponto não pode ir para longe da posição medida.
-  const far = moved > Math.max(3000, 3 * accuracy);
+  const far = moved > Math.min(5000, Math.max(3000, 3 * accuracy));
 
   return (
     <dialog ref={dlg} className="pm-dlg" aria-labelledby="pm-title">
