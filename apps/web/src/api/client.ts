@@ -1825,7 +1825,7 @@ export const api = {
 setSyncRefresh((rt) => request<TokenPair>('POST', '/auth/refresh', { refreshToken: rt }, { auth: false, silent: true }));
 
 /** Telemóvel e canais de aviso do utilizador autenticado. */
-export interface MyNotify { supported: boolean; phone: string | null; phoneVerified: boolean; email: string | null; codeChannels: { email: boolean; whatsapp: boolean }; notifyEmail: boolean; notifyWhatsapp: boolean; channels: { email: boolean; whatsapp: boolean } }
+export interface MyNotify { supported: boolean; phone: string | null; phoneVerified: boolean; email: string | null; codeChannels: { email: boolean; whatsapp: boolean }; phoneRequired?: boolean; notifyEmail: boolean; notifyWhatsapp: boolean; channels: { email: boolean; whatsapp: boolean } }
 
 /** Serviço de infraestrutura (Aiven, Railway, Render, Cloudflare) com estado ao vivo. */
 export interface InfraProviderView {
