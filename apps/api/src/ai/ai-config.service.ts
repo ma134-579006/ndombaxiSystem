@@ -191,9 +191,9 @@ export class AiConfigService {
     return AiConfigService.GEMINI_RESERVE.filter((m) => m !== p.model).map((model) => ({ ...p, model }));
   }
   /** Modelo de reserva que funcionou, por provedor (enquanto durar a pausa do modelo original). */
-  private readonly modelOverride = new Map<string, { model: string; until: number }>();
-  noteModel(providerId: string, model: string, ms = 10 * 60_000): void {
-    this.modelOverride.set(providerId, { model, until: Date.now() + ms });
+  private readonly modelOverride = new Map<string, { model: string; until: number; orig: string }>();
+  noteModel(providerId: string, model: string, orig = '', ms = 10 * 60_000): void {
+    this.modelOverride.set(providerId, { model, until: Date.now() + ms, orig });
     this.logger.warn(`Provedor de IA ${providerId}: quota do modelo esgotada — a usar ${model} durante ${Math.round(ms / 60_000)} min`);
   }
 
@@ -206,8 +206,22 @@ export class AiConfigService {
     catch (e) {
       if (!AiConfigService.isQuotaError(e)) throw e;
       let last: unknown = e;
-      for (const alt of this.modelFallbacks(provider)) {
-        try { const r = await fn(alt, apiKey); this.noteModel(provider.id, alt.model ?? ""); return r; }
+      // Se já estava num modelo de reserva e também esgotou: volta a tentar primeiro o modelo
+      // configurado (a quota dele pode ter recuperado) e larga a reserva.
+      const o = this.modelOverride.get(provider.id);
+      const usingReserve = !!o && o.until > Date.now() && o.model === provider.model;
+      const orig = usingReserve ? o!.orig : provider.model ?? '';
+      if (usingReserve) this.modelOverride.delete(provider.id);
+      const alts = [
+        ...(usingReserve && orig && orig !== provider.model ? [{ ...provider, model: orig }] : []),
+        ...this.modelFallbacks(provider).filter((a) => a.model !== orig || !usingReserve),
+      ];
+      for (const alt of alts) {
+        try {
+          const r = await fn(alt, apiKey);
+          if (alt.model !== orig) this.noteModel(provider.id, alt.model ?? '', orig);
+          return r;
+        }
         catch (e2) { last = e2; if (!AiConfigService.isQuotaError(e2) && !/respondeu (400|404)/.test((e2 as Error)?.message ?? '')) break; }
       }
       throw last;

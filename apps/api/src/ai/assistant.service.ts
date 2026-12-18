@@ -185,6 +185,21 @@ export class AssistantService {
     return out;
   }
 
+  /**
+   * Pausa de voz por CHAVE+MODELO (as chaves Gemini do CHAT não entram na pausa por provedor):
+   * quota esgotada → esse modelo nessa chave é saltado durante 1 min (limite por minuto) ou 30 min.
+   */
+  private readonly voicePause = new Map<string, number>();
+  private vkey(key: string, model: string) { return `${key.slice(-8)}:${model}`; }
+  private voicePaused(key: string, model: string) { return (this.voicePause.get(this.vkey(key, model)) ?? 0) > Date.now(); }
+  private noteVoice(key: string, model: string, e: Error) {
+    if (!AiConfigService.isQuotaError(e)) return;
+    const perMin = /per.?minute|por minuto|rpm/i.test(e.message);
+    this.voicePause.set(this.vkey(key, model), Date.now() + (perMin ? 60_000 : 30 * 60_000));
+  }
+  /** Tempo total máximo de uma operação de voz (todas as tentativas): não deixa o turno pendurado. */
+  private static readonly VOICE_BUDGET_MS = 25_000;
+
   /** Erro com o código HTTP no formato que o `notePaused` reconhece (quota → pausa e passa ao seguinte). */
   private httpErr(what: string, status: number, body = ''): Error {
     return new Error(`${what}: Provedor de IA respondeu ${status} ${body.slice(0, 200)}`.trim());
@@ -196,14 +211,16 @@ export class AssistantService {
     const cands = await this.voiceCandidates('TTS');
     if (!cands.length) throw new BadRequestException('Nenhum provedor de IA com capacidade TTS está configurado.');
     let lastErr: unknown = null;
+    const deadline = Date.now() + AssistantService.VOICE_BUDGET_MS;
     for (const c of cands) {
+      if (Date.now() >= deadline) break;
       try {
         if (!c.gemini && c.provider) {
           const r = await this.client.tts(c.provider, c.apiKey, text, voice);
           if (c.own) this.cfg.noteOk(c.provider.id);
           return r;
         }
-        const r = await this.geminiSpeak(c.apiKey!, text, voice);
+        const r = await this.geminiSpeak(c.apiKey!, text, voice, deadline);
         if (c.provider && c.own) this.cfg.noteOk(c.provider.id);
         return r;
       } catch (e) {
@@ -216,10 +233,13 @@ export class AssistantService {
   }
 
   /** TTS nativo do Gemini: tenta os modelos TTS disponíveis (cada modelo tem a sua quota). */
-  private async geminiSpeak(key: string, text: string, voice?: string) {
+  private async geminiSpeak(key: string, text: string, voice: string | undefined, deadline: number) {
     const models = (await this.geminiModels(key, /tts/i, ['gemini-2.5-flash-preview-tts', 'gemini-2.5-pro-preview-tts'])).slice(0, 3);
     let last: Error | null = null;
     for (const model of models.length ? models : ['gemini-2.5-flash-preview-tts']) {
+      if (this.voicePaused(key, model)) { last ??= new Error(`TTS Gemini ${model}: quota esgotada (em pausa)`); continue; }
+      const left = deadline - Date.now();
+      if (left < 1500) break;
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
@@ -230,9 +250,9 @@ export class AssistantService {
             speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice || 'Leda' } } },
           },
         }),
-        signal: AbortSignal.timeout(45_000),
+        signal: AbortSignal.timeout(Math.min(45_000, left)),
       });
-      if (!res.ok) { last = this.httpErr(`TTS Gemini ${model}`, res.status, await res.text().catch(() => '')); continue; }
+      if (!res.ok) { last = this.httpErr(`TTS Gemini ${model}`, res.status, await res.text().catch(() => '')); this.noteVoice(key, model, last); continue; }
       const json = (await res.json()) as { candidates?: { content?: { parts?: { inlineData?: { data?: string; mimeType?: string } }[] } }[] };
       const part = json.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData;
       if (!part?.data) { last = new Error(`TTS Gemini ${model} sem áudio`); continue; }
@@ -247,14 +267,16 @@ export class AssistantService {
     const cands = await this.voiceCandidates('STT');
     if (!cands.length) throw new BadRequestException('Nenhum provedor de IA com capacidade STT está configurado.');
     let lastErr: unknown = null;
+    const deadline = Date.now() + AssistantService.VOICE_BUDGET_MS;
     for (const c of cands) {
+      if (Date.now() >= deadline) break;
       try {
         if (!c.gemini && c.provider) {
           const r = await this.client.stt(c.provider, c.apiKey, audioBase64, mimeType);
           if (c.own) this.cfg.noteOk(c.provider.id);
           return r;
         }
-        const r = await this.geminiTranscribe(c.apiKey!, c.provider?.model ?? null, audioBase64, mimeType);
+        const r = await this.geminiTranscribe(c.apiKey!, c.provider?.model ?? null, audioBase64, mimeType, deadline);
         if (c.provider && c.own) this.cfg.noteOk(c.provider.id);
         return r;
       } catch (e) {
@@ -267,12 +289,15 @@ export class AssistantService {
   }
 
   /** Transcrição multimodal Gemini (vários modelos flash; cada um com a sua quota). */
-  private async geminiTranscribe(key: string, chatModel: string | null, audioBase64: string, mimeType?: string) {
+  private async geminiTranscribe(key: string, chatModel: string | null, audioBase64: string, mimeType: string | undefined, deadline: number) {
     const mt = (mimeType ?? 'audio/webm').split(';')[0];
     let last: Error | null = null;
     let answered = false; // algum modelo respondeu (mesmo sem texto): áudio sem fala
     const sttModels = (await this.geminiModels(key, /^gemini-[\d.]+-flash(-lite)?$/i, [chatModel ?? '', 'gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-2.5-flash'].filter(Boolean))).slice(0, 4);
     for (const model of sttModels.length ? sttModels : ['gemini-3.5-flash-lite', 'gemini-2.5-flash']) {
+      if (this.voicePaused(key, model)) { last ??= new Error(`STT Gemini ${model}: quota esgotada (em pausa)`); continue; }
+      const left = deadline - Date.now();
+      if (left < 1500) break;
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
@@ -282,9 +307,9 @@ export class AssistantService {
             { inlineData: { mimeType: mt, data: audioBase64 } },
           ] }],
         }),
-        signal: AbortSignal.timeout(60_000),
+        signal: AbortSignal.timeout(Math.min(60_000, left)),
       });
-      if (!res.ok) { last = this.httpErr(`STT Gemini ${model}`, res.status, await res.text().catch(() => '')); continue; }
+      if (!res.ok) { last = this.httpErr(`STT Gemini ${model}`, res.status, await res.text().catch(() => '')); this.noteVoice(key, model, last); continue; }
       const json = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
       const text = json.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join(' ').trim() ?? '';
       if (text) return { text };

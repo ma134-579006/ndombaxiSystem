@@ -22,6 +22,19 @@ describe('AiConfigService — reserva de modelo quando a quota acaba', () => {
     expect(r).toBe('ok');
     expect(used).toEqual(['gemini-3.5-flash', 'gemini-3.5-flash-lite']);
   });
+  it('reserva também esgotada → volta primeiro ao modelo configurado', async () => {
+    // após o teste anterior, g1 está na reserva gemini-3.5-flash-lite
+    const used: string[] = [];
+    const reserve = { ...(gemini as object), model: 'gemini-3.5-flash-lite' } as never;
+    const r = await svc.withModelFallback(reserve, 'k', async (p) => {
+      used.push((p as { model: string }).model);
+      if ((p as { model: string }).model === 'gemini-3.5-flash-lite') throw new Error('Provedor de IA respondeu 429: quota');
+      return 'ok';
+    });
+    expect(r).toBe('ok');
+    expect(used).toEqual(['gemini-3.5-flash-lite', 'gemini-3.5-flash']);
+    expect((svc as unknown as { modelOverride: Map<string, unknown> }).modelOverride.has('g1')).toBe(false);
+  });
   it('erro que não é de quota → não troca de modelo', async () => {
     await expect(svc.withModelFallback(gemini, 'k', async () => { throw new Error('Provedor de IA respondeu 401: chave'); })).rejects.toThrow('401');
   });
