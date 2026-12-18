@@ -25,6 +25,7 @@ import { KW_TERMS_VERSION, TermsCheck, TermsDialog, useTerms } from './Terms';
 import { useAuthFit } from '../authFit';
 import { GoogleKw, googleOn } from './GoogleKw';
 import { ChatHeads } from './ChatHeads';
+import { AppsButton, DownloadIcon, useKwanzaManifest } from './Apps';
 import { enablePush } from '../pushClient';
 
 /* LPS Kwanza — marketplace de associados com a estrutura do Kikolo Online (cabeçalho por cima
@@ -106,6 +107,7 @@ export function KwanzaApp() {
   const [toast, setToast] = useState<{ id: number; t: string } | null>(null);
   const [drawer, setDrawer] = useState(false);
   const [theme, setTheme] = useTheme();
+  useKwanzaManifest();
   useEffect(() => { const on = () => setRoute(parse(location.hash)); window.addEventListener('hashchange', on); return () => window.removeEventListener('hashchange', on); }, []);
   useEffect(() => { const on = () => setSess(session.get()); window.addEventListener('kwanza:session', on); return () => window.removeEventListener('kwanza:session', on); }, []);
   // Altura real do cabeçalho: o anúncio do início sobe por baixo dele (como no Kikolo).
@@ -328,6 +330,7 @@ function Header({ sess, go, q, setQ, lens, route, cats, showCats, onCart, unread
           <button className={route === 'home' ? 'on' : ''} aria-current={route === 'home' ? 'page' : undefined} onClick={() => go({ n: 'home' })}>Início</button>
           <button className={route === 'search' ? 'on' : ''} aria-current={route === 'search' ? 'page' : undefined} onClick={() => go({ n: 'search', s: { q: '' } })}>Explorar</button>
           <button className={route === 'promo' ? 'on' : ''} aria-current={route === 'promo' ? 'page' : undefined} onClick={() => go({ n: 'search', s: { q: '', promo: true } })}>Promoções</button>
+          <AppsButton className="kap-open kap-nav"><DownloadIcon /> Baixar app</AppsButton>
         </nav>
         {/* Pesquisa automática ao escrever; a câmara pesquisa por imagem (tirar foto, escolher ou colar). */}
         <form className="kk-search" role="search" onSubmit={(e) => { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur(); }}>
@@ -338,6 +341,7 @@ function Header({ sess, go, q, setQ, lens, route, cats, showCats, onCart, unread
         </form>
         {!sess ? <><button type="button" className="kv-enter" onClick={() => go({ n: 'login' })}><I d={P.user} size={16} /> Entrar</button><button type="button" className="kv-join" onClick={() => go({ n: 'register' })}>Criar conta</button></> : null}
         {sess ? <button type="button" className="kk-cart" onClick={() => go({ n: 'msgs' })} aria-label={`Mensagens${unread ? ` (${unread} por ler)` : ''}`}><I d={P.chat} size={26} />{unread ? <em>{unread > 99 ? '99+' : unread}</em> : null}</button> : null}
+        <AppsButton className="kk-cart kap-bar" label="Baixar app"><DownloadIcon /></AppsButton>
         <button type="button" className={`kk-cart kv-saved${route === 'saved' ? ' on' : ''}`} onClick={() => go({ n: 'saved' })} aria-label={`Guardados${nSaved ? ` (${nSaved})` : ''}`}><I d={P.heart} size={25} />{nSaved ? <em>{nSaved > 99 ? '99+' : nSaved}</em> : null}</button>
         <button type="button" className="kk-cart" onClick={onCart} aria-label={`Carrinho${n ? ` (${n})` : ''}`}><I d={P.cart} size={27} />{n ? <em>{n > 99 ? '99+' : n}</em> : null}</button>
       </div>
@@ -389,6 +393,7 @@ function Footer({ go, sess }: { go(r: Route): void; sess: boolean }) {
         <div><h4>LPS Kwanza</h4><button onClick={() => go({ n: 'home' })}>Marketplace</button><button onClick={() => go({ n: 'search', s: { q: '' } })}>Todos os produtos</button><button onClick={() => go({ n: sess ? 'panel' : 'register' })}>Central do Associado</button></div>
         <div><h4>Consumidor</h4><button onClick={() => go({ n: 'orders' })}>Minhas compras</button><button onClick={() => go({ n: 'claims' })}>Reclamações</button><button onClick={() => go({ n: 'claims' })}>Devoluções e reembolsos</button></div>
         <div><h4>Associados</h4><button onClick={() => go({ n: 'market' })}>Mercado de Associados</button><button onClick={() => go({ n: 'withdraw' })}>Transações (Saques)</button><button onClick={() => go({ n: 'profile' })}>Perfil</button></div>
+        <div><h4>Aplicações</h4><AppsButton className="kap-open"><DownloadIcon /> Windows · Android</AppsButton><AppsButton className="kap-open"><DownloadIcon /> iPhone · Mac</AppsButton></div>
       </div>
     </footer>
   );
@@ -542,8 +547,8 @@ function Home({ products, cats, own, ads, adGo, go, card, buyer, onType, lens }:
   const slot = (k: PlatformAd['slot']) => own.filter((a) => a.slot === k && !a.video);
   const co: Poster[] = ads.map((b) => ({ id: b.id, image: bannerSrc(b), title: b.title, subtitle: b.subtitle, cta: b.buttonLabel, tone: 'navy', onClick: () => adGo(b) }));
   const defaults: Poster[] = [
-    { id: 'd2', image: null, tone: 'blue', photo: '/kwanza-fotos/frescos.jpg', title: 'Vende sem stock', subtitle: 'Partilha a tua ligação e recebe comissão por cada venda.', cta: buyer ? 'Ser associado' : 'Ir para o mercado', onClick: () => go(buyer ? { n: 'register' } : { n: 'market' }) },
-    { id: 'd3', image: null, tone: 'wine', photo: '/kwanza-fotos/calcado.jpg', title: 'Promoções das lojas', subtitle: 'Produtos com desconto.', cta: 'Ver promoções', onClick: () => go({ n: 'search', s: { q: '', promo: true } }) },
+    { id: 'd2', image: null, tone: 'blue', photo: '/kwanza-fotos/frescos.webp', title: 'Vende sem stock', subtitle: 'Partilha a tua ligação e recebe comissão por cada venda.', cta: buyer ? 'Ser associado' : 'Ir para o mercado', onClick: () => go(buyer ? { n: 'register' } : { n: 'market' }) },
+    { id: 'd3', image: null, tone: 'wine', photo: '/kwanza-fotos/calcado.webp', title: 'Promoções das lojas', subtitle: 'Produtos com desconto.', cta: 'Ver promoções', onClick: () => go({ n: 'search', s: { q: '', promo: true } }) },
   ];
   // Primeiro os do LPS Kwanza, depois os das empresas; os de origem só quando há poucos.
   const main = [...slot('MAIN').map(poster), ...co.slice(0, 8)];
