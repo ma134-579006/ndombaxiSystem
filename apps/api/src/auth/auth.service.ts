@@ -235,7 +235,7 @@ export class AuthService {
 
   /**
    * TELEMÓVEL CONFIRMADO (obrigatório): envia um código de 6 dígitos por WhatsApp ou e-mail
-   * para o número indicado. O código vale 10 minutos e 5 tentativas; um envio por minuto.
+   * para o número indicado. O código vale 10 minutos; 8 tentativas por meia hora (acumulam entre reenvios); um envio por minuto.
    * Trocar um número JÁ confirmado por outro pede a senha ou o PIN (uma sessão roubada não chega).
    */
   async sendPhoneCode(user: JwtPayload, p: { phone: string; channel: string; password?: string }): Promise<{ sent: 'whatsapp' | 'email'; to: string }> {
@@ -259,7 +259,10 @@ export class AuthService {
     }
     // Um envio por minuto, reservado de forma atómica (dois pedidos em paralelo não passam os dois).
     const slot = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ id: string }[]>(Prisma.sql`
-      UPDATE users SET phone_code_sent_at = now() WHERE id = ${user.sub}::uuid
+      UPDATE users SET phone_code_sent_at = now(),
+        -- As tentativas acumulam entre reenvios (8 por meia hora), para o reenvio não dar mais palpites.
+        phone_code_tries = CASE WHEN phone_code_sent_at IS NULL OR phone_code_sent_at < now() - interval '30 minutes' THEN 0 ELSE phone_code_tries END
+      WHERE id = ${user.sub}::uuid
         AND (phone_code_sent_at IS NULL OR phone_code_sent_at <= now() - interval '60 seconds') RETURNING id::text AS id`));
     if (!slot.length) throw new BadRequestException('Aguarde um minuto antes de pedir outro código.');
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
@@ -277,7 +280,7 @@ export class AuthService {
     }
     await this.prisma.runInTenant(schema, (tx) => tx.$executeRaw(Prisma.sql`
       UPDATE users SET phone_pending = ${t}, phone_code_hash = ${phoneCodeHash(user.sub, code)}, phone_code_exp = now() + interval '10 minutes',
-        phone_code_tries = 0, phone_code_sent_at = now(), updated_at = now() WHERE id = ${user.sub}::uuid`));
+        phone_code_sent_at = now(), updated_at = now() WHERE id = ${user.sub}::uuid`));
     return { sent: channel, to: channel === 'whatsapp' ? `+244 ${t.slice(0, 3)} *** ${t.slice(-3)}` : (maskEmail(cur.email) ?? '') };
   }
 
@@ -289,9 +292,9 @@ export class AuthService {
       SELECT phone_pending AS pending, phone_code_hash AS hash, (phone_code_exp IS NOT NULL AND phone_code_exp > now()) AS valid, phone_code_tries AS tries
       FROM users WHERE id = ${user.sub}::uuid`)))[0];
     if (!r?.pending || !r.hash || !r.valid) throw new BadRequestException('O código expirou. Peça um novo.');
-    // Conta a tentativa ANTES de comparar e de forma atómica (pedidos paralelos não passam das 5).
+    // Conta a tentativa ANTES de comparar e de forma atómica (pedidos paralelos não passam do limite).
     const tryOk = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ id: string }[]>(Prisma.sql`
-      UPDATE users SET phone_code_tries = phone_code_tries + 1 WHERE id = ${user.sub}::uuid AND phone_code_tries < 5 RETURNING id::text AS id`));
+      UPDATE users SET phone_code_tries = phone_code_tries + 1 WHERE id = ${user.sub}::uuid AND phone_code_tries < 8 RETURNING id::text AS id`));
     if (!tryOk.length) throw new BadRequestException('Demasiadas tentativas. Peça um novo código.');
     const a = Buffer.from(phoneCodeHash(user.sub, String(code ?? '').trim()));
     const b = Buffer.from(r.hash);
@@ -334,7 +337,8 @@ export class AuthService {
       }
       // Número novo = por confirmar (código por WhatsApp ou e-mail).
       sets.push(Prisma.sql`phone = ${t}`);
-      if (t !== cur) sets.push(Prisma.sql`phone_verified_at = NULL`);
+      // e apaga um código pendente (um código antigo não pode trocar o número acabado de pôr).
+      if (t !== cur) sets.push(Prisma.sql`phone_verified_at = NULL`, Prisma.sql`phone_pending = NULL`, Prisma.sql`phone_code_hash = NULL`, Prisma.sql`phone_code_exp = NULL`);
     }
     // Os dois canais são obrigatórios: repõe-nos ligados (contas que os tinham desligado).
     sets.push(Prisma.sql`notify_email = TRUE`, Prisma.sql`notify_whatsapp = TRUE`);

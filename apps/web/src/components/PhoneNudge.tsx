@@ -7,7 +7,10 @@ export const FOCUS_PHONE_KEY = 'lps.focusPhone';
 
 type Info = { phone: string | null; email: string | null; codeChannels: { email: boolean; whatsapp: boolean } };
 type Chan = 'whatsapp' | 'email';
-/** Só quando NENHUM canal conseguiu enviar o código: deixa passar nesta sessão (volta na próxima). */
+/**
+ * Só quando NENHUM canal conseguiu enviar o código: deixa passar nesta sessão (volta na próxima).
+ * É só a interface: no servidor o número continua «não confirmado» (phone_verified_at NULL).
+ */
 const SKIP_KEY = 'lps.phoneCodeSkip';
 
 /**
