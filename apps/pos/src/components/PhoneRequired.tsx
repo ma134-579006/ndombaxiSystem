@@ -138,7 +138,7 @@ export function PhoneRequired({ enabled = true, onLogout }: { enabled?: boolean;
       <div className="phone-req-ic" aria-hidden="true">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5" /><path d="M11 18h2" /></svg>
       </div>
-      <h2 id="phone-req-t">{step === 'code' ? 'Código de confirmação' : 'Telemóvel obrigatório'}</h2>
+      <h2 id="phone-req-t">{step === 'code' ? 'Código de confirmação' : info && !info.required ? 'Adicione o seu telemóvel' : 'Telemóvel obrigatório'}</h2>
       {step === 'ok' ? <div className="phone-req-ok" role="status">Telemóvel confirmado.</div> : null}
       {step !== 'ok' && err ? <div className="phone-req-err" role="alert">{err}</div> : null}
       {step === 'phone' && info ? (
@@ -166,7 +166,7 @@ export function PhoneRequired({ enabled = true, onLogout }: { enabled?: boolean;
               </label>
             </fieldset>
           )}
-          <div className="phone-req-actions">
+          <div className={`phone-req-actions${info && !info.required ? ' opt' : ''}`}>
             <button type="button" className="phone-req-later" onClick={onLogout}>Terminar sessão</button>
             {info && !info.required ? <button type="button" className="phone-req-later" onClick={later}>Mais tarde</button> : null}
             {allFailed && !noCode
@@ -186,7 +186,7 @@ export function PhoneRequired({ enabled = true, onLogout }: { enabled?: boolean;
             {otherOk ? <button type="button" disabled={busy || wait > 0} onClick={() => void send(other)}>{other === 'whatsapp' ? 'Por WhatsApp' : 'Por e-mail'}</button> : null}
             <button type="button" disabled={busy} onClick={() => { setErr(null); setStep('phone'); }}>Mudar número</button>
           </div>
-          <div className="phone-req-actions">
+          <div className={`phone-req-actions${info && !info.required ? ' opt' : ''}`}>
             <button type="button" className="phone-req-later" onClick={onLogout}>Terminar sessão</button>
             {info && !info.required ? <button type="button" className="phone-req-later" onClick={later}>Mais tarde</button> : null}
             <button type="submit" className="phone-req-save" disabled={busy || code.length !== 6}>{busy ? 'A confirmar…' : 'Confirmar'}</button>
