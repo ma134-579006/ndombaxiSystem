@@ -387,7 +387,13 @@ function OrderChat({ o }: { o: KOrder }) {
       if ((before !== null && fromShop > before) || fromShop > read) setOpen(true);
     }).catch(() => undefined);
   }, [o.companyCode, o.orderId, o.companyName, key]);
-  useEffect(() => { load(); const t = window.setInterval(load, open ? 5000 : 12000); return () => window.clearInterval(t); }, [load, open]);
+  // Aberta: a cada 5 s. Fechada: só encomendas em curso, a cada 30 s (entregues leem uma vez).
+  const live = o.status === 'PENDING' || o.status === 'PAID' || o.status === 'SHIPPED';
+  useEffect(() => {
+    load();
+    if (!open && !live) return;
+    const t = window.setInterval(load, open ? 5000 : 30000); return () => window.clearInterval(t);
+  }, [load, open, live]);
   useEffect(() => {
     if (!open) return;
     body.current?.scrollTo({ top: body.current.scrollHeight });

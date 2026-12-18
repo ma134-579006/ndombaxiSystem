@@ -53,6 +53,8 @@ export type WaReplyHandler = (r: { text: string; link: WaReplyLink }) => Promise
 export interface PushAudience { audience: 'staff' | 'associate' | 'platform'; schema?: string | null; userId: string }
 export type PushSender = (to: PushAudience, kind: 'message' | 'notification', url: string) => void;
 /** Frase para quem pode responder no WhatsApp. */
+/** Respostas aceites sem citação (o destinatário é o cliente/associado, não a equipa). */
+export const UNCITED_KINDS = ['ORDER_BUYER', 'CCHAT_C', 'KW_AS'];
 export const WA_REPLY_HINT = '↩ Responda a esta mensagem para responder.';
 interface WaSend { id: string | null; error: string | null; code?: number }
 interface WaTpl { name: string; logo: string; lang: string }
@@ -307,9 +309,14 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
     const rs = await this.recipients(schema, Prisma.sql`role IN (${Prisma.join(roles)})`).catch(() => [] as Recipient[]);
     const empresa = await this.company(schema);
     const link = `${PANEL_URL}/${path}`;
+    // No máximo 15 avisos por WhatsApp por conversa e por hora (rajadas de mensagens de um cliente
+    // não esgotam a conta da Meta); a notificação do aparelho e o painel continuam a recebê-las.
+    const hk = `conv|${schema}|${reply.kind}|${reply.target}`;
+    const wa = !this.overLimit(hk, 15);
+    if (wa) this.bump(hk);
     for (const r of rs) {
       this.pushTo({ audience: 'staff', schema, userId: r.id }, kind, link);
-      if (r.phone) await this.converse(r.phone, empresa, text, link, { ...reply, schema, userId: r.id }).catch(() => false);
+      if (wa && r.phone) await this.converse(r.phone, empresa, text, link, { ...reply, schema, userId: r.id }).catch(() => false);
     }
   }
 
@@ -331,9 +338,11 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
       row = (await this.prisma.$queryRaw<Row[]>(Prisma.sql`
         SELECT kind, schema_name, target, user_id, phone, created_at FROM public.wa_reply_links WHERE wamid = ${contextId} AND phone = ${phone}`).catch(() => []))[0];
     } else {
+      // Sem citação só valem as conversas do CLIENTE/ASSOCIADO (uma pessoa, uma conversa). Para a
+      // equipa, que fala com muitos, é obrigatório citar: uma mensagem solta nunca segue para terceiros.
       row = (await this.prisma.$queryRaw<Row[]>(Prisma.sql`
         SELECT kind, schema_name, target, user_id, phone, created_at FROM public.wa_reply_links
-        WHERE phone = ${phone} AND created_at > now() - interval '24 hours' ORDER BY created_at DESC LIMIT 1`).catch(() => []))[0];
+        WHERE phone = ${phone} AND kind IN (${Prisma.join(UNCITED_KINDS)}) AND created_at > now() - interval '24 hours' ORDER BY created_at DESC LIMIT 1`).catch(() => []))[0];
       if (row) {
         const other = await this.prisma.$queryRaw<{ at: Date | null }[]>(Prisma.sql`
           SELECT GREATEST(

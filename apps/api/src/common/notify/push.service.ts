@@ -7,6 +7,18 @@ import { NotifyFanoutService, type PushAudience } from './notify-fanout.service'
 /** Subscrição do navegador (PushSubscription.toJSON()). */
 export interface PushSub { endpoint: string; keys: { p256dh: string; auth: string } }
 
+/**
+ * Só os serviços de push dos navegadores (Chrome/Edge/Android, Firefox, Windows, Safari): o servidor
+ * nunca faz pedidos para outros endereços (impede usar a subscrição para chegar a redes internas).
+ */
+const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^android\.googleapis\.com$/, /^updates\.push\.services\.mozilla\.com$/, /^[\w-]+\.push\.services\.mozilla\.com$/,
+  /^[\w.-]+\.notify\.windows\.com$/, /^web\.push\.apple\.com$/, /^[\w-]+\.push\.apple\.com$/];
+export function pushEndpointOk(endpoint: string): boolean {
+  try {
+    const u = new URL(endpoint);
+    return u.protocol === 'https:' && !u.port && !u.username && PUSH_HOSTS.some((h) => h.test(u.hostname));
+  } catch { return false; }
+}
 const b64u = (b: Buffer): string => b.toString('base64url');
 const unb64u = (s: string): Buffer => Buffer.from(s, 'base64url');
 
@@ -77,7 +89,7 @@ export class PushService implements OnModuleInit {
 
   async subscribe(sub: PushSub, who: PushAudience): Promise<{ ok: true }> {
     const endpoint = String(sub?.endpoint ?? '');
-    if (!/^https:\/\/[^\s]{10,900}$/.test(endpoint) || !sub.keys?.p256dh || !sub.keys?.auth) throw new Error('Subscrição inválida.');
+    if (endpoint.length > 900 || !pushEndpointOk(endpoint) || !sub.keys?.p256dh || !sub.keys?.auth) throw new Error('Subscrição inválida.');
     await this.prisma.$executeRaw(Prisma.sql`
       INSERT INTO public.push_subs (endpoint, p256dh, auth, audience, schema_name, user_id) VALUES (${endpoint}, ${sub.keys.p256dh}, ${sub.keys.auth}, ${who.audience}, ${who.schema ?? null}, ${who.userId})
       ON CONFLICT (endpoint) DO UPDATE SET p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth, audience = EXCLUDED.audience, schema_name = EXCLUDED.schema_name, user_id = EXCLUDED.user_id, created_at = now()`);
@@ -105,6 +117,7 @@ export class PushService implements OnModuleInit {
     const k = await this.vapid();
     let n = 0;
     for (const s of subs) {
+      if (!pushEndpointOk(s.endpoint)) { await this.unsubscribe(s.endpoint); continue; }
       try {
         const aud = new URL(s.endpoint).origin;
         const head = b64u(Buffer.from(JSON.stringify({ typ: 'JWT', alg: 'ES256' })));
@@ -112,7 +125,7 @@ export class PushService implements OnModuleInit {
         const sig = signData('sha256', Buffer.from(`${head}.${claims}`), { key: createPrivateKey({ key: k.jwk, format: 'jwk' }), dsaEncoding: 'ieee-p1363' });
         const body = encryptPush(payload, unb64u(s.p256dh), unb64u(s.auth));
         const res = await fetch(s.endpoint, {
-          method: 'POST', body, signal: AbortSignal.timeout(10_000),
+          method: 'POST', body, signal: AbortSignal.timeout(10_000), redirect: 'error',
           headers: { authorization: `vapid t=${head}.${claims}.${b64u(sig)}, k=${k.publicKey}`, 'content-encoding': 'aes128gcm', 'content-type': 'application/octet-stream', ttl: '86400', urgency: 'high', topic: kind },
         });
         if (res.status === 404 || res.status === 410) await this.unsubscribe(s.endpoint);

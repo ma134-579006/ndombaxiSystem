@@ -160,8 +160,9 @@ export class KwanzaService implements OnModuleInit {
       const r = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(cred)}`, { signal: AbortSignal.timeout(8000) });
       if (r.ok) g = (await r.json()) as Record<string, unknown>;
     } catch { g = null; }
+    // Sem Client ID configurado não há como confirmar que o token é desta app: recusa (falha fechada).
     const expected = (process.env.GOOGLE_CLIENT_ID ?? '').trim();
-    if (!g?.sub || (expected && g.aud !== expected)) throw new UnauthorizedException('Não foi possível validar a conta Google.');
+    if (!expected || !g?.sub || g.aud !== expected) throw new UnauthorizedException('Não foi possível validar a conta Google.');
     const email = String(g.email ?? '').toLowerCase();
     if (!email || String(g.email_verified) !== 'true') throw new UnauthorizedException('O e-mail da conta Google não está verificado.');
     const rows = await this.prisma.$queryRaw<(AssociateRow & { sessionVersion: number })[]>(Prisma.sql`

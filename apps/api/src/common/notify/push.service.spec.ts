@@ -30,3 +30,17 @@ describe('encryptPush (Web Push aes128gcm)', () => {
     expect(decrypt(body, ua, uaPublic, auth).toString()).toBe(msg.toString());
   });
 });
+
+describe('pushEndpointOk', () => {
+  it('só aceita os serviços de push dos navegadores', () => {
+    const { pushEndpointOk } = jest.requireActual('./push.service') as typeof import('./push.service');
+    expect(pushEndpointOk('https://fcm.googleapis.com/fcm/send/abc')).toBe(true);
+    expect(pushEndpointOk('https://updates.push.services.mozilla.com/wpush/v2/x')).toBe(true);
+    expect(pushEndpointOk('https://wns2-par02p.notify.windows.com/w/?token=x')).toBe(true);
+    expect(pushEndpointOk('https://web.push.apple.com/abc')).toBe(true);
+    expect(pushEndpointOk('https://169.254.169.254/latest')).toBe(false);
+    expect(pushEndpointOk('https://fcm.googleapis.com.evil.com/x')).toBe(false);
+    expect(pushEndpointOk('https://fcm.googleapis.com:8443/x')).toBe(false);
+    expect(pushEndpointOk('http://fcm.googleapis.com/x')).toBe(false);
+  });
+});
