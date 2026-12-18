@@ -303,9 +303,14 @@ export class AuthService {
       throw new BadRequestException('Código errado.');
     }
     if (await this.tenantUsers.phoneTakenByOther(schema, r.pending, user.sub)) throw new BadRequestException('Este telemóvel já está noutra conta desta empresa.');
-    await this.prisma.runInTenant(schema, (tx) => tx.$executeRaw(Prisma.sql`
-      UPDATE users SET phone = phone_pending, phone_verified_at = now(), phone_pending = NULL, phone_code_hash = NULL, phone_code_exp = NULL,
-        phone_code_tries = 0, notify_email = TRUE, notify_whatsapp = TRUE, updated_at = now() WHERE id = ${user.sub}::uuid`));
+    // Atómico: só grava se o código ainda for o mesmo (sem reenvio pelo meio) e se o número não
+    // tiver sido confirmado por outra conta entretanto.
+    const n = await this.prisma.runInTenant(schema, (tx) => tx.$executeRaw(Prisma.sql`
+      UPDATE users u SET phone = phone_pending, phone_verified_at = now(), phone_pending = NULL, phone_code_hash = NULL, phone_code_exp = NULL,
+        phone_code_tries = 0, notify_email = TRUE, notify_whatsapp = TRUE, updated_at = now()
+      WHERE u.id = ${user.sub}::uuid AND u.phone_code_hash = ${r.hash} AND u.phone_pending = ${r.pending}
+        AND NOT EXISTS (SELECT 1 FROM users o WHERE o.id <> u.id AND o.phone = u.phone_pending)`));
+    if (!n) throw new BadRequestException('O código mudou ou o número já está noutra conta. Peça um novo código.');
     await this.audit.record({ actorType: 'TENANT', actorId: user.sub, tenantSchema: schema, action: 'PHONE_VERIFIED', entity: 'User', entityId: user.sub, after: { phone: `***${r.pending.slice(-3)}` } }).catch(() => undefined);
     return this.getMyNotify(user);
   }
