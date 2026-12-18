@@ -22,6 +22,7 @@ import { CustomerAuthService } from './customer-auth.service';
 import { OrderChatService } from './order-chat.service';
 import { CustomerChatService } from './customer-chat.service';
 import { ShopAiService } from './shop-ai.service';
+import { KwanzaWaCatalog } from './kwanza-wa-catalog';
 import { StorefrontService } from './storefront.service';
 import { OrdersService } from './orders.service';
 import { TenantResolverService } from './tenant-resolver.service';
@@ -59,6 +60,7 @@ import { KwanzaIdentityController } from './kwanza-identity';
     OrderChatService,
     CustomerChatService,
     ShopAiService,
+    KwanzaWaCatalog,
     CustomerAuthService,
     TenantResolverService,
     MarketingService,

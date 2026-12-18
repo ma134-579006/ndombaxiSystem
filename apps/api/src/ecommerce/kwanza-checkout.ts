@@ -9,6 +9,7 @@ import { randomBytes } from 'crypto';
 import { Public } from '../auth/decorators/public.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 import { AdminNotificationsService } from './admin-notifications';
+import { NotifyFanoutService } from '../common/notify/notify-fanout.service';
 import { KwanzaService } from './kwanza.service';
 import { OrdersService } from './orders.service';
 import { StorefrontService } from './storefront.service';
@@ -64,6 +65,7 @@ export class KwanzaCheckoutService {
     private readonly orders: OrdersService,
     private readonly notes: AdminNotificationsService,
     private readonly ranking: KwanzaRankingService,
+    private readonly fanout: NotifyFanoutService,
   ) {}
 
   private async company(code: string) {
@@ -109,6 +111,8 @@ export class KwanzaCheckoutService {
     await this.prisma.$executeRaw(Prisma.sql`
       INSERT INTO ${T('kwanza_orders')} (id, token, "companyId", "companyCode", "orderId", "orderNumber", "associateId", phone, device, "createdAt")
       VALUES (gen_random_uuid(), ${token}, ${c.id}::uuid, ${c.code}, ${r.id}::uuid, ${r.orderNumber}, ${associate[0]?.id ?? null}::uuid, ${phone.slice(-9)}, ${d.device?.slice(0, 64) ?? null}, now())`);
+    // Contacto WhatsApp do cliente (para o assistente de compras e o seguimento depois da 1.ª conversa).
+    void this.fanout.waContact(phone, { name: d.name, source: 'kwanza_order', ordered: true });
     await this.notes.push(c.schemaName, {
       kind: 'ORDER', title: `Nova encomenda ${r.orderNumber} (LPS Kwanza)`,
       body: `${d.name.trim()} · ${num(r.grossTotal).toLocaleString('pt-PT')} Kz · GPS${assoc ? ` · associado ${assoc}` : ''}`, section: 'orders', ref: r.id,
