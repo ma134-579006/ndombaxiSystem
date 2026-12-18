@@ -321,10 +321,13 @@ export function Orders({ go }: { go(r: { n: 'home' } | { n: 'cart' }): void }) {
     return stop;
   }, [!!g.fix, setFix]); // eslint-disable-line react-hooks/exhaustive-deps
   const listRef = useRef<KOrder[] | null>(null); listRef.current = list;
+  // Encomendas que acabaram de aparecer na lista recebem a última posição enviada (as leituras
+  // seguintes vêm do acompanhamento acima — nunca o mesmo ponto duas vezes).
   useEffect(() => {
-    if (!g.fix || !list) return;
-    for (const o of list) if (['PENDING', 'PAID', 'SHIPPED'].includes(o.status)) void kw.orderLocation(o.token, { lat: g.fix.lat, lng: g.fix.lng, accuracy: g.fix.accuracy }).catch(() => undefined);
-  }, [g.fix, list?.length]); // eslint-disable-line react-hooks/exhaustive-deps
+    const f = sent.current?.f;
+    if (!f || !list) return;
+    for (const o of list) if (['PENDING', 'PAID', 'SHIPPED'].includes(o.status)) void kw.orderLocation(o.token, { lat: f.lat, lng: f.lng, accuracy: f.accuracy }).catch(() => undefined);
+  }, [list?.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const find = async (e: React.FormEvent) => {
     e.preventDefault(); setFindErr(null);
     try { const o = await kw.findOrder(findF.phone, findF.orderNumber); myOrders.add(o.token); setFindF({ phone: '', orderNumber: '' }); load(); }

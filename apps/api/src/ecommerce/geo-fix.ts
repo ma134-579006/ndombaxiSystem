@@ -5,7 +5,8 @@
  * - Muito imprecisa (> 2 km, típica de antenas/IP) → só se não houver nada melhor há 10 min.
  */
 export function keepNewFix(newAcc: number | undefined | null, oldAcc: number | null, oldAt: Date | null, now = Date.now()): boolean {
-  const n = Number.isFinite(newAcc as number) ? (newAcc as number) : 5000;
+  // Sem precisão indicada (clientes antigos): conta como uma leitura razoável, não como antena.
+  const n = Number.isFinite(newAcc as number) ? (newAcc as number) : 150;
   if (oldAcc == null || !oldAt) return true;
   if (n <= oldAcc) return true;
   const age = now - oldAt.getTime();
