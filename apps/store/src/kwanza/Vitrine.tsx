@@ -249,7 +249,8 @@ export function AdStage({ posters, videos }: { posters: Poster[]; videos: ReelIt
   const [prog, setProg] = useState(0);
   const [hover, setHover] = useState(false); // rato por cima
   const [kbd, setKbd] = useState(false); // foco de teclado lá dentro
-  const hold = hover || kbd;
+  const [drag, setDrag] = useState(false); // a pessoa está a deslizar com o dedo/rato
+  const hold = hover || kbd || drag;
   const [visible, setVisible] = useState(true);
   const box = useRef<HTMLElement | null>(null);
   const track = useRef<HTMLDivElement | null>(null);
@@ -293,6 +294,7 @@ export function AdStage({ posters, videos }: { posters: Poster[]; videos: ReelIt
       const byHand = pending.current === null; // gesto da pessoa (não um scrollTo nosso)
       pending.current = null;
       setLive(null);
+      setDrag(false);
       const k = nearest();
       if (byHand && slides[k]) setSaid(`Anúncio ${k + 1} de ${slides.length}`);
       setCurKey((old) => {
@@ -302,6 +304,8 @@ export function AdStage({ posters, videos }: { posters: Poster[]; videos: ReelIt
     };
     const onScroll = () => {
       if (pending.current !== null) { if (!hasEnd) debounce(); return; }
+      // Gesto da pessoa: a rotação automática espera que ele assente (nunca salta a meio do dedo).
+      setDrag(true);
       if (!raf) raf = requestAnimationFrame(() => { raf = 0; const k = nearest(); setLive((old) => old === k ? old : k); });
       if (!hasEnd) debounce();
     };
