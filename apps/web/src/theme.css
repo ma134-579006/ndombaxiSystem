@@ -1319,8 +1319,11 @@ button, .btn, .chip, .tab, .nav button { -webkit-tap-highlight-color: transparen
 /* anexos */
 .agent-attach { margin-top: 10px; }
 .agent-file { display: inline-flex; align-items: center; gap: 11px; padding: 10px 16px 10px 12px; border-radius: 13px;
-  background: var(--surface); border: 1px solid var(--border); color: var(--text); text-decoration: none; transition: border-color .15s; }
+  background: var(--surface); border: 1px solid var(--border); color: var(--text); text-decoration: none; transition: border-color .15s;
+  font: inherit; text-align: left; cursor: pointer; max-width: 100%; min-width: 0; }
+.agent-file > span:last-child { min-width: 0; overflow-wrap: anywhere; }
 .agent-file:hover { border-color: var(--primary); }
+.agent-file:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .agent-file-ic { font-size: 24px; }
 .agent-file strong { display: block; font-size: 13.5px; }
 .agent-file em { display: block; font-size: 11.5px; color: var(--muted); font-style: normal; }

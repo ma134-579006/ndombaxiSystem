@@ -1,5 +1,6 @@
 import { conversational } from '../common/plain-text';
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import type { AiProvider } from '@prisma/client';
 import { AiConfigService } from './ai-config.service';
 import { AiProviderClient, type ChatTurn } from './ai-provider.client';
 import { AiMemoryService } from './ai-memory.service';
@@ -22,6 +23,7 @@ export interface ChatResult {
 
 @Injectable()
 export class AssistantService {
+  private readonly logger = new Logger('Assistente');
   constructor(
     private readonly cfg: AiConfigService,
     private readonly client: AiProviderClient,
@@ -161,51 +163,111 @@ export class AssistantService {
     return Buffer.concat([header, pcm]).toString('base64');
   }
 
-  /** Texto → áudio: provedor TTS dedicado OU a voz FEMININA natural do
-   *  Gemini (voz "Leda") usando a chave já configurada. */
-  async speak(text: string, voice?: string) {
-    const resolved = await this.cfg.resolveForCapability('TTS');
-    // Provedor OpenAI-compat DEDICADO (não Gemini) → usa /audio/speech.
-    if (resolved && !resolved.provider.baseUrl.includes('googleapis')) {
-      return this.client.tts(resolved.provider, resolved.apiKey, text, voice);
-    }
-    // Gemini (googleapis) NÃO tem /audio/speech (dava 404) → TTS nativo do Gemini.
-    const key = (resolved?.provider.baseUrl.includes('googleapis') ? resolved.apiKey : null) ?? await this.geminiKey();
-    if (!key) throw new BadRequestException('Nenhum provedor de IA com capacidade TTS está configurado.');
-    const ttsModel = (await this.geminiModels(key, /tts/i, ['gemini-2.5-flash-preview-tts']))[0] ?? 'gemini-2.5-flash-preview-tts';
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${ttsModel}:generateContent`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: text.slice(0, 1200) }] }],
-        generationConfig: {
-          responseModalities: ['AUDIO'],
-          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice || 'Leda' } } },
-        },
-      }),
-      signal: AbortSignal.timeout(45_000),
-    });
-    if (!res.ok) throw new BadRequestException(`TTS Gemini falhou (${res.status}).`);
-    const json = (await res.json()) as { candidates?: { content?: { parts?: { inlineData?: { data?: string; mimeType?: string } }[] } }[] };
-    const part = json.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData;
-    if (!part?.data) throw new BadRequestException('TTS Gemini sem áudio.');
-    const rate = Number((part.mimeType ?? '').match(/rate=(\d+)/)?.[1] ?? 24000);
-    return { audioBase64: this.pcmToWav(part.data, rate), mimeType: 'audio/wav' };
+  /**
+   * Candidatos para voz (TTS/STT), por ordem: os provedores dedicados da capacidade (failover, os
+   * que estão em pausa por quota vão para o fim) e depois TODAS as chaves Gemini configuradas
+   * (cada chave tem a sua quota). Sem repetidos.
+   */
+  private async voiceCandidates(cap: 'TTS' | 'STT'): Promise<{ provider: AiProvider | null; apiKey: string | null; gemini: boolean }[]> {
+    const out: { provider: AiProvider | null; apiKey: string | null; gemini: boolean }[] = [];
+    const seen = new Set<string>();
+    const add = (provider: AiProvider | null, apiKey: string | null) => {
+      const gemini = !provider || provider.baseUrl.includes('googleapis');
+      const k = gemini ? `g:${apiKey}` : `p:${provider!.id}`;
+      if (gemini && !apiKey) return;
+      if (seen.has(k)) return;
+      seen.add(k); out.push({ provider, apiKey, gemini });
+    };
+    for (const r of await this.cfg.resolveAllForCapability(cap).catch(() => [])) add(r.provider, r.apiKey);
+    for (const r of await this.cfg.resolveAllForCapability('CHAT').catch(() => [])) if (r.provider.baseUrl.includes('googleapis')) add(r.provider, r.apiKey);
+    return out;
   }
 
-  /** Áudio → texto: provedor STT dedicado OU transcrição multimodal Gemini. */
-  async transcribe(audioBase64: string, mimeType?: string) {
-    const resolved = await this.cfg.resolveForCapability('STT');
-    // Provedor OpenAI-compat DEDICADO (não Gemini) → usa /audio/transcriptions.
-    if (resolved && !resolved.provider.baseUrl.includes('googleapis')) {
-      return this.client.stt(resolved.provider, resolved.apiKey, audioBase64, mimeType);
+  /** Erro com o código HTTP no formato que o `notePaused` reconhece (quota → pausa e passa ao seguinte). */
+  private httpErr(what: string, status: number, body = ''): Error {
+    return new Error(`${what}: Provedor de IA respondeu ${status} ${body.slice(0, 200)}`.trim());
+  }
+
+  /** Texto → áudio: provedor TTS dedicado OU a voz FEMININA natural do Gemini (voz "Leda"), com
+   *  FAILOVER — quota esgotada num provedor/modelo → o seguinte. */
+  async speak(text: string, voice?: string) {
+    const cands = await this.voiceCandidates('TTS');
+    if (!cands.length) throw new BadRequestException('Nenhum provedor de IA com capacidade TTS está configurado.');
+    let lastErr: unknown = null;
+    for (const c of cands) {
+      try {
+        if (!c.gemini && c.provider) {
+          const r = await this.client.tts(c.provider, c.apiKey, text, voice);
+          this.cfg.noteOk(c.provider.id);
+          return r;
+        }
+        const r = await this.geminiSpeak(c.apiKey!, text, voice);
+        if (c.provider) this.cfg.noteOk(c.provider.id);
+        return r;
+      } catch (e) {
+        lastErr = e;
+        if (c.provider) this.cfg.notePaused(c.provider.id, e);
+      }
     }
-    // Gemini (googleapis) não tem /audio/transcriptions → transcrição multimodal nativa.
-    const key = (resolved?.provider.baseUrl.includes('googleapis') ? resolved.apiKey : null) ?? await this.geminiKey();
-    if (!key) throw new BadRequestException('Nenhum provedor de IA com capacidade STT está configurado.');
+    this.logger.warn(`TTS: todos os provedores falharam (${(lastErr as Error)?.message?.slice(0, 160) ?? '?'})`);
+    throw new BadRequestException('A voz da IA está indisponível agora (quota dos provedores esgotada).');
+  }
+
+  /** TTS nativo do Gemini: tenta os modelos TTS disponíveis (cada modelo tem a sua quota). */
+  private async geminiSpeak(key: string, text: string, voice?: string) {
+    const models = (await this.geminiModels(key, /tts/i, ['gemini-2.5-flash-preview-tts', 'gemini-2.5-pro-preview-tts'])).slice(0, 3);
+    let last: Error | null = null;
+    for (const model of models.length ? models : ['gemini-2.5-flash-preview-tts']) {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: text.slice(0, 1200) }] }],
+          generationConfig: {
+            responseModalities: ['AUDIO'],
+            speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice || 'Leda' } } },
+          },
+        }),
+        signal: AbortSignal.timeout(45_000),
+      });
+      if (!res.ok) { last = this.httpErr(`TTS Gemini ${model}`, res.status, await res.text().catch(() => '')); continue; }
+      const json = (await res.json()) as { candidates?: { content?: { parts?: { inlineData?: { data?: string; mimeType?: string } }[] } }[] };
+      const part = json.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData;
+      if (!part?.data) { last = new Error(`TTS Gemini ${model} sem áudio`); continue; }
+      const rate = Number((part.mimeType ?? '').match(/rate=(\d+)/)?.[1] ?? 24000);
+      return { audioBase64: this.pcmToWav(part.data, rate), mimeType: 'audio/wav' };
+    }
+    throw last ?? new Error('TTS Gemini falhou');
+  }
+
+  /** Áudio → texto: provedor STT dedicado OU transcrição multimodal Gemini, com FAILOVER. */
+  async transcribe(audioBase64: string, mimeType?: string) {
+    const cands = await this.voiceCandidates('STT');
+    if (!cands.length) throw new BadRequestException('Nenhum provedor de IA com capacidade STT está configurado.');
+    let lastErr: unknown = null;
+    for (const c of cands) {
+      try {
+        if (!c.gemini && c.provider) {
+          const r = await this.client.stt(c.provider, c.apiKey, audioBase64, mimeType);
+          this.cfg.noteOk(c.provider.id);
+          return r;
+        }
+        const r = await this.geminiTranscribe(c.apiKey!, c.provider?.model ?? null, audioBase64, mimeType);
+        if (c.provider) this.cfg.noteOk(c.provider.id);
+        return r;
+      } catch (e) {
+        lastErr = e;
+        if (c.provider) this.cfg.notePaused(c.provider.id, e);
+      }
+    }
+    this.logger.warn(`STT: todos os provedores falharam (${(lastErr as Error)?.message?.slice(0, 160) ?? '?'})`);
+    throw new BadRequestException('Não foi possível perceber o áudio agora (quota dos provedores esgotada). Tente de novo daqui a pouco.');
+  }
+
+  /** Transcrição multimodal Gemini (vários modelos flash; cada um com a sua quota). */
+  private async geminiTranscribe(key: string, chatModel: string | null, audioBase64: string, mimeType?: string) {
     const mt = (mimeType ?? 'audio/webm').split(';')[0];
-    let lastStatus = 0;
-    const chatModel = resolved?.provider.baseUrl.includes('googleapis') ? resolved.provider.model : (await this.cfg.resolveForCapability('CHAT'))?.provider.model;
+    let last: Error | null = null;
     const sttModels = (await this.geminiModels(key, /^gemini-[\d.]+-flash(-lite)?$/i, [chatModel ?? '', 'gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-2.5-flash'].filter(Boolean))).slice(0, 4);
     for (const model of sttModels.length ? sttModels : ['gemini-3.5-flash-lite', 'gemini-2.5-flash']) {
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
@@ -219,21 +281,20 @@ export class AssistantService {
         }),
         signal: AbortSignal.timeout(60_000),
       });
-      if (!res.ok) { lastStatus = res.status; continue; }
+      if (!res.ok) { last = this.httpErr(`STT Gemini ${model}`, res.status, await res.text().catch(() => '')); continue; }
       const json = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
       const text = json.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join(' ').trim() ?? '';
-      if (text) return { text };
+      // Áudio sem fala: texto vazio é uma resposta válida (não troca de provedor).
+      return { text };
     }
-    throw new BadRequestException(`STT Gemini falhou (${lastStatus || 'sem texto'}).`);
+    throw last ?? new Error('STT Gemini falhou');
   }
 
-  /** Geração de imagem a partir de um prompt. */
+  /** Geração de imagem a partir de um prompt, com FAILOVER entre os provedores IMAGE. */
   async generateImage(prompt: string, size?: string) {
-    const resolved = await this.cfg.resolveForCapability('IMAGE');
-    if (!resolved) {
-      throw new BadRequestException('Nenhum provedor de IA com capacidade IMAGE está configurado.');
-    }
-    return this.client.image(resolved.provider, resolved.apiKey, prompt, size);
+    const r = await this.cfg.runWithFailover('IMAGE', (provider, apiKey) => this.client.image(provider, apiKey, prompt, size));
+    if (!r) throw new BadRequestException('Nenhum provedor de IA com capacidade IMAGE está configurado.');
+    return r;
   }
 
   /**
@@ -248,7 +309,7 @@ export class AssistantService {
   ) {
     const { text: userText } = await this.transcribe(audioBase64, mimeType);
     if (!userText?.trim()) {
-      const a = await this.speak('Não consegui ouvir. Pode repetir?');
+      const a = await this.speak('Não consegui ouvir. Pode repetir?').catch(() => ({ audioBase64: '', mimeType: '' }));
       return { userText: '', reply: 'Não consegui ouvir. Pode repetir?', audioBase64: a.audioBase64, mimeType: a.mimeType };
     }
     // MEMÓRIA: na chamada, o assistente lembra-se das conversas anteriores
@@ -263,7 +324,8 @@ export class AssistantService {
     if (mem?.schema && mem?.userId) await this.memory.append(mem.schema, mem.userId, 'assistant', result.reply);
     // A voz lê só texto limpo e curto (sem Markdown, emojis nem endereços).
     const spoken = conversational(result.reply) || 'Desculpe, não consegui responder agora.';
-    const audio = await this.speak(spoken);
+    // Sem áudio (quota de todos os provedores de voz esgotada): a app usa a voz do navegador.
+    const audio = await this.speak(spoken).catch(() => ({ audioBase64: '', mimeType: '' }));
     return { userText, reply: result.reply, spoken, audioBase64: audio.audioBase64, mimeType: audio.mimeType };
   }
 

@@ -128,8 +128,8 @@ export class AiController {
     const { text: userText } = await this.assistant.transcribe(dto.audioBase64, dto.mimeType);
     const t1 = Date.now();
     if (!userText?.trim()) {
-      const a = await this.assistant.speak('Não consegui ouvir. Pode repetir?');
-      return { userText: '', reply: 'Não consegui ouvir. Pode repetir?', audioBase64: a.audioBase64, mimeType: a.mimeType };
+      const a = await this.assistant.speak('Não consegui ouvir. Pode repetir?').catch(() => ({ audioBase64: '', mimeType: '' }));
+      return { userText: '', reply: 'Não consegui ouvir. Pode repetir?', spoken: 'Não consegui ouvir. Pode repetir?', audioBase64: a.audioBase64, mimeType: a.mimeType };
     }
     let reply = '';
     let navTo: string | undefined;
@@ -140,7 +140,8 @@ export class AiController {
     }, { voice: true });
     const t2 = Date.now();
     const spoken = conversational(reply) || 'Desculpe, não consegui responder agora.';
-    const audio = await this.assistant.speak(spoken);
+    // Sem áudio (quota de TODOS os provedores de voz esgotada): a app fala com a voz do navegador.
+    const audio = await this.assistant.speak(spoken).catch(() => ({ audioBase64: '', mimeType: '' }));
     // Tempo de cada etapa (sem conteúdo): para ver onde a conversa por voz demora.
     new Logger('Voz').log(`turno: stt ${t1 - t0} ms · agente ${t2 - t1} ms · tts ${Date.now() - t2} ms · ${spoken.length} car.`);
     return { userText, reply, spoken, audioBase64: audio.audioBase64, mimeType: audio.mimeType, navTo };

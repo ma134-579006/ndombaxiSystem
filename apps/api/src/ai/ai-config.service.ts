@@ -167,7 +167,49 @@ export class AiConfigService {
     // Provedores com a quota esgotada há pouco vão para o FIM da fila (não saem: se todos estiverem
     // em pausa, ainda se tenta). Quando a pausa acaba, voltam ao seu lugar — volta-se ao preferido sozinho.
     const now = Date.now();
-    return [...out].sort((a, b) => Number((this.pausedUntil.get(a.provider.id) ?? 0) > now) - Number((this.pausedUntil.get(b.provider.id) ?? 0) > now));
+    // Modelo de reserva em uso (a quota do modelo configurado acabou há pouco): usa-o diretamente.
+    const withModel = out.map((r) => {
+      const o = this.modelOverride.get(r.provider.id);
+      return o && o.until > now ? { ...r, provider: { ...r.provider, model: o.model } } : r;
+    });
+    return withModel.sort((a, b) => Number((this.pausedUntil.get(a.provider.id) ?? 0) > now) - Number((this.pausedUntil.get(b.provider.id) ?? 0) > now));
+  }
+
+  /** Erro de quota/limite (429, RESOURCE_EXHAUSTED…): vale a pena outro modelo ou outro provedor. */
+  static isQuotaError(e: unknown): boolean {
+    const m = e instanceof Error ? e.message : String(e ?? '');
+    return /respondeu (429|402)\b|\b429\b|resource.?exhausted|quota|free.?limit|rate.?limit/i.test(m);
+  }
+
+  /** Modelos Gemini de reserva (cada modelo tem a sua quota na mesma chave). */
+  private static readonly GEMINI_RESERVE = ['gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+  /** Variantes do provedor com outros modelos (só Gemini): a tentar quando a quota do modelo acaba. */
+  modelFallbacks(p: AiProvider): AiProvider[] {
+    if (!p.baseUrl.includes('googleapis')) return [];
+    return AiConfigService.GEMINI_RESERVE.filter((m) => m !== p.model).map((model) => ({ ...p, model }));
+  }
+  /** Modelo de reserva que funcionou, por provedor (enquanto durar a pausa do modelo original). */
+  private readonly modelOverride = new Map<string, { model: string; until: number }>();
+  noteModel(providerId: string, model: string, ms = 30 * 60_000): void {
+    this.modelOverride.set(providerId, { model, until: Date.now() + ms });
+    this.logger.warn(`Provedor de IA ${providerId}: quota do modelo esgotada — a usar ${model} durante ${Math.round(ms / 60_000)} min`);
+  }
+
+  /**
+   * Corre `fn` num provedor; se a quota do MODELO acabar (Gemini), tenta os modelos de reserva
+   * na mesma chave antes de desistir do provedor. Devolve o resultado ou lança o último erro.
+   */
+  async withModelFallback<R>(provider: AiProvider, apiKey: string | null, fn: (p: AiProvider, k: string | null) => Promise<R>): Promise<R> {
+    try { return await fn(provider, apiKey); }
+    catch (e) {
+      if (!AiConfigService.isQuotaError(e)) throw e;
+      let last: unknown = e;
+      for (const alt of this.modelFallbacks(provider)) {
+        try { const r = await fn(alt, apiKey); this.noteModel(provider.id, alt.model ?? ""); return r; }
+        catch (e2) { last = e2; if (!AiConfigService.isQuotaError(e2) && !/respondeu (400|404)/.test((e2 as Error)?.message ?? '')) break; }
+      }
+      throw last;
+    }
   }
 
   /** Pausa por provedor (quota/limite gratuito esgotado), em memória. */
@@ -206,7 +248,7 @@ export class AiConfigService {
     let lastErr: unknown = null;
     for (const { provider, apiKey } of providers) {
       try {
-        const r = await fn(provider, apiKey);
+        const r = await this.withModelFallback(provider, apiKey, fn);
         this.noteOk(provider.id);
         return r;
       } catch (e) {

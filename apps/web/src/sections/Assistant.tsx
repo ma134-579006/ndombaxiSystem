@@ -6,6 +6,21 @@ import type { AgentEvent } from '../api/types';
 import { IconCpu } from '../components/Icons';
 import { micSupported, speakReply, startRecording, startVoiceCall, stopAudio, type Recorder, type VoiceCall } from '../components/voice';
 import { UiIcon } from '../components/UiIcon';
+import { saveAiFile, type SavableFile } from '../components/saveFile';
+
+/** Ficheiro criado pela IA: guarda/abre em qualquer navegador e nas apps (ver saveAiFile). */
+function AiFile({ file, hint }: { file: SavableFile; hint: string }) {
+  const [msg, setMsg] = useState<string | null>(null);
+  return (
+    <>
+      <button type="button" className="agent-file" onClick={() => { setMsg(null); void saveAiFile(file).then(setMsg); }}>
+        <span className="agent-file-ic"><UiIcon e="doc" size={18} /></span>
+        <span><strong>{file.name}</strong><em>{hint}</em></span>
+      </button>
+      {msg ? <div className="banner danger" role="alert">{msg}</div> : null}
+    </>
+  );
+}
 
 /**
  * AGENTE IA do gestor — design estilo claude.ai, responsivo:
@@ -316,12 +331,7 @@ function ActivityCard({ step, running }: { step: Step; running: boolean }) {
             <React.Fragment key={i}>
               {a.imageBase64 ? <img className="agent-thumb" src={`data:image/png;base64,${a.imageBase64}`} alt="Imagem gerada" onClick={() => setZoom(`data:image/png;base64,${a.imageBase64}`)} /> : null}
               {a.guideUrl ? <img className="agent-thumb" src={a.guideUrl} alt="Guia" onClick={() => setZoom(a.guideUrl!)} /> : null}
-              {a.file ? (
-                <a className="agent-file" download={a.file.name} href={`data:${a.file.mime};base64,${a.file.base64}`}>
-                  <span className="agent-file-ic"><UiIcon e="doc" size={18} /></span>
-                  <span><strong>{a.file.name}</strong><em>Descarregar</em></span>
-                </a>
-              ) : null}
+              {a.file ? <AiFile file={a.file} hint="Descarregar" /> : null}
               {a.waLink ? <a className="agent-wa" href={a.waLink} target="_blank" rel="noreferrer">Enviar no WhatsApp</a> : null}
               {a.navTo ? (
               <button type="button" className="agent-go" onClick={() => goTo(a.navTo!)}>
@@ -354,12 +364,7 @@ function AgentTurn({ turn }: { turn: Turn }) {
         {renderRich(turn.content)}
         {turn.attachments?.map((a, i) => (
           <div key={i} className="agent-attach">
-            {a.file ? (
-              <a className="agent-file" download={a.file.name} href={`data:${a.file.mime};base64,${a.file.base64}`}>
-                <span className="agent-file-ic"><UiIcon e="doc" size={18} /></span>
-                <span><strong>{a.file.name}</strong><em>Toca para descarregar</em></span>
-              </a>
-            ) : null}
+            {a.file ? <AiFile file={a.file} hint="Descarregar" /> : null}
             {a.imageBase64 ? (
               <img className="agent-img" src={`data:image/png;base64,${a.imageBase64}`} alt="Imagem gerada" onClick={() => setZoom(`data:image/png;base64,${a.imageBase64}`)} />
             ) : null}
@@ -407,16 +412,23 @@ function CallOverlay({ onClose }: { onClose(): void }) {
   const busyRef = useRef(false);
   const mutedRef = useRef(false);
   const tr = useRef<HTMLDivElement | null>(null);
+  /** Interromper a IA enquanto fala (toque no círculo central). */
+  const interruptRef = useRef<() => void>(() => undefined);
 
   useEffect(() => {
     let alive = true;
     let turn = 0; // cada fala tem o seu número: uma resposta atrasada nunca toca por cima de uma nova
     const listen = () => { if (!alive) return; busyRef.current = false; setStatus('listening'); engineRef.current?.setBargeIn(false); engineRef.current?.setPaused(mutedRef.current); };
-    /** Fala a resposta; enquanto fala, quem está do outro lado pode interromper (como ao telefone). */
+    /**
+     * Fala a resposta com o microfone EM PAUSA: nas colunas do computador/telemóvel o microfone
+     * apanhava a própria voz da IA e cortava-a logo no início (a voz «não saía»). Interrompe-se
+     * tocando no círculo central.
+     */
     const say = async (audio: { base64?: string | null; mimeType?: string | null } | null, text: string, my: number) => {
       if (!alive || my !== turn) return;
       setStatus('speaking');
-      if (!mutedRef.current) engineRef.current?.setBargeIn(true); else engineRef.current?.setPaused(true);
+      engineRef.current?.setBargeIn(false);
+      engineRef.current?.setPaused(true);
       await speakReply(audio, text);
       if (alive && my === turn) listen();
     };
@@ -464,8 +476,6 @@ function CallOverlay({ onClose }: { onClose(): void }) {
             onUtterance: (a) => void process(a),
             onState: (st) => { if (alive) setHearing(st === 'recording'); },
             onLevel: (l) => { if (alive) setLevel(l); },
-            // Interrompeu: cala-se logo e passa a ouvir (a fala dele vai ser respondida).
-            onBargeIn: () => { if (!alive) return; turn++; stopAudio(); busyRef.current = false; setStatus('listening'); },
             onError: () => { /* silencioso */ },
           });
         } catch {
@@ -482,6 +492,7 @@ function CallOverlay({ onClose }: { onClose(): void }) {
         setErr(e instanceof ApiError ? e.message : 'Não foi possível iniciar a chamada.'); setStatus('error');
       }
     })();
+    interruptRef.current = () => { if (!alive) return; turn++; stopAudio(); listen(); };
     return () => { alive = false; stopAudio(); engineRef.current?.stop(); engineRef.current = null; };
   }, []);
 
@@ -489,9 +500,8 @@ function CallOverlay({ onClose }: { onClose(): void }) {
 
   const toggleMute = () => {
     const m = !muted; setMuted(m); mutedRef.current = m;
-    if (m) { engineRef.current?.setBargeIn(false); engineRef.current?.setPaused(true); }
-    else if (status === 'speaking') engineRef.current?.setBargeIn(true);
-    else engineRef.current?.setPaused(busyRef.current);
+    if (m) engineRef.current?.setPaused(true);
+    else engineRef.current?.setPaused(busyRef.current || status === 'speaking');
   };
 
   const label = status === 'connecting' ? 'A ligar…'
@@ -520,15 +530,17 @@ function CallOverlay({ onClose }: { onClose(): void }) {
           <div style={{ position: 'relative', width: 168, height: 168, margin: '0 auto 22px', display: 'grid', placeItems: 'center' }}>
             <div style={{ position: 'absolute', inset: 0, borderRadius: 999, background: `radial-gradient(circle at 50% 40%, ${glow}, transparent 70%)`, opacity: .35,
               transform: `scale(${1 + (status === 'speaking' ? 0.25 : level * 0.5)})`, transition: 'transform .12s ease', filter: 'blur(6px)' }} />
-            <div style={{
-              width: 132, height: 132, borderRadius: 999, display: 'grid', placeItems: 'center', color: '#fff',
+            <button type="button" onClick={() => interruptRef.current()} disabled={status !== 'speaking'}
+              aria-label="Interromper" title={status === 'speaking' ? 'Interromper' : undefined} style={{
+              width: 132, height: 132, borderRadius: 999, display: 'grid', placeItems: 'center', color: '#fff', border: 'none', padding: 0,
+              cursor: status === 'speaking' ? 'pointer' : 'default', opacity: 1,
               background: 'var(--grad-primary, var(--primary))',
               boxShadow: `0 0 0 1px color-mix(in srgb, ${glow} 50%, transparent), 0 0 46px -6px ${glow}`,
               transform: `scale(${scale})`, transition: 'transform .1s ease',
               animation: status === 'thinking' ? 'live-pulse 1.2s infinite' : undefined,
             }}>
               <IconCpu size={46} />
-            </div>
+            </button>
           </div>
 
           {err ? <div className="banner danger" style={{ marginBottom: 14, textAlign: 'left' }}>{err}</div> : null}
