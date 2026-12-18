@@ -8,6 +8,7 @@ import { AiConfigService } from '../ai/ai-config.service';
 import { AiProviderClient, type ChatTurn } from '../ai/ai-provider.client';
 import { fallbackAnswer, predict } from './neural-bot';
 import { WaBridgeService } from './wa-bridge.service';
+import { HUMAN_STYLE, parseHuman, type ShopAiAnswer } from '../ecommerce/shop-ai.service';
 
 /**
  * SUPORTE DA PLATAFORMA (landing):
@@ -153,6 +154,7 @@ export class SupportService implements OnModuleInit {
   }
 
   async onModuleInit(): Promise<void> {
+    this.bridge.setAiResponder((chatId, text) => this.answerForWhatsapp(chatId, text));
     try {
       await this.prisma.$executeRawUnsafe(`
         CREATE TABLE IF NOT EXISTS public.support_chats (
@@ -295,6 +297,35 @@ export class SupportService implements OnModuleInit {
       );
     }
     return { reply, imageSvg, escalated };
+  }
+
+  /**
+   * Resposta da IA a um cliente que escreveu no WhatsApp do LPS Vendas: conversa como uma pessoa,
+   * curta e sem repetir. Cala-se se o admin respondeu nas últimas 24 h; sem IA devolve null
+   * (fica para o admin). needHuman = não percebeu ou o cliente quer uma pessoa.
+   */
+  async answerForWhatsapp(chatId: string, text: string): Promise<ShopAiAnswer | null> {
+    const human = await this.prisma.$queryRaw<{ n: number }[]>(Prisma.sql`
+      SELECT 1 AS n FROM public.support_messages WHERE chat_id = ${chatId}::uuid AND sender = 'ADMIN' AND created_at > now() - interval '24 hours' LIMIT 1`).catch(() => [{ n: 1 }]);
+    if (human.length) return null;
+    if (!this.allowAiCall(chatId)) return null;
+    try {
+      const rows = await this.prisma.$queryRaw<{ sender: string; body: string }[]>(Prisma.sql`
+        SELECT sender, body FROM public.support_messages WHERE chat_id = ${chatId}::uuid ORDER BY created_at DESC LIMIT 13`);
+      // A mensagem atual já foi gravada: sai do histórico (vai no fim).
+      const past = rows[0]?.sender === 'VISITOR' && rows[0].body === text ? rows.slice(1) : rows.slice(0, 12);
+      const turns: ChatTurn[] = past.reverse()
+        .map((r) => ({ role: r.sender === 'VISITOR' ? 'user' as const : 'assistant' as const, content: r.body.slice(0, 500) }));
+      turns.push({ role: 'user', content: text.slice(0, 1500) });
+      const system = `${KNOWLEDGE_FULL}\n\nESTILO NO WHATSAPP (prevalece sobre o resto):\n${HUMAN_STYLE}`;
+      const env = this.envOpenClaw();
+      const r = env
+        ? await this.ai.chat(env.provider, env.apiKey, turns, system, { maxTokens: 220, temperature: 0.7 })
+        : await this.aiCfg.runWithFailover('CHAT', (p, k) => this.ai.chat(p, k, turns, system, { maxTokens: 220, temperature: 0.7 }));
+      return parseHuman(r?.text ?? '');
+    } catch {
+      return null;
+    }
   }
 
   async listMessages(chatId: string, afterIso?: string): Promise<SupportMessage[]> {

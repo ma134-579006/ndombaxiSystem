@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { AssistantService } from '../ai/assistant.service';
+import { ShopAiService } from './shop-ai.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { NotifyFanoutService } from '../common/notify/notify-fanout.service';
@@ -23,9 +23,9 @@ const CLOSED = ['CANCELLED'];
 
 /**
  * Conversa em tempo real entre o cliente e a equipa da loja, por encomenda
- * (disponível depois da encomenda aprovada/paga). Quando nenhum membro da
- * equipa está online, o assistente OpenManus responde automaticamente,
- * esclarecendo as dúvidas do cliente.
+ * (aberta desde a compra). A IA do LPS Vendas responde ao cliente até alguém
+ * da equipa responder; a partir daí a conversa é só entre o cliente e a equipa.
+ * Sem IA disponível, a mensagem fica à espera da equipa.
  */
 @Injectable()
 export class OrderChatService implements OnModuleInit {
@@ -34,7 +34,7 @@ export class OrderChatService implements OnModuleInit {
   constructor(
     private readonly prisma: PrismaService,
     private readonly realtime: RealtimeService,
-    private readonly assistant: AssistantService,
+    private readonly shopAi: ShopAiService,
     private readonly fanout: NotifyFanoutService,
   ) {}
 
@@ -122,17 +122,22 @@ export class OrderChatService implements OnModuleInit {
       senderName?.trim() || order.customer_name,
       body,
     );
-    // A equipa (supervisor, gerente e administrador) recebe no WhatsApp e no telemóvel/computador;
-    // responde ali mesmo e a resposta chega ao cliente.
+    // A IA responde primeiro (enquanto ninguém da equipa respondeu); depois a equipa (supervisor,
+    // gerente e administrador) recebe no WhatsApp e no telemóvel/computador — com destaque quando
+    // a IA não soube responder — e responde ali mesmo.
     void this.toStaff(schema, orderId, message.sender_name, body).catch((e) => this.logger.warn(`aviso à equipa: ${(e as Error).message}`));
-    if (viaWhatsapp) return { message };
-
-    // Fallback OpenManus: se nenhum membro da equipa estiver online, responde já.
-    if (!this.realtime.isStaffOnline(schema)) {
-      const assistant = await this.replyWithAssistant(schema, orderId, body);
-      if (assistant) return { message, assistant };
+    const after = async () => {
+      const ai = await this.replyWithAssistant(schema, orderId, body);
+      if (ai?.needHuman) void this.needHuman(schema, orderId, message.sender_name).catch(() => undefined);
+      return ai?.row ?? null;
+    };
+    // Pelo WhatsApp responde-se já à Meta; a IA e os avisos seguem em segundo plano.
+    if (viaWhatsapp) {
+      void after().then((a) => a && this.toBuyer(schema, orderId, a.body, a.sender_name)).catch(() => undefined);
+      return { message };
     }
-    return { message };
+    const assistant = await after();
+    return assistant ? { message, assistant } : { message };
   }
 
   /** Mensagem enviada pela EQUIPA (gestor/admin no back-office). */
@@ -158,11 +163,19 @@ export class OrderChatService implements OnModuleInit {
   }
 
   /** Mensagem da equipa → WhatsApp do comprador (que pode responder ali). */
-  private async toBuyer(schema: string, orderId: string, body: string): Promise<void> {
+  private async toBuyer(schema: string, orderId: string, body: string, who?: string): Promise<void> {
     const { o, empresa, link } = await this.orderInfo(schema, orderId);
     if (!o?.customer_phone) return;
-    await this.fanout.converse(o.customer_phone, empresa, `Mensagem de ${empresa} sobre a encomenda ${o.order_number}\n\n${body.slice(0, 1500)}`, link,
+    await this.fanout.converse(o.customer_phone, empresa, `Mensagem de ${empresa}${who ? ` (${who})` : ''} sobre a encomenda ${o.order_number}\n\n${body.slice(0, 1500)}`, link,
       { kind: 'ORDER_BUYER', schema, target: orderId });
+  }
+
+  /** A IA não soube responder (ou o cliente quer uma pessoa): aviso em destaque à equipa. */
+  private async needHuman(schema: string, orderId: string, who: string): Promise<void> {
+    const { o } = await this.orderInfo(schema, orderId);
+    await this.fanout.converseToRole(schema, Role.SHIFT_SUPERVISOR,
+      `⚠ ${who} precisa de uma pessoa da equipa — encomenda ${o?.order_number ?? ''}`,
+      `?s=orders&ref=${encodeURIComponent(orderId)}`, { kind: 'ORDER', target: orderId }, 'notification');
   }
 
   /** Mensagem do cliente → equipa (WhatsApp com resposta + notificação). */
@@ -173,29 +186,41 @@ export class OrderChatService implements OnModuleInit {
       `?s=orders&ref=${encodeURIComponent(orderId)}`, { kind: 'ORDER', target: orderId });
   }
 
-  /** Gera e regista uma resposta do assistente (best-effort). */
-  private async replyWithAssistant(
-    schema: string,
-    orderId: string,
-    customerText: string,
-  ): Promise<OrderMessageRow | null> {
+  /**
+   * Resposta da IA (melhor esforço): só enquanto ninguém da equipa respondeu nesta encomenda.
+   * Sem IA disponível devolve null e a mensagem fica à espera da equipa.
+   */
+  private async replyWithAssistant(schema: string, orderId: string, customerText: string): Promise<{ row: OrderMessageRow; needHuman: boolean } | null> {
     try {
-      const { displayName } = await this.assistant.greeting();
-      const result = await this.assistant.chat(
-        [
-          {
-            role: 'user',
-            content: `Sou um cliente de uma loja online com uma encomenda já paga. ${customerText}`,
-          },
-        ],
-        { channel: 'chat' },
-      );
-      return await this.insert(schema, orderId, 'ASSISTANT', displayName, result.reply);
+      const ctx = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ human: boolean; order_number: string; status: string; total: string | null }[]>(Prisma.sql`
+        SELECT EXISTS (SELECT 1 FROM order_messages WHERE order_id = o.id AND sender_type = 'STAFF') AS human,
+               o.order_number, o.status, o.gross_total::text AS total
+        FROM web_orders o WHERE o.id = ${orderId}::uuid`));
+      const o = ctx[0];
+      if (!o || o.human) return null;
+      const items = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ name: string; qty: string }[]>(Prisma.sql`
+        SELECT description AS name, (quantity::float8)::text AS qty FROM web_order_items WHERE order_id = ${orderId}::uuid ORDER BY line_number LIMIT 10`)).catch(() => []);
+      const hist = (await this.list(schema, orderId)).slice(-9, -1)
+        .map((m) => ({ from: m.sender_type === 'CUSTOMER' ? 'client' as const : 'shop' as const, text: m.body }));
+      const co = await this.prisma.company.findFirst({ where: { schemaName: schema }, select: { name: true } });
+      const context = `Loja: ${co?.name ?? 'loja online'}. Encomenda ${o.order_number}, estado ${o.status}` +
+        `${o.total ? `, total ${o.total} Kz` : ''}${items.length ? `. Artigos: ${items.map((i) => `${i.qty} × ${i.name}`).join('; ')}` : ''}.`;
+      const reply = await this.shopAi.reply(`order|${schema}|${orderId}`, context, hist, customerText);
+      if (!reply) return null;
+      // Grava só se a equipa não respondeu enquanto a IA pensava (verificação e escrita atómicas).
+      const name = await this.shopAi.name();
+      const rows = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<OrderMessageRow[]>(Prisma.sql`
+        INSERT INTO order_messages (order_id, sender_type, sender_id, sender_name, body)
+        SELECT ${orderId}::uuid, 'ASSISTANT', NULL, ${name}, ${reply.text}
+        WHERE NOT EXISTS (SELECT 1 FROM order_messages WHERE order_id = ${orderId}::uuid AND sender_type = 'STAFF')
+        RETURNING *`));
+      const row = rows[0];
+      if (!row) return null;
+      this.realtime.publishToOrder(schema, orderId, 'order.message', row);
+      this.realtime.publish(schema, 'order.message', row);
+      return { row, needHuman: reply.needHuman };
     } catch (err) {
-      // Sem provedor de IA configurado ou falha de rede — não bloqueia o chat.
-      this.logger.debug(
-        `Fallback OpenManus indisponível: ${err instanceof Error ? err.message : 'desconhecido'}`,
-      );
+      this.logger.debug(`IA da encomenda indisponível: ${err instanceof Error ? err.message : 'desconhecido'}`);
       return null;
     }
   }

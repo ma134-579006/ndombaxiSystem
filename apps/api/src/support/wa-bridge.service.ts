@@ -25,6 +25,9 @@ const chatLink = (id: string) => `${PANEL}/?s=support&chat=${encodeURIComponent(
 export class WaBridgeService implements OnModuleInit {
   private readonly log = new Logger(WaBridgeService.name);
   private verifyTokenCache: string | null = null;
+  /** IA do LPS Vendas para responder aos clientes no WhatsApp (registada pelo SupportService). */
+  private aiResponder: ((chatId: string, text: string) => Promise<{ text: string; needHuman: boolean } | null>) | null = null;
+  setAiResponder(fn: (chatId: string, text: string) => Promise<{ text: string; needHuman: boolean } | null>): void { this.aiResponder = fn; }
 
   constructor(
     private readonly prisma: PrismaService,
@@ -105,12 +108,12 @@ export class WaBridgeService implements OnModuleInit {
   }
 
   /** Visitante escreveu (pediu humano ou já está com humano) → avisa o Super Admin por e-mail e WhatsApp. */
-  async onVisitorMessage(chatId: string, text: string, isNew: boolean): Promise<void> {
+  async onVisitorMessage(chatId: string, text: string, isNew: boolean, needHuman = false): Promise<void> {
     const c = await this.chat(chatId);
     if (!c) return;
     const name = c.visitor_name?.trim() || (c.visitor_phone ? `+${c.visitor_phone}` : 'Visitante do site');
     const link = chatLink(chatId);
-    const title = isNew ? 'Novo pedido de atendimento' : 'Nova mensagem no chat';
+    const title = needHuman ? '⚠ O cliente precisa de uma pessoa' : isNew ? 'Novo pedido de atendimento' : 'Nova mensagem no chat';
     // WhatsApp: todas as mensagens (é uma conversa) — o admin responde citando a mensagem.
     this.fanout.pushTo({ audience: 'platform', userId: 'super' }, 'message', link);
     for (const admin of await this.fanout.waAdminNumbers()) {
@@ -121,7 +124,7 @@ export class WaBridgeService implements OnModuleInit {
     // E-mail: o pedido e depois no máximo 1 a cada 10 minutos por conversa (reserva atómica na BD).
     const claimed = await this.prisma.$executeRaw(Prisma.sql`
       UPDATE public.support_chats SET last_mail_at = now()
-      WHERE id = ${chatId}::uuid AND (${isNew} OR last_mail_at IS NULL OR last_mail_at < now() - interval '10 minutes')`).catch(() => 0);
+      WHERE id = ${chatId}::uuid AND (${isNew || needHuman} OR last_mail_at IS NULL OR last_mail_at < now() - interval '10 minutes')`).catch(() => 0);
     if (!claimed) return;
     const admins = await this.prisma.platformUser.findMany({ where: { isActive: true, role: 'SUPER_ADMIN' }, select: { email: true, name: true } }).catch(() => []);
     for (const a of admins) {
@@ -253,11 +256,33 @@ export class WaBridgeService implements OnModuleInit {
         INSERT INTO public.support_chats (visitor_name, visitor_phone, visitor_phone_verified, status) VALUES (${name}, ${from}, true, 'HUMAN') RETURNING id::text AS id`);
       chatId = r[0].id;
       isNew = true;
-      const id = await this.fanout.waConverse(from, 'Suporte', 'Olá! Recebemos a sua mensagem. Um membro da equipa do LPS Vendas responde-lhe já aqui no WhatsApp.');
-      await this.remember(id, chatId, from, 'VISITOR');
     }
     await this.prisma.$executeRaw(Prisma.sql`INSERT INTO public.support_messages (chat_id, sender, body) VALUES (${chatId}::uuid, 'VISITOR', ${text})`);
     await this.prisma.$executeRaw(Prisma.sql`UPDATE public.support_chats SET status = 'HUMAN', unread_admin = unread_admin + 1, last_msg_at = now() WHERE id = ${chatId}::uuid`);
-    await this.onVisitorMessage(chatId, text, isNew).catch((e) => this.log.warn(`aviso ao admin: ${(e as Error).message}`));
+    // Quem responde ao cliente é a IA do LPS Vendas, até o admin responder (aí a conversa fica
+    // só entre os dois). Quem trabalha no sistema não recebe respostas automáticas. Sem IA
+    // disponível não sai nada: a mensagem fica à espera do admin.
+    // Em segundo plano: a Meta recebe já a confirmação do webhook.
+    void this.answerVisitor(chatId, from, text, isNew, isAdmin).catch((e) => this.log.warn(`IA/aviso: ${(e as Error).message}`));
+  }
+
+  private async answerVisitor(chatId: string, from: string, text: string, isNew: boolean, isAdmin: boolean): Promise<void> {
+    let needHuman = false;
+    if (!isAdmin && this.aiResponder && !(await this.fanout.isSystemUser(from).catch(() => true))) {
+      const answer = await this.aiResponder(chatId, text).catch(() => null);
+      // O admin pode ter respondido enquanto a IA pensava: nesse caso a IA cala-se.
+      const late = answer ? await this.prisma.$queryRaw<{ n: number }[]>(Prisma.sql`
+        SELECT 1 AS n FROM public.support_messages WHERE chat_id = ${chatId}::uuid AND sender = 'ADMIN' AND created_at > now() - interval '1 minute' LIMIT 1`).catch(() => [{ n: 1 }]) : [];
+      if (answer && !late.length) {
+        const id = await this.fanout.waConverse(from, 'Suporte', answer.text);
+        if (id) {
+          await this.remember(id, chatId, from, 'VISITOR');
+          await this.prisma.$executeRaw(Prisma.sql`INSERT INTO public.support_messages (chat_id, sender, body) VALUES (${chatId}::uuid, 'BOT', ${answer.text})`).catch(() => undefined);
+          needHuman = answer.needHuman;
+        }
+      }
+    }
+    // O admin recebe sempre a mensagem (WhatsApp, notificação e e-mail), com destaque quando a IA não soube.
+    await this.onVisitorMessage(chatId, text, isNew, needHuman).catch((e) => this.log.warn(`aviso ao admin: ${(e as Error).message}`));
   }
 }

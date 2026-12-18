@@ -857,7 +857,7 @@ export interface UpdateStaffInput { name?: string; role?: StaffRoleName; storeId
 export interface CreatedStaff { user: ManagerStaff; temporaryPassword?: string }
 export interface ChatMessage { id: string; sender_id: string | null; recipient_id: string | null; sender_name: string; sender_role: string; body: string; created_at: string }
 export interface ChatContact { id: string; name: string; role: string; online: boolean; last_seen_at: string | null; unread: number; last_at: string | null }
-export interface CustomerChatMessage { id: string; customer_id: string; sender_type: 'CUSTOMER' | 'STAFF'; sender_id: string | null; sender_name: string; body: string; created_at: string }
+export interface CustomerChatMessage { id: string; customer_id: string; sender_type: 'CUSTOMER' | 'STAFF' | 'ASSISTANT'; sender_id: string | null; sender_name: string; body: string; created_at: string }
 export interface CustomerContact { id: string; name: string; email: string | null; phone: string | null; online: boolean; last_seen_at: string | null; unread: number; last_at: string | null }
 export interface RestaurantTableMapRow { id: string; code: string; name: string; area: string | null; seats: number; order_id: string | null; order_total: string | null; guests: number | null; opened_at_label: string | null }
 export interface RestaurantOrderItem { id: string; product_code: string; description: string; unit_price: string; quantity: string; kitchen_status: string; notes: string | null; created_at: string }

@@ -3,13 +3,14 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotifyFanoutService } from '../common/notify/notify-fanout.service';
 import { Role } from '../rbac/roles.enum';
+import { ShopAiService } from './shop-ai.service';
 
 const STORE_URL = (process.env.STORE_URL || 'https://loja.lpsvendas.com.de').replace(/\/+$/, '');
 
 export interface CustomerMsgRow {
   id: string;
   customer_id: string;
-  sender_type: 'CUSTOMER' | 'STAFF';
+  sender_type: 'CUSTOMER' | 'STAFF' | 'ASSISTANT';
   sender_id: string | null;
   sender_name: string;
   body: string;
@@ -36,7 +37,7 @@ const ONLINE_C = Prisma.sql`(c.last_seen_at IS NOT NULL AND c.last_seen_at > now
 @Injectable()
 export class CustomerChatService implements OnModuleInit {
   private readonly log = new Logger(CustomerChatService.name);
-  constructor(private readonly prisma: PrismaService, private readonly fanout: NotifyFanoutService) {}
+  constructor(private readonly prisma: PrismaService, private readonly fanout: NotifyFanoutService, private readonly shopAi: ShopAiService) {}
 
   /**
    * Ponte com o WhatsApp: a equipa recebe as mensagens do cliente e responde no WhatsApp
@@ -55,12 +56,50 @@ export class CustomerChatService implements OnModuleInit {
         INSERT INTO customer_messages (customer_id, sender_type, sender_name, body)
         SELECT id, 'CUSTOMER', name, ${text} FROM customers WHERE id = ${link.target}::uuid
         RETURNING id, customer_id, sender_type, sender_id, sender_name, body, created_at`));
-      if (rows[0]) void this.toStaff(link.schema, rows[0]).catch(() => undefined);
+      if (rows[0]) void this.afterCustomer(link.schema, rows[0], true);
     });
   }
 
-  private async toStaff(schema: string, m: CustomerMsgRow): Promise<void> {
+  /** Mensagem do cliente: a IA responde (se puder) e a equipa é avisada — com destaque se a IA não soube. */
+  private async afterCustomer(schema: string, m: CustomerMsgRow, viaWhatsapp: boolean): Promise<void> {
+    void this.toStaff(schema, m).catch((e) => this.log.warn(`aviso à equipa: ${(e as Error).message}`));
+    const needHuman = await this.aiReply(schema, m, viaWhatsapp).catch((e) => { this.log.warn(`IA: ${(e as Error).message}`); return false; });
+    if (needHuman) await this.toStaff(schema, m, true).catch(() => undefined);
+  }
+
+  private async toStaff(schema: string, m: CustomerMsgRow, needHuman = false): Promise<void> {
+    if (needHuman) {
+      await this.fanout.converseToRole(schema, Role.SHIFT_SUPERVISOR, `⚠ O cliente ${m.sender_name} precisa de uma pessoa da equipa`, '', { kind: 'CCHAT', target: m.customer_id }, 'notification');
+      return;
+    }
     await this.fanout.converseToRole(schema, Role.SHIFT_SUPERVISOR, `Mensagem do cliente ${m.sender_name}\n\n«${m.body.slice(0, 1200)}»`, '', { kind: 'CCHAT', target: m.customer_id });
+  }
+
+  /**
+   * A IA do LPS Vendas responde ao cliente enquanto ninguém da equipa respondeu nas últimas 24 h.
+   * Sem IA disponível não responde nada: a mensagem fica à espera da equipa.
+   */
+  private async aiReply(schema: string, m: CustomerMsgRow, viaWhatsapp: boolean): Promise<boolean> {
+    const hist = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ sender_type: string; body: string; created_at: Date }[]>(Prisma.sql`
+      SELECT sender_type, body, created_at FROM customer_messages
+      WHERE customer_id = ${m.customer_id}::uuid AND deleted_at IS NULL AND id <> ${m.id}::uuid
+      ORDER BY created_at DESC LIMIT 12`));
+    const human = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ n: number }[]>(Prisma.sql`
+      SELECT 1 AS n FROM customer_messages WHERE customer_id = ${m.customer_id}::uuid AND sender_type = 'STAFF' AND created_at > now() - interval '24 hours' LIMIT 1`));
+    if (human.length) return false;
+    const co = await this.prisma.company.findFirst({ where: { schemaName: schema }, select: { name: true } });
+    const reply = await this.shopAi.reply(`cchat|${schema}|${m.customer_id}`, `Loja online: ${co?.name ?? 'loja'}. Cliente: ${m.sender_name}.`,
+      hist.slice(0, 8).reverse().map((h) => ({ from: h.sender_type === 'CUSTOMER' ? 'client' as const : 'shop' as const, text: h.body })), m.body);
+    if (!reply) return false;
+    // A equipa pode ter respondido entretanto: nesse caso a IA cala-se.
+    const name = await this.shopAi.name();
+    const rows = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<CustomerMsgRow[]>(Prisma.sql`
+      INSERT INTO customer_messages (customer_id, sender_type, sender_name, body)
+      SELECT ${m.customer_id}::uuid, 'ASSISTANT', ${name}, ${reply.text}
+      WHERE NOT EXISTS (SELECT 1 FROM customer_messages WHERE customer_id = ${m.customer_id}::uuid AND sender_type = 'STAFF' AND created_at > ${m.created_at})
+      RETURNING id, customer_id, sender_type, sender_id, sender_name, body, created_at`));
+    if (rows[0] && viaWhatsapp) await this.toCustomer(schema, rows[0]);
+    return !!rows[0] && reply.needHuman;
   }
 
   private async toCustomer(schema: string, m: CustomerMsgRow): Promise<void> {
@@ -182,6 +221,9 @@ export class CustomerChatService implements OnModuleInit {
                    RETURNING id, customer_id, sender_type, sender_id, sender_name, body, created_at`,
       );
       return rows[0];
-    }).then((row) => { void this.toStaff(schema, row).catch((e) => this.log.warn(`aviso à equipa: ${(e as Error).message}`)); return row; });
+    }).then((row) => {
+      void this.afterCustomer(schema, row, false);
+      return row;
+    });
   }
 }

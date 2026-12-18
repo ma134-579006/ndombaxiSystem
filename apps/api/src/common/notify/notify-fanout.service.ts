@@ -55,6 +55,8 @@ export type PushSender = (to: PushAudience, kind: 'message' | 'notification', ur
 /** Frase para quem pode responder no WhatsApp. */
 /** Respostas aceites sem citação (o destinatário é o cliente/associado, não a equipa). */
 export const UNCITED_KINDS = ['ORDER_BUYER', 'CCHAT_C', 'KW_AS'];
+/** Ligações enviadas a quem trabalha no sistema (equipa da empresa ou admin da plataforma). */
+export const STAFF_KINDS = ['ORDER', 'CCHAT', 'KW_CO', 'KW_PL'];
 export const WA_REPLY_HINT = '↩ Responda a esta mensagem para responder.';
 interface WaSend { id: string | null; error: string | null; code?: number }
 interface WaTpl { name: string; logo: string; lang: string }
@@ -153,6 +155,8 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
         phone TEXT NOT NULL,
         created_at TIMESTAMPTZ NOT NULL DEFAULT now()
       )`).then(() => this.prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS wa_reply_links_phone_idx ON public.wa_reply_links (phone, created_at DESC)`))
+      // uncited: a equipa pode responder sem citar (só mensagens de clientes; nunca avisos do sistema).
+      .then(() => this.prisma.$executeRawUnsafe(`ALTER TABLE public.wa_reply_links ADD COLUMN IF NOT EXISTS uncited BOOLEAN NOT NULL DEFAULT false`))
       .then(() => this.prisma.$executeRawUnsafe(`DELETE FROM public.wa_reply_links WHERE created_at < now() - interval '30 days'`))
       .catch((e) => this.log.warn(`wa_reply_links: ${(e as Error).message}`));
     // Estado de entrega das mensagens seguidas (recuperação de senha/PIN), atualizado pelo webhook.
@@ -287,17 +291,17 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
   onReply(kind: string, h: WaReplyHandler): void { this.replyHandlers.set(kind, h); }
 
   /** Liga a mensagem enviada (wamid) à conversa, para a resposta citada voltar ao sítio certo. */
-  async waLink(wamid: string | null, phone: string | null | undefined, l: WaReplyTarget & { userId?: string | null }): Promise<void> {
+  async waLink(wamid: string | null, phone: string | null | undefined, l: WaReplyTarget & { userId?: string | null; uncited?: boolean }): Promise<void> {
     const to = waNumber(phone);
     if (!wamid || wamid === 'ok' || !to) return;
     await this.prisma.$executeRaw(Prisma.sql`
-      INSERT INTO public.wa_reply_links (wamid, kind, schema_name, target, user_id, phone)
-      VALUES (${wamid}, ${l.kind}, ${l.schema ?? null}, ${l.target}, ${l.userId ?? null}, ${to})
+      INSERT INTO public.wa_reply_links (wamid, kind, schema_name, target, user_id, phone, uncited)
+      VALUES (${wamid}, ${l.kind}, ${l.schema ?? null}, ${l.target}, ${l.userId ?? null}, ${to}, ${!!l.uncited})
       ON CONFLICT (wamid) DO NOTHING`).catch(() => undefined);
   }
 
   /** Conversa por WhatsApp com ligação de resposta (texto livre nas 24 h, senão o modelo aprovado). */
-  async converse(phone: string | null | undefined, empresa: string, text: string, link: string, reply: WaReplyTarget & { userId?: string | null }): Promise<boolean> {
+  async converse(phone: string | null | undefined, empresa: string, text: string, link: string, reply: WaReplyTarget & { userId?: string | null; uncited?: boolean }): Promise<boolean> {
     const id = await this.waConverse(phone, empresa, `${text}\n\n${WA_REPLY_HINT}`, link);
     await this.waLink(id, phone, reply);
     return !!id;
@@ -319,7 +323,8 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
     if (wa) { this.bump(hk); this.bump(hc); }
     for (const r of rs) {
       this.pushTo({ audience: 'staff', schema, userId: r.id }, kind, link);
-      if (wa && r.phone && r.notify_whatsapp) await this.converse(r.phone, empresa, text, link, { ...reply, schema, userId: r.id }).catch(() => false);
+      // Só as mensagens dos clientes aceitam resposta sem citar; os avisos exigem citação.
+      if (wa && r.phone && r.notify_whatsapp) await this.converse(r.phone, empresa, text, link, { ...reply, schema, userId: r.id, uncited: kind === 'message' }).catch(() => false);
     }
   }
 
@@ -343,18 +348,46 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
     if (contextId) {
       row = (await this.prisma.$queryRaw<Row[]>(Prisma.sql`
         SELECT kind, schema_name, target, user_id, phone, created_at FROM public.wa_reply_links WHERE wamid = ${contextId} AND phone = ${phone}`).catch(() => []))[0];
-    } else {
-      // Sem citação só valem as conversas do CLIENTE/ASSOCIADO (uma pessoa, uma conversa). Para a
-      // equipa, que fala com muitos, é obrigatório citar: uma mensagem solta nunca segue para terceiros.
+      // Citou uma mensagem sem ligação (ex.: um aviso antigo) que também não é do chat da equipa:
+      // trata como resposta sem citação.
+      if (!row) {
+        const staffChat = await this.prisma.$queryRaw<{ n: number }[]>(Prisma.sql`
+          SELECT 1 AS n FROM public.wa_staff_threads WHERE wamid = ${contextId} LIMIT 1`).catch(() => [{ n: 1 }]);
+        if (staffChat.length) return false;
+        contextId = null;
+      }
+    }
+    if (!contextId && !row) {
+      // Sem citação: primeiro as conversas do CLIENTE/ASSOCIADO (uma pessoa, uma conversa). A equipa,
+      // que fala com muitos, só segue sem citar se tiver UMA conversa aberta nas últimas 24 h; com
+      // várias, pede para citar a mensagem certa (uma mensagem solta nunca adivinha o destinatário).
       row = (await this.prisma.$queryRaw<Row[]>(Prisma.sql`
         SELECT kind, schema_name, target, user_id, phone, created_at FROM public.wa_reply_links
         WHERE phone = ${phone} AND kind IN (${Prisma.join(UNCITED_KINDS)}) AND created_at > now() - interval '24 hours' ORDER BY created_at DESC LIMIT 1`).catch(() => []))[0];
+      let several = false;
+      if (!row) {
+        const staff = await this.prisma.$queryRaw<Row[]>(Prisma.sql`
+          SELECT * FROM (
+            SELECT DISTINCT ON (kind, schema_name, target) kind, schema_name, target, user_id, phone, created_at FROM public.wa_reply_links
+            WHERE phone = ${phone} AND kind NOT IN (${Prisma.join(UNCITED_KINDS)}) AND uncited AND created_at > now() - interval '24 hours'
+            ORDER BY kind, schema_name, target, created_at DESC) x
+          ORDER BY created_at DESC LIMIT 2`).catch(() => [] as Row[]);
+        row = staff[0];
+        several = staff.length > 1;
+      }
       if (row) {
+        // O chat do site e o chat da equipa mais recentes têm prioridade (seguem os seus caminhos).
         const other = await this.prisma.$queryRaw<{ at: Date | null }[]>(Prisma.sql`
           SELECT GREATEST(
             (SELECT MAX(created_at) FROM public.wa_threads WHERE phone = ${phone}),
             (SELECT MAX(created_at) FROM public.wa_staff_threads WHERE phone = ${phone})) AS at`).catch(() => []);
-        if (other[0]?.at && other[0].at > row.created_at) row = undefined;
+        if (other[0]?.at && other[0].at > row.created_at) return false;
+      }
+      if (several) {
+        // A mensagem não é entregue a ninguém (nunca se adivinha o destinatário): quem escreveu recebe
+        // sempre o pedido para citar a mensagem certa e reenviar.
+        await this.waConverse(phone, 'LPS Vendas', 'Tem várias conversas abertas. Para responder à pessoa certa, deslize para a direita na mensagem dela (Responder) e escreva a resposta.').catch(() => null);
+        return true;
       }
     }
     if (!row) return false;
@@ -371,6 +404,52 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
       await this.waConverse(phone, 'LPS Vendas', `Não foi possível entregar a sua resposta: ${(e as Error).message}`).catch(() => null);
     }
     return true;
+  }
+
+  /**
+   * Este número é de alguém da equipa de uma empresa (utilizador do sistema) e não de um cliente?
+   * Serve para não mandar a resposta automática de boas-vindas a quem trabalha no sistema.
+   */
+  private readonly staffPhoneCache = new Map<string, { at: number; v: boolean }>();
+  private scanWin = { at: 0, n: 0 };
+  async isSystemUser(phone: string): Promise<boolean> {
+    const to = waNumber(phone);
+    if (!to) return false;
+    const c = this.staffPhoneCache.get(to);
+    if (c && c.at > Date.now() - (c.v ? 3600_000 : 10 * 60_000)) return c.v;
+    let v = (await this.waAdminNumbers()).includes(to);
+    if (!v) {
+      const seen = await this.prisma.$queryRaw<{ n: number }[]>(Prisma.sql`
+        SELECT 1 AS n FROM public.wa_reply_links WHERE phone = ${to} AND kind IN (${Prisma.join(STAFF_KINDS)})
+        UNION ALL SELECT 1 FROM public.wa_staff_threads WHERE phone = ${to} LIMIT 1`).catch(() => []);
+      v = seen.length > 0;
+    }
+    let failed = false;
+    // Remetentes desconhecidos: no máximo 60 verificações em todas as empresas por minuto.
+    if (!v) {
+      const now = Date.now();
+      if (now - this.scanWin.at > 60_000) this.scanWin = { at: now, n: 0 };
+      if (++this.scanWin.n > 60) { failed = true; if (this.scanWin.n === 61) this.log.warn('WhatsApp: mais de 60 remetentes novos por minuto — a IA não responde aos restantes neste minuto'); }
+    }
+    if (!v && !failed) {
+      // Uma só consulta a todas as empresas ativas (nomes de esquema validados antes de entrar no SQL).
+      const nine = to.slice(-9);
+      const companies = await this.prisma.company.findMany({ where: { status: { notIn: ['SUSPENDED', 'CANCELLED'] } }, select: { schemaName: true } }).catch(() => null);
+      const schemas = (companies ?? []).map((c) => c.schemaName).filter((n) => { try { assertValidSchemaName(n); return true; } catch { return false; } });
+      if (!companies) failed = true;
+      else if (schemas.length) {
+        const parts = schemas.map((n) => Prisma.sql`SELECT 1 AS n FROM ${Prisma.raw(`"${n}"`)}.users WHERE is_active = TRUE AND ${Prisma.raw(PHONE9_SQL)} = ${nine}`);
+        const u = await this.prisma.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT 1 AS n FROM (${Prisma.join(parts, ' UNION ALL ')}) x LIMIT 1`).catch(() => null);
+        if (u === null) failed = true;
+        else v = u.length > 0;
+      }
+    }
+    // Falha a consultar ou demasiadas verificações: trata como equipa (sem respostas automáticas)
+    // e não guarda (a próxima mensagem volta a verificar).
+    if (failed) return true;
+    if (this.staffPhoneCache.size > 5000) this.staffPhoneCache.clear();
+    this.staffPhoneCache.set(to, { at: Date.now(), v });
+    return v;
   }
 
   /**
