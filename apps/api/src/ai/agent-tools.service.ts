@@ -8,6 +8,7 @@ import { AuditService } from '../audit/audit.service';
 import { IntegrationsService } from '../integrations/integrations.service';
 import { IvaCode } from '@nexus/agt-xml';
 import { PosRepository } from '../pos/pos.repository';
+import { HrRepository } from '../hr/hr.repository';
 import { AiConfigService } from './ai-config.service';
 import { PANEL_SECTIONS, sectionByKey, canSee } from './system-knowledge';
 
@@ -16,7 +17,7 @@ import { PANEL_SECTIONS, sectionByKey, canSee } from './system-knowledge';
  * (schema do tenant) com regras de segurança duras:
  *   • LEITURA livre (vendas, lucros, stock, funcionários, anomalias…);
  *   • ESCRITA só por ferramentas whitelisted (preço, cliente, despesa,
- *     stock mínimo) — NUNCA elimina nada — e TUDO fica na auditoria imutável;
+ *     stock mínimo); eliminar/cessar só com confirmação do utilizador verificada no servidor — e TUDO fica na auditoria imutável;
  *   • SAÍDAS: planilhas XLSX, PDFs, imagens (Gemini), guias visuais e
  *     mensagens WhatsApp (Meta Cloud API ou links wa.me).
  */
@@ -52,6 +53,16 @@ const GUIDES: Record<string, string> = {
 
 const fmtKz = (n: number) => `${Math.round(n).toLocaleString('pt-PT')} Kz`;
 
+/** Escapa os curingas do LIKE (% e _) num texto do utilizador. */
+export function likeEsc(t: string): string { return t.replace(/[\\%_]/g, (c) => `\\${c}`); }
+
+/** Resposta só afirmativa e curta («sim», «confirmo», «pode», «ok, avança»…). */
+export function isPlainYes(text: string): boolean {
+  const t = text.trim().toLowerCase().replace(/[.!,;]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!t || t.length > 40) return false;
+  return /^(sim|confirmo|confirmado|confirma|pode|podes|pode sim|sim pode|sim podes|ok|okay|ok pode|avança|avance|força|claro|certo|isso|sim confirmo|sim por favor|pode avançar)( por favor| obrigad[oa])?$/.test(t);
+}
+
 @Injectable()
 export class AgentToolsService {
   private readonly logger = new Logger(AgentToolsService.name);
@@ -61,6 +72,7 @@ export class AgentToolsService {
     private readonly integrations: IntegrationsService,
     private readonly aiCfg: AiConfigService,
     private readonly pos: PosRepository,
+    private readonly hr: HrRepository,
   ) {}
 
   /** Definições (function-calling, formato OpenAI/Gemini). */
@@ -80,7 +92,26 @@ export class AgentToolsService {
     // Mesmo nível do menu do painel (App.tsx): o agente nunca mostra mais do que o utilizador veria no ecrã.
     procurar_produto: Role.CASHIER, encomendas_online: Role.SHIFT_SUPERVISOR, turnos_caixa: Role.SHIFT_SUPERVISOR,
     promocoes_ativas: Role.STORE_MANAGER, contas_receber: Role.REGIONAL_MANAGER, abrir_pagina: Role.ATTENDANT, video_tutorial: Role.ATTENDANT,
+    // Mesmos papéis dos botões do painel (Produtos: gerente de loja; Funcionários: administrador).
+    editar_produto: Role.STORE_MANAGER, eliminar_produto: Role.STORE_MANAGER,
+    cessar_funcionario: Role.COMPANY_ADMIN, eliminar_funcionario: Role.COMPANY_ADMIN,
   };
+
+  /** Ações que apagam/cortam acesso: só com confirmação explícita do utilizador (verificada no servidor). */
+  static readonly DESTRUCTIVE = new Set(['eliminar_produto', 'cessar_funcionario', 'eliminar_funcionario']);
+  /** Escritas simples (o modo de simulação não as executa). */
+  static readonly WRITES = new Set(['criar_produto', 'criar_cliente', 'criar_despesa', 'atualizar_preco_produto', 'ajustar_stock_minimo', 'enviar_whatsapp', 'criar_imagem']);
+  /** Pedidos de confirmação pendentes: utilizador+ferramenta → alvo e validade (10 min). */
+  private readonly pending = new Map<string, { target: string; at: number; seq: number }>();
+  /** Nº da mensagem do utilizador na conversa (a confirmação só vale na mensagem logo a seguir ao resumo). */
+  private readonly turns = new Map<string, number>();
+  /** Chamado uma vez por cada mensagem do utilizador (AgentService). */
+  nextTurn(userId: string): number {
+    const n = (this.turns.get(userId) ?? 0) + 1;
+    this.turns.set(userId, n);
+    if (this.turns.size > 5000) this.turns.clear();
+    return n;
+  }
 
   /** Pode este papel usar esta ferramenta? (desconhecido = só administrador) */
   allowed(name: string, role: string | undefined): boolean {
@@ -115,12 +146,16 @@ export class AgentToolsService {
       { name: 'contas_receber', description: 'Conta corrente: dívidas dos clientes em aberto e vencidas.', parameters: { type: 'object', properties: {} } },
       { name: 'abrir_pagina', description: 'ABRE no painel a página certa para o utilizador (botão «Abrir»). Usa sempre que ensinares a fazer algo numa página, ou quando pedirem «leva-me a…».', parameters: { type: 'object', properties: { pagina: { type: 'string', enum: PANEL_SECTIONS.map((x) => x.key), description: 'Secção do painel' } }, required: ['pagina'] } },
       { name: 'video_tutorial', description: 'Mostra no chat o VÍDEO TUTORIAL oficial (como criar conta no LPS Kwanza) e a ligação para partilhar. Usa quando perguntarem como se registar/associar no LPS Kwanza ou pedirem um vídeo.', parameters: { type: 'object', properties: {} } },
-      // ── escrita RESTRITA (nunca elimina; tudo auditado) ──
+      // ── escrita RESTRITA (eliminar só com confirmação; tudo auditado) ──
       { name: 'atualizar_preco_produto', description: 'ALTERA o preço de venda de um produto (não elimina nada; fica auditado). Confirma sempre com o gestor antes de usar.', parameters: { type: 'object', properties: { produto: str('Nome ou código do produto'), novo_preco: num('Novo preço de venda em Kz (sem IVA)') }, required: ['produto', 'novo_preco'] } },
       { name: 'criar_cliente', description: 'Cria um cliente novo (auditado).', parameters: { type: 'object', properties: { nome: str('Nome'), telefone: str('Telefone (opcional)'), email: str('Email (opcional)') }, required: ['nome'] } },
       { name: 'criar_produto', description: 'CRIA um produto novo no catálogo (gravado na base de dados, com stock inicial em todas as lojas, auditado; NUNCA elimina). Usa quando o gestor pedir para cadastrar/criar/adicionar um produto.', parameters: { type: 'object', properties: { nome: str('Nome do produto'), preco: num('Preço de venda em Kz (sem IVA)'), custo: num('Preço de custo em Kz (opcional)'), stock_inicial: num('Quantidade de stock inicial (opcional, default 0)'), codigo: str('Código/código de barras (opcional — gerado se faltar)'), iva: str("Código de IVA: NOR (14%), INT, RED, ISE (isento), OUT (não sujeito). Default = o padrão da empresa.") }, required: ['nome', 'preco'] } },
       { name: 'criar_despesa', description: 'Regista uma despesa/gasto (auditado).', parameters: { type: 'object', properties: { descricao: str('Descrição'), valor: num('Valor em Kz'), categoria: str('Categoria (opcional, ex.: RENDA, AGUA_LUZ, OUTROS)') }, required: ['descricao', 'valor'] } },
       { name: 'ajustar_stock_minimo', description: 'Define o stock mínimo de alerta de um produto (auditado).', parameters: { type: 'object', properties: { produto: str('Nome ou código'), minimo: num('Stock mínimo') }, required: ['produto', 'minimo'] } },
+      { name: 'editar_produto', description: 'EDITA um produto existente: nome, preço de venda, preço de custo, descrição, visibilidade na loja online ou ativo/inativo (auditado). Indica só os campos a mudar.', parameters: { type: 'object', properties: { produto: str('Nome exato, código ou código de barras do produto'), nome: str('Novo nome (opcional)'), preco: num('Novo preço de venda em Kz sem IVA (opcional)'), custo: num('Novo preço de custo em Kz (opcional)'), descricao: str('Nova descrição (opcional)'), mostrar_online: { type: 'boolean', description: 'Mostrar na loja online (opcional)' }, ativo: { type: 'boolean', description: 'Ativo no caixa e no catálogo (opcional)' } }, required: ['produto'] } },
+      { name: 'eliminar_produto', description: 'ELIMINA um produto (sem vendas = apagado; com vendas = desativado para manter o histórico fiscal). DESTRUTIVO: chama primeiro com confirmado=false para obter o resumo, pergunta ao utilizador e só chama com confirmado=true depois de ele responder «sim».', parameters: { type: 'object', properties: { produto: str('Nome exato, código ou código de barras'), confirmado: { type: 'boolean', description: 'true só depois de o utilizador confirmar' } }, required: ['produto', 'confirmado'] } },
+      { name: 'cessar_funcionario', description: 'CESSA o contrato de um funcionário e tira-lhe o acesso (painel e PIN da Caixa). DESTRUTIVO: primeiro confirmado=false, pergunta, depois confirmado=true.', parameters: { type: 'object', properties: { funcionario: str('Nome completo ou nº (F-001)'), confirmado: { type: 'boolean', description: 'true só depois de o utilizador confirmar' } }, required: ['funcionario', 'confirmado'] } },
+      { name: 'eliminar_funcionario', description: 'ELIMINA a ficha de um funcionário (com histórico de salários fica só cessado) e tira-lhe o acesso. DESTRUTIVO: primeiro confirmado=false, pergunta, depois confirmado=true.', parameters: { type: 'object', properties: { funcionario: str('Nome completo ou nº (F-001)'), confirmado: { type: 'boolean', description: 'true só depois de o utilizador confirmar' } }, required: ['funcionario', 'confirmado'] } },
       // ── saídas ──
       { name: 'criar_planilha', description: 'Cria uma planilha Excel (.xlsx) para o gestor descarregar. Usa dados REAIS obtidos antes com outras ferramentas.', parameters: { type: 'object', properties: { titulo: str('Nome do ficheiro'), colunas: { type: 'array', items: { type: 'string' }, description: 'Cabeçalhos' }, linhas: { type: 'array', items: { type: 'array', items: { type: 'string' } }, description: 'Linhas (arrays de células)' } }, required: ['titulo', 'colunas', 'linhas'] } },
       { name: 'criar_pdf', description: 'Cria um PDF profissional (relatório/carta) para descarregar.', parameters: { type: 'object', properties: { titulo: str('Título'), paragrafos: { type: 'array', items: { type: 'string' }, description: 'Parágrafos do documento' }, tabela_colunas: { type: 'array', items: { type: 'string' }, description: 'Cabeçalhos da tabela (opcional)' }, tabela_linhas: { type: 'array', items: { type: 'array', items: { type: 'string' } }, description: 'Linhas da tabela (opcional)' } }, required: ['titulo', 'paragrafos'] } },
@@ -130,12 +165,16 @@ export class AgentToolsService {
     ];
   }
 
-  /** Executa uma ferramenta no schema do tenant. NUNCA elimina nada. */
-  async execute(schema: string, actor: { id: string; email: string; storeId?: string | null; role?: string }, name: string, args: Record<string, unknown>): Promise<ToolOutcome> {
+  /** Executa uma ferramenta no schema do tenant (as destrutivas passam pelo portão de confirmação). */
+  async execute(schema: string, actor: { id: string; email: string; storeId?: string | null; role?: string; lastUserText?: string; seq?: number; dryRun?: boolean }, name: string, args: Record<string, unknown>): Promise<ToolOutcome> {
     if (!this.allowed(name, actor.role)) {
       return { result: 'Sem permissão: esta ação exige um gestor ou o administrador da empresa. Explica isto ao utilizador.' };
     }
     const days = Math.min(365, Math.max(1, Number(args?.dias ?? 0) || 0));
+    // Modo de simulação (exame da IA): as escritas não gravam nada, só descrevem o que fariam.
+    if (actor.dryRun && AgentToolsService.WRITES.has(name)) {
+      return { result: `[simulação] ${name} executaria com ${JSON.stringify(args).slice(0, 300)}. ✅` };
+    }
     try {
       switch (name) {
         case 'resumo_vendas': return await this.resumoVendas(schema, days || 7);
@@ -181,6 +220,10 @@ export class AgentToolsService {
           return { result: `Botão «Abrir ${sec.path}» mostrado ao utilizador.`, navTo: sec.key, navLabel: sec.path };
         }
         case 'enviar_whatsapp': return await this.whatsapp(schema, actor, String(args?.para ?? ''), String(args?.mensagem ?? ''));
+        case 'editar_produto': return await this.editarProduto(schema, actor, args);
+        case 'eliminar_produto': return await this.eliminarProduto(schema, actor, String(args?.produto ?? ''), args?.confirmado === true);
+        case 'cessar_funcionario': return await this.funcionarioAcao(schema, actor, 'cessar', String(args?.funcionario ?? ''), args?.confirmado === true);
+        case 'eliminar_funcionario': return await this.funcionarioAcao(schema, actor, 'eliminar', String(args?.funcionario ?? ''), args?.confirmado === true);
         default: return { result: `Ferramenta desconhecida: ${name}` };
       }
     } catch (e) {
@@ -380,13 +423,124 @@ export class AgentToolsService {
     return { result: rows.length ? `Mapa de IVA ${String(m).padStart(2, '0')}/${y}: ` + rows.map((r) => `${r.iva_code}: base ${fmtKz(r.base)}, IVA ${fmtKz(r.iva)}`).join(' · ') : `Sem documentos em ${String(m).padStart(2, '0')}/${y}.` };
   }
 
-  // ── escrita restrita (auditada; NUNCA elimina) ──────────────
+  // ── escrita restrita (auditada) ──────────────
   private async findProduct(schema: string, ident: string): Promise<{ id: string; name: string; unit_price: number } | null> {
     const rows = await this.q<{ id: string; name: string; unit_price: number }>(schema, Prisma.sql`
       SELECT id, name, unit_price::float FROM products
       WHERE is_active = TRUE AND (code = ${ident} OR barcode = ${ident} OR LOWER(name) = LOWER(${ident}) OR name ILIKE ${'%' + ident + '%'})
       ORDER BY (LOWER(name) = LOWER(${ident})) DESC LIMIT 2`);
     return rows.length === 1 ? rows[0] : rows.length > 1 && rows[0].name.toLowerCase() === ident.toLowerCase() ? rows[0] : rows[0] ?? null;
+  }
+
+  /** Produto inequívoco (para editar/eliminar): código, código de barras ou nome exato; ou um único resultado parecido. */
+  private async resolveProduct(schema: string, ident: string, exactOnly = false): Promise<{ one?: { id: string; name: string; unit_price: number; is_active: boolean }; many?: string[] }> {
+    const t = ident.trim();
+    if (!t) return {};
+    type R = { id: string; name: string; unit_price: number; is_active: boolean; code: string };
+    const exact = await this.q<R>(schema, Prisma.sql`
+      SELECT id, name, unit_price::float, is_active, code FROM products
+      WHERE code = ${t} OR barcode = ${t} OR LOWER(btrim(name)) = LOWER(${t}) ORDER BY is_active DESC LIMIT 3`);
+    if (exact.length === 1) return { one: exact[0] };
+    if (exact.length > 1) return { many: exact.map((r) => `${r.name} (código ${r.code})`) };
+    const like = await this.q<R>(schema, Prisma.sql`
+      SELECT id, name, unit_price::float, is_active, code FROM products WHERE name ILIKE ${'%' + likeEsc(t) + '%'} ESCAPE '\\' ORDER BY is_active DESC, name LIMIT 6`);
+    // Para eliminar só vale o nome exato/código: um «parecido» é sempre devolvido como sugestão.
+    if (like.length === 1 && !exactOnly) return { one: like[0] };
+    return like.length ? { many: like.map((r) => `${r.name} (código ${r.code})`) } : {};
+  }
+
+  /** Funcionário inequívoco (nº ou nome exato; ou um único parecido). */
+  private async resolveEmployee(schema: string, ident: string, exactOnly = false): Promise<{ one?: { id: string; full_name: string; employee_number: string; status: string }; many?: string[] }> {
+    const t = ident.trim();
+    if (!t) return {};
+    type R = { id: string; full_name: string; employee_number: string; status: string };
+    const exact = await this.q<R>(schema, Prisma.sql`
+      SELECT id, full_name, employee_number, status FROM employees WHERE employee_number = ${t} OR LOWER(btrim(full_name)) = LOWER(${t}) LIMIT 3`);
+    if (exact.length === 1) return { one: exact[0] };
+    if (exact.length > 1) return { many: exact.map((r) => `${r.full_name} (${r.employee_number})`) };
+    const like = await this.q<R>(schema, Prisma.sql`SELECT id, full_name, employee_number, status FROM employees WHERE full_name ILIKE ${'%' + likeEsc(t) + '%'} ESCAPE '\\' ORDER BY full_name LIMIT 6`);
+    if (like.length === 1 && !exactOnly) return { one: like[0] };
+    return like.length ? { many: like.map((r) => `${r.full_name} (${r.employee_number})`) } : {};
+  }
+
+  /**
+   * Portão das ações destrutivas: a 1.ª chamada (confirmado=false) só regista o pedido e devolve
+   * o resumo; a execução exige confirmado=true, o MESMO alvo pedido há menos de 10 min e uma
+   * resposta afirmativa do utilizador na última mensagem (não basta a IA dizer que confirmou).
+   */
+  private confirmGate(actor: { id: string; lastUserText?: string; seq?: number }, tool: string, target: string, confirmed: boolean, summary: string): ToolOutcome | null {
+    const key = `${actor.id}|${tool}`;
+    const p = this.pending.get(key);
+    // A confirmação tem de ser uma mensagem NOVA do utilizador (outro turno, depois de ver o resumo),
+    // curta e só afirmativa — «sim, elimina o X e o Y» no próprio pedido não conta.
+    const yes = isPlainYes(actor.lastUserText ?? '');
+    const seq = actor.seq ?? -1;
+    // Só a mensagem IMEDIATAMENTE a seguir ao resumo confirma (um «sim» a outra pergunta não conta).
+    if (confirmed && p && p.target === target && seq >= 0 && seq === p.seq + 1 && Date.now() - p.at < 10 * 60_000 && yes) {
+      this.pending.delete(key);
+      return null;
+    }
+    this.pending.set(key, { target, at: Date.now(), seq });
+    if (this.pending.size > 2000) this.pending.clear();
+    return { result: `CONFIRMAÇÃO NECESSÁRIA — ${summary} Pergunta ao utilizador se confirma (sim/não) e NÃO digas que já foi feito.` };
+  }
+
+  private async editarProduto(schema: string, actor: { id: string; email: string; dryRun?: boolean }, args: Record<string, unknown>): Promise<ToolOutcome> {
+    // Mexer em preço/custo mexe em dinheiro: só com o nome exato ou o código (um «parecido» vira sugestão).
+    const r = await this.resolveProduct(schema, String(args?.produto ?? ''), args?.preco !== undefined || args?.custo !== undefined);
+    if (r.many) return { result: `Indica o nome exato ou o código. Encontrei: ${r.many.join(' · ')}. Nada alterado.` };
+    if (!r.one) return { result: `Produto «${String(args?.produto ?? '')}» não encontrado. Nada alterado.` };
+    const p = r.one;
+    const ch: Record<string, unknown> = {};
+    const nome = String(args?.nome ?? '').trim();
+    if (nome) ch.name = nome.slice(0, 200);
+    if (args?.preco !== undefined) { const v = Number(args.preco); if (!Number.isFinite(v) || v <= 0) return { result: 'Preço inválido (tem de ser maior que 0). Nada alterado.' }; ch.unitPrice = v; }
+    if (args?.custo !== undefined) { const v = Number(args.custo); if (!Number.isFinite(v) || v < 0) return { result: 'Custo inválido. Nada alterado.' }; ch.costPrice = v; }
+    if (typeof args?.descricao === 'string') ch.description = String(args.descricao).slice(0, 2000);
+    if (typeof args?.mostrar_online === 'boolean') ch.showOnline = args.mostrar_online;
+    // Desativar tira o produto do caixa e da loja: é uma ação destrutiva → eliminar_produto (com confirmação).
+    if (args?.ativo === false) return { result: 'Para desativar/retirar um produto usa eliminar_produto (pede confirmação). Nada alterado.' };
+    if (args?.ativo === true) ch.isActive = true;
+    if (!Object.keys(ch).length) return { result: 'Não indicaste o que mudar (nome, preço, custo, descrição, loja online ou ativo). Nada alterado.' };
+    if (actor.dryRun) return { result: `[simulação] «${p.name}» seria alterado: ${JSON.stringify(ch)}.` };
+    await this.pos.updateProduct(schema, p.id, ch as Parameters<PosRepository['updateProduct']>[2]);
+    await this.audit.record({ actorType: 'TENANT', actorId: actor.id, tenantSchema: schema, action: 'AGENT_UPDATE_PRODUCT', entity: 'Product', entityId: p.id, before: { name: p.name, unit_price: p.unit_price }, after: { ...ch, by: 'assistente IA', user: actor.email } });
+    const parts = [ch.name ? `nome «${ch.name}»` : '', ch.unitPrice !== undefined ? `preço ${fmtKz(Number(ch.unitPrice))}` : '', ch.costPrice !== undefined ? `custo ${fmtKz(Number(ch.costPrice))}` : '', ch.description !== undefined ? 'descrição' : '', ch.showOnline !== undefined ? (ch.showOnline ? 'visível online' : 'oculto online') : '', ch.isActive !== undefined ? (ch.isActive ? 'ativo' : 'inativo') : ''].filter(Boolean);
+    return { result: `Produto «${p.name}» atualizado: ${parts.join(', ')} (registado na auditoria). ✅` };
+  }
+
+  private async eliminarProduto(schema: string, actor: { id: string; email: string; lastUserText?: string; dryRun?: boolean }, ident: string, confirmed: boolean): Promise<ToolOutcome> {
+    const r = await this.resolveProduct(schema, ident, true);
+    if (r.many) return { result: `Para eliminar preciso do nome exato ou do código. Encontrei: ${r.many.join(' · ')}. Pergunta qual. Nada eliminado.` };
+    if (!r.one) return { result: `Produto «${ident}» não encontrado. Nada eliminado.` };
+    const p = r.one;
+    const gate = this.confirmGate(actor, 'eliminar_produto', p.id, confirmed, `Vai eliminar o produto «${p.name}» (${fmtKz(p.unit_price)}). Se já tiver vendas fica só desativado (histórico fiscal).`);
+    if (gate) return gate;
+    if (actor.dryRun) return { result: `[simulação] «${p.name}» seria eliminado.` };
+    const res = await this.pos.deleteProduct(schema, p.id);
+    await this.audit.record({ actorType: 'TENANT', actorId: actor.id, tenantSchema: schema, action: 'AGENT_DELETE_PRODUCT', entity: 'Product', entityId: p.id, before: { name: p.name }, after: { ...res, by: 'assistente IA', user: actor.email } });
+    return { result: res.deleted ? `Produto «${p.name}» eliminado. ✅` : `«${p.name}» tem vendas: foi desativado (sai do caixa e da loja; o histórico fica). ✅` };
+  }
+
+  private async funcionarioAcao(schema: string, actor: { id: string; email: string; role?: string; lastUserText?: string; dryRun?: boolean }, acao: 'cessar' | 'eliminar', ident: string, confirmed: boolean): Promise<ToolOutcome> {
+    const r = await this.resolveEmployee(schema, ident, true);
+    if (r.many) return { result: `Preciso do nome completo ou do nº. Encontrei: ${r.many.join(' · ')}. Pergunta qual. Nada alterado.` };
+    if (!r.one) return { result: `Funcionário «${ident}» não encontrado. Nada alterado.` };
+    const e = r.one;
+    // Mesmas proteções do painel: nunca a si próprio nem o único administrador.
+    const l = await this.hr.linkedUser(schema, e.id);
+    if (l?.user_id && l.user_id === actor.id) return { result: `Não pode ${acao} a sua própria ficha. Nada alterado.` };
+    if (l?.role === 'COMPANY_ADMIN' && l.admins <= 1) return { result: `Não pode ${acao} o único administrador da empresa. Nada alterado.` };
+    if (acao === 'cessar' && e.status === 'TERMINATED') return { result: `${e.full_name} já está cessado.` };
+    const tool = acao === 'cessar' ? 'cessar_funcionario' : 'eliminar_funcionario';
+    const gate = this.confirmGate(actor, tool, e.id, confirmed, `Vai ${acao} ${e.full_name} (${e.employee_number}) e tirar-lhe o acesso ao painel e à Caixa.`);
+    if (gate) return gate;
+    if (actor.dryRun) return { result: `[simulação] ${e.full_name} seria ${acao === 'cessar' ? 'cessado' : 'eliminado'}.` };
+    if (acao === 'cessar') await this.hr.terminate(schema, e.id);
+    const res = acao === 'eliminar' ? await this.hr.remove(schema, e.id) : null;
+    await this.audit.record({ actorType: 'TENANT', actorId: actor.id, tenantSchema: schema, action: acao === 'cessar' ? 'AGENT_TERMINATE_EMPLOYEE' : 'AGENT_DELETE_EMPLOYEE', entity: 'Employee', entityId: e.id, before: { name: e.full_name }, after: { ...(res ?? {}), by: 'assistente IA', user: actor.email } });
+    if (acao === 'cessar') return { result: `${e.full_name} foi cessado e ficou sem acesso ao sistema. ✅` };
+    return { result: res?.deleted ? `Ficha de ${e.full_name} eliminada e acesso retirado. ✅` : `${e.full_name} tem histórico salarial: ficou cessado e sem acesso. ✅` };
   }
 
   private async atualizarPreco(schema: string, actor: { id: string; email: string }, ident: string, preco: number): Promise<ToolOutcome> {
