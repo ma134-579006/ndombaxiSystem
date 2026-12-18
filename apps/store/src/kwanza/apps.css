@@ -1,0 +1,89 @@
+/* Janela «Baixar a app» do LPS Kwanza — mesma paleta do Kwanza (kikolo.css). */
+dialog.kap {
+  width: min(560px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  padding: 0;
+  border: 0;
+  border-radius: 20px;
+  background: #fff;
+  color: var(--kk-ink, #2b3445);
+  box-shadow: 0 24px 64px rgb(15 45 92 / .28);
+  overflow: auto;
+}
+dialog.kap:modal { overscroll-behavior: contain; }
+dialog.kap::backdrop { background: rgb(12 31 68 / .55); backdrop-filter: blur(3px); overflow: hidden; overscroll-behavior: contain; }
+
+.kap-head {
+  display: flex; align-items: center; gap: 14px; padding: 20px 20px 18px;
+  background: var(--kk-grad, linear-gradient(90deg, #3b5bff, #1a24c4)); color: #fff;
+}
+.kap-head img { border-radius: 14px; background: #fff; flex: none; box-shadow: 0 6px 16px rgb(0 0 0 / .18); }
+.kap-head > div { flex: 1; min-width: 0; }
+.kap-head h1 { margin: 0; font-size: 1.3rem; font-weight: 800; letter-spacing: -.01em; }
+.kap-head p { margin: 2px 0 0; font-size: .82rem; opacity: .9; overflow-wrap: anywhere; }
+.kap-head form { align-self: flex-start; }
+.kap-x {
+  width: 36px; height: 36px; border: 0; border-radius: 50%; cursor: pointer;
+  background: rgb(255 255 255 / .18); color: #fff; font-size: 1.5rem; line-height: 1;
+}
+.kap-x:hover, .kap-x:focus-visible { background: rgb(255 255 255 / .32); }
+
+.kap-tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; padding: 16px 16px 4px; }
+.kap-tabs button {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 6px;
+  border: 1.5px solid var(--kk-line, #e3e9ef); border-radius: 14px; background: #fff; cursor: pointer;
+  color: var(--kk-ink2, #373f50); font: inherit; font-size: .82rem; font-weight: 600;
+  transition: border-color .15s, background .15s, transform .15s;
+}
+.kap-tabs button svg { width: 28px; height: 28px; fill: currentColor; }
+.kap-tabs button span { overflow-wrap: anywhere; text-align: center; }
+.kap-tabs button:hover { border-color: var(--kk-p2, #3b5bff); }
+.kap-tabs button.on { border-color: var(--kk-p, #1a24c4); background: var(--kk-soft, #eef1ff); color: var(--kk-p, #1a24c4); }
+@media (prefers-reduced-motion: no-preference) { .kap-tabs button:active { transform: scale(.97); } }
+
+.kap-body { display: grid; gap: 10px; padding: 12px 16px 18px; }
+.kap-row {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px;
+  padding: 14px; border-radius: 14px; background: var(--kk-bg, #f7f9fa); border: 1px solid var(--kk-line, #e3e9ef);
+}
+.kap-row > div { min-width: 0; flex: 1 1 180px; }
+.kap-row b { display: block; font-size: .95rem; overflow-wrap: anywhere; }
+.kap-row small { display: block; color: var(--kk-mut, #7d879c); font-size: .8rem; overflow-wrap: anywhere; }
+
+.kap-btn {
+  display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  min-height: 44px; padding: 8px 18px; border: 0; border-radius: 12px; cursor: pointer; text-decoration: none;
+  background: var(--kk-grad, linear-gradient(90deg, #3b5bff, #1a24c4)); color: #fff; font: inherit; font-weight: 700; font-size: .9rem;
+  box-shadow: 0 6px 16px rgb(26 36 196 / .25); max-width: 100%;
+}
+.kap-btn small { color: rgb(255 255 255 / .85); font-weight: 500; font-size: .72rem; }
+.kap-btn:hover, .kap-btn:focus-visible { filter: brightness(1.08); }
+.kap-btn.ghost { background: #fff; color: var(--kk-p, #1a24c4); border: 1.5px solid var(--kk-p, #1a24c4); box-shadow: none; }
+.kap-btn.ghost small { color: var(--kk-mut, #7d879c); }
+.kap-btn.off { background: var(--kk-ring, #e8ebf3); color: var(--kk-mut, #7d879c); box-shadow: none; cursor: default; }
+.kap-btn.off small { color: var(--kk-mut, #7d879c); }
+
+.kap-steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; counter-reset: kap; flex: 1 1 200px; min-width: 0; }
+.kap-steps li { counter-increment: kap; display: flex; gap: 8px; align-items: baseline; font-size: .85rem; overflow-wrap: anywhere; }
+.kap-steps li::before {
+  content: counter(kap); flex: none; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--kk-p, #1a24c4); color: #fff; font-size: .7rem; font-weight: 700;
+}
+
+/* Botão do topo e do rodapé */
+.kap-open { display: inline-flex; align-items: center; gap: 6px; }
+.kap-open svg { width: 16px; height: 16px; fill: currentColor; }
+.kk-foot .kap-open { padding: 0; border: 0; background: none; cursor: pointer; }
+
+@media (max-width: 360px) {
+  .kap-head { padding: 14px; gap: 10px; }
+  .kap-head img { width: 40px; height: 40px; }
+  .kap-tabs { grid-template-columns: repeat(2, 1fr); padding: 12px 10px 4px; }
+  .kap-body { padding: 10px; }
+  .kap-btn { width: 100%; }
+}
+
+/* Barra principal: texto no menu (ecrãs largos), ícone ao lado dos Guardados (ecrãs estreitos). */
+.kv-nav .kap-nav svg { width: 15px; height: 15px; }
+.kap-bar svg { width: 25px; height: 25px; fill: currentColor; }
+@media (min-width: 1100px) { .kap-bar { display: none !important; } }
