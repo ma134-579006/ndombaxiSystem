@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { formatDateTime } from '../format';
 import { I, P } from '../members/parts';
 import { KW_PLATFORM_CODE, kw, type KChat, type KMsg, type KNote } from './api';
+import { notifyOnRise } from '../pushClient';
 
 /** Sino do associado: avisos de vendas, aprovações, saques e mensagens das empresas. */
 export function NotesBell({ token, onUnread }: { token: string; onUnread?(n: number): void }) {
@@ -10,7 +11,12 @@ export function NotesBell({ token, onUnread }: { token: string; onUnread?(n: num
   const [open, setOpen] = useState(false);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const ref = useRef<HTMLDivElement | null>(null);
-  const load = useCallback(() => kw.notes(token).then((r) => { setNotes(r.items); setUnread(r.unread); }).catch(() => undefined), [token]);
+  // Notificação nova (sem as de mensagens, que já têm a bolha de chat) → aviso do aparelho na app.
+  const seen = useRef<number | null>(null);
+  const load = useCallback(() => kw.notes(token).then((r) => {
+    setNotes(r.items); setUnread(r.unread);
+    seen.current = notifyOnRise(seen.current, r.items.filter((x) => !x.read && x.kind !== 'MESSAGE').length, 'LPS Kwanza', 'notification', '/kwanza-icon-512.png');
+  }).catch(() => undefined), [token]);
   useEffect(() => {
     void load();
     const t = window.setInterval(() => { if (!document.hidden) void load(); }, 20000);

@@ -7,13 +7,13 @@ const CODE_THROTTLE = { default: { limit: 12, ttl: 60_000 } };
 const LOGIN_THROTTLE = { default: { limit: Number(process.env.AUTH_RATE_LIMIT_PER_MIN) || 20, ttl: 60_000 } };
 
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsNumber, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsNumber, IsOptional, IsString, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 import { Public } from '../auth/decorators/public.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../rbac/roles.enum';
 import { TenantContext } from '../tenancy/tenant-context';
 import { PrismaService } from '../prisma/prisma.service';
-import { KwanzaService } from './kwanza.service';
+import { KwanzaService, type AssociateRow } from './kwanza.service';
 import { AuditService } from '../audit/audit.service';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { JwtPayload } from '@nexus/types';
@@ -22,6 +22,7 @@ import { originOf, withMediaUrls } from './kwanza-media';
 import { MediaR2Service } from './media-r2';
 import { NifLookupService, cleanNif, parseIdDocument } from './nif-lookup';
 import { IdCheckService, noteOf } from './id-check';
+import { PushService, type PushSub } from '../common/notify/push.service';
 
 export const KW_PROVINCES = ['Bengo', 'Benguela', 'Bié', 'Cabinda', 'Cuando', 'Cuanza Norte', 'Cuanza Sul', 'Cubango', 'Cunene', 'Huambo', 'Huíla', 'Icolo e Bengo', 'Luanda', 'Lunda Norte', 'Lunda Sul', 'Malanje', 'Moxico', 'Moxico Leste', 'Namibe', 'Uíge', 'Zaire'];
 
@@ -35,6 +36,8 @@ class RegisterDto {
   @IsOptional() @IsString() @MaxLength(240_000) documentAi?: string;
   /** Termo de responsabilidade e tratamento de dados (Lei n.º 22/11): aceitação obrigatória. */
   @IsBoolean() acceptTerms!: boolean;
+  /** Registo feito com «Entrar com Google»: confirma o e-mail da conta. */
+  @IsOptional() @IsString() @MaxLength(4096) googleCredential?: string;
   @IsString() @MaxLength(40) termsVersion!: string;
 }
 /** Versão em vigor do termo do LPS Kwanza (igual à da loja, apps/store/src/kwanza/Terms.tsx). */
@@ -58,6 +61,9 @@ class AffiliateDto { @IsString() @MaxLength(60) companyCode!: string; @IsString(
 class MarkupDto { @IsString() @MaxLength(60) companyCode!: string; @IsString() @MaxLength(80) productCode!: string; @IsOptional() @Type(() => Number) @IsNumber() @Min(0) @Max(100) markupPct?: number | null; }
 class AccountDto { @IsString() @MaxLength(40) method!: string; @IsOptional() @IsString() @MaxLength(60) bank?: string; @IsString() @MaxLength(120) holder!: string; @IsString() @MaxLength(60) details!: string; }
 class IdsDto { @IsArray() @IsString({ each: true }) ids!: string[]; }
+class GoogleDto { @IsString() @MaxLength(4096) credential!: string; @IsOptional() @IsString() @MaxLength(20) twoFaCode?: string; @IsOptional() @IsBoolean() twoFaResend?: boolean; }
+class PushKeysDto { @IsString() @MaxLength(200) p256dh!: string; @IsString() @MaxLength(100) auth!: string; }
+class PushSubDto { @IsString() @MaxLength(1000) endpoint!: string; @ValidateNested() @Type(() => PushKeysDto) keys!: PushKeysDto; @IsOptional() expirationTime?: number | null; }
 class MsgDto { @IsString() @MaxLength(2000) body!: string; }
 class PostDto { @IsString() @MaxLength(60) companyCode!: string; @IsString() @MaxLength(80) productCode!: string; @IsOptional() @Type(() => Number) @IsNumber() @Min(0) price?: number | null; @IsOptional() @IsArray() @IsString({ each: true }) images?: string[]; @IsOptional() @IsString() @MaxLength(500) videoUrl?: string | null; @IsOptional() @IsString() @MaxLength(600) caption?: string | null; @IsBoolean() published!: boolean; }
 class WithdrawDto { @IsString() @MaxLength(60) companyCode!: string; @Type(() => Number) @IsNumber() @Min(1) amount!: number; @IsString() @MaxLength(40) accountId!: string; @IsOptional() @IsString() @MaxLength(20) twoFaCode?: string; @IsOptional() @IsBoolean() twoFaResend?: boolean; }
@@ -68,7 +74,7 @@ class WithdrawDto { @IsString() @MaxLength(60) companyCode!: string; @Type(() =>
 @Controller('kwanza')
 export class KwanzaPublicController {
   private readonly lock = new LoginLock();
-  constructor(private readonly k: KwanzaService, private readonly r2: MediaR2Service, private readonly nifs: NifLookupService, private readonly ids: IdCheckService, private readonly audit: AuditService) {}
+  constructor(private readonly k: KwanzaService, private readonly r2: MediaR2Service, private readonly nifs: NifLookupService, private readonly ids: IdCheckService, private readonly audit: AuditService, private readonly pushes: PushService) {}
 
   @Throttle({ default: { limit: 10, ttl: 60_000 } }) @Post('nif') @ApiOperation({ summary: 'Confirma o NIF nas Finanças (AGT) e devolve o nome oficial' })
   async nif(@Body() d: NifDto) {
@@ -93,6 +99,8 @@ export class KwanzaPublicController {
     if (idc.status === 'MISMATCH') throw new BadRequestException('O documento enviado não corresponde ao NIF. Envie o documento de identidade do titular do NIF.');
     if (idc.status === 'UNCLEAR') throw new BadRequestException('Não conseguimos ler o documento. Envie uma fotografia nítida da frente do documento, sem reflexos e com o nome e o número visíveis.');
     const out = await this.k.register({ name, phone: d.phone, email: d.email, password: d.password, taxId, taxIdVerified: verified, province: d.province ?? null, municipality: d.municipality?.trim() || null, documentAi: small, interests: [...new Set((d.interests ?? []).map((x) => x.trim()).filter(Boolean))], document, idCheckStatus: idc.status, idCheckNote: noteOf(idc) });
+    // Registo com Google: o e-mail fica confirmado (passa a poder entrar com Google).
+    if (d.googleCredential && out.associate.email) await this.k.googleLink({ id: out.associate.id, email: out.associate.email } as AssociateRow, d.googleCredential).catch(() => undefined);
     // Prova do consentimento (versão, data, IP e navegador) — fica na auditoria da plataforma.
     await this.audit.record({ actorType: 'SYSTEM', actorId: out.associate.id, action: 'KWANZA_TERMS_ACCEPTED', entity: 'kwanza_associates', entityId: out.associate.id, after: { termsVersion: KW_TERMS_VERSION, userAgent: (ua ?? '').slice(0, 200) }, ip: (fwd ?? '').split(',')[0].trim().slice(0, 64) || null }).catch(() => undefined);
     return out;
@@ -104,6 +112,16 @@ export class KwanzaPublicController {
     try { const r = await this.k.login(d); this.lock.ok(key); return r; }
     // Só conta SENHAS ERRADAS (não conta bloqueada, senha temporária expirada, 2FA…).
     catch (e) { if (e instanceof UnauthorizedException && /senha errad/i.test(e.message)) this.lock.fail(key); throw e; }
+  }
+  @Throttle(LOGIN_THROTTLE) @Post('auth/google') @ApiOperation({ summary: 'Entrar com Google (associado com o mesmo e-mail)' })
+  google(@Body() d: GoogleDto) { return this.k.googleLogin(d); }
+  @Get('auth/methods') @ApiOperation({ summary: 'Formas de entrar disponíveis' })
+  methods() { return { google: /\.apps\.googleusercontent\.com$/.test(process.env.GOOGLE_CLIENT_ID ?? '') }; }
+  @Get('push/key') async pushKey() { return { key: await this.pushes.publicKey() }; }
+  @Throttle(LOGIN_THROTTLE) @Post('me/google') async googleLink(@Body() d: GoogleDto, @Headers('authorization') a?: string) { return this.k.googleLink(await this.k.verify(a), d.credential); }
+  @Post('me/push') async pushSub(@Body() d: PushSubDto, @Headers('authorization') a?: string) {
+    const me = await this.k.verify(a);
+    try { return await this.pushes.subscribe(d as unknown as PushSub, { audience: 'associate', userId: me.id }); } catch (e) { throw new BadRequestException((e as Error).message); }
   }
   @Throttle(LOGIN_THROTTLE) @Post('auth/recover') @ApiOperation({ summary: 'Pede o código para recuperar a senha (email)' })
   recover(@Body() d: RecoverDto) { return this.k.recoverRequest(d.login, d.via); }
@@ -234,11 +252,11 @@ export class KwanzaAdminController {
   async updatePost(@Param('id') id: string, @Body() d: CompanyPostDto) { return this.k.companyUpdatePost((await this.tenant()).companyId, id, d); }
   @Get('sales') @Roles(Role.STORE_MANAGER) @ApiOperation({ summary: 'Vendas feitas por associados' })
   async sales() { return this.k.companySales((await this.tenant()).companyId); }
-  @Get('chats') @Roles(Role.STORE_MANAGER) @ApiOperation({ summary: 'Conversas com associados' })
+  @Get('chats') @Roles(Role.SHIFT_SUPERVISOR) @ApiOperation({ summary: 'Conversas com associados' })
   async chats() { return this.k.companyChats((await this.tenant()).companyId); }
-  @Get('chats/:associateId') @Roles(Role.STORE_MANAGER) @ApiOperation({ summary: 'Conversa com um associado' })
+  @Get('chats/:associateId') @Roles(Role.SHIFT_SUPERVISOR) @ApiOperation({ summary: 'Conversa com um associado' })
   async chat(@Param('associateId') id: string) { return this.k.companyThread((await this.tenant()).companyId, id); }
-  @Post('chats/:associateId') @Roles(Role.STORE_MANAGER) @ApiOperation({ summary: 'Responde a um associado' })
+  @Post('chats/:associateId') @Roles(Role.SHIFT_SUPERVISOR) @ApiOperation({ summary: 'Responde a um associado' })
   async send(@Param('associateId') id: string, @Body() d: MsgAdminDto) { return this.k.companySend((await this.tenant()).companyId, id, 'Empresa', d.body); }
   @Get('withdrawals') @Roles(Role.STORE_MANAGER) @ApiOperation({ summary: 'Pedidos de saque dos associados' })
   async withdrawals() { return this.k.companyWithdrawals((await this.tenant()).companyId); }

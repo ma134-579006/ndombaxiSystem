@@ -37,7 +37,25 @@ export interface FanoutMessage {
   /** Detalhes ricos (cliente, produtos com imagem/quantidade/preço, totais). */
   rich?: RichDetails | null;
   /** Chave de deduplicação própria (ex.: id da mensagem). */ dedupeKey?: string;
+  /**
+   * Conversa que se pode responder no WhatsApp: a resposta (citando a mensagem) volta ao sistema
+   * e segue para a outra pessoa. O texto completo vai na mensagem.
+   */
+  reply?: WaReplyTarget | null;
+  /** Notificação do telemóvel/computador: «mensagem» (chat) ou «notificação» (o resto). */
+  push?: 'message' | 'notification';
 }
+/** Para onde volta uma resposta dada no WhatsApp (ver `onReply`). */
+export interface WaReplyTarget { kind: string; schema: string | null; target: string }
+export interface WaReplyLink extends WaReplyTarget { userId: string | null; phone: string }
+export type WaReplyHandler = (r: { text: string; link: WaReplyLink }) => Promise<void>;
+/** Push (Web Push / app): quem recebe. */
+export interface PushAudience { audience: 'staff' | 'associate' | 'platform'; schema?: string | null; userId: string }
+export type PushSender = (to: PushAudience, kind: 'message' | 'notification', url: string) => void;
+/** Frase para quem pode responder no WhatsApp. */
+/** Respostas aceites sem citação (o destinatário é o cliente/associado, não a equipa). */
+export const UNCITED_KINDS = ['ORDER_BUYER', 'CCHAT_C', 'KW_AS'];
+export const WA_REPLY_HINT = '↩ Responda a esta mensagem para responder.';
 interface WaSend { id: string | null; error: string | null; code?: number }
 interface WaTpl { name: string; logo: string; lang: string }
 export type WaTracked = { status: 'ACCEPTED'; track: string; error?: undefined } | { status: 'FAILED'; error: string; track?: undefined };
@@ -124,6 +142,19 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
         created_at TIMESTAMPTZ NOT NULL DEFAULT now()
       )`).then(() => this.prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS wa_staff_threads_phone_idx ON public.wa_staff_threads (phone, created_at DESC)`))
       .catch((e) => this.log.warn(`wa_staff_threads: ${(e as Error).message}`));
+    // Respostas no WhatsApp a avisos de encomendas, chats de clientes e do LPS Kwanza.
+    void this.prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS public.wa_reply_links (
+        wamid TEXT PRIMARY KEY,
+        kind TEXT NOT NULL,
+        schema_name TEXT,
+        target TEXT NOT NULL,
+        user_id TEXT,
+        phone TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      )`).then(() => this.prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS wa_reply_links_phone_idx ON public.wa_reply_links (phone, created_at DESC)`))
+      .then(() => this.prisma.$executeRawUnsafe(`DELETE FROM public.wa_reply_links WHERE created_at < now() - interval '30 days'`))
+      .catch((e) => this.log.warn(`wa_reply_links: ${(e as Error).message}`));
     // Estado de entrega das mensagens seguidas (recuperação de senha/PIN), atualizado pelo webhook.
     void this.prisma.$executeRawUnsafe(`
       CREATE TABLE IF NOT EXISTS public.wa_status (
@@ -137,6 +168,7 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
       .catch((e) => this.log.warn(`wa_status: ${(e as Error).message}`));
     const run = () => {
       void this.nudgeMissingPhones().catch((e) => this.log.warn(`lembrete telemóvel: ${(e as Error).message}`));
+      void this.prisma.$executeRawUnsafe(`DELETE FROM public.wa_reply_links WHERE created_at < now() - interval '30 days'`).catch(() => undefined);
       // Estados de entrega com mais de 7 dias já não servem a ninguém.
       void this.prisma.$executeRawUnsafe(`DELETE FROM public.wa_status WHERE created_at < now() - interval '7 days'`).catch(() => undefined);
     };
@@ -202,6 +234,7 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
     if (!r) return;
     const empresa = await this.company(schema);
     const link = `${PANEL_URL}/?s=chat&ref=${encodeURIComponent(sender.id)}`;
+    this.pushTo({ audience: 'staff', schema, userId: recipientId }, 'message', link);
     const mk = `${r.id}|mail|staff|${sender.id}`;
     // Respeita as preferências do perfil (avisos por e-mail / WhatsApp).
     if (r.notify_email && r.email && this.allow(mk)) {
@@ -246,6 +279,118 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
     // E segue para o colega (e-mail + WhatsApp), como qualquer mensagem do chat.
     await this.staffChat(th.schema_name, { id: th.user_id, name: me[0].name }, th.peer_id, body);
     return true;
+  }
+
+  // ── Respostas pelo WhatsApp → sistema ─────────────────────
+  private readonly replyHandlers = new Map<string, WaReplyHandler>();
+  /** Cada módulo regista o que fazer com as respostas do seu tipo (ex.: ORDER, KW_AS). */
+  onReply(kind: string, h: WaReplyHandler): void { this.replyHandlers.set(kind, h); }
+
+  /** Liga a mensagem enviada (wamid) à conversa, para a resposta citada voltar ao sítio certo. */
+  async waLink(wamid: string | null, phone: string | null | undefined, l: WaReplyTarget & { userId?: string | null }): Promise<void> {
+    const to = waNumber(phone);
+    if (!wamid || wamid === 'ok' || !to) return;
+    await this.prisma.$executeRaw(Prisma.sql`
+      INSERT INTO public.wa_reply_links (wamid, kind, schema_name, target, user_id, phone)
+      VALUES (${wamid}, ${l.kind}, ${l.schema ?? null}, ${l.target}, ${l.userId ?? null}, ${to})
+      ON CONFLICT (wamid) DO NOTHING`).catch(() => undefined);
+  }
+
+  /** Conversa por WhatsApp com ligação de resposta (texto livre nas 24 h, senão o modelo aprovado). */
+  async converse(phone: string | null | undefined, empresa: string, text: string, link: string, reply: WaReplyTarget & { userId?: string | null }): Promise<boolean> {
+    const id = await this.waConverse(phone, empresa, `${text}\n\n${WA_REPLY_HINT}`, link);
+    await this.waLink(id, phone, reply);
+    return !!id;
+  }
+
+  /** Conversa com a equipa (supervisor para cima, por omissão) — cada um pode responder no WhatsApp. */
+  async converseToRole(schema: string, minRole: Role, text: string, path: string, reply: Omit<WaReplyTarget, 'schema'>, kind: 'message' | 'notification' = 'message'): Promise<void> {
+    assertValidSchemaName(schema);
+    const roles = (Object.keys(ROLE_LEVEL) as Role[]).filter((r) => ROLE_LEVEL[r] <= ROLE_LEVEL[minRole] && r !== Role.SUPER_ADMIN);
+    const rs = await this.recipients(schema, Prisma.sql`role IN (${Prisma.join(roles)})`).catch(() => [] as Recipient[]);
+    const empresa = await this.company(schema);
+    const link = `${PANEL_URL}/${path}`;
+    // No máximo 15 avisos por WhatsApp por conversa e por hora (rajadas de mensagens de um cliente
+    // não esgotam a conta da Meta); a notificação do aparelho e o painel continuam a recebê-las.
+    // E no máximo 120 por empresa e por hora, somando todas as conversas.
+    const hk = `conv|${schema}|${reply.kind}|${reply.target}`;
+    const hc = `conv|${schema}`;
+    const wa = !this.overLimit(hk, 8) && !this.overLimit(hc, 120);
+    if (wa) { this.bump(hk); this.bump(hc); }
+    for (const r of rs) {
+      this.pushTo({ audience: 'staff', schema, userId: r.id }, kind, link);
+      if (wa && r.phone && r.notify_whatsapp) await this.converse(r.phone, empresa, text, link, { ...reply, schema, userId: r.id }).catch(() => false);
+    }
+  }
+
+  /** Super Admin (números de Integrações → WhatsApp): conversa com resposta. */
+  async converseToAdmins(text: string, link: string, reply: WaReplyTarget): Promise<void> {
+    this.pushTo({ audience: 'platform', userId: 'super' }, 'message', link);
+    const hk = `conv|platform|${reply.kind}|${reply.target}`;
+    if (this.overLimit(hk, 8) || this.overLimit('conv|platform', 120)) return;
+    this.bump(hk); this.bump('conv|platform');
+    for (const n of await this.waAdminNumbers()) await this.converse(n, 'LPS Kwanza', text, link, reply).catch(() => false);
+  }
+
+  /**
+   * Mensagem recebida no WhatsApp que responde a uma conversa ligada (encomenda, cliente,
+   * LPS Kwanza). Com citação: a ligação exata (e só de quem a recebeu). Sem citação: a última
+   * ligação deste número nas 24 h, se for mais recente do que as do chat do site e da equipa.
+   */
+  async routeReply(phone: string, text: string, contextId: string | null): Promise<boolean> {
+    type Row = { kind: string; schema_name: string | null; target: string; user_id: string | null; phone: string; created_at: Date };
+    let row: Row | undefined;
+    if (contextId) {
+      row = (await this.prisma.$queryRaw<Row[]>(Prisma.sql`
+        SELECT kind, schema_name, target, user_id, phone, created_at FROM public.wa_reply_links WHERE wamid = ${contextId} AND phone = ${phone}`).catch(() => []))[0];
+    } else {
+      // Sem citação só valem as conversas do CLIENTE/ASSOCIADO (uma pessoa, uma conversa). Para a
+      // equipa, que fala com muitos, é obrigatório citar: uma mensagem solta nunca segue para terceiros.
+      row = (await this.prisma.$queryRaw<Row[]>(Prisma.sql`
+        SELECT kind, schema_name, target, user_id, phone, created_at FROM public.wa_reply_links
+        WHERE phone = ${phone} AND kind IN (${Prisma.join(UNCITED_KINDS)}) AND created_at > now() - interval '24 hours' ORDER BY created_at DESC LIMIT 1`).catch(() => []))[0];
+      if (row) {
+        const other = await this.prisma.$queryRaw<{ at: Date | null }[]>(Prisma.sql`
+          SELECT GREATEST(
+            (SELECT MAX(created_at) FROM public.wa_threads WHERE phone = ${phone}),
+            (SELECT MAX(created_at) FROM public.wa_staff_threads WHERE phone = ${phone})) AS at`).catch(() => []);
+        if (other[0]?.at && other[0].at > row.created_at) row = undefined;
+      }
+    }
+    if (!row) return false;
+    const h = this.replyHandlers.get(row.kind);
+    if (!h) return false;
+    try {
+      await h({ text: text.trim().slice(0, 2000), link: { kind: row.kind, schema: row.schema_name, target: row.target, userId: row.user_id, phone: row.phone } });
+    } catch (e) {
+      // Recusa definitiva (encomenda anulada, conversa fechada…): avisa quem escreveu e não deixa
+      // a Meta repetir. Falhas temporárias (base de dados) sobem para a Meta tentar de novo.
+      const status = (e as { getStatus?: () => number }).getStatus?.() ?? 500;
+      if (status >= 500) throw e;
+      this.log.warn(`resposta pelo WhatsApp recusada (${row.kind}): ${(e as Error).message}`);
+      await this.waConverse(phone, 'LPS Vendas', `Não foi possível entregar a sua resposta: ${(e as Error).message}`).catch(() => null);
+    }
+    return true;
+  }
+
+  /**
+   * Quem responde pelo WhatsApp em nome da loja tem de continuar ativo E com o cargo
+   * (supervisor para cima, por omissão) — perder o cargo corta logo as respostas.
+   */
+  async staffMember(schema: string, userId: string | null, minRole: Role = Role.SHIFT_SUPERVISOR): Promise<{ id: string; name: string } | null> {
+    if (!userId) return null;
+    assertValidSchemaName(schema);
+    const roles = (Object.keys(ROLE_LEVEL) as Role[]).filter((r) => ROLE_LEVEL[r] <= ROLE_LEVEL[minRole] && r !== Role.SUPER_ADMIN);
+    const u = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ id: string; name: string }[]>(Prisma.sql`
+      SELECT id::text AS id, name FROM users WHERE id = ${userId}::uuid AND is_active = TRUE AND role IN (${Prisma.join(roles)})`)).catch(() => []);
+    return u[0] ?? null;
+  }
+
+  // ── Notificações do telemóvel/computador (Web Push e apps) ──
+  private pushSender: PushSender | null = null;
+  setPushSender(fn: PushSender): void { this.pushSender = fn; }
+  pushTo(to: PushAudience, kind: 'message' | 'notification', url: string): void {
+    try { this.pushSender?.(to, kind, url); } catch { /* melhor esforço */ }
   }
 
   /** O WhatsApp está configurado (token + Phone Number ID)? */
@@ -521,7 +666,10 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
     const phoneId = String(wa?.settings?.phoneNumberId ?? '').trim();
     const t = this.tpl(wa);
     const image = await this.companyLogo(schema).catch(() => LPS_LOGO);
-    for (const r of rs) await this.deliverOne(r, empresa, m, link, 'Abrir no painel', { waToken, phoneId, t, image });
+    for (const r of rs) {
+      this.pushTo({ audience: 'staff', schema, userId: r.id }, m.push ?? 'notification', link);
+      await this.deliverOne(r, empresa, m, link, 'Abrir no painel', { waToken, phoneId, t, image }, schema);
+    }
   }
 
   /**
@@ -529,6 +677,7 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
    * direto (`link` absoluto), mesmo sem a pessoa estar ligada. Respeita os mesmos limites.
    */
   async toContact(c: { id: string; name: string; email: string | null; phone: string | null }, empresa: string, m: FanoutMessage & { link: string; cta?: string }): Promise<void> {
+    this.pushTo({ audience: 'associate', userId: c.id }, m.push ?? 'notification', m.link);
     const wa = await this.integrations.getActive('WHATSAPP').catch(() => null);
     await this.deliverOne({ ...c, notify_email: true, notify_whatsapp: true }, empresa, m, m.link, m.cta ?? 'Abrir', {
       waToken: wa?.secret ?? null, phoneId: String(wa?.settings?.phoneNumberId ?? '').trim(),
@@ -536,7 +685,7 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
     }).catch((e) => this.log.warn(`notificação: ${(e as Error).message}`));
   }
 
-  private async deliverOne(r: Recipient, empresa: string, m: FanoutMessage, link: string, cta: string, w: { waToken: string | null; phoneId: string; t: WaTpl; image?: string }): Promise<void> {
+  private async deliverOne(r: Recipient, empresa: string, m: FanoutMessage, link: string, cta: string, w: { waToken: string | null; phoneId: string; t: WaTpl; image?: string }, schema: string | null = null): Promise<void> {
     const { waToken, phoneId, t, image } = w;
     const body = (m.body ?? '').trim();
     {
@@ -554,8 +703,14 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
       if (r.notify_whatsapp && to && waToken && phoneId && this.allow(wk)) {
         // WhatsApp (Meta): só o título e o link — os detalhes (clientes, valores) ficam no painel.
         // Com detalhes ricos (encomendas), segue também o resumo dos produtos e o total.
-        const waMsg = m.rich ? `${m.title}\n${richText(m.rich, 5)}` : m.title;
-        if (await this.postWa(waToken, phoneId, to, t, empresa, waMsg, link, image)) this.mark(wk);
+        // Conversa que se pode responder: leva o texto e a indicação para responder ali mesmo.
+        const base = m.rich ? `${m.title}\n${richText(m.rich, 5)}` : m.title;
+        const waMsg = m.reply ? `${base}${body && !m.rich ? `\n\n«${body.slice(0, 700)}»` : ''}\n\n${WA_REPLY_HINT}` : base;
+        const sent = await this.postWaDetailed(waToken, phoneId, to, t, empresa, waMsg, link, image);
+        if (sent.id) {
+          this.mark(wk);
+          if (m.reply) await this.waLink(sent.id, to, { ...m.reply, schema: m.reply.schema ?? schema, userId: r.id });
+        }
       }
     }
   }

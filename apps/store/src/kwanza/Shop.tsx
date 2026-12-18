@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError } from '../api/client';
-import type { PaymentMethod } from '../api/types';
+import type { OrderMessage, PaymentMethod } from '../api/types';
+import { notifyOnRise } from '../pushClient';
+import '../kwanza/chatheads.css';
 import { formatDateTime } from '../format';
 import { GeoError, getHighAccuracyPosition, type GeoFix } from '../store/geo';
 import { readFileProgress } from '../transfer';
@@ -356,7 +358,77 @@ function OrderCard({ o, onChange }: { o: KOrder; onChange(): void }) {
       {o.status === 'PENDING' && !o.paymentClaimed && o.paymentMethod && o.paymentMethod !== 'CASH' ? <PayBox o={o} onDone={onChange} /> : null}
       {o.status === 'PENDING' && (o.paymentMethod === 'CASH' || !o.paymentMethod) ? <div className="kw-order-note">Paga em numerário na entrega.</div> : null}
       {o.invoiced ? <div className="kw-order-inv"><InvoiceButton code={o.companyCode} orderId={o.orderId} className="kw-btn kw-btn-outline kw-btn-sm" /></div> : null}
+      {o.status !== 'CANCELLED' ? <OrderChat o={o} /> : null}
     </article>
+  );
+}
+
+/**
+ * Conversa com a loja sobre a encomenda: a equipa responde no painel ou no próprio WhatsApp
+ * (e o comprador também recebe as respostas no WhatsApp). Mensagem nova da loja → abre sozinha.
+ */
+function OrderChat({ o }: { o: KOrder }) {
+  const [msgs, setMsgs] = useState<OrderMessage[]>([]);
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const seen = useRef<number | null>(null);
+  const body = useRef<HTMLDivElement | null>(null);
+  const key = `kw.ochat.${o.orderId}`;
+  const load = useCallback(() => {
+    if (document.visibilityState !== 'visible') return;
+    api.messages(o.companyCode, o.orderId).then((m) => {
+      setMsgs(m);
+      const fromShop = m.filter((x) => x.sender_type !== 'CUSTOMER').length;
+      const before = seen.current;
+      seen.current = notifyOnRise(seen.current, fromShop, o.companyName, 'message');
+      let read = 0; try { read = Number(localStorage.getItem(key) ?? 0); } catch { /* */ }
+      if ((before !== null && fromShop > before) || fromShop > read) setOpen(true);
+    }).catch(() => undefined);
+  }, [o.companyCode, o.orderId, o.companyName, key]);
+  // Aberta: a cada 5 s. Fechada: só encomendas em curso, a cada 30 s (entregues leem uma vez).
+  const live = o.status === 'PENDING' || o.status === 'PAID' || o.status === 'SHIPPED';
+  useEffect(() => {
+    load();
+    if (!open && !live) return;
+    const t = window.setInterval(load, open ? 5000 : 30000); return () => window.clearInterval(t);
+  }, [load, open, live]);
+  useEffect(() => {
+    if (!open) return;
+    body.current?.scrollTo({ top: body.current.scrollHeight });
+    try { localStorage.setItem(key, String(msgs.filter((x) => x.sender_type !== 'CUSTOMER').length)); } catch { /* */ }
+  }, [open, msgs, key]);
+  const send = async () => {
+    const b = text.trim(); if (!b || busy) return;
+    setBusy(true); setErr(null);
+    try { await api.sendMessage(o.companyCode, o.orderId, b); setText(''); load(); }
+    catch (e) { setErr(e instanceof ApiError ? e.message : 'Não foi possível enviar.'); }
+    finally { setBusy(false); }
+  };
+  const unread = (() => { let read = 0; try { read = Number(localStorage.getItem(key) ?? 0); } catch { /* */ } return Math.max(0, msgs.filter((x) => x.sender_type !== 'CUSTOMER').length - read); })();
+  return (
+    <div className="kw-ochat">
+      <button type="button" className="kw-btn kw-btn-outline kw-btn-sm" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+        <I d={P.chat} size={15} /> Conversa com {o.companyName}{unread && !open ? <em className="kw-ochat-n">{unread}</em> : null}
+      </button>
+      {open ? (
+        <div className="kw-ochat-box">
+          <div className="ch-win-b kw-ochat-b" ref={body}>
+            {msgs.map((m) => (
+              <div key={m.id} className={`ch-msg ${m.sender_type === 'CUSTOMER' ? 'me' : ''}`}>
+                <span>{m.body}</span><small>{m.sender_type === 'CUSTOMER' ? '' : `${m.sender_name} · `}{formatDateTime(m.created_at)}</small>
+              </div>
+            ))}
+          </div>
+          {err ? <div className="ch-err" role="alert">{err}</div> : null}
+          <div className="ch-win-f">
+            <input value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void send(); }} placeholder="Escreva à loja" aria-label="Mensagem à loja" />
+            <button type="button" className="ch-send" onClick={() => void send()} disabled={busy || !text.trim()} aria-label="Enviar"><I d={P.chat} size={16} /></button>
+          </div>
+        </div>
+      ) : null}
+    </div>
   );
 }
 

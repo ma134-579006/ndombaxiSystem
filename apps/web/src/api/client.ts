@@ -1255,6 +1255,11 @@ export const api = {
     chat: (associateId: string) => request<unknown[]>('GET', `/ecommerce/kwanza/chats/${associateId}`),
     send: (associateId: string, body: string) => request<unknown[]>('POST', `/ecommerce/kwanza/chats/${associateId}`, { body }),
   },
+  /** Notificações do aparelho (Web Push). */
+  push: {
+    key: () => request<{ key: string }>('GET', '/push/key', undefined, { auth: false, silent: true }),
+    subscribe: (sub: PushSubscriptionJSON) => request<{ ok: true }>('POST', '/push/subscribe', sub, { silent: true }),
+  },
   adminNotes: {
     list: () => request<{ unread: number; items: AdminNote[] }>('GET', '/notifications'),
     read: (ids: string[]) => request<{ ok: true }>('POST', '/notifications/read', { ids }, { silent: true }),

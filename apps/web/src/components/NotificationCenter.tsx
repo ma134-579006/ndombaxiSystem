@@ -3,6 +3,7 @@ import { api } from '../api/client';
 import type { AdminNote } from '../api/types';
 import { confirmDialog } from './feedback';
 import { pollEvery, stopPoll } from '../poll';
+import { notifyOnRise } from '../pushClient';
 
 /**
  * Sino da EMPRESA: no topo os pedidos pendentes (encomendas, serviços, reservas, férias);
@@ -19,6 +20,7 @@ export function NotificationCenter({ onGo }: { onGo(section: string): void }) {
   const [open, setOpen] = useState(false);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const ref = useRef<HTMLDivElement | null>(null);
+  const seen = useRef<number | null>(null);
   const loadNotes = () => api.adminNotes.list().then((r) => { setNotes(r.items); setUnread(r.unread); }).catch(() => undefined);
 
   useEffect(() => {
@@ -28,7 +30,7 @@ export function NotificationCenter({ onGo }: { onGo(section: string): void }) {
       api.orders.pendingCount().then((r) => { if (alive) setOrders(r.count); }).catch(() => undefined);
       api.serviceOrders.pendingOnline().then((r) => { if (alive) setServices(r.count); }).catch(() => undefined);
       api.hotel.pendingOnline().then((r) => { if (alive) setRooms(r.count); }).catch(() => undefined);
-      api.adminNotes.list().then((r) => { if (alive) { setNotes(r.items); setUnread(r.unread); } }).catch(() => undefined);
+      api.adminNotes.list().then((r) => { if (alive) { setNotes(r.items); setUnread(r.unread); seen.current = notifyOnRise(seen.current, r.unread, 'LPS Vendas', 'notification'); } }).catch(() => undefined);
     };
     tick();
     const t = pollEvery(tick, 15000);

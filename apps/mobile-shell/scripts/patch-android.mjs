@@ -18,6 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { applyAndroidAutoUpdate } from '../../../scripts/android-auto-update.mjs';
+import { applyAndroidNotify } from '../../../scripts/android-notify.mjs';
 
 const shell = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const javaDir = path.join(shell, 'android', 'app', 'src', 'main', 'java', 'com', 'ndombaxi', 'system');
@@ -123,3 +124,5 @@ process.stdout.write('  Manifesto: permissões de localização (GPS) e câmara 
 
 // ── Atualização automática (barra 0–100 % e reabrir após instalar) ──────
 applyAndroidAutoUpdate(path.join(shell, 'android'));
+// ── Notificações do sistema (mensagens e avisos novos, como as do Facebook) ──
+applyAndroidNotify(path.join(shell, 'android'));

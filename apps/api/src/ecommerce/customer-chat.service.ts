@@ -1,6 +1,10 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { NotifyFanoutService } from '../common/notify/notify-fanout.service';
+import { Role } from '../rbac/roles.enum';
+
+const STORE_URL = (process.env.STORE_URL || 'https://loja.lpsvendas.com.de').replace(/\/+$/, '');
 
 export interface CustomerMsgRow {
   id: string;
@@ -30,8 +34,42 @@ const ONLINE_C = Prisma.sql`(c.last_seen_at IS NOT NULL AND c.last_seen_at > now
  * não-lidas por cliente, e apagar mensagens (estilo rede social).
  */
 @Injectable()
-export class CustomerChatService {
-  constructor(private readonly prisma: PrismaService) {}
+export class CustomerChatService implements OnModuleInit {
+  private readonly log = new Logger(CustomerChatService.name);
+  constructor(private readonly prisma: PrismaService, private readonly fanout: NotifyFanoutService) {}
+
+  /**
+   * Ponte com o WhatsApp: a equipa recebe as mensagens do cliente e responde no WhatsApp
+   * (CCHAT); o cliente recebe as respostas no WhatsApp e responde ali (CCHAT_C). Tudo fica
+   * também na conversa do sistema.
+   */
+  onModuleInit(): void {
+    this.fanout.onReply('CCHAT', async ({ text, link }) => {
+      if (!link.schema) return;
+      const u = await this.fanout.staffMember(link.schema, link.userId);
+      if (u) await this.staffSend(link.schema, link.target, u, text);
+    });
+    this.fanout.onReply('CCHAT_C', async ({ text, link }) => {
+      if (!link.schema) return;
+      const rows = await this.prisma.runInTenant(link.schema, (tx) => tx.$queryRaw<CustomerMsgRow[]>(Prisma.sql`
+        INSERT INTO customer_messages (customer_id, sender_type, sender_name, body)
+        SELECT id, 'CUSTOMER', name, ${text} FROM customers WHERE id = ${link.target}::uuid
+        RETURNING id, customer_id, sender_type, sender_id, sender_name, body, created_at`));
+      if (rows[0]) void this.toStaff(link.schema, rows[0]).catch(() => undefined);
+    });
+  }
+
+  private async toStaff(schema: string, m: CustomerMsgRow): Promise<void> {
+    await this.fanout.converseToRole(schema, Role.SHIFT_SUPERVISOR, `Mensagem do cliente ${m.sender_name}\n\n«${m.body.slice(0, 1200)}»`, '', { kind: 'CCHAT', target: m.customer_id });
+  }
+
+  private async toCustomer(schema: string, m: CustomerMsgRow): Promise<void> {
+    const c = (await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ phone: string | null }[]>(Prisma.sql`SELECT phone FROM customers WHERE id = ${m.customer_id}::uuid`)))[0];
+    if (!c?.phone) return;
+    const co = await this.prisma.company.findFirst({ where: { schemaName: schema }, select: { name: true, code: true } });
+    await this.fanout.converse(c.phone, co?.name ?? 'Loja', `Mensagem de ${co?.name ?? 'a loja'} (${m.sender_name})\n\n${m.body.slice(0, 1500)}`,
+      `${STORE_URL}/${encodeURIComponent(co?.code ?? '')}`, { kind: 'CCHAT_C', schema, target: m.customer_id });
+  }
 
   // ── Lado da EQUIPA (staff autenticado) ─────────────────────
   /** Clientes para conversar (com online + não-lidas). Os 100 mais relevantes. */
@@ -71,6 +109,7 @@ export class CustomerChatService {
                    RETURNING id, customer_id, sender_type, sender_id, sender_name, body, created_at`,
       ),
     );
+    if (rows[0]) void this.toCustomer(schema, rows[0]).catch((e) => this.log.warn(`aviso ao cliente: ${(e as Error).message}`));
     return rows[0];
   }
 
@@ -143,6 +182,6 @@ export class CustomerChatService {
                    RETURNING id, customer_id, sender_type, sender_id, sender_name, body, created_at`,
       );
       return rows[0];
-    });
+    }).then((row) => { void this.toStaff(schema, row).catch((e) => this.log.warn(`aviso à equipa: ${(e as Error).message}`)); return row; });
   }
 }

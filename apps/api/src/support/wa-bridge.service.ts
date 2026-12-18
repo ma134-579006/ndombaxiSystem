@@ -112,6 +112,7 @@ export class WaBridgeService implements OnModuleInit {
     const link = chatLink(chatId);
     const title = isNew ? 'Novo pedido de atendimento' : 'Nova mensagem no chat';
     // WhatsApp: todas as mensagens (é uma conversa) — o admin responde citando a mensagem.
+    this.fanout.pushTo({ audience: 'platform', userId: 'super' }, 'message', link);
     for (const admin of await this.fanout.waAdminNumbers()) {
       const id = await this.fanout.waConverse(admin, 'Suporte',
         `${title}\nDe: ${name}${c.visitor_phone ? ` (WhatsApp +${c.visitor_phone})` : ''}\n\n«${text.slice(0, 700)}»\n\nResponda a esta mensagem para responder ao visitante, ou abra a conversa:`, link);
@@ -208,8 +209,11 @@ export class WaBridgeService implements OnModuleInit {
         }
       }
     }
+    // Resposta a um aviso de encomenda, ao chat de um cliente ou a uma conversa do LPS Kwanza
+    // (de qualquer pessoa da equipa, do comprador ou do associado) → volta ao sistema e segue.
+    if (!chatId && await this.fanout.routeReply(from, text, m.contextId ?? null)) return;
     // Resposta a uma mensagem do chat da equipa (colega ↔ colega) → volta ao chat do painel.
-    if (!chatId && !isAdmin && await this.fanout.staffReplyFromWa(from, text, m.contextId ?? null).catch(() => false)) return;
+    if (!chatId && (!isAdmin || m.contextId) && await this.fanout.staffReplyFromWa(from, text, m.contextId ?? null).catch(() => false)) return;
     if (!chatId && isAdmin) {
       // Sem citação: só é seguro se houver UMA conversa ativa com este admin nas últimas 48 h.
       const t = await this.prisma.$queryRaw<{ chat_id: string }[]>(Prisma.sql`

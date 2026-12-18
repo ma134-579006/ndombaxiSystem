@@ -23,6 +23,9 @@ import { askTutorialFocus, AdStage, CatStrip, HeroSearch, HowItWorks, KwLogo, Le
 import { banners as loadBanners, platformAds as loadPlatformAds, KW_PLATFORM_CODE, KW_PROVINCES, kw, type PlatformAd, session, shareLink, type Affiliation, type Associate, type Dashboard, type KBanner, type Listing, type PayoutAccount } from './api';
 import { KW_TERMS_VERSION, TermsCheck, TermsDialog, useTerms } from './Terms';
 import { useAuthFit } from '../authFit';
+import { GoogleKw, googleOn } from './GoogleKw';
+import { ChatHeads } from './ChatHeads';
+import { enablePush } from '../pushClient';
 
 /* LPS Kwanza — marketplace de associados com a estrutura do Kikolo Online (cabeçalho por cima
    do anúncio, carrosséis, faixa de ofertas, categorias, descobertas do dia, página de produto com
@@ -127,6 +130,8 @@ export function KwanzaApp() {
     window.addEventListener('focus', again);
     return () => { window.clearInterval(t); window.clearTimeout(retry); document.removeEventListener('visibilitychange', again); window.removeEventListener('focus', again); };
   }, [sess?.token, setList]);
+  // Notificações deste aparelho (telemóvel/computador), como as do Facebook.
+  useEffect(() => { if (sess?.token) void enablePush(kw.pushKey, (sub) => kw.pushSubscribe(sess.token, sub)); }, [sess?.token]);
   // Mensagens por ler (associado), em tempo real.
   const [unread, setUnread] = useState(0);
   useEffect(() => {
@@ -235,6 +240,7 @@ export function KwanzaApp() {
           {body}
         </main>
         {toast ? <div key={toast.id} className="kw-toast" role="status"><span className="kw-toast-ic"><I d={P.check} size={16} /></span>{toast.t}<i className="kw-toast-bar" /></div> : null}
+        {sess && route.n !== 'msgs' ? <ChatHeads token={sess.token} /> : null}
       </div>
     );
   }
@@ -249,6 +255,7 @@ export function KwanzaApp() {
       {toast ? <div key={toast.id} className="kw-toast" role="status"><span className="kw-toast-ic"><I d={P.check} size={16} /></span>{toast.t}<i className="kw-toast-bar" /></div> : null}
       {drawer ? <CartDrawer onClose={() => setDrawer(false)} onCart={() => go({ n: 'cart' })} /> : null}
       {route.n !== 'msgs' ? <MsgFab sess={!!sess} unread={unread} go={go} lifted={route.n === 'product'} /> : null}
+      {sess && route.n !== 'msgs' ? <ChatHeads token={sess.token} lifted={route.n === 'product'} /> : null}
       {route.n === 'home' || route.n === 'search' ? <PageTools onCopied={() => flash('Ligação copiada')} /> : null}
       <Footer go={go} sess={!!sess} />
     </div>
@@ -772,16 +779,36 @@ function Login({ onDone, go }: { onDone(): void; go(r: Route): void }) {
   const [login, setLogin] = useState(() => { try { return localStorage.getItem('kw.remember_login') ?? ''; } catch { return ''; } }); const [pw, setPw] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
   const [remember, setRemember] = useState(true);
   const [ask, setAsk] = useState<CodeAsk | null>(null); const [code, setCode] = useState('');
+  // Conta existente ainda sem Google: entra uma vez com a senha e a conta Google fica ligada.
+  const [link, setLink] = useState<{ credential: string; email: string } | null>(null);
   const send = async (resend = false) => {
     setErr(null); setBusy(true);
     try { if (remember) localStorage.setItem('kw.remember_login', login.trim()); else localStorage.removeItem('kw.remember_login'); } catch { /* */ }
-    try { session.set(await kw.login({ login, password: pw, twoFaCode: !resend && ask ? code : undefined, twoFaResend: resend || undefined }), remember); onDone(); }
+    try {
+      const s = await kw.login({ login, password: pw, twoFaCode: !resend && ask ? code : undefined, twoFaResend: resend || undefined });
+      // Veio de «Entrar com Google» numa conta ainda sem Google: fica ligada (o e-mail fica confirmado).
+      if (link) await kw.googleLink(s.token, link.credential).catch(() => undefined);
+      session.set(s, remember); onDone();
+    }
     catch (er) { const a = codeAsk(er); if (a) { setAsk(a); setCode(''); } else setErr(er instanceof ApiError ? er.message : 'Não foi possível entrar.'); }
     finally { setBusy(false); }
   };
   const submit = async (e: React.FormEvent) => { e.preventDefault(); await send(); };
+  // Google: entra o associado com esse e-mail; sem conta, o registo abre já com o nome e o e-mail.
+  const withGoogle = async (credential: string) => {
+    setErr(null); setBusy(true);
+    try {
+      const r = await kw.google({ credential });
+      if ('needsRegister' in r) { try { sessionStorage.setItem('kw.google', JSON.stringify({ email: r.email, name: r.name, credential })); } catch { /* */ } go({ n: 'register' }); return; }
+      if ('needsLink' in r) { setLink({ credential, email: r.email }); setLogin(r.email); return; }
+      session.set(r, remember); onDone();
+    } catch (er) { setErr(codeAsk(er) ? 'Esta conta tem verificação em 2 passos: entre com o telefone ou email e a senha.' : er instanceof ApiError ? er.message : 'Não foi possível entrar com Google.'); }
+    finally { setBusy(false); }
+  };
   return (
     <AuthCard title="Entrar">
+      {googleOn && !link ? <div className="kw-google-row"><GoogleKw onCredential={(c) => void withGoogle(c)} text="signin_with" /><div className="kw-or"><span>ou</span></div></div> : null}
+      {link ? <div className="kw-google-ok"><I d={P.shield} size={14} /> {link.email} · senha para ligar a conta Google</div> : null}
       <form className="kw-auth-form" onSubmit={(e) => void submit(e)}>
         <label className="kw-f"><span>Telefone ou email</span><input value={login} onChange={(e) => setLogin(e.target.value)} autoComplete="username" inputMode="email" placeholder="9XX XXX XXX ou email" /></label>
         <label className="kw-f"><span>Senha</span><PassField value={pw} onChange={setPw} autoComplete="current-password" /></label>
@@ -854,6 +881,21 @@ function Register({ onDone, go, cats }: { onDone(): void; go(r: Route): void; ca
   // Termo de responsabilidade: tem de o abrir (ver) e marcar «Li e aceito» para o botão «Criar conta» ficar activo.
   const terms = useTerms();
   const STEPS = ['Identificação', 'Contacto e senha', 'Onde está e o que procura'];
+  // Vindo de «Entrar com Google» (sem conta): nome e e-mail já preenchidos.
+  const [gmail, setGmail] = useState<{ email: string; credential: string } | null>(null);
+  const fromGoogle = (g: { email: string; name: string; credential: string }) => { setGmail({ email: g.email, credential: g.credential }); setF((x) => ({ ...x, email: g.email, name: x.name || g.name })); };
+  useEffect(() => {
+    try { const raw = sessionStorage.getItem('kw.google'); if (raw) { sessionStorage.removeItem('kw.google'); fromGoogle(JSON.parse(raw) as { email: string; name: string; credential: string }); } } catch { /* */ }
+  }, []);
+  const googleReg = async (credential: string) => {
+    setErr(null);
+    try {
+      const r = await kw.google({ credential });
+      if ('needsRegister' in r) fromGoogle({ ...r, credential });
+      else if ('needsLink' in r) setErr('Já existe uma conta com este e-mail: entre com a senha.');
+      else { session.set(r); onDone(); }
+    } catch (er) { setErr(er instanceof ApiError ? er.message : 'Não foi possível usar a conta Google.'); }
+  };
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF((x) => ({ ...x, [k]: e.target.value }));
   const checkNif = async () => {
     const v = f.nif.replace(/[\s.-]+/g, '');
@@ -939,7 +981,7 @@ function Register({ onDone, go, cats }: { onDone(): void; go(r: Route): void; ca
       const ai = doc!.ai ?? (doc!.pdf && pdfAi.current ? await pdfAi.current : undefined);
       if (doc!.pdf && !ai) { fail('Não conseguimos ler este PDF. Envie uma fotografia nítida da frente do documento.'); setBusy(false); return; }
       // A conta só entra depois de o ecrã mostrar 100 % (ver onClose do VerifyProgress).
-      pendingSession.current = (await kw.register({ name: f.name.trim(), phone: f.phone.replace(/\D/g, ''), email: f.email || undefined, password: f.password, taxId: f.nif.replace(/[\s.-]+/g, ''), province: f.province || undefined, municipality: f.municipality.trim() || undefined, interests: likes, document: doc!.url, documentAi: ai, acceptTerms: true, termsVersion: KW_TERMS_VERSION }));
+      pendingSession.current = (await kw.register({ name: f.name.trim(), phone: f.phone.replace(/\D/g, ''), email: f.email || undefined, password: f.password, taxId: f.nif.replace(/[\s.-]+/g, ''), province: f.province || undefined, municipality: f.municipality.trim() || undefined, interests: likes, document: doc!.url, documentAi: ai, acceptTerms: true, termsVersion: KW_TERMS_VERSION, googleCredential: gmail && f.email.trim().toLowerCase() === gmail.email ? gmail.credential : undefined }));
       session.save(pendingSession.current); // conta criada: a sessão fica já gravada (mesmo que feche a página agora)
       setVp({ kind: 'doc', state: { status: 'ok', text: 'Documento confirmado — conta criada' } });
     } catch (er) { fail(er instanceof ApiError ? er.message : 'Não foi possível criar a conta.'); }
@@ -959,6 +1001,8 @@ function Register({ onDone, go, cats }: { onDone(): void; go(r: Route): void; ca
         <div className="kv-steps3" aria-label={`Passo ${step} de 3`}><span>Passo {step} de 3</span><b>{STEPS[step - 1]}</b><span className="kv-steps3-bar">{[1, 2, 3].map((i) => <i key={i} className={i <= step ? 'on' : ''} />)}</span></div>
         {step === 1 ? (
           <div className="kv-step" key="1">
+            {googleOn && !gmail ? <div className="kw-google-row"><GoogleKw onCredential={(c) => void googleReg(c)} text="signup_with" /><div className="kw-or"><span>ou</span></div></div> : null}
+            {gmail ? <div className="kw-google-ok"><I d={P.check} size={14} /> {gmail.email}</div> : null}
             <h2 className="kv-reg-t">Dados de quem se associa</h2>
             <label className="kw-f"><span>NIF</span>
               <span className="kv-nif"><input value={f.nif} onChange={(e) => { setNifErr(null); setF({ ...f, nif: e.target.value }); }} readOnly={!!nifOk} inputMode="text" autoComplete="off" placeholder="Ex.: 5417123456 ou o nº do BI" aria-invalid={!!nifErr} autoFocus onKeyDown={(e) => { if (e.key === 'Enter' && !nifOk) { e.preventDefault(); void checkNif(); } }} />

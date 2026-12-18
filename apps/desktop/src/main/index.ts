@@ -39,6 +39,10 @@ app.setPath('userData', path.join(app.getPath('appData'), 'Ndombaxi System'));
 // o caminho até ao cliente sem pedir nada — o Electron concede a permissão).
 app.commandLine.appendSwitch('enable-features', 'WinrtGeolocationImplementation');
 
+// Notificações do Windows (mensagens e avisos novos) com o nome e o ícone da app: o Windows só as
+// mostra quando o AppUserModelID é o do atalho criado pelo instalador (o appId do electron-builder).
+if (process.platform === 'win32') app.setAppUserModelId(/kwanza/i.test(path.basename(process.execPath)) ? 'com.lpsvendas.kwanza' : 'com.ndombaxi.system');
+
 /** Um único posto por máquina — protege a integridade da base local. */
 if (!app.requestSingleInstanceLock()) {
   app.quit();
