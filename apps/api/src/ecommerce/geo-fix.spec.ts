@@ -41,4 +41,13 @@ describe('keepNewFix (o ponto do cliente nunca piora)', () => {
     expect(keepNewFix(45, 10, ago(10_000), now, km, here, 'GPS', 'MANUAL')).toBe(true);
     expect(keepNewFix(45, 10, ago(10_000), now, near, here, 'GPS', 'MANUAL')).toBe(false);
   });
+  it('ponto do mapa longe da posição medida → recusado (3 km ou 3× a margem de erro)', () => {
+    const here = { lat: -8.8383, lng: 13.2344 };
+    const far5 = { lat: -8.7933, lng: 13.2344 }; // ~5 km
+    expect(keepNewFix(99, 120, ago(10_000), now, far5, here, 'MANUAL', 'NETWORK')).toBe(false);
+    // Medição por antenas de ±2 km: pode ir até 6 km.
+    expect(keepNewFix(99, 2000, ago(10_000), now, far5, here, 'MANUAL', 'NETWORK')).toBe(true);
+    // Sem posição anterior: aceite.
+    expect(keepNewFix(99, null, null, now, far5, null, 'MANUAL', null)).toBe(true);
+  });
 });

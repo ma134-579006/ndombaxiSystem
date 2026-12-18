@@ -16,6 +16,16 @@ export function metersBetween(a: GeoPoint, b: GeoPoint): number {
   return 2 * 6_371_000 * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
+/** Precisão gravada para um ponto confirmado no mapa (fixada no servidor, não vem do cliente). */
+export const MANUAL_ACCURACY = 15;
+/**
+ * Até onde o cliente pode levar o ponto no mapa a partir da última posição medida: 3 km ou 3× a
+ * margem de erro dessa medição (uma posição por antenas de ±5 km permite ir mais longe).
+ */
+export function manualJumpLimit(oldAcc: number | null): number {
+  return Math.max(3000, 3 * (oldAcc ?? 0));
+}
+
 export function keepNewFix(
   newAcc: number | undefined | null, oldAcc: number | null, oldAt: Date | null, now = Date.now(),
   newPos?: GeoPoint | null, oldPos?: GeoPoint | null,
@@ -23,8 +33,12 @@ export function keepNewFix(
 ): boolean {
   // Sem precisão indicada (clientes antigos): conta como uma leitura razoável, não como antena.
   const n = Number.isFinite(newAcc as number) ? (newAcc as number) : 150;
-  // O cliente confirmou o ponto no mapa: é a melhor informação que há — substitui sempre.
-  if (newSource === 'MANUAL') return true;
+  // O cliente confirmou o ponto no mapa: é a melhor informação que há — substitui, desde que não
+  // salte para longe da última posição medida (rota pública: não se aceita um ponto qualquer).
+  if (newSource === 'MANUAL') {
+    if (!newPos || !oldPos) return true;
+    return metersBetween(newPos, oldPos) <= manualJumpLimit(oldAcc);
+  }
   // Ponto confirmado pelo cliente: só um GPS bom (≤ 30 m) ou uma deslocação real com uma leitura
   // boa (≤ 50 m, mais longe do que ela + 30 m) o substituem — nunca uma posição de Wi-Fi/antenas.
   if (oldSource === 'MANUAL') {

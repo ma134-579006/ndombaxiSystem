@@ -127,7 +127,8 @@ export function getPreciseFix(opts: { maxWaitMs?: number; target?: number; onPro
       { enableHighAccuracy: false, maximumAge: 60000, timeout: Math.min(10000, maxWait) });
     // 2) GPS de alta precisão, sem cache.
     id = navigator.geolocation.watchPosition(
-      (pos) => take({ ...toFix(pos), source: 'GPS' }),
+      // O watch de alta precisão também pode devolver Wi-Fi/antenas: acima de 100 m não é GPS.
+      (pos) => { const f = toFix(pos); take({ ...f, source: f.accuracy <= 100 ? 'GPS' : 'NETWORK' }); },
       (err) => {
         // Só o TIMEOUT conta como falha do GPS (sem sinal momentâneo, ele continua a tentar).
         if (err.code === err.TIMEOUT) gpsFailed = true;
@@ -159,7 +160,8 @@ export function distanceM(a: { lat: number; lng: number }, b: { lat: number; lng
  */
 export function worthSending(prev: GeoFix | null, f: GeoFix, msSincePrev: number): boolean {
   if (!prev) return true;
-  if (f.source === 'MANUAL') return true;
+  // Igual ao servidor: o ponto do mapa não pode ir para longe da última posição medida.
+  if (f.source === 'MANUAL') return distanceM(prev, f) <= Math.max(3000, 3 * prev.accuracy);
   // Igual ao servidor: o ponto confirmado no mapa só cede a um GPS bom (≤ 30 m) ou a uma
   // deslocação real com leitura boa (≤ 50 m, mais longe do que ela + 30 m).
   if (prev.source === 'MANUAL') return f.accuracy <= 30 || (f.accuracy <= 50 && distanceM(prev, f) > f.accuracy + 30);

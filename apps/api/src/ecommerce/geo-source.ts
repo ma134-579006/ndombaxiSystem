@@ -6,8 +6,26 @@ import type { PrismaService } from '../prisma/prisma.service';
  * a coluna ainda não existir. Garante-a UMA vez por empresa e por processo (idempotente).
  */
 const ready = new Set<string>();
-export async function ensureGeoSource(prisma: PrismaService, schema: string): Promise<void> {
-  if (ready.has(schema)) return;
-  await prisma.runInTenant(schema, (tx) => tx.$executeRawUnsafe('ALTER TABLE web_orders ADD COLUMN IF NOT EXISTS geo_source TEXT'));
-  ready.add(schema);
+/**
+ * Devolve `true` se a coluna existe. Primeiro só LÊ o catálogo (sem bloqueios); o `ALTER` só corre
+ * se faltar, com `lock_timeout` curto para nunca ficar preso atrás de uma transação longa. Se não
+ * conseguir, devolve `false` e quem chama segue sem a coluna (a migração do arranque trata dela).
+ */
+export async function ensureGeoSource(prisma: PrismaService, schema: string): Promise<boolean> {
+  if (ready.has(schema)) return true;
+  try {
+    const ok = await prisma.runInTenant(schema, async (tx) => {
+      const r = await tx.$queryRawUnsafe<{ n: number }[]>(
+        "SELECT count(*)::int AS n FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'web_orders' AND column_name = 'geo_source'",
+      );
+      if (r[0]?.n) return true;
+      await tx.$executeRawUnsafe("SET LOCAL lock_timeout = '2s'");
+      await tx.$executeRawUnsafe('ALTER TABLE web_orders ADD COLUMN IF NOT EXISTS geo_source TEXT');
+      return true;
+    });
+    if (ok) ready.add(schema);
+    return ok;
+  } catch {
+    return false;
+  }
 }

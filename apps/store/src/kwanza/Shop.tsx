@@ -75,7 +75,7 @@ function useGps(auto = true) {
   }, []);
   useEffect(() => { if (auto) void ask(); }, [auto, ask]);
   /** O cliente confirmou o sítio exato no mapa: ponto preciso (fonte MANUAL). */
-  const confirm = useCallback((p: { lat: number; lng: number }) => { setFix({ lat: p.lat, lng: p.lng, accuracy: 10, source: 'MANUAL' }); setErr(null); }, []);
+  const confirm = useCallback((p: { lat: number; lng: number }) => { setFix({ lat: p.lat, lng: p.lng, accuracy: 15, source: 'MANUAL' }); setErr(null); }, []);
   const needsConfirm = !!fix && fix.source !== 'MANUAL' && fix.accuracy > CONFIRM_ACCURACY;
   return { fix, rough, err, busy, ask, setFix, picking, pick: () => setPicking(true), unpick: () => setPicking(false), confirm, needsConfirm };
 }

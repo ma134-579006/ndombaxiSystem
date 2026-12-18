@@ -62,3 +62,5 @@
   .pm-dlg { background: #0f172a; color: #e2e8f0; }
   .pm-meta { color: #94a3b8; }
 }
+.pm-far { color: #b4233b; font-weight: 600; }
+@media (prefers-color-scheme: dark) { .pm-far { color: #ff8a95; } }

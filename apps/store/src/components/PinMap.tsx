@@ -133,10 +133,12 @@ export function PinMap({ lat, lng, accuracy, onConfirm, onClose }: {
   const det = project(lat, lng, z);
   const rPx = Math.max(6, accuracy / metersPerPixel(lat, z));
   const moved = Math.round(Math.hypot(det.x - center.x, det.y - center.y) * metersPerPixel(c.lat, z));
+  // Igual ao servidor (manualJumpLimit): o ponto não pode ir para longe da posição medida.
+  const far = moved > Math.max(3000, 3 * accuracy);
 
   return (
     <dialog ref={dlg} className="pm-dlg" aria-labelledby="pm-title">
-      <form method="dialog" className="pm-in" onSubmit={(e) => { e.preventDefault(); onConfirm(c); dlg.current?.close(); }}>
+      <form method="dialog" className="pm-in" onSubmit={(e) => { e.preventDefault(); if (far) return; onConfirm(c); dlg.current?.close(); }}>
         <header className="pm-h">
           <h1 id="pm-title">Confirmar o ponto de entrega</h1>
           <button type="button" className="pm-x" aria-label="Fechar" onClick={() => dlg.current?.close()}>×</button>
@@ -158,9 +160,9 @@ export function PinMap({ lat, lng, accuracy, onConfirm, onClose }: {
           <small className="pm-attr">{sat ? '© Esri' : '© OpenStreetMap'}</small>
         </div>
         <footer className="pm-f">
-          <span className="pm-meta">± {Math.round(accuracy)} m · {moved} m</span>
+          <span className={far ? 'pm-meta pm-far' : 'pm-meta'}>± {Math.round(accuracy)} m · {moved} m</span>
           <button type="button" className="kw-btn" onClick={() => dlg.current?.close()}>Cancelar</button>
-          <button type="submit" className="kw-btn kw-btn-primary" autoFocus>Confirmar ponto</button>
+          <button type="submit" className="kw-btn kw-btn-primary" autoFocus disabled={far}>Confirmar ponto</button>
         </footer>
       </form>
     </dialog>
