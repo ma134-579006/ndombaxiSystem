@@ -17,7 +17,7 @@ import { PANEL_SECTIONS, sectionByKey, canSee } from './system-knowledge';
  * (schema do tenant) com regras de segurança duras:
  *   • LEITURA livre (vendas, lucros, stock, funcionários, anomalias…);
  *   • ESCRITA só por ferramentas whitelisted (preço, cliente, despesa,
- *     stock mínimo) — NUNCA elimina nada — e TUDO fica na auditoria imutável;
+ *     stock mínimo); eliminar/cessar só com confirmação do utilizador verificada no servidor — e TUDO fica na auditoria imutável;
  *   • SAÍDAS: planilhas XLSX, PDFs, imagens (Gemini), guias visuais e
  *     mensagens WhatsApp (Meta Cloud API ou links wa.me).
  */
@@ -99,7 +99,16 @@ export class AgentToolsService {
   /** Escritas simples (o modo de simulação não as executa). */
   static readonly WRITES = new Set(['criar_produto', 'criar_cliente', 'criar_despesa', 'atualizar_preco_produto', 'ajustar_stock_minimo', 'enviar_whatsapp', 'criar_imagem']);
   /** Pedidos de confirmação pendentes: utilizador+ferramenta → alvo e validade (10 min). */
-  private readonly pending = new Map<string, { target: string; at: number; turn: string }>();
+  private readonly pending = new Map<string, { target: string; at: number; seq: number }>();
+  /** Nº da mensagem do utilizador na conversa (a confirmação só vale na mensagem logo a seguir ao resumo). */
+  private readonly turns = new Map<string, number>();
+  /** Chamado uma vez por cada mensagem do utilizador (AgentService). */
+  nextTurn(userId: string): number {
+    const n = (this.turns.get(userId) ?? 0) + 1;
+    this.turns.set(userId, n);
+    if (this.turns.size > 5000) this.turns.clear();
+    return n;
+  }
 
   /** Pode este papel usar esta ferramenta? (desconhecido = só administrador) */
   allowed(name: string, role: string | undefined): boolean {
@@ -134,7 +143,7 @@ export class AgentToolsService {
       { name: 'contas_receber', description: 'Conta corrente: dívidas dos clientes em aberto e vencidas.', parameters: { type: 'object', properties: {} } },
       { name: 'abrir_pagina', description: 'ABRE no painel a página certa para o utilizador (botão «Abrir»). Usa sempre que ensinares a fazer algo numa página, ou quando pedirem «leva-me a…».', parameters: { type: 'object', properties: { pagina: { type: 'string', enum: PANEL_SECTIONS.map((x) => x.key), description: 'Secção do painel' } }, required: ['pagina'] } },
       { name: 'video_tutorial', description: 'Mostra no chat o VÍDEO TUTORIAL oficial (como criar conta no LPS Kwanza) e a ligação para partilhar. Usa quando perguntarem como se registar/associar no LPS Kwanza ou pedirem um vídeo.', parameters: { type: 'object', properties: {} } },
-      // ── escrita RESTRITA (nunca elimina; tudo auditado) ──
+      // ── escrita RESTRITA (eliminar só com confirmação; tudo auditado) ──
       { name: 'atualizar_preco_produto', description: 'ALTERA o preço de venda de um produto (não elimina nada; fica auditado). Confirma sempre com o gestor antes de usar.', parameters: { type: 'object', properties: { produto: str('Nome ou código do produto'), novo_preco: num('Novo preço de venda em Kz (sem IVA)') }, required: ['produto', 'novo_preco'] } },
       { name: 'criar_cliente', description: 'Cria um cliente novo (auditado).', parameters: { type: 'object', properties: { nome: str('Nome'), telefone: str('Telefone (opcional)'), email: str('Email (opcional)') }, required: ['nome'] } },
       { name: 'criar_produto', description: 'CRIA um produto novo no catálogo (gravado na base de dados, com stock inicial em todas as lojas, auditado; NUNCA elimina). Usa quando o gestor pedir para cadastrar/criar/adicionar um produto.', parameters: { type: 'object', properties: { nome: str('Nome do produto'), preco: num('Preço de venda em Kz (sem IVA)'), custo: num('Preço de custo em Kz (opcional)'), stock_inicial: num('Quantidade de stock inicial (opcional, default 0)'), codigo: str('Código/código de barras (opcional — gerado se faltar)'), iva: str("Código de IVA: NOR (14%), INT, RED, ISE (isento), OUT (não sujeito). Default = o padrão da empresa.") }, required: ['nome', 'preco'] } },
@@ -153,8 +162,8 @@ export class AgentToolsService {
     ];
   }
 
-  /** Executa uma ferramenta no schema do tenant. NUNCA elimina nada. */
-  async execute(schema: string, actor: { id: string; email: string; storeId?: string | null; role?: string; lastUserText?: string; turn?: string; dryRun?: boolean }, name: string, args: Record<string, unknown>): Promise<ToolOutcome> {
+  /** Executa uma ferramenta no schema do tenant (as destrutivas passam pelo portão de confirmação). */
+  async execute(schema: string, actor: { id: string; email: string; storeId?: string | null; role?: string; lastUserText?: string; seq?: number; dryRun?: boolean }, name: string, args: Record<string, unknown>): Promise<ToolOutcome> {
     if (!this.allowed(name, actor.role)) {
       return { result: 'Sem permissão: esta ação exige um gestor ou o administrador da empresa. Explica isto ao utilizador.' };
     }
@@ -411,7 +420,7 @@ export class AgentToolsService {
     return { result: rows.length ? `Mapa de IVA ${String(m).padStart(2, '0')}/${y}: ` + rows.map((r) => `${r.iva_code}: base ${fmtKz(r.base)}, IVA ${fmtKz(r.iva)}`).join(' · ') : `Sem documentos em ${String(m).padStart(2, '0')}/${y}.` };
   }
 
-  // ── escrita restrita (auditada; NUNCA elimina) ──────────────
+  // ── escrita restrita (auditada) ──────────────
   private async findProduct(schema: string, ident: string): Promise<{ id: string; name: string; unit_price: number } | null> {
     const rows = await this.q<{ id: string; name: string; unit_price: number }>(schema, Prisma.sql`
       SELECT id, name, unit_price::float FROM products
@@ -455,18 +464,19 @@ export class AgentToolsService {
    * o resumo; a execução exige confirmado=true, o MESMO alvo pedido há menos de 10 min e uma
    * resposta afirmativa do utilizador na última mensagem (não basta a IA dizer que confirmou).
    */
-  private confirmGate(actor: { id: string; lastUserText?: string; turn?: string }, tool: string, target: string, confirmed: boolean, summary: string): ToolOutcome | null {
+  private confirmGate(actor: { id: string; lastUserText?: string; seq?: number }, tool: string, target: string, confirmed: boolean, summary: string): ToolOutcome | null {
     const key = `${actor.id}|${tool}`;
     const p = this.pending.get(key);
     // A confirmação tem de ser uma mensagem NOVA do utilizador (outro turno, depois de ver o resumo),
     // curta e só afirmativa — «sim, elimina o X e o Y» no próprio pedido não conta.
     const yes = isPlainYes(actor.lastUserText ?? '');
-    const turn = actor.turn ?? `t${Date.now()}${Math.random()}`;
-    if (confirmed && p && p.target === target && p.turn !== turn && Date.now() - p.at < 10 * 60_000 && yes) {
+    const seq = actor.seq ?? -1;
+    // Só a mensagem IMEDIATAMENTE a seguir ao resumo confirma (um «sim» a outra pergunta não conta).
+    if (confirmed && p && p.target === target && seq >= 0 && seq === p.seq + 1 && Date.now() - p.at < 10 * 60_000 && yes) {
       this.pending.delete(key);
       return null;
     }
-    this.pending.set(key, { target, at: Date.now(), turn });
+    this.pending.set(key, { target, at: Date.now(), seq });
     if (this.pending.size > 2000) this.pending.clear();
     return { result: `CONFIRMAÇÃO NECESSÁRIA — ${summary} Pergunta ao utilizador se confirma (sim/não) e NÃO digas que já foi feito.` };
   }

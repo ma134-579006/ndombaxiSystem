@@ -12,7 +12,7 @@ import { knowledgeFor } from './system-knowledge';
  * da própria empresa, com eventos em tempo real (SSE) para o painel de
  * atividade do frontend (estilo Claude).
  *
- * Segurança: ferramentas de escrita são whitelisted (NUNCA eliminar),
+ * Segurança: ferramentas de escrita são whitelisted (eliminar só com confirmação no servidor),
  * auditadas, e o número de rondas é limitado.
  */
 
@@ -147,10 +147,11 @@ export class AgentService {
     if (newUserMsg && !opts?.noMemory) await this.memory.append(schema, user.sub, 'user', newUserMsg);
     const ctxMsgs = opts?.noMemory ? [] : await this.memory.context(schema, user.sub, 12000);
     const messages: AgentMessage[] = (ctxMsgs.length ? ctxMsgs : history.slice(-16)).map((h) => ({ role: h.role, content: h.content.slice(0, 4000) }));
-    const baseDefs = this.tools.defsFor(user.role);
+    // Na voz não há resumo no ecrã: as ações destrutivas ficam só no chat escrito.
+    const baseDefs = this.tools.defsFor(user.role).filter((d) => !(opts?.voice && AgentToolsService.DESTRUCTIVE.has(d.name)));
     const defs = baseDefs.some((d) => Object.values(SPECIALISTS).some((sp) => sp.tools.includes(d.name))) ? [...baseDefs, SPECIALIST_DEF] : baseDefs;
     // A última mensagem do utilizador vai para o portão das ações destrutivas (confirmação verificada no servidor).
-    const actor = { id: user.sub, email: user.email, storeId: user.storeId ?? null, role: user.role, lastUserText: newUserMsg, turn: `${user.sub}:${Date.now()}:${Math.random()}`, dryRun: opts?.dryRun === true };
+    const actor = { id: user.sub, email: user.email, storeId: user.storeId ?? null, role: user.role, lastUserText: newUserMsg, seq: this.tools.nextTurn(user.sub), dryRun: opts?.dryRun === true };
 
     for (let round = 0; round < MAX_ROUNDS; round++) {
       const r = await callTools(messages, defs);
