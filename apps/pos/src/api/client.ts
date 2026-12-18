@@ -381,8 +381,10 @@ export const api = {
     setTheme: (theme: string) =>
       request<{ theme: string }>('PATCH', '/auth/me/preferences', { theme }),
     /** Telemóvel (obrigatório) e canais de aviso do próprio utilizador. */
-    notify: () => request<{ supported: boolean; phone: string | null }>('GET', '/auth/me/notify'),
+    notify: () => request<{ supported: boolean; phone: string | null; phoneVerified: boolean; email: string | null; codeChannels: { email: boolean; whatsapp: boolean } }>('GET', '/auth/me/notify'),
     setNotify: (dto: { phone: string; password?: string }) => request<{ supported: boolean; phone: string | null }>('PATCH', '/auth/me/notify', dto),
+    sendPhoneCode: (dto: { phone: string; channel: 'whatsapp' | 'email'; password?: string }) => request<{ sent: 'whatsapp' | 'email'; to: string }>('POST', '/auth/me/phone/send', dto),
+    verifyPhoneCode: (code: string) => request<{ phone: string | null; phoneVerified: boolean }>('POST', '/auth/me/phone/verify', { code }),
   },
 
   /** Página/pesquisa do catálogo (q: código/barras exatos, nome, marca). Nunca a lista inteira. */

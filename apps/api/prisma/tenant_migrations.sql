@@ -984,3 +984,10 @@ ALTER TABLE "{{SCHEMA}}"."users" ADD COLUMN IF NOT EXISTS notify_whatsapp BOOLEA
 ALTER TABLE "{{SCHEMA}}"."users" ADD COLUMN IF NOT EXISTS phone_nudged_at TIMESTAMPTZ;
 -- Entrar com o telemóvel: índice nos 9 últimos dígitos (mesma expressão de PHONE9_SQL).
 CREATE INDEX IF NOT EXISTS users_phone9_idx ON "{{SCHEMA}}"."users" ((right(regexp_replace(coalesce(phone, ''), '\D', '', 'g'), 9)));
+-- Telemovel confirmado por codigo (WhatsApp ou e-mail): obrigatorio para entrar no painel e na caixa.
+ALTER TABLE "{{SCHEMA}}"."users" ADD COLUMN IF NOT EXISTS phone_verified_at TIMESTAMPTZ;
+ALTER TABLE "{{SCHEMA}}"."users" ADD COLUMN IF NOT EXISTS phone_pending TEXT;
+ALTER TABLE "{{SCHEMA}}"."users" ADD COLUMN IF NOT EXISTS phone_code_hash TEXT;
+ALTER TABLE "{{SCHEMA}}"."users" ADD COLUMN IF NOT EXISTS phone_code_exp TIMESTAMPTZ;
+ALTER TABLE "{{SCHEMA}}"."users" ADD COLUMN IF NOT EXISTS phone_code_tries INT NOT NULL DEFAULT 0;
+ALTER TABLE "{{SCHEMA}}"."users" ADD COLUMN IF NOT EXISTS phone_code_sent_at TIMESTAMPTZ;

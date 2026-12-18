@@ -7,6 +7,7 @@ import { API_URL } from '../config';
 import { verifyOffline } from '../offline/session';
 import { PassButton, PassScanDialog } from '../pass/PassScanDialog';
 import { usePassWedge } from '../pass/usePassWedge';
+import { useLockFocus } from './useLockFocus';
 
 const IDLE_MS = 5 * 60 * 1000; // 5 min sem atividade no painel de gestão (empresa e super admin) → ecrã de bloqueio
 const LOCK_KEY = 'ndombaxi.admin.idle';
@@ -191,6 +192,8 @@ export function IdleLock({ photo, name, role }: { photo: string | null; name: st
   };
 
   // Passar o pass no leitor USB desbloqueia logo (sem abrir a janela do pass).
+  // O cursor fica sempre no campo do PIN/senha (o passe lido pelo leitor entra aí e o Enter dele desbloqueia).
+  useLockFocus(locked && !passOpen && !busy, inputRef);
   usePassWedge(locked && !passOpen && !shadow, (code) => {
     setPw('');
     void unlockWithPass(code).then((m) => { if (m) setErr(m); }).catch((e) => setErr(e instanceof Error ? e.message : 'Não foi possível validar o pass.'));

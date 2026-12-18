@@ -1,47 +1,159 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { api } from '../api/client';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { api, ApiError } from '../api/client';
 import { aoPhone } from '../phone';
 
 /** Pedido para o perfil pôr o cursor no telemóvel (lido e apagado pelo cartão «Telemóvel e avisos»). */
 export const FOCUS_PHONE_KEY = 'lps.focusPhone';
-const LATER_KEY = 'lps.phoneNudgeLater';
-const LATER_MS = 60 * 60_000; // «Mais tarde» esconde só durante 1 hora
+
+type Info = { phone: string | null; email: string | null; codeChannels: { email: boolean; whatsapp: boolean } };
+type Chan = 'whatsapp' | 'email';
 
 /**
- * AVISO PERMANENTE enquanto a conta não tiver telemóvel (obrigatório): aparece no topo do painel
- * em todas as páginas até o número ser guardado. «Adicionar agora» leva ao perfil, ao campo certo.
- * (Além disto, o servidor envia lembretes por email a cada 3 dias até o número ser adicionado.)
+ * TELEMÓVEL OBRIGATÓRIO E CONFIRMADO: enquanto a conta não tiver um número confirmado por código
+ * (WhatsApp ou e-mail), este diálogo fica por cima de tudo e não se fecha (sem «Mais tarde»).
+ * Só sai confirmando o número ou terminando a sessão. Se o servidor não tiver nenhum canal para
+ * enviar o código, pede só o número (como antes), para ninguém ficar trancado de fora.
  */
-export function PhoneNudge({ enabled, onGo }: { enabled: boolean; onGo(): void }) {
-  const [missing, setMissing] = useState(false);
-  const [later, setLater] = useState(() => {
-    try { return Number(sessionStorage.getItem(LATER_KEY) || 0) > Date.now(); } catch { return false; }
-  });
+export function PhoneNudge({ enabled = true, onLogout }: { enabled?: boolean; onLogout(): void }) {
+  const [info, setInfo] = useState<Info | null>(null);
+  const [step, setStep] = useState<'phone' | 'code' | 'ok'>('phone');
+  const [phone, setPhone] = useState('');
+  const [secret, setSecret] = useState('');
+  const [chan, setChan] = useState<Chan>('whatsapp');
+  const [code, setCode] = useState('');
+  const [to, setTo] = useState('');
+  const [wait, setWait] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const dlg = useRef<HTMLDialogElement | null>(null);
+  const shown = useRef(false);
+
   const check = useCallback(() => {
-    if (!enabled) { setMissing(false); return; }
-    api.preferences.notify().then((r) => setMissing(r.supported && !aoPhone(r.phone ?? ''))).catch(() => undefined);
+    if (!enabled) { setInfo(null); return; }
+    api.preferences.notify().then((r) => {
+      const anyChan = r.codeChannels?.whatsapp || r.codeChannels?.email;
+      const need = r.supported && (!aoPhone(r.phone ?? '') || (!r.phoneVerified && !!anyChan));
+      if (!need) { shown.current = false; setInfo(null); return; }
+      if (!shown.current) {
+        shown.current = true;
+        setPhone(aoPhone(r.phone ?? '') ?? '');
+        setChan(r.codeChannels?.whatsapp ? 'whatsapp' : 'email');
+        setStep('phone');
+      }
+      setInfo({ phone: r.phone, email: r.email, codeChannels: r.codeChannels ?? { email: false, whatsapp: false } });
+    }).catch(() => undefined);
   }, [enabled]);
   useEffect(() => {
-    check();
+    const t0 = window.setTimeout(check, 1500);
     const on = () => check();
     window.addEventListener('lps:phone-saved', on);
     const t = window.setInterval(check, 10 * 60_000);
-    return () => { window.removeEventListener('lps:phone-saved', on); window.clearInterval(t); };
+    return () => { window.clearTimeout(t0); window.removeEventListener('lps:phone-saved', on); window.clearInterval(t); };
   }, [check]);
   useEffect(() => {
-    if (!later) return;
-    const t = window.setTimeout(() => setLater(false), LATER_MS);
+    const d = dlg.current;
+    if (!d) return;
+    if (info && !d.open) d.showModal();
+    if (!info && d.open) d.close();
+  }, [info]);
+  useEffect(() => {
+    if (wait <= 0) return;
+    const t = window.setTimeout(() => setWait((w) => w - 1), 1000);
     return () => window.clearTimeout(t);
-  }, [later]);
-  if (!missing || later) return null;
+  }, [wait]);
+
+  const msg = (e: unknown, d: string) => setErr(e instanceof ApiError ? e.message : d);
+  const typed = aoPhone(phone);
+  const changing = !!typed && typed !== aoPhone(info?.phone ?? '');
+  const noCode = !!info && !info.codeChannels.whatsapp && !info.codeChannels.email;
+
+  const send = async (via: Chan = chan) => {
+    setErr(null);
+    if (!typed) { setErr('Escreva um telemóvel de 9 dígitos (ex.: 923 456 789).'); return; }
+    if (changing && !secret) { setErr('Confirme com a sua senha atual (ou o PIN da caixa).'); return; }
+    setBusy(true);
+    try {
+      if (noCode) {
+        await api.preferences.setNotify({ phone: typed, password: secret || undefined });
+        done();
+        return;
+      }
+      const r = await api.preferences.sendPhoneCode({ phone: typed, channel: via, password: secret || undefined });
+      setChan(r.sent); setTo(r.to); setCode(''); setWait(60); setStep('code');
+    } catch (e) { msg(e, 'Não foi possível enviar o código.'); }
+    finally { setBusy(false); }
+  };
+  const verify = async () => {
+    setErr(null);
+    if (!/^\d{6}$/.test(code)) { setErr('O código tem 6 dígitos.'); return; }
+    setBusy(true);
+    try { await api.preferences.verifyPhoneCode(code); done(); }
+    catch (e) { msg(e, 'Não foi possível confirmar.'); }
+    finally { setBusy(false); }
+  };
+  const done = () => {
+    setStep('ok');
+    window.setTimeout(() => { shown.current = false; setInfo(null); setSecret(''); window.dispatchEvent(new Event('lps:phone-saved')); }, 1200);
+  };
+  const other: Chan = chan === 'whatsapp' ? 'email' : 'whatsapp';
+  const otherOk = !!info?.codeChannels[other];
+
   return (
-    <div className="phone-nudge no-print" role="status">
-      <span className="phone-nudge-ic" aria-hidden="true">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5" /><path d="M11 18h2" /></svg>
-      </span>
-      <p><b>Adicione o seu número de telemóvel.</b> É obrigatório: recebe os avisos por WhatsApp, recupera a conta e pode entrar com ele.</p>
-      <button type="button" className="btn sm" onClick={() => { try { sessionStorage.setItem(FOCUS_PHONE_KEY, '1'); } catch { /* */ } onGo(); }}>Adicionar agora</button>
-      <button type="button" className="phone-nudge-later" onClick={() => { try { sessionStorage.setItem(LATER_KEY, String(Date.now() + LATER_MS)); } catch { /* */ } setLater(true); }}>Mais tarde</button>
-    </div>
+    <dialog ref={dlg} className="phone-req" aria-labelledby="phone-req-t" onCancel={(e) => e.preventDefault()}>
+      <div className="phone-req-ic" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5" /><path d="M11 18h2" /></svg>
+      </div>
+      <h2 id="phone-req-t">{step === 'code' ? 'Código de confirmação' : 'Telemóvel obrigatório'}</h2>
+      {step === 'ok' ? <div className="phone-req-ok" role="status">Telemóvel confirmado.</div> : null}
+      {step !== 'ok' && err ? <div className="phone-req-err" role="alert">{err}</div> : null}
+      {step === 'phone' && info ? (
+        <form onSubmit={(e) => { e.preventDefault(); void send(); }}>
+          <label htmlFor="phone-req-n">Telemóvel / WhatsApp (9 dígitos)</label>
+          <input id="phone-req-n" type="tel" inputMode="tel" autoComplete="tel-national" placeholder="923 456 789" value={phone}
+            onChange={(e) => setPhone(e.target.value)} required />
+          {changing ? (
+            <>
+              <label htmlFor="phone-req-p">Senha atual ou PIN da caixa</label>
+              <input id="phone-req-p" type="password" autoComplete="current-password" value={secret}
+                onChange={(e) => setSecret(e.target.value)} />
+            </>
+          ) : null}
+          {noCode ? null : (
+            <fieldset className="phone-req-chan">
+              <legend>Receber o código por</legend>
+              <label className={info.codeChannels.whatsapp ? '' : 'off'}>
+                <input type="radio" name="phone-req-c" value="whatsapp" checked={chan === 'whatsapp'} disabled={!info.codeChannels.whatsapp} onChange={() => setChan('whatsapp')} />
+                <span>WhatsApp</span>
+              </label>
+              <label className={info.codeChannels.email ? '' : 'off'}>
+                <input type="radio" name="phone-req-c" value="email" checked={chan === 'email'} disabled={!info.codeChannels.email} onChange={() => setChan('email')} />
+                <span>E-mail{info.email ? <small>{info.email}</small> : null}</span>
+              </label>
+            </fieldset>
+          )}
+          <div className="phone-req-actions">
+            <button type="button" className="phone-req-later" onClick={onLogout}>Terminar sessão</button>
+            <button type="submit" className="phone-req-save" disabled={busy}>{busy ? 'A enviar…' : noCode ? 'Guardar' : 'Enviar código'}</button>
+          </div>
+        </form>
+      ) : null}
+      {step === 'code' ? (
+        <form onSubmit={(e) => { e.preventDefault(); void verify(); }}>
+          <p className="phone-req-to">{chan === 'whatsapp' ? 'WhatsApp' : 'E-mail'} · <b>{to}</b></p>
+          <label htmlFor="phone-req-code">Código (6 dígitos)</label>
+          <input id="phone-req-code" className="phone-req-code" type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} autoFocus
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} />
+          <div className="phone-req-links">
+            <button type="button" disabled={busy || wait > 0} onClick={() => void send(chan)}>{wait > 0 ? `Reenviar (${wait}s)` : 'Reenviar'}</button>
+            {otherOk ? <button type="button" disabled={busy || wait > 0} onClick={() => void send(other)}>{other === 'whatsapp' ? 'Por WhatsApp' : 'Por e-mail'}</button> : null}
+            <button type="button" disabled={busy} onClick={() => { setErr(null); setStep('phone'); }}>Mudar número</button>
+          </div>
+          <div className="phone-req-actions">
+            <button type="button" className="phone-req-later" onClick={onLogout}>Terminar sessão</button>
+            <button type="submit" className="phone-req-save" disabled={busy || code.length !== 6}>{busy ? 'A confirmar…' : 'Confirmar'}</button>
+          </div>
+        </form>
+      ) : null}
+    </dialog>
   );
 }

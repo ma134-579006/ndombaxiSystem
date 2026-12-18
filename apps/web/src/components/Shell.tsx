@@ -828,7 +828,7 @@ export function Shell({
             onLogout={logout}
           />
         </header>
-        <PhoneNudge enabled={isTenant && !shadow} onGo={() => { setSection('profile'); window.setTimeout(() => window.dispatchEvent(new Event('lps:focus-phone')), 60); }} />
+        <PhoneNudge enabled={isTenant && !shadow} onLogout={logout} />
         <div className="content"><div className="page-anim" key={section} data-sec={section}>
           {/* Breadcrumb do padrão de referência ("Grupo / Página"); as ações do
               cabeçalho da página ficam na mesma linha, à direita. */}

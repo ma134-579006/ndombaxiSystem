@@ -1734,7 +1734,7 @@ export function PosPage() {
           onClose={() => setShowPayment(false)}
         />
       ) : null}
-      <PhoneRequired />
+      <PhoneRequired onLogout={logout} />
     </div>
   );
 }
