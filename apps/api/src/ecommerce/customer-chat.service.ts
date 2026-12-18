@@ -62,12 +62,17 @@ export class CustomerChatService implements OnModuleInit {
 
   /** Mensagem do cliente: a IA responde (se puder) e a equipa é avisada — com destaque se a IA não soube. */
   private async afterCustomer(schema: string, m: CustomerMsgRow, viaWhatsapp: boolean): Promise<void> {
+    void this.toStaff(schema, m).catch((e) => this.log.warn(`aviso à equipa: ${(e as Error).message}`));
     const needHuman = await this.aiReply(schema, m, viaWhatsapp).catch((e) => { this.log.warn(`IA: ${(e as Error).message}`); return false; });
-    await this.toStaff(schema, m, needHuman).catch((e) => this.log.warn(`aviso à equipa: ${(e as Error).message}`));
+    if (needHuman) await this.toStaff(schema, m, true).catch(() => undefined);
   }
 
   private async toStaff(schema: string, m: CustomerMsgRow, needHuman = false): Promise<void> {
-    await this.fanout.converseToRole(schema, Role.SHIFT_SUPERVISOR, `${needHuman ? '⚠ O cliente precisa de uma pessoa da equipa\n' : ''}Mensagem do cliente ${m.sender_name}\n\n«${m.body.slice(0, 1200)}»`, '', { kind: 'CCHAT', target: m.customer_id });
+    if (needHuman) {
+      await this.fanout.converseToRole(schema, Role.SHIFT_SUPERVISOR, `⚠ O cliente ${m.sender_name} precisa de uma pessoa da equipa`, '', { kind: 'CCHAT', target: m.customer_id }, 'notification');
+      return;
+    }
+    await this.fanout.converseToRole(schema, Role.SHIFT_SUPERVISOR, `Mensagem do cliente ${m.sender_name}\n\n«${m.body.slice(0, 1200)}»`, '', { kind: 'CCHAT', target: m.customer_id });
   }
 
   /**
@@ -79,7 +84,9 @@ export class CustomerChatService implements OnModuleInit {
       SELECT sender_type, body, created_at FROM customer_messages
       WHERE customer_id = ${m.customer_id}::uuid AND deleted_at IS NULL AND id <> ${m.id}::uuid
       ORDER BY created_at DESC LIMIT 12`));
-    if (hist.some((h) => h.sender_type === 'STAFF' && h.created_at.getTime() > Date.now() - 24 * 3600_000)) return false;
+    const human = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ n: number }[]>(Prisma.sql`
+      SELECT 1 AS n FROM customer_messages WHERE customer_id = ${m.customer_id}::uuid AND sender_type = 'STAFF' AND created_at > now() - interval '24 hours' LIMIT 1`));
+    if (human.length) return false;
     const co = await this.prisma.company.findFirst({ where: { schemaName: schema }, select: { name: true } });
     const reply = await this.shopAi.reply(`cchat|${schema}|${m.customer_id}`, `Loja online: ${co?.name ?? 'loja'}. Cliente: ${m.sender_name}.`,
       hist.slice(0, 8).reverse().map((h) => ({ from: h.sender_type === 'CUSTOMER' ? 'client' as const : 'shop' as const, text: h.body })), m.body);

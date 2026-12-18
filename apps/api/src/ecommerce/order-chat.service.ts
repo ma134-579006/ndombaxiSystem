@@ -125,9 +125,10 @@ export class OrderChatService implements OnModuleInit {
     // A IA responde primeiro (enquanto ninguém da equipa respondeu); depois a equipa (supervisor,
     // gerente e administrador) recebe no WhatsApp e no telemóvel/computador — com destaque quando
     // a IA não soube responder — e responde ali mesmo.
+    void this.toStaff(schema, orderId, message.sender_name, body).catch((e) => this.logger.warn(`aviso à equipa: ${(e as Error).message}`));
     const after = async () => {
       const ai = await this.replyWithAssistant(schema, orderId, body);
-      void this.toStaff(schema, orderId, message.sender_name, body, !!ai?.needHuman).catch((e) => this.logger.warn(`aviso à equipa: ${(e as Error).message}`));
+      if (ai?.needHuman) void this.needHuman(schema, orderId, message.sender_name).catch(() => undefined);
       return ai?.row ?? null;
     };
     // Pelo WhatsApp responde-se já à Meta; a IA e os avisos seguem em segundo plano.
@@ -170,10 +171,18 @@ export class OrderChatService implements OnModuleInit {
   }
 
   /** Mensagem do cliente → equipa (WhatsApp com resposta + notificação). */
-  private async toStaff(schema: string, orderId: string, who: string, body: string, needHuman = false): Promise<void> {
+  /** A IA não soube responder (ou o cliente quer uma pessoa): aviso em destaque à equipa. */
+  private async needHuman(schema: string, orderId: string, who: string): Promise<void> {
     const { o } = await this.orderInfo(schema, orderId);
     await this.fanout.converseToRole(schema, Role.SHIFT_SUPERVISOR,
-      `${needHuman ? '⚠ O cliente precisa de uma pessoa da equipa\n' : ''}Mensagem de ${who} — encomenda ${o?.order_number ?? ''}\n\n«${body.slice(0, 1200)}»`,
+      `⚠ ${who} precisa de uma pessoa da equipa — encomenda ${o?.order_number ?? ''}`,
+      `?s=orders&ref=${encodeURIComponent(orderId)}`, { kind: 'ORDER', target: orderId }, 'notification');
+  }
+
+  private async toStaff(schema: string, orderId: string, who: string, body: string): Promise<void> {
+    const { o } = await this.orderInfo(schema, orderId);
+    await this.fanout.converseToRole(schema, Role.SHIFT_SUPERVISOR,
+      `Mensagem de ${who} — encomenda ${o?.order_number ?? ''}\n\n«${body.slice(0, 1200)}»`,
       `?s=orders&ref=${encodeURIComponent(orderId)}`, { kind: 'ORDER', target: orderId });
   }
 

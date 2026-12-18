@@ -439,8 +439,9 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
         else v = u.length > 0;
       }
     }
-    // Falha a consultar: não guarda (a próxima mensagem volta a verificar).
-    if (failed) return v;
+    // Falha a consultar ou demasiadas verificações: trata como equipa (sem respostas automáticas)
+    // e não guarda (a próxima mensagem volta a verificar).
+    if (failed) return true;
     if (this.staffPhoneCache.size > 5000) this.staffPhoneCache.clear();
     this.staffPhoneCache.set(to, { at: Date.now(), v });
     return v;

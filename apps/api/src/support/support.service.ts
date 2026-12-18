@@ -312,7 +312,9 @@ export class SupportService implements OnModuleInit {
     try {
       const rows = await this.prisma.$queryRaw<{ sender: string; body: string }[]>(Prisma.sql`
         SELECT sender, body FROM public.support_messages WHERE chat_id = ${chatId}::uuid ORDER BY created_at DESC LIMIT 13`);
-      const turns: ChatTurn[] = rows.slice(1).reverse()
+      // A mensagem atual já foi gravada: sai do histórico (vai no fim).
+      const past = rows[0]?.sender === 'VISITOR' && rows[0].body === text ? rows.slice(1) : rows.slice(0, 12);
+      const turns: ChatTurn[] = past.reverse()
         .map((r) => ({ role: r.sender === 'VISITOR' ? 'user' as const : 'assistant' as const, content: r.body.slice(0, 500) }));
       turns.push({ role: 'user', content: text.slice(0, 1500) });
       const system = `${KNOWLEDGE_FULL}\n\nESTILO NO WHATSAPP (prevalece sobre o resto):\n${HUMAN_STYLE}`;
