@@ -4,7 +4,7 @@ import type { OrderMessage, PaymentMethod } from '../api/types';
 import { notifyOnRise } from '../pushClient';
 import '../kwanza/chatheads.css';
 import { formatDateTime } from '../format';
-import { GeoError, GOOD_ACCURACY, getHighAccuracyPosition, getPreciseFix, watchHighAccuracy, worthSending, type GeoFix } from '../store/geo';
+import { GeoError, GOOD_ACCURACY, getPreciseFix, watchHighAccuracy, worthSending, type GeoFix } from '../store/geo';
 import { readFileProgress } from '../transfer';
 import { I, KLoader, P, kz } from '../members/parts';
 import { kw, type KOrder, type Listing } from './api';
@@ -153,7 +153,8 @@ export function Checkout({ go, flash }: { go(r: { n: 'orders' } | { n: 'home' })
     if (!fix) { await g.ask(); return setErr('É obrigatório partilhar a localização GPS para concluir a encomenda.'); }
     setBusy(true);
     // Leitura final antes de enviar: só substitui se for mais precisa (nunca piora o ponto).
-    try { const nf = await getHighAccuracyPosition(10000); if (nf.accuracy <= fix.accuracy) fix = nf; } catch { /* usa a última posição */ }
+    // Já com um ponto bom não espera; com um aproximado, tenta melhorar no máximo 6 s.
+    if (fix.accuracy > GOOD_ACCURACY * 2) { try { const nf = await getPreciseFix({ maxWaitMs: 6000 }); if (nf.accuracy <= fix.accuracy) fix = nf; } catch { /* usa a última posição */ } }
     try {
       write(BUYER_KEY, { name: f.name, phone: f.phone, address: f.address, province: f.province, municipality: f.municipality });
       // Uma encomenda por empresa e por associado (cada empresa entrega a sua).
@@ -311,6 +312,12 @@ export function Orders({ go }: { go(r: { n: 'home' } | { n: 'cart' }): void }) {
   const { setFix } = g;
   useEffect(() => {
     if (!g.fix) return;
+    // O ponto preciso obtido ao abrir é a base: o acompanhamento só o substitui por algo melhor.
+    if (!sent.current) {
+      const f0 = g.fix;
+      sent.current = { f: f0, at: Date.now() };
+      for (const o of listRef.current ?? []) if (['PENDING', 'PAID', 'SHIPPED'].includes(o.status)) void kw.orderLocation(o.token, { lat: f0.lat, lng: f0.lng, accuracy: f0.accuracy }).catch(() => undefined);
+    }
     const stop = watchHighAccuracy((f) => {
       const prev = sent.current;
       if (!worthSending(prev?.f ?? null, f, prev ? Date.now() - prev.at : 0)) return;
