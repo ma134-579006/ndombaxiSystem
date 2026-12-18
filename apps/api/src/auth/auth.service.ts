@@ -500,12 +500,18 @@ export class AuthService {
     return { email, whatsapp };
   }
 
-  /**
-   * Pede a recuperação de senha (painel) ou PIN (caixa). Envia um link com token (1h) por e-mail
-   * ou WhatsApp (à escolha) e diz SE A MENSAGEM SAIU: `delivery` = SENT (e-mail aceite pelo
-   * servidor), ACCEPTED (WhatsApp aceite pela Meta; o estado de entrega segue por `track`) ou
-   * FAILED com o motivo. Pedido do dono do produto: a pessoa tem de saber se recebeu ou não.
-   */
+  /** Pedidos de recuperação por telemóvel: no máximo 3 por número a cada 10 min (a procura passa por todas as empresas). */
+  private readonly phoneResetHits = new Map<string, number[]>();
+  private phoneResetAllowed(phone: string): boolean {
+    const now = Date.now();
+    const hits = (this.phoneResetHits.get(phone) ?? []).filter((t) => t > now - 10 * 60_000);
+    if (hits.length >= 3) { this.phoneResetHits.set(phone, hits); return false; }
+    hits.push(now);
+    this.phoneResetHits.set(phone, hits);
+    if (this.phoneResetHits.size > 5000) this.phoneResetHits.clear();
+    return true;
+  }
+
   /** Contas (e-mail + empresa) com este telemóvel, em todas as empresas ativas ou só na indicada. */
   private async accountsByPhone(phone: string, companyCode?: string): Promise<{ email: string; companyCode: string }[]> {
     const all = companyCode
@@ -523,6 +529,12 @@ export class AuthService {
     return out;
   }
 
+  /**
+   * Pede a recuperação de senha (painel) ou PIN (caixa). Envia um link com token (1h) por e-mail
+   * ou WhatsApp (à escolha) e diz SE A MENSAGEM SAIU: `delivery` = SENT (e-mail aceite pelo
+   * servidor), ACCEPTED (WhatsApp aceite pela Meta; o estado de entrega segue por `track`) ou
+   * FAILED com o motivo. Pedido do dono do produto: a pessoa tem de saber se recebeu ou não.
+   */
   async requestPasswordReset(email: string, kind: 'PASSWORD' | 'PIN', companyCode?: string, via: 'EMAIL' | 'WHATSAPP' = 'EMAIL'): Promise<{ ok: true; emailConfigured: boolean; channelConfigured: boolean; via: 'EMAIL' | 'WHATSAPP'; delivery: ResetDelivery }> {
     let e = email.trim().toLowerCase();
     const ch = await this.recoveryChannels();
@@ -534,6 +546,7 @@ export class AuthService {
     if (!byPhone && !/^\S+@\S+\.\S+$/.test(e)) return out({ status: 'FAILED', error: 'Indique o e-mail ou o telemóvel (9 dígitos) da conta.' });
     if (byPhone) {
       if (!channelConfigured) return out({ status: 'FAILED', error: via === 'WHATSAPP' ? 'O WhatsApp ainda não está configurado.' : 'O envio de e-mail ainda não está configurado.' });
+      if (!this.phoneResetAllowed(byPhone)) return out({ status: 'FAILED', error: 'Demasiados pedidos para este número. Tente de novo dentro de 10 minutos.' });
       const found = await this.accountsByPhone(byPhone, companyCode).catch((err) => { this.logger.warn(`Recuperação por telemóvel: ${(err as Error).message}`); return null; });
       if (!found) return out({ status: 'FAILED', error: 'Não foi possível enviar agora. Tente de novo dentro de momentos.' });
       if (found.length === 0) return out({ status: 'FAILED', error: 'Não encontrámos uma conta ativa com este telemóvel.' });
