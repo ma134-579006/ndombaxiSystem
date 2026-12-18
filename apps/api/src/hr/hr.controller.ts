@@ -4,6 +4,7 @@ import {
   Controller,
   Delete,
   Get,
+  Logger,
   Param,
   Patch,
   Post,
@@ -26,6 +27,7 @@ import { PayrollService } from './payroll.service';
 @Controller('hr')
 @Roles(Role.STORE_MANAGER)
 export class HrController {
+  private readonly log = new Logger(HrController.name);
   constructor(
     private readonly employees: HrRepository,
     private readonly payroll: PayrollService,
@@ -40,7 +42,7 @@ export class HrController {
   async listEmployees(@Query('all') all?: string) {
     const schema = this.ctx.requireTenantSchema();
     // Contas sem ficha (criadas na Equipa, na Caixa ou no registo) passam a aparecer.
-    await this.employees.syncAccounts(schema).catch(() => 0);
+    await this.employees.syncAccounts(schema).catch((e) => this.log.warn(`fichas em falta: ${(e as Error).message}`));
     return this.employees.list(schema, all === 'true');
   }
 

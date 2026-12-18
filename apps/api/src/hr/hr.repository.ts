@@ -41,6 +41,13 @@ async function nextEmployeeNumber(tx: Tx): Promise<string> {
   return `F-${String(seq[0]?.last_sequence ?? 1).padStart(3, '0')}`;
 }
 
+/** Liga/desliga o acesso (login do painel e PIN da Caixa) da conta ligada à ficha. */
+async function setAccess(tx: Tx, emp: EmployeeRow, on: boolean): Promise<void> {
+  if (!emp.user_id) return;
+  await tx.$executeRaw(Prisma.sql`
+    UPDATE users SET is_active = ${on}, updated_at = now() WHERE id = ${emp.user_id}::uuid AND role <> 'SUPER_ADMIN'`);
+}
+
 /** Cargo mostrado na ficha criada para uma conta que ainda não tinha ficha. */
 const ROLE_POSITION: Record<string, string> = {
   COMPANY_ADMIN: 'Administrador', REGIONAL_MANAGER: 'Gerente regional', STORE_MANAGER: 'Gerente de loja',
@@ -89,21 +96,22 @@ export class HrRepository {
    * antigas sem conta pelo nome (só quando o nome é único) e cria a ficha que falta.
    */
   async syncAccounts(schema: string): Promise<number> {
+    // Contas ativas sem ficha. Fichas antigas sem conta, com o mesmo nome, ficam como estão
+    // (nunca se liga por nome: podia ligar a pessoa errada e mexer no acesso dela).
+    const missingSql = Prisma.sql`
+      SELECT u.id::text AS id, u.name, u.role, u.store_id::text AS store_id, u.photo_url FROM users u
+      WHERE u.is_active AND u.role <> 'SUPER_ADMIN'
+        AND NOT EXISTS (SELECT 1 FROM employees e WHERE e.user_id = u.id)
+        AND NOT EXISTS (SELECT 1 FROM employees e WHERE e.user_id IS NULL AND lower(btrim(e.full_name)) = lower(btrim(u.name)))
+      ORDER BY u.created_at LIMIT 500`;
+    type Missing = { id: string; name: string; role: string; store_id: string | null; photo_url: string | null };
+    // Verificação barata primeiro: na maior parte das vezes não falta nada e não se escreve.
+    const first = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<Missing[]>(missingSql));
+    if (!first.length) return 0;
     return this.prisma.runInTenant(schema, async (tx) => {
       // Uma sincronização de cada vez por empresa (dois pedidos em simultâneo não duplicam fichas).
       await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':employees-sync'))`);
-      await tx.$executeRaw(Prisma.sql`
-        UPDATE employees e SET user_id = u.id, updated_at = now()
-        FROM users u
-        WHERE e.user_id IS NULL AND u.is_active AND u.role <> 'SUPER_ADMIN'
-          AND lower(btrim(u.name)) = lower(btrim(e.full_name))
-          AND NOT EXISTS (SELECT 1 FROM employees x WHERE x.user_id = u.id)
-          AND (SELECT COUNT(*) FROM employees y WHERE y.user_id IS NULL AND lower(btrim(y.full_name)) = lower(btrim(e.full_name))) = 1
-          AND (SELECT COUNT(*) FROM users v WHERE v.is_active AND lower(btrim(v.name)) = lower(btrim(u.name))) = 1`);
-      const missing = await tx.$queryRaw<{ id: string; name: string; role: string; store_id: string | null; photo_url: string | null }[]>(Prisma.sql`
-        SELECT u.id::text AS id, u.name, u.role, u.store_id::text AS store_id, u.photo_url FROM users u
-        WHERE u.is_active AND u.role <> 'SUPER_ADMIN' AND NOT EXISTS (SELECT 1 FROM employees e WHERE e.user_id = u.id)
-        ORDER BY u.created_at LIMIT 500`);
+      const missing = await tx.$queryRaw<Missing[]>(missingSql);
       for (const u of missing) {
         const number = await nextEmployeeNumber(tx);
         await tx.$executeRaw(Prisma.sql`
@@ -180,40 +188,33 @@ export class HrRepository {
   }
 
   async terminate(schema: string, id: string, date?: string): Promise<EmployeeRow> {
-    const rows = await this.prisma.runInTenant(schema, (tx) =>
-      tx.$queryRaw<EmployeeRow[]>(
+    return this.prisma.runInTenant(schema, async (tx) => {
+      const rows = await tx.$queryRaw<EmployeeRow[]>(
         Prisma.sql`UPDATE employees
                    SET status = 'TERMINATED',
                        termination_date = COALESCE(${date ?? null}::date, CURRENT_DATE),
                        updated_at = now()
                    WHERE id = ${id}::uuid RETURNING *`,
-      ),
-    );
-    if (!rows[0]) throw new NotFoundException(`Trabalhador não encontrado: ${id}`);
-    // Cessado = sem acesso ao sistema (painel e Caixa).
-    await this.setAccess(schema, rows[0], false);
-    return rows[0];
+      );
+      if (!rows[0]) throw new NotFoundException(`Trabalhador não encontrado: ${id}`);
+      // Cessado = sem acesso ao sistema (painel e Caixa), na mesma transação.
+      await setAccess(tx, rows[0], false);
+      return rows[0];
+    });
   }
 
   /** Reativa um trabalhador cessado/suspenso (repõe o acesso/estado ACTIVE). */
   async reactivate(schema: string, id: string): Promise<EmployeeRow> {
-    const rows = await this.prisma.runInTenant(schema, (tx) =>
-      tx.$queryRaw<EmployeeRow[]>(
+    return this.prisma.runInTenant(schema, async (tx) => {
+      const rows = await tx.$queryRaw<EmployeeRow[]>(
         Prisma.sql`UPDATE employees
                    SET status = 'ACTIVE', termination_date = NULL, updated_at = now()
                    WHERE id = ${id}::uuid RETURNING *`,
-      ),
-    );
-    if (!rows[0]) throw new NotFoundException(`Trabalhador não encontrado: ${id}`);
-    await this.setAccess(schema, rows[0], true);
-    return rows[0];
-  }
-
-  /** Liga/desliga o acesso (login do painel e PIN da Caixa) da conta ligada à ficha. */
-  private async setAccess(schema: string, emp: EmployeeRow & { user_id?: string | null }, on: boolean): Promise<void> {
-    if (!emp.user_id) return;
-    await this.prisma.runInTenant(schema, (tx) => tx.$executeRaw(Prisma.sql`
-      UPDATE users SET is_active = ${on}, updated_at = now() WHERE id = ${emp.user_id}::uuid AND role <> 'SUPER_ADMIN'`));
+      );
+      if (!rows[0]) throw new NotFoundException(`Trabalhador não encontrado: ${id}`);
+      await setAccess(tx, rows[0], true);
+      return rows[0];
+    });
   }
 
   /** Conta de acesso ligada à ficha (para não deixar o utilizador cessar-se a si próprio nem o último administrador). */
