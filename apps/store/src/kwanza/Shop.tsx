@@ -340,11 +340,18 @@ export function Orders({ go }: { go(r: { n: 'home' } | { n: 'cart' }): void }) {
   const listRef = useRef<KOrder[] | null>(null); listRef.current = list;
   // Encomendas que acabaram de aparecer na lista recebem a última posição enviada (as leituras
   // seguintes vêm do acompanhamento acima — nunca o mesmo ponto duas vezes).
+  // Chave = encomendas ATIVAS (não só o tamanho da lista): uma que passe a ativa também recebe logo.
+  const activeKey = (list ?? []).filter((o) => ['PENDING', 'PAID', 'SHIPPED'].includes(o.status)).map((o) => o.token).join(',');
+  const sentTo = useRef(new Set<string>());
   useEffect(() => {
     const f = sent.current?.f;
-    if (!f || !list) return;
-    for (const o of list) if (['PENDING', 'PAID', 'SHIPPED'].includes(o.status)) void kw.orderLocation(o.token, { lat: f.lat, lng: f.lng, accuracy: f.accuracy }).catch(() => undefined);
-  }, [list?.length]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!f || !activeKey) return;
+    for (const tk of activeKey.split(',')) {
+      if (sentTo.current.has(tk)) continue;
+      sentTo.current.add(tk);
+      void kw.orderLocation(tk, { lat: f.lat, lng: f.lng, accuracy: f.accuracy }).catch(() => undefined);
+    }
+  }, [activeKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const find = async (e: React.FormEvent) => {
     e.preventDefault(); setFindErr(null);
     try { const o = await kw.findOrder(findF.phone, findF.orderNumber); myOrders.add(o.token); setFindF({ phone: '', orderNumber: '' }); load(); }
