@@ -406,6 +406,7 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
    * Serve para não mandar a resposta automática de boas-vindas a quem trabalha no sistema.
    */
   private readonly staffPhoneCache = new Map<string, { at: number; v: boolean }>();
+  private scanWin = { at: 0, n: 0 };
   async isSystemUser(phone: string): Promise<boolean> {
     const to = waNumber(phone);
     if (!to) return false;
@@ -419,7 +420,13 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
       v = seen.length > 0;
     }
     let failed = false;
+    // Remetentes desconhecidos: no máximo 60 verificações em todas as empresas por minuto.
     if (!v) {
+      const now = Date.now();
+      if (now - this.scanWin.at > 60_000) this.scanWin = { at: now, n: 0 };
+      if (++this.scanWin.n > 60) failed = true;
+    }
+    if (!v && !failed) {
       // Uma só consulta a todas as empresas ativas (nomes de esquema validados antes de entrar no SQL).
       const nine = to.slice(-9);
       const companies = await this.prisma.company.findMany({ where: { status: { notIn: ['SUSPENDED', 'CANCELLED'] } }, select: { schemaName: true } }).catch(() => null);

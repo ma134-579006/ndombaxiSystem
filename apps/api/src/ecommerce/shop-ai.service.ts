@@ -54,7 +54,11 @@ export class ShopAiService {
       .map((t) => ({ role: t.from === 'client' ? 'user' as const : 'assistant' as const, content: t.text.slice(0, 500) }));
     turns.push({ role: 'user', content: text.slice(0, 1500) });
     try {
-      const r = await this.cfg.runWithFailover('CHAT', (p, k) => this.client.chat(p, k, turns, system, { maxTokens: 220, temperature: 0.7 }));
+      // No máximo 20 s: o cliente não fica à espera; sem resposta a tempo, fica para a equipa.
+      const r = await Promise.race([
+        this.cfg.runWithFailover('CHAT', (p, k) => this.client.chat(p, k, turns, system, { maxTokens: 220, temperature: 0.7 })),
+        new Promise<null>((res) => setTimeout(() => res(null), 20_000).unref?.()),
+      ]);
       return parseHuman(r?.text ?? '');
     } catch (e) {
       this.log.debug(`IA indisponível: ${(e as Error).message}`);

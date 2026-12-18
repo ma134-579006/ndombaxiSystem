@@ -262,6 +262,11 @@ export class WaBridgeService implements OnModuleInit {
     // Quem responde ao cliente é a IA do LPS Vendas, até o admin responder (aí a conversa fica
     // só entre os dois). Quem trabalha no sistema não recebe respostas automáticas. Sem IA
     // disponível não sai nada: a mensagem fica à espera do admin.
+    // Em segundo plano: a Meta recebe já a confirmação do webhook.
+    void this.answerVisitor(chatId, from, text, isNew, isAdmin).catch((e) => this.log.warn(`IA/aviso: ${(e as Error).message}`));
+  }
+
+  private async answerVisitor(chatId: string, from: string, text: string, isNew: boolean, isAdmin: boolean): Promise<void> {
     let needHuman = false;
     if (!isAdmin && this.aiResponder && !(await this.fanout.isSystemUser(from).catch(() => true))) {
       const answer = await this.aiResponder(chatId, text).catch(() => null);

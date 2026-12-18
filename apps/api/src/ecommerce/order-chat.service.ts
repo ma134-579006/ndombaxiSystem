@@ -125,10 +125,17 @@ export class OrderChatService implements OnModuleInit {
     // A IA responde primeiro (enquanto ninguém da equipa respondeu); depois a equipa (supervisor,
     // gerente e administrador) recebe no WhatsApp e no telemóvel/computador — com destaque quando
     // a IA não soube responder — e responde ali mesmo.
-    const ai = await this.replyWithAssistant(schema, orderId, body);
-    const assistant = ai?.row ?? null;
-    void this.toStaff(schema, orderId, message.sender_name, body, !!ai?.needHuman).catch((e) => this.logger.warn(`aviso à equipa: ${(e as Error).message}`));
-    if (assistant && viaWhatsapp) void this.toBuyer(schema, orderId, assistant.body, assistant.sender_name).catch(() => undefined);
+    const after = async () => {
+      const ai = await this.replyWithAssistant(schema, orderId, body);
+      void this.toStaff(schema, orderId, message.sender_name, body, !!ai?.needHuman).catch((e) => this.logger.warn(`aviso à equipa: ${(e as Error).message}`));
+      return ai?.row ?? null;
+    };
+    // Pelo WhatsApp responde-se já à Meta; a IA e os avisos seguem em segundo plano.
+    if (viaWhatsapp) {
+      void after().then((a) => a && this.toBuyer(schema, orderId, a.body, a.sender_name)).catch(() => undefined);
+      return { message };
+    }
+    const assistant = await after();
     return assistant ? { message, assistant } : { message };
   }
 
