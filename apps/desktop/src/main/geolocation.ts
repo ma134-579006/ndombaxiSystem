@@ -117,7 +117,12 @@ function ensure(log: (m: string) => void): void {
     if (proc === p) proc = null; // o próximo pedido volta a tentar arrancar o vigia
     waiters.forEach((w) => w());
   });
-  p.on('exit', () => { if (proc === p) proc = null; waiters.forEach((w) => w()); });
+  p.on('exit', (code) => {
+    if (proc === p) proc = null;
+    // Terminou sem dizer porquê (antivírus, AppLocker, falha): conta como falha para a pausa de 30 s.
+    if (!failure && !last) failure = `o vigia terminou (código ${code ?? '?'})`;
+    waiters.forEach((w) => w());
+  });
   if (!idleTimer) idleTimer = setInterval(() => { if (Date.now() - lastUse > IDLE_MS) stop(); }, 30_000);
 }
 

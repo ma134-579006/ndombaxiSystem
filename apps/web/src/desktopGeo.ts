@@ -27,7 +27,7 @@ export function installDesktopGeo(): void {
   if (!bridge?.get) return;
   let settingsOpened = false;
   const ask = (o: PositionOptions | undefined, maxAge: number): Promise<Result> =>
-    bridge.get({ maxAgeMs: o?.maximumAge ?? maxAge, timeoutMs: o?.timeout && Number.isFinite(o.timeout) ? o.timeout : 20_000 })
+    bridge.get({ maxAgeMs: o?.maximumAge ?? maxAge, timeoutMs: o?.timeout != null && Number.isFinite(o.timeout) ? Math.max(1000, o.timeout) : 20_000 })
       .catch(() => ({ ok: false as const, code: 2 as const, message: 'Não foi possível ler a localização do Windows.' }))
       .then((r) => {
         // Localização do Windows desligada: abre as definições certas UMA vez por sessão.
