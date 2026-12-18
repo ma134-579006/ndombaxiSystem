@@ -277,7 +277,11 @@ export function AdStage({ posters, videos }: { posters: Poster[]; videos: ReelIt
     if (Math.abs(t.scrollLeft - to * t.clientWidth) < 2) { pending.current = null; setLive(null); return; }
     pending.current = to;
     setLive(to);
-    t.scrollTo({ left: to * t.clientWidth, behavior: still() ? 'auto' : 'smooth' });
+    // Desliza só para o vizinho; um salto maior (dar a volta do último ao primeiro, marcador
+    // distante) é direto — atravessar o carrossel inteiro a deslizar parece amador.
+    const from = Math.round(t.scrollLeft / t.clientWidth);
+    const smooth = !still() && Math.abs(to - from) <= 1;
+    t.scrollTo({ left: to * t.clientWidth, behavior: (smooth ? 'smooth' : 'instant') as ScrollBehavior });
   }, [n, slides]);
   const next = useCallback(() => go((pending.current ?? idx) + 1), [go, idx]);
 
