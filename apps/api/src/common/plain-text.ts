@@ -73,10 +73,18 @@ export function conversational(s: string, max = 280, now = new Date()): string {
     .trim();
   // Uma resposta que acaba em pergunta (ex.: confirmar uma ação com valor e cliente) só é
   // encurtada se for mesmo longa — os detalhes do que se confirma não podem ficar de fora.
-  if (t.trimEnd().endsWith('?')) max = Math.max(max, 500);
+  if (t.trimEnd().endsWith('?')) max = Math.max(max, 700);
   if (t.length > max) {
     // A última pergunta (confirmação, «queres mais detalhe?») fica sempre, no fim.
-    const q = t.trimEnd().endsWith('?') ? (t.match(/[^.!?]*\?\s*$/)?.[0].trim() ?? '') : '';
+    // Última frase = depois do último «. », «! » ou «? » (pontuação SEGUIDA de espaço — os pontos
+    // de milhares e decimais, como em 10.000,25, não partem a frase).
+    let q = '';
+    if (t.trimEnd().endsWith('?')) {
+      const body0 = t.trimEnd().slice(0, -1);
+      const cuts = [...body0.matchAll(/[.!?]\s/g)];
+      const at = cuts.length ? (cuts[cuts.length - 1].index ?? -2) + 2 : 0;
+      q = t.trimEnd().slice(at).trim();
+    }
     const room = Math.max(80, max - (q ? q.length + 1 : 0));
     const body = q ? t.slice(0, t.length - q.length).trim() : t;
     let head = body;

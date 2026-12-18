@@ -55,11 +55,16 @@ describe('spokenText (o que a voz lê)', () => {
       expect(conversational(c, 280, now).endsWith('Confirmas a anulação?')).toBe(true);
       expect(conversational('Documento AB/12/2026/7 custa 1 Kz.', 280, now)).toBe('Documento AB/12/2026/7 custa 1 kwanza.');
     });
+    it('pergunta com valor (10.000,25) fica inteira mesmo numa resposta longa', () => {
+      const long = Array.from({ length: 40 }, (_, i) => `Linha ${i + 1} do resumo de vendas.`).join(' ');
+      const t = conversational(`${long} Confirmas o pagamento de 10.000,25 Kz ao fornecedor Angola Import?`, 280, now);
+      expect(t.endsWith('Confirmas o pagamento de 10.000,25 kwanzas ao fornecedor Angola Import?')).toBe(true);
+    });
     it('a pergunta final nunca é cortada', () => {
       const long = Array.from({ length: 20 }, (_, i) => `Linha ${i + 1} do resumo de vendas.`).join(' ');
       const t = conversational(`${long} Confirmas a anulação da fatura FT 2026/15?`, 280, now);
       expect(t.endsWith('Confirmas a anulação da fatura FT 2026/15?')).toBe(true);
-      expect(t.length).toBeLessThanOrEqual(500);
+      expect(t.length).toBeLessThanOrEqual(700);
     });
     it('parênteses ditos entre vírgulas; e/ou; data inválida fica', () => {
       expect(conversational('Total de 500 Kz (IVA incluído).', 280, now)).toBe('Total de 500 kwanzas, IVA incluído.');
