@@ -80,9 +80,9 @@ export class KwanzaService implements OnModuleInit {
     this.fanout.onReply('KW_CO', async ({ text, link }) => {
       const c = link.schema ? await this.prisma.company.findFirst({ where: { schemaName: link.schema }, select: { id: true } }) : null;
       if (!c) return;
-      const u = link.userId ? await this.prisma.runInTenant(link.schema!, (tx) => tx.$queryRaw<{ name: string }[]>(Prisma.sql`SELECT name FROM users WHERE id = ${link.userId}::uuid AND is_active = TRUE`)).catch(() => []) : [];
-      if (!u[0]) return;
-      await this.companySend(c.id, link.target, u[0].name, text);
+      const u = await this.fanout.staffMember(link.schema!, link.userId);
+      if (!u) return;
+      await this.companySend(c.id, link.target, u.name, text);
     });
     this.fanout.onReply('KW_PL', async ({ text, link }) => { await this.platformSend(link.target, text); });
     this.fanout.onReply('KW_AS', async ({ text, link }) => {

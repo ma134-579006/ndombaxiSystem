@@ -47,10 +47,9 @@ export class OrderChatService implements OnModuleInit {
   onModuleInit(): void {
     this.fanout.onReply('ORDER', async ({ text, link }) => {
       if (!link.schema) return;
-      const u = link.userId ? await this.prisma.runInTenant(link.schema, (tx) => tx.$queryRaw<{ id: string; name: string }[]>(
-        Prisma.sql`SELECT id::text AS id, name FROM users WHERE id = ${link.userId}::uuid AND is_active = TRUE`)).catch(() => []) : [];
-      if (!u[0]) return;
-      await this.postStaffMessage(link.schema, link.target, text, u[0].id, u[0].name);
+      const u = await this.fanout.staffMember(link.schema, link.userId);
+      if (!u) return;
+      await this.postStaffMessage(link.schema, link.target, text, u.id, u.name);
     });
     this.fanout.onReply('ORDER_BUYER', async ({ text, link }) => {
       if (!link.schema) return;

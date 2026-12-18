@@ -168,6 +168,7 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
       .catch((e) => this.log.warn(`wa_status: ${(e as Error).message}`));
     const run = () => {
       void this.nudgeMissingPhones().catch((e) => this.log.warn(`lembrete telemóvel: ${(e as Error).message}`));
+      void this.prisma.$executeRawUnsafe(`DELETE FROM public.wa_reply_links WHERE created_at < now() - interval '30 days'`).catch(() => undefined);
       // Estados de entrega com mais de 7 dias já não servem a ninguém.
       void this.prisma.$executeRawUnsafe(`DELETE FROM public.wa_status WHERE created_at < now() - interval '7 days'`).catch(() => undefined);
     };
@@ -367,6 +368,19 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
       await this.waConverse(phone, 'LPS Vendas', `Não foi possível entregar a sua resposta: ${(e as Error).message}`).catch(() => null);
     }
     return true;
+  }
+
+  /**
+   * Quem responde pelo WhatsApp em nome da loja tem de continuar ativo E com o cargo
+   * (supervisor para cima, por omissão) — perder o cargo corta logo as respostas.
+   */
+  async staffMember(schema: string, userId: string | null, minRole: Role = Role.SHIFT_SUPERVISOR): Promise<{ id: string; name: string } | null> {
+    if (!userId) return null;
+    assertValidSchemaName(schema);
+    const roles = (Object.keys(ROLE_LEVEL) as Role[]).filter((r) => ROLE_LEVEL[r] <= ROLE_LEVEL[minRole] && r !== Role.SUPER_ADMIN);
+    const u = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ id: string; name: string }[]>(Prisma.sql`
+      SELECT id::text AS id, name FROM users WHERE id = ${userId}::uuid AND is_active = TRUE AND role IN (${Prisma.join(roles)})`)).catch(() => []);
+    return u[0] ?? null;
   }
 
   // ── Notificações do telemóvel/computador (Web Push e apps) ──

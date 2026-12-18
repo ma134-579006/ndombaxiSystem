@@ -45,10 +45,9 @@ export class CustomerChatService implements OnModuleInit {
    */
   onModuleInit(): void {
     this.fanout.onReply('CCHAT', async ({ text, link }) => {
-      if (!link.schema || !link.userId) return;
-      const u = await this.prisma.runInTenant(link.schema, (tx) => tx.$queryRaw<{ id: string; name: string }[]>(
-        Prisma.sql`SELECT id::text AS id, name FROM users WHERE id = ${link.userId}::uuid AND is_active = TRUE`)).catch(() => []);
-      if (u[0]) await this.staffSend(link.schema, link.target, { id: u[0].id, name: u[0].name }, text);
+      if (!link.schema) return;
+      const u = await this.fanout.staffMember(link.schema, link.userId);
+      if (u) await this.staffSend(link.schema, link.target, u, text);
     });
     this.fanout.onReply('CCHAT_C', async ({ text, link }) => {
       if (!link.schema) return;
