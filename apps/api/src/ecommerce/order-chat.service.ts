@@ -204,7 +204,7 @@ export class OrderChatService implements OnModuleInit {
         .map((m) => ({ from: m.sender_type === 'CUSTOMER' ? 'client' as const : 'shop' as const, text: m.body }));
       const co = await this.prisma.company.findFirst({ where: { schemaName: schema }, select: { name: true } });
       const context = `Loja: ${co?.name ?? 'loja online'}. Encomenda ${o.order_number}, estado ${o.status}` +
-        `${o.total ? `, total ${o.total} Kz` : ''}${items.length ? `. Artigos: ${items.map((i) => `${i.qty} × ${i.name}`).join('; ')}` : ''}.`;
+        `${o.total ? `, total ${Number(o.total).toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Kz` : ''}${items.length ? `. Artigos: ${items.map((i) => `${i.qty} × ${i.name}`).join('; ')}` : ''}.`;
       const reply = await this.shopAi.reply(`order|${schema}|${orderId}`, context, hist, customerText);
       if (!reply) return null;
       // Grava só se a equipa não respondeu enquanto a IA pensava (verificação e escrita atómicas).
