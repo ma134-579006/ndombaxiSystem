@@ -124,6 +124,10 @@ export class AiController {
     if (!user?.tenantSchema) return this.assistant.voiceTurn(dto.audioBase64, dto.mimeType, { userRole: user?.role }, { schema: user?.tenantSchema, userId: user?.sub });
     // Na empresa: a voz usa o AGENTE (consulta dados e executa ações com as mesmas permissões e confirmações).
     const { text: userText } = await this.assistant.transcribe(dto.audioBase64, dto.mimeType);
+    if (!userText?.trim()) {
+      const a = await this.assistant.speak('Não consegui ouvir. Pode repetir?');
+      return { userText: '', reply: 'Não consegui ouvir. Pode repetir?', audioBase64: a.audioBase64, mimeType: a.mimeType };
+    }
     let reply = '';
     let navTo: string | undefined;
     await this.agent.run(user, [{ role: 'user', content: userText }], (e) => {

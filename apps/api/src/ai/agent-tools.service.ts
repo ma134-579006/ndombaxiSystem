@@ -53,6 +53,9 @@ const GUIDES: Record<string, string> = {
 
 const fmtKz = (n: number) => `${Math.round(n).toLocaleString('pt-PT')} Kz`;
 
+/** Escapa os curingas do LIKE (% e _) num texto do utilizador. */
+export function likeEsc(t: string): string { return t.replace(/[\\%_]/g, (c) => `\\${c}`); }
+
 /** Resposta só afirmativa e curta («sim», «confirmo», «pode», «ok, avança»…). */
 export function isPlainYes(text: string): boolean {
   const t = text.trim().toLowerCase().replace(/[.!,;]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -430,7 +433,7 @@ export class AgentToolsService {
   }
 
   /** Produto inequívoco (para editar/eliminar): código, código de barras ou nome exato; ou um único resultado parecido. */
-  private async resolveProduct(schema: string, ident: string): Promise<{ one?: { id: string; name: string; unit_price: number; is_active: boolean }; many?: string[] }> {
+  private async resolveProduct(schema: string, ident: string, exactOnly = false): Promise<{ one?: { id: string; name: string; unit_price: number; is_active: boolean }; many?: string[] }> {
     const t = ident.trim();
     if (!t) return {};
     type R = { id: string; name: string; unit_price: number; is_active: boolean };
@@ -440,13 +443,14 @@ export class AgentToolsService {
     if (exact.length === 1) return { one: exact[0] };
     if (exact.length > 1) return { many: exact.map((r) => r.name) };
     const like = await this.q<R>(schema, Prisma.sql`
-      SELECT id, name, unit_price::float, is_active FROM products WHERE name ILIKE ${'%' + t + '%'} ORDER BY is_active DESC, name LIMIT 6`);
-    if (like.length === 1) return { one: like[0] };
+      SELECT id, name, unit_price::float, is_active FROM products WHERE name ILIKE ${'%' + likeEsc(t) + '%'} ESCAPE '\\' ORDER BY is_active DESC, name LIMIT 6`);
+    // Para eliminar só vale o nome exato/código: um «parecido» é sempre devolvido como sugestão.
+    if (like.length === 1 && !exactOnly) return { one: like[0] };
     return like.length ? { many: like.map((r) => r.name) } : {};
   }
 
   /** Funcionário inequívoco (nº ou nome exato; ou um único parecido). */
-  private async resolveEmployee(schema: string, ident: string): Promise<{ one?: { id: string; full_name: string; employee_number: string; status: string }; many?: string[] }> {
+  private async resolveEmployee(schema: string, ident: string, exactOnly = false): Promise<{ one?: { id: string; full_name: string; employee_number: string; status: string }; many?: string[] }> {
     const t = ident.trim();
     if (!t) return {};
     type R = { id: string; full_name: string; employee_number: string; status: string };
@@ -454,8 +458,8 @@ export class AgentToolsService {
       SELECT id, full_name, employee_number, status FROM employees WHERE employee_number = ${t} OR LOWER(btrim(full_name)) = LOWER(${t}) LIMIT 3`);
     if (exact.length === 1) return { one: exact[0] };
     if (exact.length > 1) return { many: exact.map((r) => `${r.full_name} (${r.employee_number})`) };
-    const like = await this.q<R>(schema, Prisma.sql`SELECT id, full_name, employee_number, status FROM employees WHERE full_name ILIKE ${'%' + t + '%'} ORDER BY full_name LIMIT 6`);
-    if (like.length === 1) return { one: like[0] };
+    const like = await this.q<R>(schema, Prisma.sql`SELECT id, full_name, employee_number, status FROM employees WHERE full_name ILIKE ${'%' + likeEsc(t) + '%'} ESCAPE '\\' ORDER BY full_name LIMIT 6`);
+    if (like.length === 1 && !exactOnly) return { one: like[0] };
     return like.length ? { many: like.map((r) => `${r.full_name} (${r.employee_number})`) } : {};
   }
 
@@ -505,8 +509,8 @@ export class AgentToolsService {
   }
 
   private async eliminarProduto(schema: string, actor: { id: string; email: string; lastUserText?: string; dryRun?: boolean }, ident: string, confirmed: boolean): Promise<ToolOutcome> {
-    const r = await this.resolveProduct(schema, ident);
-    if (r.many) return { result: `Há vários produtos parecidos: ${r.many.join(' · ')}. Pergunta qual (nome exato ou código). Nada eliminado.` };
+    const r = await this.resolveProduct(schema, ident, true);
+    if (r.many) return { result: `Para eliminar preciso do nome exato ou do código. Encontrei: ${r.many.join(' · ')}. Pergunta qual. Nada eliminado.` };
     if (!r.one) return { result: `Produto «${ident}» não encontrado. Nada eliminado.` };
     const p = r.one;
     const gate = this.confirmGate(actor, 'eliminar_produto', p.id, confirmed, `Vai eliminar o produto «${p.name}» (${fmtKz(p.unit_price)}). Se já tiver vendas fica só desativado (histórico fiscal).`);
@@ -518,8 +522,8 @@ export class AgentToolsService {
   }
 
   private async funcionarioAcao(schema: string, actor: { id: string; email: string; role?: string; lastUserText?: string; dryRun?: boolean }, acao: 'cessar' | 'eliminar', ident: string, confirmed: boolean): Promise<ToolOutcome> {
-    const r = await this.resolveEmployee(schema, ident);
-    if (r.many) return { result: `Há vários funcionários parecidos: ${r.many.join(' · ')}. Pergunta qual (nome completo ou nº). Nada alterado.` };
+    const r = await this.resolveEmployee(schema, ident, true);
+    if (r.many) return { result: `Preciso do nome completo ou do nº. Encontrei: ${r.many.join(' · ')}. Pergunta qual. Nada alterado.` };
     if (!r.one) return { result: `Funcionário «${ident}» não encontrado. Nada alterado.` };
     const e = r.one;
     // Mesmas proteções do painel: nunca a si próprio nem o único administrador.
