@@ -527,6 +527,7 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
    */
   private tplApproved: { at: number; v: boolean | null; ttl: number } | null = null;
   private tplInFlight: Promise<boolean | null> | null = null;
+  private authLang: string | null = null;
   /** true = aprovado, false = a Meta diz que não está aprovado, null = não se sabe (a Meta não respondeu). */
   async whatsappTemplateState(): Promise<boolean | null> {
     const c = this.tplApproved;
@@ -538,12 +539,14 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
       const waba = String(wa?.settings?.wabaId ?? '').replace(/\D/g, '');
       if (!wa?.secret || !name || !waba) { this.tplApproved = { at: Date.now(), v: false, ttl: 60_000 }; return false; }
       try {
-        const r = await fetch(`https://graph.facebook.com/v20.0/${waba}/message_templates?name=${encodeURIComponent(name)}&fields=name,status,category&limit=20`, {
+        const r = await fetch(`https://graph.facebook.com/v20.0/${waba}/message_templates?name=${encodeURIComponent(name)}&fields=name,status,category,language&limit=20`, {
           headers: { authorization: `Bearer ${wa.secret}` }, signal: AbortSignal.timeout(10_000),
         });
-        const j = (await r.json().catch(() => ({}))) as { data?: { name?: string; status?: string; category?: string }[] };
+        const j = (await r.json().catch(() => ({}))) as { data?: { name?: string; status?: string; category?: string; language?: string }[] };
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        const v = (j.data ?? []).some((t) => t.name === name && t.status === 'APPROVED' && (t.category ?? 'AUTHENTICATION') === 'AUTHENTICATION');
+        const hit = (j.data ?? []).find((t) => t.name === name && t.status === 'APPROVED' && t.category === 'AUTHENTICATION');
+        const v = !!hit;
+        this.authLang = hit?.language || null; // envia no idioma em que a Meta aprovou o modelo
         this.tplApproved = { at: Date.now(), v, ttl: 10 * 60_000 };
         return v;
       } catch (e) {
@@ -569,7 +572,8 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
     if (!to || !wa?.secret || !phoneId || !/^\d{4,8}$/.test(code)) return false;
     const hk = `wa-code|${to}`;
     if (this.overLimit(hk, 5)) { this.log.warn('Código por WhatsApp: limite de 5/h atingido para um número'); return false; }
-    const lang = String(wa.settings?.templateLang ?? '').trim() || 'pt_PT';
+    await this.whatsappTemplateState().catch(() => null); // garante o idioma aprovado
+    const lang = this.authLang || String(wa.settings?.templateLang ?? '').trim() || 'pt_PT';
     const r = await this.sendWaDetailed(wa.secret, phoneId, {
       messaging_product: 'whatsapp', to, type: 'template',
       template: { name: authTemplate(wa), language: { code: lang }, components: [
