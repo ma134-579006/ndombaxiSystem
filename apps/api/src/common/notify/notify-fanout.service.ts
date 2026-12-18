@@ -315,7 +315,7 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
     // E no máximo 120 por empresa e por hora, somando todas as conversas.
     const hk = `conv|${schema}|${reply.kind}|${reply.target}`;
     const hc = `conv|${schema}`;
-    const wa = !this.overLimit(hk, 15) && !this.overLimit(hc, 120);
+    const wa = !this.overLimit(hk, 8) && !this.overLimit(hc, 120);
     if (wa) { this.bump(hk); this.bump(hc); }
     for (const r of rs) {
       this.pushTo({ audience: 'staff', schema, userId: r.id }, kind, link);
@@ -325,8 +325,11 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
 
   /** Super Admin (números de Integrações → WhatsApp): conversa com resposta. */
   async converseToAdmins(text: string, link: string, reply: WaReplyTarget): Promise<void> {
-    for (const n of await this.waAdminNumbers()) await this.converse(n, 'LPS Kwanza', text, link, reply).catch(() => false);
     this.pushTo({ audience: 'platform', userId: 'super' }, 'message', link);
+    const hk = `conv|platform|${reply.kind}|${reply.target}`;
+    if (this.overLimit(hk, 8) || this.overLimit('conv|platform', 120)) return;
+    this.bump(hk); this.bump('conv|platform');
+    for (const n of await this.waAdminNumbers()) await this.converse(n, 'LPS Kwanza', text, link, reply).catch(() => false);
   }
 
   /**

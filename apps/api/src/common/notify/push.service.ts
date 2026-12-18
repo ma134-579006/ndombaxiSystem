@@ -118,8 +118,9 @@ export class PushService implements OnModuleInit {
     }));
     const k = await this.vapid();
     let n = 0;
-    for (const s of subs) {
-      if (!pushEndpointOk(s.endpoint)) { await this.unsubscribe(s.endpoint); continue; }
+    // Em paralelo: um serviço de push lento não atrasa os outros aparelhos.
+    await Promise.all(subs.map(async (s) => {
+      if (!pushEndpointOk(s.endpoint)) { await this.unsubscribe(s.endpoint); return; }
       try {
         const aud = new URL(s.endpoint).origin;
         const head = b64u(Buffer.from(JSON.stringify({ typ: 'JWT', alg: 'ES256' })));
@@ -134,7 +135,7 @@ export class PushService implements OnModuleInit {
         else if (res.ok) n++;
         else this.log.warn(`push ${res.status}: ${(await res.text()).slice(0, 160)}`);
       } catch (e) { this.log.warn(`push: ${(e as Error).message}`); }
-    }
+    }));
     return n;
   }
 }

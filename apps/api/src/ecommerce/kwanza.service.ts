@@ -84,7 +84,8 @@ export class KwanzaService implements OnModuleInit {
       if (!u) return;
       await this.companySend(c.id, link.target, u.name, text);
     });
-    this.fanout.onReply('KW_PL', async ({ text, link }) => { await this.platformSend(link.target, text); });
+    // Só quem continua a ser número do Super Admin (Integrações → WhatsApp) responde pelo LPS Kwanza.
+    this.fanout.onReply('KW_PL', async ({ text, link }) => { if ((await this.fanout.waAdminNumbers()).includes(link.phone)) await this.platformSend(link.target, text); });
     this.fanout.onReply('KW_AS', async ({ text, link }) => {
       const [aid, code] = link.target.split('|');
       const rows = await this.prisma.$queryRaw<AssociateRow[]>(Prisma.sql`
@@ -164,7 +165,7 @@ export class KwanzaService implements OnModuleInit {
       if (r.ok) g = (await r.json()) as Record<string, unknown>;
     } catch { g = null; }
     const expected = (process.env.GOOGLE_CLIENT_ID ?? '').trim();
-    if (!expected || !g?.sub || g.aud !== expected) throw new UnauthorizedException('Não foi possível validar a conta Google.');
+    if (!expected || !g?.sub || g.aud !== expected || !['accounts.google.com', 'https://accounts.google.com'].includes(String(g.iss ?? ''))) throw new UnauthorizedException('Não foi possível validar a conta Google.');
     const email = String(g.email ?? '').toLowerCase();
     if (!email || String(g.email_verified) !== 'true') throw new UnauthorizedException('O e-mail da conta Google não está verificado.');
     return { email, name: String(g.name ?? '').slice(0, 120) };
@@ -184,6 +185,7 @@ export class KwanzaService implements OnModuleInit {
     if (!a) return { needsRegister: true as const, email: g.email, name: g.name };
     if (a.status !== 'ACTIVE') throw new UnauthorizedException('Conta bloqueada. Contacte o suporte.');
     if (!a.emailVerifiedAt) return { needsLink: true as const, email: g.email };
+    if (a.mustChangePassword) throw new UnauthorizedException('Defina primeiro a sua senha: entre com o telefone ou email e a senha temporária.');
     await this.twoFactor.gate(TwoFactorService.kwanza(a.id), 'LOGIN', p.twoFaCode, p.twoFaResend === true);
     const { emailVerifiedAt: _v, ...row } = a;
     return { token: await this.sign(row), associate: this.publicAssociate(row) };

@@ -385,6 +385,8 @@ export class StorefrontController {
     return this.chat.list(tenant.schema, orderId);
   }
 
+  // Público (o id da encomenda é a chave): no máximo 10 mensagens por minuto por endereço.
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('orders/:orderId/messages')
   @ApiOperation({
     summary: 'Cliente envia mensagem à loja (OpenManus responde se a equipa estiver offline)',
