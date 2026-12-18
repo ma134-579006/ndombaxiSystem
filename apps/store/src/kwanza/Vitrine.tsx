@@ -238,19 +238,74 @@ export function AdStage({ posters, videos }: { posters: Poster[]; videos: ReelIt
     ...videos.filter((v) => !!v.video && !bad[v.id]).map((v) => ({ kind: 'video' as const, key: `v:${v.id}`, v })),
   ], [posters, videos, bad]);
   const n = slides.length;
-  const [i, setI] = useState(0);
+  // O anúncio atual é o que o TRILHO mostra (posição real do scroll), identificado pela chave:
+  // se a lista mudar (novos anúncios, vídeo que falhou), o carrossel fica no mesmo anúncio.
+  const [curKey, setCurKey] = useState<string | null>(null);
+  const idx = Math.max(0, curKey ? slides.findIndex((s) => s.key === curKey) : 0);
+  const cur = slides[idx];
   const [prog, setProg] = useState(0);
   const [hold, setHold] = useState(false);
   const [visible, setVisible] = useState(true);
   const box = useRef<HTMLElement | null>(null);
-  const touch = useRef<number | null>(null);
+  const track = useRef<HTMLDivElement | null>(null);
   const spent = useRef(0); // tempo já mostrado do cartaz atual (não volta a 0 ao pausar)
-  const idx = n ? i % n : 0;
-  const cur = slides[idx];
-  const go = useCallback((k: number) => { spent.current = 0; setProg(0); setI(((k % n) + n) % n); }, [n]);
-  const next = useCallback(() => go(idx + 1), [go, idx]);
+  const pending = useRef<number | null>(null); // destino de um clique enquanto o trilho desliza
 
-  // Fora de vista: pára (poupa dados e bateria).
+  /** Índice do anúncio no centro do trilho (só no eixo horizontal). */
+  const nearest = useCallback(() => {
+    const t = track.current;
+    if (!t || !t.clientWidth) return 0;
+    return Math.max(0, Math.min(n - 1, Math.round(t.scrollLeft / t.clientWidth)));
+  }, [n]);
+  /** Desliza o trilho até ao anúncio k (com volta ao início depois do último). */
+  const go = useCallback((k: number) => {
+    const t = track.current;
+    if (!t || !n) return;
+    const to = ((k % n) + n) % n;
+    pending.current = to;
+    spent.current = 0; setProg(0);
+    setCurKey(slides[to].key);
+    t.scrollTo({ left: to * t.clientWidth, behavior: still() ? 'auto' : 'smooth' });
+  }, [n, slides]);
+  const next = useCallback(() => go((pending.current ?? idx) + 1), [go, idx]);
+
+  // Deslizar com o dedo/rato/teclado é NATIVO (scroll-snap): o navegador distingue rolar a página
+  // (vertical) de mudar de anúncio (horizontal) — rolar a página nunca muda nem recomeça o anúncio.
+  useEffect(() => {
+    const t = track.current;
+    if (!t) return;
+    let raf = 0; let settle = 0;
+    // scrollend (Baseline 2025); sem ele, espera 140 ms sem scroll.
+    const hasEnd = typeof window !== 'undefined' && Object.prototype.hasOwnProperty.call(Window.prototype, 'onscrollend');
+    const debounce = () => { window.clearTimeout(settle); settle = window.setTimeout(settled, 140); };
+    const settled = () => {
+      pending.current = null;
+      const k = nearest();
+      setCurKey((old) => {
+        if (slides[k] && old !== slides[k].key) { spent.current = 0; setProg(0); return slides[k].key; }
+        return old;
+      });
+    };
+    const onScroll = () => {
+      if (pending.current !== null) { if (!hasEnd) debounce(); return; }
+      if (!raf) raf = requestAnimationFrame(() => { raf = 0; const k = nearest(); if (slides[k]) setCurKey((old) => old === slides[k].key ? old : slides[k].key); });
+      if (!hasEnd) debounce();
+    };
+    t.addEventListener('scroll', onScroll, { passive: true });
+    if (hasEnd) t.addEventListener('scrollend', settled);
+    return () => { t.removeEventListener('scroll', onScroll); t.removeEventListener('scrollend', settled); cancelAnimationFrame(raf); window.clearTimeout(settle); };
+  }, [nearest, slides]);
+
+  // Mudou a largura (rodar o telemóvel, redimensionar): mantém o mesmo anúncio enquadrado.
+  useEffect(() => {
+    const t = track.current;
+    if (!t || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => { t.scrollTo({ left: idx * t.clientWidth, behavior: 'auto' }); });
+    ro.observe(t);
+    return () => ro.disconnect();
+  }, [idx]);
+
+  // Fora de vista: pára (poupa dados e bateria) — e continua de onde estava ao voltar.
   useEffect(() => {
     const el = box.current;
     if (!el || typeof IntersectionObserver === 'undefined') return;
@@ -295,37 +350,41 @@ export function AdStage({ posters, videos }: { posters: Poster[]; videos: ReelIt
   return (
     <section ref={box} id="kv-tutorial" className="kv-stage" aria-roledescription="carrossel" aria-label="Publicidade"
       onPointerEnter={(e) => { if (e.pointerType === 'mouse') setHold(true); }} onPointerLeave={(e) => { if (e.pointerType === 'mouse') setHold(false); }}
-      onTouchStart={(e) => { touch.current = e.touches[0].clientX; }}
-      onTouchEnd={(e) => { const s = touch.current; touch.current = null; if (s == null) return; const d = e.changedTouches[0].clientX - s; if (Math.abs(d) > 50) go(idx + (d < 0 ? 1 : -1)); }}>
-      <div className="kv-stage-view">
-        {slides.map((s, k) => s.kind === 'poster' ? (
-          <div key={s.key} className={`kv-stage-it${k === idx ? ' on' : ''}`} aria-hidden={k !== idx}>
-            {s.p.image ? <img className="kv-promo-blur" src={s.p.image} alt="" aria-hidden="true" loading="lazy" /> : null}
-            <PosterCard p={s.p} tabIndex={k === idx ? 0 : -1} />
-          </div>
-        ) : k === idx ? (
-          <div key={s.key} className="kv-stage-it on">
-            <AdReel items={[s.v]} variant="banner" eyebrow="Publicidade · LPS Kwanza" embedded
-              onEnded={n > 1 ? next : undefined} onProgress={setProg}
-              onFailed={() => setBad((b) => ({ ...b, [s.v.id]: true }))} />
-          </div>
-        ) : null)}
-        {after?.kind === 'video' && after.key !== cur.key && prog > 0.5 && !saveData() ? <video className="kv-stage-pre" src={after.v.video} preload="auto" muted playsInline aria-hidden="true" tabIndex={-1} /> : null}
-      </div>
+      onFocus={() => setHold(true)} onBlur={() => setHold(false)}>
       {n > 1 ? (
         <>
-          <div className="kv-stage-bars" role="group" aria-label="Anúncios">
-            {slides.map((s, k) => (
-              <button key={s.key} type="button" aria-current={k === idx ? 'true' : undefined} className={s.kind === 'video' ? 'is-video' : undefined}
-                aria-label={`Anúncio ${k + 1} de ${n}${s.kind === 'video' ? ' (vídeo)' : ''}`} onClick={() => go(k)}>
-                <b style={{ transform: `scaleX(${k < idx ? 1 : k === idx ? prog : 0})` }} />
-              </button>
-            ))}
-          </div>
-          <button type="button" className="kv-arrow l" onClick={() => go(idx - 1)} aria-label="Anterior"><I d={P.back} size={20} /></button>
-          <button type="button" className="kv-arrow r" onClick={() => go(idx + 1)} aria-label="Seguinte"><I d={P.next} size={20} /></button>
+          <button type="button" className="kv-arrow l" onClick={() => go((pending.current ?? idx) - 1)} aria-label="Anúncio anterior"><I d={P.back} size={20} /></button>
+          <button type="button" className="kv-arrow r" onClick={() => go((pending.current ?? idx) + 1)} aria-label="Anúncio seguinte"><I d={P.next} size={20} /></button>
         </>
       ) : null}
+      <div ref={track} className="kv-stage-view" tabIndex={0} role="group" aria-label="Anúncios">
+        {slides.map((s, k) => (
+          <div key={s.key} className={`kv-stage-it${k === idx ? ' on' : ''}`} role="group" aria-roledescription="anúncio" aria-label={`${k + 1} de ${n}`}>
+            {s.kind === 'poster' ? (
+              <>
+                {s.p.image ? <img className="kv-promo-blur" src={s.p.image} alt="" aria-hidden="true" loading="lazy" /> : null}
+                <PosterCard p={s.p} tabIndex={k === idx ? 0 : -1} />
+              </>
+            ) : k === idx ? (
+              <AdReel items={[s.v]} variant="banner" eyebrow="Publicidade · LPS Kwanza" embedded
+                onEnded={n > 1 ? next : undefined} onProgress={setProg}
+                onFailed={() => setBad((b) => ({ ...b, [s.v.id]: true }))} />
+            ) : <div className="kv-stage-ph" aria-hidden="true" />}
+          </div>
+        ))}
+      </div>
+      {after?.kind === 'video' && after.key !== cur.key && prog > 0.5 && !saveData() ? <video className="kv-stage-pre" src={after.v.video} preload="auto" muted playsInline aria-hidden="true" tabIndex={-1} /> : null}
+      {n > 1 ? (
+        <div className="kv-stage-bars" role="group" aria-label="Escolher anúncio">
+          {slides.map((s, k) => (
+            <button key={s.key} type="button" aria-current={k === idx ? 'true' : undefined} className={s.kind === 'video' ? 'is-video' : undefined}
+              aria-label={`Anúncio ${k + 1} de ${n}${s.kind === 'video' ? ' (vídeo)' : ''}`} onClick={() => go(k)}>
+              <b style={{ transform: `scaleX(${k < idx ? 1 : k === idx ? prog : 0})` }} />
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <p className="kv-sr" role="status" aria-live="polite">{`Anúncio ${idx + 1} de ${n}`}</p>
     </section>
   );
 }
