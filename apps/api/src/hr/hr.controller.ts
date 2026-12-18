@@ -1,12 +1,15 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
   Get,
+  Logger,
   Param,
   Patch,
   Post,
   Query,
+  NotFoundException,
 } from '@nestjs/common';
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import type { JwtPayload } from '@nexus/types';
@@ -24,6 +27,7 @@ import { PayrollService } from './payroll.service';
 @Controller('hr')
 @Roles(Role.STORE_MANAGER)
 export class HrController {
+  private readonly log = new Logger(HrController.name);
   constructor(
     private readonly employees: HrRepository,
     private readonly payroll: PayrollService,
@@ -35,8 +39,11 @@ export class HrController {
   @Get('employees')
   @ApiOperation({ summary: 'Lista trabalhadores' })
   @ApiQuery({ name: 'all', required: false, description: 'Incluir inactivos/cessados' })
-  listEmployees(@Query('all') all?: string) {
-    return this.employees.list(this.ctx.requireTenantSchema(), all === 'true');
+  async listEmployees(@Query('all') all?: string) {
+    const schema = this.ctx.requireTenantSchema();
+    // Contas sem ficha (criadas na Equipa, na Caixa ou no registo) passam a aparecer.
+    await this.employees.syncAccounts(schema).catch((e) => this.log.warn(`fichas em falta: ${(e as Error).message}`));
+    return this.employees.list(schema, all === 'true');
   }
 
   @Get('employees/:id')
@@ -78,8 +85,10 @@ export class HrController {
   @Post('employees/:id/terminate')
   @Roles(Role.COMPANY_ADMIN)
   @ApiOperation({ summary: 'Cessa o contrato de um trabalhador' })
-  terminateEmployee(@Param('id') id: string, @Body('date') date?: string) {
-    return this.employees.terminate(this.ctx.requireTenantSchema(), id, date);
+  async terminateEmployee(@Param('id') id: string, @CurrentUser() user: JwtPayload, @Body('date') date?: string) {
+    const schema = this.ctx.requireTenantSchema();
+    await this.guardOwnAccess(schema, id, user, 'cessar');
+    return this.employees.terminate(schema, id, date);
   }
 
   @Post('employees/:id/reactivate')
@@ -92,8 +101,18 @@ export class HrController {
   @Delete('employees/:id')
   @Roles(Role.COMPANY_ADMIN)
   @ApiOperation({ summary: 'Elimina um trabalhador (cessa se tiver histórico de folha)' })
-  removeEmployee(@Param('id') id: string) {
-    return this.employees.remove(this.ctx.requireTenantSchema(), id);
+  async removeEmployee(@Param('id') id: string, @CurrentUser() user: JwtPayload) {
+    const schema = this.ctx.requireTenantSchema();
+    await this.guardOwnAccess(schema, id, user, 'eliminar');
+    return this.employees.remove(schema, id);
+  }
+
+  /** Ninguém se cessa/elimina a si próprio, nem fica a empresa sem administrador ativo. */
+  private async guardOwnAccess(schema: string, id: string, user: JwtPayload, what: string): Promise<void> {
+    const l = await this.employees.linkedUser(schema, id);
+    if (!l) throw new NotFoundException('Funcionário não encontrado.');
+    if (l.user_id && l.user_id === user.sub) throw new BadRequestException(`Não pode ${what} a sua própria ficha.`);
+    if (l.role === 'COMPANY_ADMIN' && l.admins <= 1) throw new BadRequestException(`Não pode ${what} o único administrador da empresa.`);
   }
 
   // ── Processamento salarial ─────────────────────────────────

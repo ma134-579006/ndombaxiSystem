@@ -83,10 +83,13 @@ export class PayrollService {
       >(
         Prisma.sql`SELECT id, employee_number, full_name, base_salary,
                           taxable_allowances, exempt_allowances, bonus, absence_discount_pct
-                   FROM employees WHERE status = 'ACTIVE' ORDER BY full_name`,
+                   FROM employees WHERE status = 'ACTIVE'
+                     -- Fichas sem salário (ex.: contas ligadas automaticamente) não entram na folha.
+                     AND (base_salary + taxable_allowances + exempt_allowances + bonus) > 0
+                   ORDER BY full_name`,
       );
       if (employees.length === 0) {
-        throw new BadRequestException('Sem trabalhadores activos para processar.');
+        throw new BadRequestException('Sem trabalhadores activos com salário para processar.');
       }
 
       // Consumo próprio por descontar (status PENDING) por funcionário → entra

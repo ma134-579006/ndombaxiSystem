@@ -356,8 +356,8 @@ export class AgentToolsService {
 
   private async funcionarios(schema: string): Promise<ToolOutcome> {
     const rows = await this.q<{ full_name: string; role_title: string; phone: string; base_salary: number }>(schema, Prisma.sql`
-      SELECT full_name, COALESCE(role_title,'') AS role_title, COALESCE(phone,'') AS phone, COALESCE(base_salary,0)::float AS base_salary
-      FROM employees WHERE COALESCE(is_active, TRUE) = TRUE ORDER BY full_name LIMIT 50`).catch(() => []);
+      SELECT e.full_name, COALESCE(e.position,'') AS role_title, COALESCE(u.phone,'') AS phone, COALESCE(e.base_salary,0)::float AS base_salary
+      FROM employees e LEFT JOIN users u ON u.id = e.user_id WHERE e.status = 'ACTIVE' ORDER BY e.full_name LIMIT 200`).catch(() => []);
     return { result: rows.length ? 'Funcionários: ' + rows.map((r) => `${r.full_name}${r.role_title ? ` (${r.role_title})` : ''}${r.phone ? ` tel ${r.phone}` : ''}${r.base_salary ? ` salário ${fmtKz(r.base_salary)}` : ''}`).join(' · ') : 'Sem funcionários registados.' };
   }
 
@@ -562,7 +562,8 @@ export class AgentToolsService {
     let quem = para;
     if (numero.length < 9) {
       const emp = await this.q<{ full_name: string; phone: string }>(schema, Prisma.sql`
-        SELECT full_name, phone FROM employees WHERE phone IS NOT NULL AND full_name ILIKE ${'%' + para + '%'} LIMIT 1`).catch(() => []);
+        SELECT e.full_name, u.phone FROM employees e JOIN users u ON u.id = e.user_id
+        WHERE u.phone IS NOT NULL AND e.status = 'ACTIVE' AND e.full_name ILIKE ${'%' + para + '%'} LIMIT 1`).catch(() => []);
       const cli = emp.length ? [] : await this.q<{ name: string; phone: string }>(schema, Prisma.sql`
         SELECT name, phone FROM customers WHERE phone IS NOT NULL AND name ILIKE ${'%' + para + '%'} LIMIT 1`).catch(() => []);
       if (emp.length) { numero = emp[0].phone.replace(/[^\d+]/g, ''); quem = emp[0].full_name; }
