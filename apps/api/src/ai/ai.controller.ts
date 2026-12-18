@@ -4,6 +4,10 @@ import type { Response } from 'express';
 import type { JwtPayload } from '@nexus/types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { AgentService } from './agent.service';
+import { AgentEvalService } from './agent-eval.service';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { plainText } from '../common/plain-text';
+import { Role } from '../rbac/roles.enum';
 import { AssistantService } from './assistant.service';
 import { AiMemoryService } from './ai-memory.service';
 import { ChatDto, ImageDto, SttDto, TtsDto } from './dto/chat.dto';
@@ -22,7 +26,31 @@ export class AiController {
     private readonly assistant: AssistantService,
     private readonly agent: AgentService,
     private readonly memory: AiMemoryService,
+    private readonly evals: AgentEvalService,
   ) {}
+
+  /**
+   * EXAME DA IA (simulação: nada é gravado nem enviado): cenários reais com o modelo
+   * configurado, por papel (administrador, supervisor, caixa). Stream SSE com cada resultado
+   * e a nota final de 0 a 10.
+   */
+  @Post('agent/eval')
+  @Roles(Role.COMPANY_ADMIN)
+  @ApiOperation({ summary: 'Exame do agente IA (simulação, nota 0–10)' })
+  async agentEval(@CurrentUser() user: JwtPayload, @Res() res: Response) {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.flushHeaders?.();
+    const send = (e: unknown) => res.write(`data: ${JSON.stringify(e)}\n\n`);
+    try {
+      const out = await this.evals.run(user, (r) => send({ type: 'case', ...r }));
+      send({ type: 'score', score: out.score, passed: out.passed, total: out.total });
+    } catch (e) {
+      send({ type: 'error', text: e instanceof Error ? e.message : 'Falha no exame.' });
+    } finally {
+      res.end();
+    }
+  }
 
   /**
    * AGENTE com ferramentas reais — stream de eventos (SSE) em tempo real:
@@ -79,8 +107,21 @@ export class AiController {
 
   @Post('voice/turn')
   @ApiOperation({ summary: 'Turno de voz completo (áudio→resposta falada)' })
-  voiceTurn(@Body() dto: SttDto, @CurrentUser() user: JwtPayload) {
-    return this.assistant.voiceTurn(dto.audioBase64, dto.mimeType, { userRole: user?.role }, { schema: user?.tenantSchema, userId: user?.sub });
+  async voiceTurn(@Body() dto: SttDto, @CurrentUser() user: JwtPayload) {
+    // Fora de uma empresa (Super Admin): conversa simples.
+    if (!user?.tenantSchema) return this.assistant.voiceTurn(dto.audioBase64, dto.mimeType, { userRole: user?.role }, { schema: user?.tenantSchema, userId: user?.sub });
+    // Na empresa: a voz usa o AGENTE (consulta dados e executa ações com as mesmas permissões e confirmações).
+    const { text: userText } = await this.assistant.transcribe(dto.audioBase64, dto.mimeType);
+    let reply = '';
+    let navTo: string | undefined;
+    await this.agent.run(user, [{ role: 'user', content: userText }], (e) => {
+      if (e.type === 'text' && e.text) reply += e.text;
+      if (e.type === 'attachment' && e.navTo) navTo = e.navTo;
+      if (e.type === 'error' && e.text) reply = e.text;
+    }, { voice: true });
+    const spoken = plainText(reply) || 'Desculpe, não consegui responder agora.';
+    const audio = await this.assistant.speak(spoken);
+    return { userText, reply, audioBase64: audio.audioBase64, mimeType: audio.mimeType, navTo };
   }
 
   @Get('history')

@@ -37,6 +37,24 @@ export interface AgentEvent {
 
 const MAX_ROUNDS = 8;
 
+/**
+ * SUBAGENTES especialistas: o agente principal delega uma pergunta a um especialista, que
+ * investiga com as SUAS ferramentas (sempre filtradas pelo papel do utilizador) e devolve
+ * as conclusões. Assim análises longas não enchem a conversa principal.
+ */
+export const SPECIALISTS: Record<string, { label: string; tools: string[]; focus: string }> = {
+  vendas_financas: { label: 'Vendas e finanças', tools: ['resumo_vendas', 'top_produtos', 'lucro_resumo', 'gastos_resumo', 'mapa_iva', 'contas_receber'], focus: 'analista financeiro: vendas, margens, lucro, gastos, IVA e dívidas de clientes; compara períodos e aponta tendências.' },
+  stock_produtos: { label: 'Stock e produtos', tools: ['procurar_produto', 'stock_critico', 'top_produtos', 'promocoes_ativas'], focus: 'gestor de stock: ruturas, stock mínimo, validade, rotação e preços.' },
+  pessoas: { label: 'Equipa e caixa', tools: ['listar_funcionarios', 'desempenho_funcionarios', 'turnos_caixa'], focus: 'gestor de equipa: desempenho por operador, turnos e diferenças de caixa.' },
+  loja_online: { label: 'Loja online e clientes', tools: ['encomendas_online', 'listar_clientes', 'promocoes_ativas', 'contas_receber'], focus: 'gestor de e-commerce: encomendas pendentes, clientes e promoções.' },
+  auditoria: { label: 'Auditoria e fraude', tools: ['detetar_anomalias', 'desempenho_funcionarios', 'turnos_caixa', 'resumo_vendas'], focus: 'auditor: cancelamentos suspeitos, vendas fora de horas, diferenças de caixa e stock negativo. Indícios, nunca acusações.' },
+};
+const SPECIALIST_DEF = {
+  name: 'consultar_especialista',
+  description: 'Delega uma análise a um SUBAGENTE especialista (vendas_financas, stock_produtos, pessoas, loja_online, auditoria), que investiga com várias ferramentas e devolve conclusões com números. Usa para perguntas que pedem várias consultas ou análise aprofundada.',
+  parameters: { type: 'object', properties: { area: { type: 'string', enum: Object.keys(SPECIALISTS), description: 'Especialista' }, pergunta: { type: 'string', description: 'O que o especialista deve investigar' } }, required: ['area', 'pergunta'] },
+};
+
 const AGENT_RULES = `
 És o AGENTE do LPS Vendas: conheces o sistema INTEIRO (painel, caixa, loja online, LPS Kwanza, apps) e ages dentro dele —
 consultas dados reais, crias registos, geras ficheiros e ABRES a página certa. Um analista e operador sénior que EXECUTA, não só fala.
@@ -47,15 +65,16 @@ se pedirem algo fora disso, diz com simpatia quem pode fazê-lo (ver o MAPA) —
 REGRAS DE OURO:
 1) Usa SEMPRE as ferramentas para factos (vendas, lucro, stock, funcionários, anomalias) — É PROIBIDO escrever qualquer número, total ou percentagem sem o ter obtido por ferramenta NESTA conversa. Se a pergunta é sobre vendas/lucro/stock/pessoas, a tua PRIMEIRA ação é chamar a ferramenta certa.
 1b) Depois de receberes resultados de ferramentas, responde SEMPRE com texto final claro para o gestor (nunca termines em silêncio).
-2) Podes CRIAR e ALTERAR dados só pelas ferramentas de escrita disponíveis (criar_produto, criar_cliente, criar_despesa, atualizar_preco_produto, ajustar_stock_minimo). Quando o gestor pedir para CADASTRAR/CRIAR/ADICIONAR um produto, CHAMA SEMPRE a ferramenta criar_produto — É PROIBIDO dizer que criaste sem teres chamado a ferramenta. NÃO existe ferramenta de eliminação — se pedirem para apagar algo, explica que por segurança o agente não elimina nada (o gestor pode desativar no painel).
-3) Antes de uma ALTERAÇÃO, se o pedido for ambíguo, confirma o alvo exato; depois executa e reporta o que ficou registado na auditoria.
+2) Podes CRIAR, EDITAR e ELIMINAR dados só pelas ferramentas disponíveis para o papel do utilizador (criar_produto, editar_produto, eliminar_produto, criar_cliente, criar_despesa, atualizar_preco_produto, ajustar_stock_minimo, cessar_funcionario, eliminar_funcionario). Quando pedirem para criar/editar/eliminar, CHAMA SEMPRE a ferramenta — É PROIBIDO dizer que fizeste sem teres chamado a ferramenta e recebido «✅». Se a ferramenta não estiver na tua lista, o utilizador não tem permissão: diz quem pode.
+3) Ações DESTRUTIVAS (eliminar_produto, cessar_funcionario, eliminar_funcionario): chama primeiro com confirmado=false, mostra o resumo devolvido e pergunta «Confirma?». Só depois de o utilizador responder «sim» chamas de novo com confirmado=true. Se o alvo for ambíguo, pergunta qual. Nunca digas que eliminaste antes do «✅» da ferramenta.
 4) Suspeitas de roubo/quebras/erros: usa detetar_anomalias + desempenho_funcionarios + resumo_vendas e apresenta os INDÍCIOS com prudência (nunca acuses — di-lo como "indício a verificar").
 5) Relatórios: oferece criar_planilha ou criar_pdf com os dados reais. Imagens promocionais: criar_imagem. Ensinar fluxos: mostrar_guia. Contactar pessoas: enviar_whatsapp.
 5a) Como criar conta no LPS Kwanza: chama video_tutorial (mostra o vídeo oficial) e resume os passos.
 5b) Produtos/preços/stock: procurar_produto. Encomendas: encomendas_online. Caixa/fechos: turnos_caixa. Promoções: promocoes_ativas. Dívidas: contas_receber.
 5c) Quando ensinares a fazer algo no painel, responde no FORMATO (🧭 título, Caminho com ➜, passos 1️⃣ 2️⃣, ✅ Resultado) E chama abrir_pagina com a página certa — o utilizador recebe um botão para ir lá direto.
 5d) Ignora o estilo de respostas antigas que vejas no histórico: segue SEMPRE este treino.
-6) Responde em português de Angola/Portugal, curto e executivo: começa pela conclusão, depois os números. Usa Markdown simples (negrito, listas).`;
+6) Responde em português de Angola/Portugal, como um colega experiente: natural, simpático e direto. Começa pela conclusão, depois os números. Curto (o essencial), sem repetir o que já disseste, Markdown simples (negrito, listas) só quando ajuda.
+7) Pedidos fora do sistema (conversa geral, conselhos de gestão, contas, textos): responde normalmente, como um assistente inteligente.`;
 
 @Injectable()
 export class AgentService {
@@ -75,6 +94,7 @@ export class AgentService {
     user: JwtPayload,
     history: { role: 'user' | 'assistant'; content: string }[],
     emit: (e: AgentEvent) => void,
+    opts?: { dryRun?: boolean; noMemory?: boolean; voice?: boolean },
   ): Promise<void> {
     const schema = user.tenantSchema;
     if (!schema) throw new BadRequestException('O agente só está disponível dentro de uma empresa.');
@@ -118,17 +138,19 @@ export class AgentService {
 
     const persona = await this.cfg.getAssistantConfig();
     // Conhecimento do sistema (menus reais, filtrados pelo papel) + estilo das respostas (caminho com setas, passos).
-    const system = `${persona.persona ? persona.persona + '\n' : ''}${AGENT_RULES}\nEMPRESA: ${user.tenantSchema} · UTILIZADOR: ${user.name ?? user.email} (${user.role}). Data de hoje: ${new Date().toLocaleDateString('pt-PT')}.\n\n${knowledgeFor(user.role)}`;
+    const system = `${persona.persona ? persona.persona + '\n' : ''}${AGENT_RULES}\nEMPRESA: ${user.tenantSchema} · UTILIZADOR: ${user.name ?? user.email} (${user.role}). Data de hoje: ${new Date().toLocaleDateString('pt-PT')}.\n\n${knowledgeFor(user.role)}${opts?.voice ? '\n\nCANAL DE VOZ: a resposta vai ser FALADA — 1 a 3 frases curtas, sem Markdown, sem listas nem emojis, como numa conversa ao telefone.' : ''}`;
 
     // MEMÓRIA POR UTILIZADOR: guarda a nova pergunta e constrói o contexto a
     // partir do histórico GUARDADO (cortado ao orçamento de token), em vez de
     // depender da conversa toda enviada pelo frontend.
     const newUserMsg = [...history].reverse().find((h) => h.role === 'user')?.content ?? '';
-    if (newUserMsg) await this.memory.append(schema, user.sub, 'user', newUserMsg);
-    const ctxMsgs = await this.memory.context(schema, user.sub, 12000);
+    if (newUserMsg && !opts?.noMemory) await this.memory.append(schema, user.sub, 'user', newUserMsg);
+    const ctxMsgs = opts?.noMemory ? [] : await this.memory.context(schema, user.sub, 12000);
     const messages: AgentMessage[] = (ctxMsgs.length ? ctxMsgs : history.slice(-16)).map((h) => ({ role: h.role, content: h.content.slice(0, 4000) }));
-    const defs = this.tools.defsFor(user.role);
-    const actor = { id: user.sub, email: user.email, storeId: user.storeId ?? null, role: user.role };
+    const baseDefs = this.tools.defsFor(user.role);
+    const defs = baseDefs.some((d) => Object.values(SPECIALISTS).some((sp) => sp.tools.includes(d.name))) ? [...baseDefs, SPECIALIST_DEF] : baseDefs;
+    // A última mensagem do utilizador vai para o portão das ações destrutivas (confirmação verificada no servidor).
+    const actor = { id: user.sub, email: user.email, storeId: user.storeId ?? null, role: user.role, lastUserText: newUserMsg, dryRun: opts?.dryRun === true };
 
     for (let round = 0; round < MAX_ROUNDS; round++) {
       const r = await callTools(messages, defs);
@@ -142,7 +164,7 @@ export class AgentService {
           const r2 = await callTools(messages, []);
           text = (r2.text ?? '').trim() || 'Concluí a análise — os resultados estão no painel de atividade.';
         }
-        if (text) await this.memory.append(schema, user.sub, 'assistant', text);
+        if (text && !opts?.noMemory) await this.memory.append(schema, user.sub, 'assistant', text);
         emit({ type: 'text', text });
         emit({ type: 'done' });
         return;
@@ -156,7 +178,9 @@ export class AgentService {
         emit({ type: 'step_start', tool: call.name, args });
         let out: ToolOutcome;
         try {
-          out = await this.tools.execute(schema, actor, call.name, args);
+          out = call.name === 'consultar_especialista'
+            ? await this.specialist(String(args.area ?? ''), String(args.pergunta ?? ''), user, actor, callTools, emit)
+            : await this.tools.execute(schema, actor, call.name, args);
         } catch (e) {
           out = { result: `Erro na ferramenta: ${(e as Error).message?.slice(0, 200)}` };
         }
@@ -168,8 +192,42 @@ export class AgentService {
       }
     }
     const limitMsg = 'Cheguei ao limite de passos desta análise — pede-me para continuar que retomo daqui.';
-    await this.memory.append(schema, user.sub, 'assistant', limitMsg);
+    if (!opts?.noMemory) await this.memory.append(schema, user.sub, 'assistant', limitMsg);
     emit({ type: 'text', text: limitMsg });
     emit({ type: 'done' });
+  }
+
+  /** Corre um subagente especialista (até 4 rondas) só com as ferramentas da sua área e do papel do utilizador. */
+  private async specialist(
+    area: string, pergunta: string, user: JwtPayload,
+    actor: Parameters<AgentToolsService['execute']>[1],
+    callTools: (msgs: AgentMessage[], defs: ReturnType<AgentToolsService['defsFor']>) => Promise<AgentReply>,
+    emit: (e: AgentEvent) => void,
+  ): Promise<ToolOutcome> {
+    const sp = SPECIALISTS[area];
+    if (!sp) return { result: `Especialista desconhecido: ${area}.` };
+    const defs = this.tools.defsFor(user.role).filter((d) => sp.tools.includes(d.name));
+    if (!defs.length) return { result: `O utilizador não tem permissão para a área «${sp.label}». Explica quem pode.` };
+    const msgs: AgentMessage[] = [
+      { role: 'user', content: `És o subagente «${sp.label}» do LPS Vendas, ${sp.focus} Investiga com as ferramentas (nunca inventes números) e devolve conclusões curtas com os números obtidos.\n\nPergunta: ${pergunta.slice(0, 1500)}` },
+    ];
+    for (let round = 0; round < 4; round++) {
+      const r = await callTools(msgs, defs);
+      if (!r.toolCalls.length) return { result: `[${sp.label}] ${(r.text ?? '').trim() || 'Sem conclusões.'}`.slice(0, 6000) };
+      msgs.push({ role: 'assistant', content: r.text ?? '', toolCalls: r.toolCalls });
+      for (const call of r.toolCalls) {
+        let a: Record<string, unknown> = {};
+        try { a = JSON.parse(call.argsJson || '{}'); } catch { /* {} */ }
+        emit({ type: 'step_start', tool: `${area}:${call.name}`, args: a });
+        const out = defs.some((d) => d.name === call.name)
+          ? await this.tools.execute(user.tenantSchema!, actor, call.name, a).catch((e) => ({ result: `Erro: ${(e as Error).message}` }))
+          : { result: 'Ferramenta fora da área deste especialista.' };
+        emit({ type: 'step_done', tool: `${area}:${call.name}`, summary: out.result.slice(0, 300) });
+        msgs.push({ role: 'tool', toolCallId: call.id, name: call.name, content: out.result.slice(0, 5000) });
+      }
+    }
+    msgs.push({ role: 'user', content: 'Resume agora as conclusões com os números obtidos.' });
+    const fin = await callTools(msgs, []);
+    return { result: `[${sp.label}] ${(fin.text ?? '').trim()}`.slice(0, 6000) };
   }
 }
