@@ -88,6 +88,7 @@ describe('spokenText (o que a voz lê)', () => {
       expect(conversational('Pode pagar em dinheiro e/ou cartão.', 280, now)).toBe('Pode pagar em dinheiro ou cartão.');
       expect(conversational('Data 45/12/2026.', 280, now)).toBe('Data 45/12/2026.');
       expect(conversational('Séries FT/FR e NC/ND.', 280, now)).toBe('Séries FT/FR e NC/ND.');
+      expect(conversational('Cliente Silva/Santos.', 280, now)).toBe('Cliente Silva/Santos.');
     });
     it('Excel/PDF → Excel ou PDF; 15% → 15 por cento', () => {
       expect(conversational('Exporto em Excel/PDF com 15% de desconto.', 280, now)).toBe('Exporto em Excel ou PDF com 15 por cento de desconto.');
