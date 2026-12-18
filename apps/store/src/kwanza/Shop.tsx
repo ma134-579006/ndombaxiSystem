@@ -363,6 +363,9 @@ function OrderCard({ o, onChange }: { o: KOrder; onChange(): void }) {
   );
 }
 
+/** Texto do assistente sem marcas de Markdown (**negrito**, `código`). */
+const plain = (t: string) => t.replace(/\*\*(.+?)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1').replace(/(^|\s)\*(\S[^*]*\S)\*/g, '$1$2');
+
 /**
  * Conversa com a loja sobre a encomenda: a equipa responde no painel ou no próprio WhatsApp
  * (e o comprador também recebe as respostas no WhatsApp). Mensagem nova da loja → abre sozinha.
@@ -417,7 +420,7 @@ function OrderChat({ o }: { o: KOrder }) {
           <div className="ch-win-b kw-ochat-b" ref={body}>
             {msgs.map((m) => (
               <div key={m.id} className={`ch-msg ${m.sender_type === 'CUSTOMER' ? 'me' : ''}`}>
-                <span>{m.body}</span><small>{m.sender_type === 'CUSTOMER' ? '' : `${m.sender_name} · `}{formatDateTime(m.created_at)}</small>
+                <span>{plain(m.body)}</span><small>{m.sender_type === 'CUSTOMER' ? '' : `${m.sender_name} · `}{formatDateTime(m.created_at)}</small>
               </div>
             ))}
           </div>
