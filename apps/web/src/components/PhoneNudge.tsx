@@ -5,17 +5,20 @@ import { aoPhone } from '../phone';
 /** Pedido para o perfil pôr o cursor no telemóvel (lido e apagado pelo cartão «Telemóvel e avisos»). */
 export const FOCUS_PHONE_KEY = 'lps.focusPhone';
 
-type Info = { phone: string | null; email: string | null; codeChannels: { email: boolean; whatsapp: boolean } };
+type Info = { phone: string | null; email: string | null; codeChannels: { email: boolean; whatsapp: boolean }; required: boolean };
 type Chan = 'whatsapp' | 'email';
 /**
  * Só quando NENHUM canal conseguiu enviar o código: deixa passar nesta sessão (volta na próxima).
  * É só a interface: no servidor o número continua «não confirmado» (phone_verified_at NULL).
  */
 const SKIP_KEY = 'lps.phoneCodeSkip';
+/** «Mais tarde»: só enquanto a Meta não aprovar o modelo do WhatsApp (depois é obrigatório). */
+const LATER_KEY = 'lps.phoneLater';
 
 /**
  * TELEMÓVEL OBRIGATÓRIO E CONFIRMADO: enquanto a conta não tiver um número confirmado por código
- * (WhatsApp ou e-mail), este diálogo fica por cima de tudo e não se fecha (sem «Mais tarde»).
+ * (WhatsApp ou e-mail), este diálogo fica por cima de tudo e não se fecha. «Mais tarde» só existe
+ * enquanto a Meta não aprovar o modelo do WhatsApp (o código não chegaria a números novos).
  * Só sai confirmando o número ou terminando a sessão. Se o servidor não tiver nenhum canal para
  * enviar o código, pede só o número (como antes), para ninguém ficar trancado de fora.
  */
@@ -39,7 +42,8 @@ export function PhoneNudge({ enabled = true, onLogout }: { enabled?: boolean; on
     api.preferences.notify().then((r) => {
       const anyChan = r.codeChannels?.whatsapp || r.codeChannels?.email;
       const need = r.supported && (!aoPhone(r.phone ?? '') || (!r.phoneVerified && !!anyChan));
-      try { if (sessionStorage.getItem(SKIP_KEY) === '1') { setInfo(null); return; } } catch { /* */ }
+      const required = r.phoneRequired !== false;
+      try { if (sessionStorage.getItem(SKIP_KEY) === '1' || (!required && sessionStorage.getItem(LATER_KEY) === '1')) { setInfo(null); return; } } catch { /* */ }
       if (!need) { shown.current = false; setInfo(null); return; }
       if (!shown.current) {
         shown.current = true;
@@ -47,7 +51,7 @@ export function PhoneNudge({ enabled = true, onLogout }: { enabled?: boolean; on
         setChan(r.codeChannels?.whatsapp ? 'whatsapp' : 'email');
         setStep('phone');
       }
-      setInfo({ phone: r.phone, email: r.email, codeChannels: r.codeChannels ?? { email: false, whatsapp: false } });
+      setInfo({ phone: r.phone, email: r.email, codeChannels: r.codeChannels ?? { email: false, whatsapp: false }, required });
     }).catch(() => undefined);
   }, [enabled]);
   useEffect(() => {
@@ -128,6 +132,7 @@ export function PhoneNudge({ enabled = true, onLogout }: { enabled?: boolean; on
     } catch (e) { msg(e, 'Não foi possível guardar.'); }
     finally { setBusy(false); }
   };
+  const later = () => { try { sessionStorage.setItem(LATER_KEY, '1'); } catch { /* */ } shown.current = false; setInfo(null); };
   const other: Chan = chan === 'whatsapp' ? 'email' : 'whatsapp';
   const otherOk = !!info?.codeChannels[other];
 
@@ -166,6 +171,7 @@ export function PhoneNudge({ enabled = true, onLogout }: { enabled?: boolean; on
           )}
           <div className="phone-req-actions">
             <button type="button" className="phone-req-later" onClick={onLogout}>Terminar sessão</button>
+            {info && !info.required ? <button type="button" className="phone-req-later" onClick={later}>Mais tarde</button> : null}
             {allFailed && !noCode
               ? <button type="button" className="phone-req-save" disabled={busy} onClick={() => void saveNoCode()}>{busy ? 'A guardar…' : 'Guardar sem código'}</button>
               : <button type="submit" className="phone-req-save" disabled={busy}>{busy ? 'A enviar…' : noCode ? 'Guardar' : 'Enviar código'}</button>}
@@ -185,6 +191,7 @@ export function PhoneNudge({ enabled = true, onLogout }: { enabled?: boolean; on
           </div>
           <div className="phone-req-actions">
             <button type="button" className="phone-req-later" onClick={onLogout}>Terminar sessão</button>
+            {info && !info.required ? <button type="button" className="phone-req-later" onClick={later}>Mais tarde</button> : null}
             <button type="submit" className="phone-req-save" disabled={busy || code.length !== 6}>{busy ? 'A confirmar…' : 'Confirmar'}</button>
           </div>
         </form>

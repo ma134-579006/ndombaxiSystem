@@ -142,4 +142,4 @@
 .phone-req-links button { border: 0; background: none; padding: 4px 0; color: var(--nx-brand-600, #1a24c4); font-weight: 600; font-size: 13px; cursor: pointer; }
 .phone-req-links button:disabled { color: #94a3b8; cursor: default; }
 .phone-req-actions { flex-wrap: wrap; }
-.phone-req-actions .phone-req-later { margin-right: auto; }
+.phone-req-actions .phone-req-later:first-child { margin-right: auto; }

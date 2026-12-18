@@ -4580,7 +4580,7 @@ dialog.pdfv::backdrop { background: rgb(0 0 0 / .55); overflow: hidden; overscro
 .phone-req-links button { border: 0; background: none; padding: 4px 0; color: var(--nx-brand-600, #1a24c4); font-weight: 600; font-size: 13px; cursor: pointer; }
 .phone-req-links button:disabled { color: #94a3b8; cursor: default; }
 .phone-req-actions { flex-wrap: wrap; }
-.phone-req-actions .phone-req-later { margin-right: auto; }
+.phone-req-actions .phone-req-later:first-child { margin-right: auto; }
 .notify-card.is-missing { border-color: #f3c969; box-shadow: 0 0 0 3px rgba(243, 201, 105, .25); }
 .notify-chans { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .notify-chans .chip.ok { color: var(--nx-success, #067647); border-color: #a6f4c5; background: #ecfdf3; }

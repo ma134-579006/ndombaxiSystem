@@ -221,16 +221,22 @@ export class AuthService {
   }
 
   /** Telemóvel e canais de aviso do próprio utilizador (só utilizadores de empresa). */
-  async getMyNotify(user: JwtPayload): Promise<{ supported: boolean; phone: string | null; phoneVerified: boolean; email: string | null; codeChannels: { email: boolean; whatsapp: boolean }; notifyEmail: boolean; notifyWhatsapp: boolean; channels: { email: boolean; whatsapp: boolean } }> {
+  async getMyNotify(user: JwtPayload): Promise<{ supported: boolean; phone: string | null; phoneVerified: boolean; email: string | null; codeChannels: { email: boolean; whatsapp: boolean }; phoneRequired: boolean; notifyEmail: boolean; notifyWhatsapp: boolean; channels: { email: boolean; whatsapp: boolean } }> {
     const channels = await this.recoveryChannels();
-    if (user.subjectType === 'PLATFORM' || !user.tenantSchema) return { supported: false, phone: null, phoneVerified: true, email: null, codeChannels: { email: false, whatsapp: false }, notifyEmail: false, notifyWhatsapp: false, channels };
+    if (user.subjectType === 'PLATFORM' || !user.tenantSchema) return { supported: false, phone: null, phoneVerified: true, email: null, codeChannels: { email: false, whatsapp: false }, phoneRequired: false, notifyEmail: false, notifyWhatsapp: false, channels };
     const rows = await this.prisma.runInTenant(user.tenantSchema, (tx) => tx.$queryRaw<{ phone: string | null; email: string | null; verified: boolean }[]>(Prisma.sql`
       SELECT phone, email, (phone_verified_at IS NOT NULL AND phone_verified_num = right(regexp_replace(coalesce(phone, ''), '\\D', '', 'g'), 9)) AS verified FROM users WHERE id = ${user.sub}::uuid`));
     const r = rows[0];
     // Avisos OBRIGATÓRIOS pelos dois canais (já não se desligam no perfil).
     // Canais por onde o código de confirmação pode sair (sem nenhum, o painel não bloqueia a pessoa).
-    const codeChannels = { email: channels.email && !!r?.email, whatsapp: channels.whatsapp };
-    return { supported: true, phone: r?.phone ?? null, phoneVerified: !!(r?.phone && r.verified), email: maskEmail(r?.email ?? null), codeChannels, notifyEmail: true, notifyWhatsapp: true, channels };
+    // O código por WhatsApp só chega a números novos com o modelo aprovado pela Meta. Até lá o
+    // telemóvel fica OPCIONAL («Mais tarde»); quando a Meta aprovar passa sozinho a obrigatório.
+    const tpl = channels.whatsapp ? await this.fanout?.whatsappTemplateState().catch(() => null) ?? null : false;
+    const waOk = tpl === true;
+    const codeChannels = { email: channels.email && !!r?.email, whatsapp: waOk };
+    // «Não se sabe» (a Meta não respondeu) não abre o «Mais tarde»: só um «não aprovado» confirmado.
+    const phoneRequired = tpl !== false;
+    return { supported: true, phone: r?.phone ?? null, phoneVerified: !!(r?.phone && r.verified), email: maskEmail(r?.email ?? null), codeChannels, phoneRequired, notifyEmail: true, notifyWhatsapp: true, channels };
   }
 
   /**
@@ -251,6 +257,9 @@ export class AuthService {
       FROM users WHERE id = ${user.sub}::uuid`)))[0];
     if (!cur) throw new BadRequestException('Conta não encontrada.');
     if (cur.blocked) throw new BadRequestException('Demasiadas tentativas erradas. Peça um novo código daqui a 30 minutos.');
+    if (channel === 'whatsapp' && !(await this.fanout?.whatsappTemplateApproved().catch(() => false))) {
+      throw new BadRequestException('O código por WhatsApp ainda não está disponível. Escolha receber por e-mail.');
+    }
     // Mesma regra do perfil: pôr um número DIFERENTE do guardado pede a senha ou o PIN (uma sessão
     // roubada não chega para ligar o telemóvel de outra pessoa). Confirmar o número já guardado não pede.
     if (aoPhone(cur.phone ?? '') !== t && (cur.has_secret || /\d/.test(cur.phone ?? ''))) {
