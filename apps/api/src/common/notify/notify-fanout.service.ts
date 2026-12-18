@@ -362,8 +362,8 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
     const wa = !this.overLimit(hk, 8) && !this.overLimit(hc, 120);
     if (wa) { this.bump(hk); this.bump(hc); }
     for (const r of rs) {
-      if (exceptPhone && samePhone(r.phone, exceptPhone)) continue; // quem escreveu não recebe a própria mensagem
       this.pushTo({ audience: 'staff', schema, userId: r.id }, kind, link);
+      if (exceptPhone && samePhone(r.phone, exceptPhone)) continue; // sem cópia no WhatsApp para quem escreveu
       // Só as mensagens dos clientes aceitam resposta sem citar; os avisos exigem citação.
       if (wa && r.phone && r.notify_whatsapp) await this.converse(r.phone, empresa, text, link, { ...reply, schema, userId: r.id, uncited: kind === 'message' }).catch(() => false);
     }
@@ -854,9 +854,7 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
     return name;
   }
 
-  private async deliver(schema: string, all: Recipient[], m: FanoutMessage): Promise<void> {
-    // Quem escreveu a mensagem não a recebe de volta (mesmo número noutra conta).
-    const rs = m.exceptPhone ? all.filter((r) => !samePhone(r.phone, m.exceptPhone)) : all;
+  private async deliver(schema: string, rs: Recipient[], m: FanoutMessage): Promise<void> {
     if (!rs.length) return;
     const empresa = await this.company(schema);
     const q = [m.section ? `s=${encodeURIComponent(m.section)}` : '', m.ref ? `ref=${encodeURIComponent(m.ref)}` : ''].filter(Boolean).join('&');
@@ -868,6 +866,9 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
     const image = await this.companyLogo(schema).catch(() => LPS_LOGO);
     for (const r of rs) {
       this.pushTo({ audience: 'staff', schema, userId: r.id }, m.push ?? 'notification', link);
+      // Quem escreveu (o mesmo número noutra conta) não recebe a cópia no WhatsApp/e-mail; a
+      // notificação dentro da aplicação continua (o número escrito por terceiros não silencia ninguém).
+      if (m.exceptPhone && samePhone(r.phone, m.exceptPhone)) continue;
       await this.deliverOne(r, empresa, m, link, 'Abrir no painel', { waToken, phoneId, t, image }, schema);
     }
   }
@@ -877,8 +878,8 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
    * direto (`link` absoluto), mesmo sem a pessoa estar ligada. Respeita os mesmos limites.
    */
   async toContact(c: { id: string; name: string; email: string | null; phone: string | null }, empresa: string, m: FanoutMessage & { link: string; cta?: string }): Promise<void> {
-    if (m.exceptPhone && samePhone(c.phone, m.exceptPhone)) return;
     this.pushTo({ audience: 'associate', userId: c.id }, m.push ?? 'notification', m.link);
+    if (m.exceptPhone && samePhone(c.phone, m.exceptPhone)) return;
     const wa = await this.integrations.getActive('WHATSAPP').catch(() => null);
     await this.deliverOne({ ...c, notify_email: true, notify_whatsapp: true }, empresa, m, m.link, m.cta ?? 'Abrir', {
       waToken: wa?.secret ?? null, phoneId: String(wa?.settings?.phoneNumberId ?? '').trim(),
