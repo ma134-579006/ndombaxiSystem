@@ -91,7 +91,7 @@ export class KwanzaService implements OnModuleInit {
       const rows = await this.prisma.$queryRaw<AssociateRow[]>(Prisma.sql`
         SELECT id, name, phone, email, code, "photoUrl", "taxId", "taxIdVerified", province, municipality, address, bio, status, "createdAt" FROM ${T('kwanza_associates')} WHERE id = ${aid}::uuid`);
       if (!rows[0] || rows[0].status !== 'ACTIVE' || !code) return;
-      await this.associateSend(rows[0], code, text);
+      await this.associateSend(rows[0], code, text, true);
     });
     if (process.env.NODE_ENV === 'test') return;
     const t = setInterval(() => { void this.syncAll().catch((e) => this.log.warn(`sync: ${(e as Error).message}`)); }, 10 * 60_000);
@@ -1345,21 +1345,24 @@ export class KwanzaService implements OnModuleInit {
     await this.prisma.$executeRaw(Prisma.sql`UPDATE ${T('kwanza_notifications')} SET "readAt" = now() WHERE "associateId" = ${a.id}::uuid AND kind = 'MESSAGE' AND link = ${`#/mensagens/${c.code}`} AND "readAt" IS NULL`).catch(() => undefined);
     return this.thread(a.id, c.id);
   }
-  async associateSend(a: AssociateRow, companyCode: string, body: string) {
+  /** `viaWhatsapp`: a mensagem veio do WhatsApp do associado (número provado pela Meta) — só então
+   *  o número dele exclui alguém da equipa da cópia (um número escrito à mão não silencia ninguém). */
+  async associateSend(a: AssociateRow, companyCode: string, body: string, viaWhatsapp = false) {
+    const own = viaWhatsapp ? a.phone : null;
     const text = (body ?? '').trim().slice(0, 2000);
     if (!text) throw new BadRequestException('Escreva a mensagem.');
     if (companyCode === KW_PLATFORM_CODE) {
       await this.prisma.$executeRaw(Prisma.sql`INSERT INTO ${T('kwanza_messages')} (id, "associateId", "companyId", sender, "senderName", body, "createdAt") VALUES (gen_random_uuid(), ${a.id}::uuid, ${KW_PLATFORM_ID}::uuid, 'ASSOCIATE', ${a.name}, ${text}, now())`);
       // Super Admin: WhatsApp (pode responder ali) e notificação.
       void this.fanout.converseToAdmins(`Mensagem de ${a.name} (associado ${a.code}) no LPS Kwanza\n\n«${text.slice(0, 1200)}»`,
-        `${PANEL}/?s=kwanza-chats&ref=${encodeURIComponent(a.id)}`, { kind: 'KW_PL', schema: null, target: a.id }, a.phone).catch(() => undefined);
+        `${PANEL}/?s=kwanza-chats&ref=${encodeURIComponent(a.id)}`, { kind: 'KW_PL', schema: null, target: a.id }, own).catch(() => undefined);
       return this.thread(a.id, KW_PLATFORM_ID);
     }
     const c = await this.companyByCode(companyCode);
     if (!(await this.canTalk(a.id, c.id))) throw new ForbiddenException('Só pode escrever a esta empresa depois de estar associado a pelo menos um produto dela.');
     await this.prisma.$executeRaw(Prisma.sql`INSERT INTO ${T('kwanza_messages')} (id, "associateId", "companyId", sender, "senderName", body, "createdAt") VALUES (gen_random_uuid(), ${a.id}::uuid, ${c.id}::uuid, 'ASSOCIATE', ${a.name}, ${text}, now())`);
     await this.adminNotes.push(c.schemaName, { kind: 'KWANZA_MESSAGE', title: `Mensagem de ${a.name}`, body: text.slice(0, 700), section: 'kwanza', ref: `chat:${a.id}`,
-      reply: { kind: 'KW_CO', schema: c.schemaName, target: a.id }, push: 'message', exceptPhone: a.phone });
+      reply: { kind: 'KW_CO', schema: c.schemaName, target: a.id }, push: 'message', exceptPhone: own });
     return this.thread(a.id, c.id);
   }
   private async thread(associateId: string, companyId: string) {

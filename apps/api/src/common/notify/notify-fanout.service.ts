@@ -866,10 +866,10 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
     const image = await this.companyLogo(schema).catch(() => LPS_LOGO);
     for (const r of rs) {
       this.pushTo({ audience: 'staff', schema, userId: r.id }, m.push ?? 'notification', link);
-      // Quem escreveu (o mesmo número noutra conta) não recebe a cópia no WhatsApp/e-mail; a
-      // notificação dentro da aplicação continua (o número escrito por terceiros não silencia ninguém).
-      if (m.exceptPhone && samePhone(r.phone, m.exceptPhone)) continue;
-      await this.deliverOne(r, empresa, m, link, 'Abrir no painel', { waToken, phoneId, t, image }, schema);
+      // Quem escreveu (o mesmo número noutra conta) não recebe a cópia no WhatsApp; o e-mail e a
+      // notificação dentro da aplicação continuam.
+      const echo = !!m.exceptPhone && samePhone(r.phone, m.exceptPhone);
+      await this.deliverOne(r, empresa, m, link, 'Abrir no painel', { waToken, phoneId, t, image }, schema, echo);
     }
   }
 
@@ -887,7 +887,7 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
     }).catch((e) => this.log.warn(`notificação: ${(e as Error).message}`));
   }
 
-  private async deliverOne(r: Recipient, empresa: string, m: FanoutMessage, link: string, cta: string, w: { waToken: string | null; phoneId: string; t: WaTpl; image?: string }, schema: string | null = null): Promise<void> {
+  private async deliverOne(r: Recipient, empresa: string, m: FanoutMessage, link: string, cta: string, w: { waToken: string | null; phoneId: string; t: WaTpl; image?: string }, schema: string | null = null, noWa = false): Promise<void> {
     const { waToken, phoneId, t, image } = w;
     const body = (m.body ?? '').trim();
     {
@@ -902,7 +902,7 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
       }
       const to = waNumber(r.phone);
       const wk = `${r.id}|wa|${m.dedupeKey ?? `${m.title}|${body}`}`;
-      if (r.notify_whatsapp && to && waToken && phoneId && this.allow(wk)) {
+      if (!noWa && r.notify_whatsapp && to && waToken && phoneId && this.allow(wk)) {
         // WhatsApp (Meta): só o título e o link — os detalhes (clientes, valores) ficam no painel.
         // Com detalhes ricos (encomendas), segue também o resumo dos produtos e o total.
         // Conversa que se pode responder: leva o texto e a indicação para responder ali mesmo.
