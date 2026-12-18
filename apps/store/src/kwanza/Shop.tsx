@@ -318,8 +318,10 @@ export function Orders({ go }: { go(r: { n: 'home' } | { n: 'cart' }): void }) {
       sent.current = { f: f0, at: Date.now() };
       for (const o of listRef.current ?? []) if (['PENDING', 'PAID', 'SHIPPED'].includes(o.status)) void kw.orderLocation(o.token, { lat: f0.lat, lng: f0.lng, accuracy: f0.accuracy }).catch(() => undefined);
     }
-    const push = (f: GeoFix) => {
-      sent.current = { f, at: Date.now() };
+    let beatAt = Date.now(); // último envio (inclui o sinal de vida); `sent.at` é a última leitura NOVA
+    const push = (f: GeoFix, beat = false) => {
+      if (!beat) sent.current = { f, at: Date.now() };
+      beatAt = Date.now();
       for (const o of listRef.current ?? []) if (['PENDING', 'PAID', 'SHIPPED'].includes(o.status)) void kw.orderLocation(o.token, { lat: f.lat, lng: f.lng, accuracy: f.accuracy }).catch(() => undefined);
     };
     const stop = watchHighAccuracy((f) => {
@@ -331,7 +333,7 @@ export function Orders({ go }: { go(r: { n: 'home' } | { n: 'cart' }): void }) {
     // Parado: repete o melhor ponto a cada minuto (a loja vê «atualizado agora»).
     const beat = window.setInterval(() => {
       const prev = sent.current;
-      if (prev && !document.hidden && Date.now() - prev.at >= 60_000) push(prev.f);
+      if (prev && !document.hidden && Date.now() - beatAt >= 60_000) push(prev.f, true);
     }, 15_000);
     return () => { stop(); window.clearInterval(beat); };
   }, [!!g.fix, setFix]); // eslint-disable-line react-hooks/exhaustive-deps

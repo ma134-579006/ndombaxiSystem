@@ -531,7 +531,7 @@ export class OrdersService {
       await tx.$executeRaw(
         Prisma.sql`UPDATE web_orders
                    SET geo_lat = ${input.lat}, geo_lng = ${input.lng},
-                       geo_accuracy = ${Number.isFinite(input.accuracy) ? input.accuracy : null},
+                       geo_accuracy = ${Number.isFinite(input.accuracy) ? input.accuracy : 150},
                        geo_consent = TRUE, geo_updated_at = now(), updated_at = now()
                    WHERE id = ${orderId}::uuid`,
       );

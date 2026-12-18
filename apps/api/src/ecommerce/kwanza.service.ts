@@ -1389,11 +1389,12 @@ export class KwanzaService implements OnModuleInit {
     if (!text) throw new BadRequestException('Escreva a mensagem.');
     const ok = await this.prisma.$queryRaw<{ n: number; phone: string | null }[]>(Prisma.sql`SELECT 1 AS n, phone FROM ${T('kwanza_associates')} WHERE id = ${associateId}::uuid AND status <> 'DELETED'`);
     if (!ok.length) throw new NotFoundException('Associado não encontrado.');
-    // Pelo painel do Super Admin: os números WhatsApp da própria plataforma (admins) nunca recebem
-    // a cópia do que a plataforma escreveu (o admin que também é associado não recebe o eco).
+    // Pelo painel do Super Admin (contas sem telefone): com UM só número de admin configurado,
+    // quem escreve é esse admin — o associado com esse mesmo número não recebe o eco no WhatsApp.
+    // Com vários admins não se presume ninguém (ninguém fica sem a mensagem por engano).
     if (!senderPhone && ok[0].phone) {
       const mine = await this.fanout.waAdminNumbers().catch(() => [] as string[]);
-      if (mine.some((x) => samePhone(x, ok[0].phone))) senderPhone = ok[0].phone;
+      if (mine.length === 1 && samePhone(mine[0], ok[0].phone)) senderPhone = ok[0].phone;
     }
     await this.prisma.$executeRaw(Prisma.sql`INSERT INTO ${T('kwanza_messages')} (id, "associateId", "companyId", sender, "senderName", body, "createdAt") VALUES (gen_random_uuid(), ${associateId}::uuid, ${KW_PLATFORM_ID}::uuid, 'PLATFORM', 'LPS Kwanza', ${text}, now())`);
     await this.notifyAssociate(associateId, { kind: 'MESSAGE', title: 'Mensagem do LPS Kwanza', body: text.slice(0, 700), link: `#/mensagens/${KW_PLATFORM_CODE}` }, KW_PLATFORM_CODE, senderPhone);

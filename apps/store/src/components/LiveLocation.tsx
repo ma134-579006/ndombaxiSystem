@@ -14,8 +14,10 @@ export function LiveLocation({ code, orderId, token }: { code: string; orderId: 
 
   useEffect(() => {
     if (!code || !orderId || !token) return;
-    const send = (f: GeoFix) => {
-      last.current = { f, at: Date.now() };
+    let beatAt = 0; // último envio (inclui o sinal de vida); `last.at` é a última leitura NOVA
+    const send = (f: GeoFix, beat = false) => {
+      if (!beat) last.current = { f, at: Date.now() };
+      beatAt = Date.now();
       void api.updateLocation(code, orderId, token, { lat: f.lat, lng: f.lng, accuracy: f.accuracy }).catch(() => undefined);
     };
     const stop = watchHighAccuracy((fix) => {
@@ -26,7 +28,7 @@ export function LiveLocation({ code, orderId, token }: { code: string; orderId: 
     // Sinal de vida: o mesmo ponto (mesma precisão → o servidor aceita e atualiza a hora).
     const beat = window.setInterval(() => {
       const prev = last.current;
-      if (prev && !document.hidden && Date.now() - prev.at >= HEARTBEAT_MS) send(prev.f);
+      if (prev && !document.hidden && Date.now() - beatAt >= HEARTBEAT_MS) send(prev.f, true);
     }, 15_000);
     return () => { stop(); window.clearInterval(beat); };
   }, [code, orderId, token]);

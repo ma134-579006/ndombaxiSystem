@@ -879,12 +879,13 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
    */
   async toContact(c: { id: string; name: string; email: string | null; phone: string | null }, empresa: string, m: FanoutMessage & { link: string; cta?: string }): Promise<void> {
     this.pushTo({ audience: 'associate', userId: c.id }, m.push ?? 'notification', m.link);
-    if (m.exceptPhone && samePhone(c.phone, m.exceptPhone)) return;
+    // O mesmo número de quem escreveu: sem cópia no WhatsApp (o e-mail continua).
+    const echo = !!m.exceptPhone && samePhone(c.phone, m.exceptPhone);
     const wa = await this.integrations.getActive('WHATSAPP').catch(() => null);
     await this.deliverOne({ ...c, notify_email: true, notify_whatsapp: true }, empresa, m, m.link, m.cta ?? 'Abrir', {
       waToken: wa?.secret ?? null, phoneId: String(wa?.settings?.phoneNumberId ?? '').trim(),
       t: this.tpl(wa), image: LPS_LOGO,
-    }).catch((e) => this.log.warn(`notificação: ${(e as Error).message}`));
+    }, null, echo).catch((e) => this.log.warn(`notificação: ${(e as Error).message}`));
   }
 
   private async deliverOne(r: Recipient, empresa: string, m: FanoutMessage, link: string, cta: string, w: { waToken: string | null; phoneId: string; t: WaTpl; image?: string }, schema: string | null = null, noWa = false): Promise<void> {
