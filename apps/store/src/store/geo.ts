@@ -17,21 +17,28 @@ const MSG: Record<GeoErrorKind, string> = {
 /** Precisão a partir da qual o ponto é bom para entregar (GPS ao ar livre: 5–20 m). */
 export const GOOD_ACCURACY = 30;
 
+/** App instalada (Capacitor) ou navegador: diz ONDE se desbloqueia a localização. */
+const inApp = () => typeof window !== 'undefined' && !!(window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.();
+const DENIED_HOW = () => inApp()
+  ? 'A localização está desligada para a app. Abra Definições do telemóvel → Apps → LPS Kwanza → Permissões → Localização → Permitir, e toque em «Ativar GPS».'
+  : 'A localização está bloqueada neste site. Toque no cadeado ao lado do endereço → Permissões → Localização → Permitir, e toque em «Ativar GPS».';
+
 const kindOf = (err: GeolocationPositionError): GeoErrorKind =>
   err.code === err.PERMISSION_DENIED ? 'denied' : err.code === err.TIMEOUT ? 'timeout' : 'unavailable';
 const toFix = (pos: GeolocationPosition): GeoFix =>
   ({ lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy ?? 99999 });
 
 /**
- * Posição PRECISA para a entrega. A primeira leitura do telemóvel costuma ser a das antenas/Wi-Fi
- * (centenas de metros); o GPS a sério chega uns segundos depois. Por isso observa as leituras
- * (watchPosition, alta precisão, sem cache) e fica com a MELHOR: termina logo que chega a ±30 m,
- * ou ao fim de `maxWaitMs` com a melhor que houver. `onProgress` mostra a precisão a melhorar.
- * Sem GPS (computador), devolve a melhor posição de rede. Recusa da permissão → erro imediato.
+ * Posição PRECISA para a entrega. Dois pedidos EM PARALELO: a posição de rede (Wi-Fi/antenas,
+ * chega num instante) e o GPS de alta precisão (chega uns segundos depois — ou nunca, num
+ * computador ou dentro de casa). Fica com a MELHOR: termina logo que chega a ±30 m, ou ao fim de
+ * `maxWaitMs` com a melhor que houver. `onProgress` mostra a precisão a melhorar.
+ * Recusa da permissão → erro imediato com o caminho para desbloquear; sem sinal nenhum → erro
+ * assim que os dois pedidos falharem (sem esperar pelo fim do tempo).
  * Deve ser chamada dentro do gesto do utilizador ou ao abrir o ecrã que precisa dela.
  */
 export function getPreciseFix(opts: { maxWaitMs?: number; target?: number; onProgress?: (f: GeoFix) => void } = {}): Promise<GeoFix> {
-  const maxWait = opts.maxWaitMs ?? 20000;
+  const maxWait = opts.maxWaitMs ?? 12000;
   const target = opts.target ?? GOOD_ACCURACY;
   return new Promise((resolve, reject) => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) { reject(new GeoError('unsupported', MSG.unsupported)); return; }
@@ -41,6 +48,18 @@ export function getPreciseFix(opts: { maxWaitMs?: number; target?: number; onPro
     let best: GeoFix | null = null;
     let done = false;
     let id = -1;
+    let quickFailed = false;
+    let gpsFailed = false;
+    const take = (f: GeoFix) => {
+      if (done) return;
+      if (!best || f.accuracy < best.accuracy) { best = f; opts.onProgress?.(f); }
+      if (best.accuracy <= target) finish(best);
+    };
+    const failed = (err: GeolocationPositionError) => {
+      if (err.code === err.PERMISSION_DENIED) { finish(null, new GeoError('denied', DENIED_HOW())); return; }
+      // Os dois pedidos falharam sem nenhuma leitura: diz já (não fica 12 s a «obter»).
+      if (quickFailed && gpsFailed && !best) finish(null, new GeoError(kindOf(err), MSG[kindOf(err)]));
+    };
     const finish = (f: GeoFix | null, e?: GeoError) => {
       if (done) return;
       done = true;
@@ -50,19 +69,20 @@ export function getPreciseFix(opts: { maxWaitMs?: number; target?: number; onPro
     };
     const timer = window.setTimeout(() => {
       if (best) { finish(best); return; }
-      // Nenhuma leitura de alta precisão a tempo (interiores/computador): uma última tentativa de rede.
-      navigator.geolocation.getCurrentPosition((p) => finish(toFix(p)), (err) => finish(null, new GeoError(kindOf(err), MSG[kindOf(err)])),
-        { enableHighAccuracy: false, timeout: 10000, maximumAge: 120000 });
+      // Nenhuma leitura a tempo: uma última tentativa de rede, aceitando uma posição recente.
+      navigator.geolocation.getCurrentPosition((p) => finish(toFix(p)), (err) => finish(null, err.code === err.PERMISSION_DENIED ? new GeoError('denied', DENIED_HOW()) : new GeoError(kindOf(err), MSG[kindOf(err)])),
+        { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
     }, maxWait);
+    // 1) Rede: aparece logo (± dezenas/centenas de metros) — o GPS vai afinando por cima.
+    navigator.geolocation.getCurrentPosition((p) => take(toFix(p)), (err) => { quickFailed = true; failed(err); },
+      { enableHighAccuracy: false, maximumAge: 60000, timeout: Math.min(10000, maxWait) });
+    // 2) GPS de alta precisão, sem cache.
     id = navigator.geolocation.watchPosition(
-      (pos) => {
-        const f = toFix(pos);
-        if (!best || f.accuracy < best.accuracy) { best = f; opts.onProgress?.(f); }
-        if (best.accuracy <= target) finish(best);
-      },
+      (pos) => take(toFix(pos)),
       (err) => {
-        if (err.code === err.PERMISSION_DENIED) finish(null, new GeoError('denied', MSG.denied));
-        // TIMEOUT/sem sinal: continua à espera até ao fim; o temporizador decide.
+        // TIMEOUT só conta como falha do GPS; sem permissão → erro imediato.
+        if (err.code !== err.PERMISSION_DENIED) gpsFailed = true;
+        failed(err);
       },
       { enableHighAccuracy: true, maximumAge: 0, timeout: maxWait },
     );
@@ -70,7 +90,7 @@ export function getPreciseFix(opts: { maxWaitMs?: number; target?: number; onPro
 }
 
 /** Compatibilidade: uma posição precisa (ver getPreciseFix). */
-export function getHighAccuracyPosition(timeoutMs = 20000): Promise<GeoFix> {
+export function getHighAccuracyPosition(timeoutMs = 12000): Promise<GeoFix> {
   return getPreciseFix({ maxWaitMs: timeoutMs });
 }
 
