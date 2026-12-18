@@ -26,6 +26,7 @@ import {
 } from './updater';
 import { signInWithGoogle } from './google-auth';
 import { buildMenu } from './menu';
+import { closeCustomerDisplay, initCustomerDisplay, openCustomerDisplay } from './customer-display';
 
 registerScheme(); // obrigatoriamente antes de `whenReady`
 
@@ -527,6 +528,8 @@ function createWindow(): BrowserWindow {
   // Uma ligação externa (um site de banco, uma ajuda) abre no NAVEGADOR, nunca
   // dentro da app — dentro da app teria o nosso `preload` ao alcance.
   win.webContents.setWindowOpenHandler(({ url }) => {
+    // O ecrã do cliente abre-se na janela própria do 2.º monitor, nunca no Chrome.
+    if (/#\/ecra-cliente\b/.test(url)) { void openCustomerDisplay(); return { action: 'deny' }; }
     if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
     return { action: 'deny' };
   });
@@ -557,12 +560,11 @@ function createWindow(): BrowserWindow {
   scheduleUpdateCheck(win);
   scheduleOldCopyCleanup(win);
   // Fechar a caixa fecha também o ecrã do cliente (senão a app ficava aberta no 2.º ecrã).
-  win.on('closed', () => { if (customerWin && !customerWin.isDestroyed()) customerWin.close(); customerWin = null; });
+  win.on('closed', () => closeCustomerDisplay());
   return win;
 }
 
-/** Janela do ecrã do cliente (2.º monitor), quando aberta. */
-let customerWin: BrowserWindow | null = null;
+initCustomerDisplay({ host: () => mainWindow, url: () => `${moduleUrl('caixa')}#/ecra-cliente`, scheme: SCHEME });
 
 function openModule(id: ModuleId): void {
   writeSettings({ module: id });
@@ -670,36 +672,9 @@ function registerIpc(): void {
    * SECUNDÁRIO, com a publicidade em vídeo. Sem preload (não precisa da ponte) e sem
    * foco: a caixa continua a receber o toque e o teclado normalmente.
    */
-  handleTrusted('ndombaxi:customer-display', (_e, action: string) => {
-    if (action === 'close') {
-      if (customerWin && !customerWin.isDestroyed()) customerWin.close();
-      customerWin = null;
-      return { ok: true };
-    }
-    const primary = screen.getPrimaryDisplay();
-    const host = mainWindow && !mainWindow.isDestroyed() ? screen.getDisplayMatching(mainWindow.getBounds()) : primary;
-    const found = screen.getAllDisplays().find((d) => d.id !== host.id);
-    // Um só ecrã: abre numa janela normal no ecrã atual (pode ser arrastada para o do cliente).
-    const single = !found;
-    const other = found ?? { bounds: { x: host.bounds.x + 60, y: host.bounds.y + 60, width: Math.min(1280, host.bounds.width - 120), height: Math.min(800, host.bounds.height - 120) } };
-    if (customerWin && !customerWin.isDestroyed()) { customerWin.setBounds(other.bounds); customerWin.setFullScreen(!single); customerWin.showInactive(); return { ok: true }; }
-    customerWin = new BrowserWindow({
-      ...other.bounds,
-      frame: single,
-      show: false,
-      backgroundColor: '#05070f',
-      title: 'LPS Vendas — Ecrã do cliente',
-      autoHideMenuBar: true,
-      skipTaskbar: !single,
-      focusable: single,
-      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, spellcheck: false, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' },
-    });
-    customerWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-    customerWin.webContents.on('will-navigate', (ev, url) => { if (!url.startsWith(`${SCHEME}://`)) ev.preventDefault(); });
-    customerWin.once('ready-to-show', () => { if (!customerWin || customerWin.isDestroyed()) return; customerWin.setBounds(other.bounds); customerWin.setFullScreen(!single); customerWin.showInactive(); });
-    customerWin.on('closed', () => { customerWin = null; });
-    void customerWin.loadURL(`${moduleUrl('caixa')}#/ecra-cliente`);
-    return { ok: true };
+  handleTrusted('ndombaxi:customer-display', async (_e, action: string) => {
+    if (action === 'close') { closeCustomerDisplay(); return { ok: true }; }
+    return openCustomerDisplay();
   });
 
   // Voltar ao lançador (seta de voltar dentro de cada módulo).
