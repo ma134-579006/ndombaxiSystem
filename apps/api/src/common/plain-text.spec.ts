@@ -66,6 +66,13 @@ describe('spokenText (o que a voz lê)', () => {
       expect(t).toContain('10.000,25 kwanzas ao fornecedor Angola Import, diga sim.');
       expect(conversational('Total de 500 Kz (com IVA (14%) incluído).', 280, now)).toBe('Total de 500 kwanzas, com IVA, 14 por cento, incluído.');
     });
+    it('links com parênteses e confirmação longa sem «?» mantém a instrução final', () => {
+      expect(conversational('Veja o [relatório](https://admin.lpsvendas.com.de/?s=r) de hoje.', 280, now)).toBe('Veja o relatório de hoje.');
+      const long = Array.from({ length: 60 }, (_, i) => `Linha ${i + 1} do resumo.`).join(' ');
+      const t = conversational(`${long} Para confirmar o pagamento de 10.000,25 Kz, diga sim.`, 280, now);
+      expect(t.endsWith('Para confirmar o pagamento de 10.000,25 kwanzas, diga sim.')).toBe(true);
+      expect(t.length).toBeLessThanOrEqual(700);
+    });
     it('a pergunta final nunca é cortada', () => {
       const long = Array.from({ length: 20 }, (_, i) => `Linha ${i + 1} do resumo de vendas.`).join(' ');
       const t = conversational(`${long} Confirmas a anulação da fatura FT 2026/15?`, 280, now);

@@ -51,7 +51,8 @@ const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julh
  */
 export function conversational(s: string, max = 280, now = new Date()): string {
   // Parênteses (também aninhados) → entre vírgulas; um parêntese solto desaparece.
-  let src = s;
+  // Links primeiro (o «(url)» de um link não é um parêntese a dizer).
+  let src = s.replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, '$1').replace(/\(?https?:\/\/[^\s)]+\)?/g, '');
   for (let i = 0; i < 4 && /\([^()]*\)/.test(src); i++) src = src.replace(/\s*\(([^()]*)\)/g, ', $1,');
   src = src.replace(/[()]/g, '');
   let t = spokenText(src, 2000)
@@ -78,14 +79,15 @@ export function conversational(s: string, max = 280, now = new Date()): string {
   // encurtada se for mesmo longa — os detalhes do que se confirma não podem ficar de fora.
   // Confirmações (valor, documento, cliente) e respostas que acabam em pergunta: até 700 caracteres,
   // para os detalhes do que se confirma não ficarem de fora; o resto fica curto (`max`).
-  if (t.trimEnd().endsWith('?') || /\b(confirm|autoriz)/i.test(t)) max = Math.max(max, 700);
+  const confirm = /\b(confirm|autoriz)/i.test(t);
+  if (t.trimEnd().endsWith('?') || confirm) max = Math.max(max, 700);
   if (t.length > max) {
     // A última pergunta (confirmação, «queres mais detalhe?») fica sempre, no fim.
     // Última frase = depois do último «. », «! » ou «? » (pontuação SEGUIDA de espaço — os pontos
     // de milhares e decimais, como em 10.000,25, não partem a frase).
     let q = '';
-    if (t.trimEnd().endsWith('?')) {
-      const body0 = t.trimEnd().slice(0, -1);
+    if (t.trimEnd().endsWith('?') || confirm) {
+      const body0 = t.trimEnd().replace(/[.!?]$/, '');
       const cuts = [...body0.matchAll(/[.!?]\s/g)];
       const at = cuts.length ? (cuts[cuts.length - 1].index ?? -2) + 2 : 0;
       q = t.trimEnd().slice(at).trim();
