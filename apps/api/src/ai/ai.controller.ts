@@ -138,7 +138,7 @@ export class AiController {
     }, { voice: true });
     const spoken = spokenText(reply) || 'Desculpe, não consegui responder agora.';
     const audio = await this.assistant.speak(spoken);
-    return { userText, reply, audioBase64: audio.audioBase64, mimeType: audio.mimeType, navTo };
+    return { userText, reply, spoken, audioBase64: audio.audioBase64, mimeType: audio.mimeType, navTo };
   }
 
   @Get('history')

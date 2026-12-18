@@ -1041,7 +1041,8 @@ export interface AssistantChatReply {
   provider: string; model: string | null;
 }
 export interface AssistantTts { audioBase64: string; mimeType: string }
-export interface AssistantVoiceTurn { userText: string; reply: string; audioBase64: string; mimeType: string }
+/** `spoken`: o texto já limpo para falar (sem Markdown, links nem emojis) — também para a voz do navegador. */
+export interface AssistantVoiceTurn { userText: string; reply: string; spoken?: string; audioBase64: string; mimeType: string }
 export interface AssistantCallSession {
   displayName: string; greeting: string;
   mode: 'realtime' | 'half-duplex' | 'unavailable';

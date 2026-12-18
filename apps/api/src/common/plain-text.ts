@@ -29,8 +29,8 @@ export function spokenText(s: string, max = 420): string {
     .replace(/^\s*>+\s?/gm, '')
     .replace(/(^|[\s(])_([^_\s](?:[^_]*[^_\s])?)_(?=[\s.,;:!?)]|$)/gm, '$1$2')
     .replace(/[*#`~|]/g, '')
-    .replace(/\s*\n+\s*/g, '. ')
-    .replace(/\.\s*\./g, '.')
+    // Quebra de linha → pausa: «. » só quando a linha não acaba já em pontuação (reticências ficam).
+    .replace(/([.!?…:;,])?[ \t]*\n+\s*/g, (_m, p?: string) => (p ? `${p} ` : '. '))
     .replace(/\s{2,}/g, ' ')
     .trim();
   if (t.length > max) {

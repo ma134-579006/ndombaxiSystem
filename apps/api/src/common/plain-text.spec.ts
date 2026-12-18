@@ -27,6 +27,11 @@ describe('spokenText (o que a voz lê)', () => {
     expect(t).toContain('promoção ativa');
     expect(t.startsWith('Nota')).toBe(true);
   });
+  it('mantém reticências e junta linhas com uma pausa', () => {
+    const t = spokenText('Um momento...\nJá está\nPronto!');
+    expect(t).toContain('Um momento...');
+    expect(t).toContain('Já está. Pronto!');
+  });
   it('texto vazio continua vazio', () => {
     expect(spokenText('   ')).toBe('');
   });

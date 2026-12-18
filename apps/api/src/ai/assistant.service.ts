@@ -262,8 +262,9 @@ export class AssistantService {
     const result = await this.chat(turns, { ...ctx, channel: 'voice' });
     if (mem?.schema && mem?.userId) await this.memory.append(mem.schema, mem.userId, 'assistant', result.reply);
     // A voz lê só texto limpo e curto (sem Markdown, emojis nem endereços).
-    const audio = await this.speak(spokenText(result.reply) || 'Desculpe, não consegui responder agora.');
-    return { userText, reply: result.reply, audioBase64: audio.audioBase64, mimeType: audio.mimeType };
+    const spoken = spokenText(result.reply) || 'Desculpe, não consegui responder agora.';
+    const audio = await this.speak(spoken);
+    return { userText, reply: result.reply, spoken, audioBase64: audio.audioBase64, mimeType: audio.mimeType };
   }
 
   /**

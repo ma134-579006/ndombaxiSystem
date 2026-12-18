@@ -441,10 +441,10 @@ function CallOverlay({ onClose }: { onClose(): void }) {
         if (!alive || my !== turn) return;
         setErr(null);
         setTranscript((p) => (r.userText ? [...p, { who: 'you' as const, text: r.userText }, { who: 'ai' as const, text: r.reply }] : [...p, { who: 'ai' as const, text: r.reply }]));
-        await say({ base64: r.audioBase64, mimeType: r.mimeType }, r.reply, my);
+        await say({ base64: r.audioBase64, mimeType: r.mimeType }, r.spoken || stripForSpeech(r.reply), my);
       } catch (e) {
         if (!alive || my !== turn) return;
-        setErr(e instanceof ApiError ? e.message : (e as Error)?.message === 'Sem resposta do servidor.' ? 'Sem resposta do servidor.' : voiceError(e));
+        setErr(e instanceof ApiError ? e.message : (e as Error)?.message === 'Sem resposta do servidor.' ? 'Sem resposta do servidor. Confirme no histórico antes de repetir o pedido.' : voiceError(e));
         listen();
       }
     };
