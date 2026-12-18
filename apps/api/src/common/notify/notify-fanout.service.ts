@@ -311,12 +311,14 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
     const link = `${PANEL_URL}/${path}`;
     // No máximo 15 avisos por WhatsApp por conversa e por hora (rajadas de mensagens de um cliente
     // não esgotam a conta da Meta); a notificação do aparelho e o painel continuam a recebê-las.
+    // E no máximo 120 por empresa e por hora, somando todas as conversas.
     const hk = `conv|${schema}|${reply.kind}|${reply.target}`;
-    const wa = !this.overLimit(hk, 15);
-    if (wa) this.bump(hk);
+    const hc = `conv|${schema}`;
+    const wa = !this.overLimit(hk, 15) && !this.overLimit(hc, 120);
+    if (wa) { this.bump(hk); this.bump(hc); }
     for (const r of rs) {
       this.pushTo({ audience: 'staff', schema, userId: r.id }, kind, link);
-      if (wa && r.phone) await this.converse(r.phone, empresa, text, link, { ...reply, schema, userId: r.id }).catch(() => false);
+      if (wa && r.phone && r.notify_whatsapp) await this.converse(r.phone, empresa, text, link, { ...reply, schema, userId: r.id }).catch(() => false);
     }
   }
 

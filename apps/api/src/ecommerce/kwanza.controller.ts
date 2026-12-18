@@ -13,7 +13,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../rbac/roles.enum';
 import { TenantContext } from '../tenancy/tenant-context';
 import { PrismaService } from '../prisma/prisma.service';
-import { KwanzaService } from './kwanza.service';
+import { KwanzaService, type AssociateRow } from './kwanza.service';
 import { AuditService } from '../audit/audit.service';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { JwtPayload } from '@nexus/types';
@@ -36,6 +36,8 @@ class RegisterDto {
   @IsOptional() @IsString() @MaxLength(240_000) documentAi?: string;
   /** Termo de responsabilidade e tratamento de dados (Lei n.º 22/11): aceitação obrigatória. */
   @IsBoolean() acceptTerms!: boolean;
+  /** Registo feito com «Entrar com Google»: confirma o e-mail da conta. */
+  @IsOptional() @IsString() @MaxLength(4096) googleCredential?: string;
   @IsString() @MaxLength(40) termsVersion!: string;
 }
 /** Versão em vigor do termo do LPS Kwanza (igual à da loja, apps/store/src/kwanza/Terms.tsx). */
@@ -97,6 +99,8 @@ export class KwanzaPublicController {
     if (idc.status === 'MISMATCH') throw new BadRequestException('O documento enviado não corresponde ao NIF. Envie o documento de identidade do titular do NIF.');
     if (idc.status === 'UNCLEAR') throw new BadRequestException('Não conseguimos ler o documento. Envie uma fotografia nítida da frente do documento, sem reflexos e com o nome e o número visíveis.');
     const out = await this.k.register({ name, phone: d.phone, email: d.email, password: d.password, taxId, taxIdVerified: verified, province: d.province ?? null, municipality: d.municipality?.trim() || null, documentAi: small, interests: [...new Set((d.interests ?? []).map((x) => x.trim()).filter(Boolean))], document, idCheckStatus: idc.status, idCheckNote: noteOf(idc) });
+    // Registo com Google: o e-mail fica confirmado (passa a poder entrar com Google).
+    if (d.googleCredential && out.associate.email) await this.k.googleLink({ id: out.associate.id, email: out.associate.email } as AssociateRow, d.googleCredential).catch(() => undefined);
     // Prova do consentimento (versão, data, IP e navegador) — fica na auditoria da plataforma.
     await this.audit.record({ actorType: 'SYSTEM', actorId: out.associate.id, action: 'KWANZA_TERMS_ACCEPTED', entity: 'kwanza_associates', entityId: out.associate.id, after: { termsVersion: KW_TERMS_VERSION, userAgent: (ua ?? '').slice(0, 200) }, ip: (fwd ?? '').split(',')[0].trim().slice(0, 64) || null }).catch(() => undefined);
     return out;
@@ -114,6 +118,7 @@ export class KwanzaPublicController {
   @Get('auth/methods') @ApiOperation({ summary: 'Formas de entrar disponíveis' })
   methods() { return { google: /\.apps\.googleusercontent\.com$/.test(process.env.GOOGLE_CLIENT_ID ?? '') }; }
   @Get('push/key') async pushKey() { return { key: await this.pushes.publicKey() }; }
+  @Throttle(LOGIN_THROTTLE) @Post('me/google') async googleLink(@Body() d: GoogleDto, @Headers('authorization') a?: string) { return this.k.googleLink(await this.k.verify(a), d.credential); }
   @Post('me/push') async pushSub(@Body() d: PushSubDto, @Headers('authorization') a?: string) {
     const me = await this.k.verify(a);
     try { return await this.pushes.subscribe(d as unknown as PushSub, { audience: 'associate', userId: me.id }); } catch (e) { throw new BadRequestException((e as Error).message); }

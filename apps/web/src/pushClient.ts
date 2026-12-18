@@ -85,3 +85,18 @@ export function notifyOnRise(prev: number | null, next: number, title: string, k
   if (prev !== null && next > prev) localNotify(title, kind === 'message' ? 'Tens uma nova mensagem' : 'Tens uma nova notificação', icon);
   return next;
 }
+
+/**
+ * Terminar sessão: este aparelho deixa de receber as notificações desta conta (num posto
+ * partilhado, o próximo utilizador não vê os avisos do anterior). O serviço de push invalida a
+ * subscrição e o servidor apaga-a no envio seguinte.
+ */
+export async function disablePush(): Promise<void> {
+  pushOn = false;
+  try {
+    if (!('serviceWorker' in navigator)) return;
+    const reg = await navigator.serviceWorker.getRegistration('/');
+    const sub = await reg?.pushManager.getSubscription();
+    if (sub) await sub.unsubscribe();
+  } catch { /* sem suporte */ }
+}

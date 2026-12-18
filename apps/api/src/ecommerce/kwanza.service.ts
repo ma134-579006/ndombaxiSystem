@@ -74,6 +74,8 @@ export class KwanzaService implements OnModuleInit {
 
   /** Mantém os preços/stock do marketplace alinhados com as lojas (a cada 10 min). */
   onModuleInit() {
+    // E-mail confirmado (Google): só estas contas entram com «Entrar com Google».
+    void this.prisma.$executeRawUnsafe(`ALTER TABLE nexus_public."kwanza_associates" ADD COLUMN IF NOT EXISTS "emailVerifiedAt" TIMESTAMPTZ`).catch(() => undefined);
     // Respostas no WhatsApp às conversas do LPS Kwanza (voltam ao sistema e seguem para o outro lado).
     this.fanout.onReply('KW_CO', async ({ text, link }) => {
       const c = link.schema ? await this.prisma.company.findFirst({ where: { schemaName: link.schema }, select: { id: true } }) : null;
@@ -152,27 +154,47 @@ export class KwanzaService implements OnModuleInit {
    * Sem conta, devolve o nome e o e-mail para o registo já vir preenchido (o NIF, o telefone,
    * a senha e o termo continuam obrigatórios).
    */
-  async googleLogin(p: { credential: string; twoFaCode?: string; twoFaResend?: boolean }) {
-    const cred = (p.credential ?? '').trim();
+  /** Token Google (ID token) validado: e-mail verificado e emitido para ESTA app (falha fechada). */
+  private async googleProfile(credential: string): Promise<{ email: string; name: string }> {
+    const cred = (credential ?? '').trim();
     if (!/^eyJ[\w-]*\.[\w-]+\.[\w-]+$/.test(cred)) throw new UnauthorizedException('Não foi possível validar a conta Google.');
     let g: Record<string, unknown> | null = null;
     try {
       const r = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(cred)}`, { signal: AbortSignal.timeout(8000) });
       if (r.ok) g = (await r.json()) as Record<string, unknown>;
     } catch { g = null; }
-    // Sem Client ID configurado não há como confirmar que o token é desta app: recusa (falha fechada).
     const expected = (process.env.GOOGLE_CLIENT_ID ?? '').trim();
     if (!expected || !g?.sub || g.aud !== expected) throw new UnauthorizedException('Não foi possível validar a conta Google.');
     const email = String(g.email ?? '').toLowerCase();
     if (!email || String(g.email_verified) !== 'true') throw new UnauthorizedException('O e-mail da conta Google não está verificado.');
-    const rows = await this.prisma.$queryRaw<(AssociateRow & { sessionVersion: number })[]>(Prisma.sql`
-      SELECT id, name, phone, email, code, "photoUrl", "taxId", "taxIdVerified", province, municipality, address, bio, status, "createdAt", "sessionVersion", "mustChangePassword"
-      FROM ${T('kwanza_associates')} WHERE lower(email) = ${email} LIMIT 1`);
+    return { email, name: String(g.name ?? '').slice(0, 120) };
+  }
+
+  /**
+   * Entrar com Google. Só entra numa conta cujo e-mail JÁ foi confirmado (criada com Google ou
+   * ligada depois de entrar com a senha): sem isso, quem registasse o e-mail de outra pessoa
+   * ficaria com a conta dela. Sem conta: devolve o nome e o e-mail para o registo.
+   */
+  async googleLogin(p: { credential: string; twoFaCode?: string; twoFaResend?: boolean }) {
+    const g = await this.googleProfile(p.credential);
+    const rows = await this.prisma.$queryRaw<(AssociateRow & { sessionVersion: number; emailVerifiedAt: Date | null })[]>(Prisma.sql`
+      SELECT id, name, phone, email, code, "photoUrl", "taxId", "taxIdVerified", province, municipality, address, bio, status, "createdAt", "sessionVersion", "mustChangePassword", "emailVerifiedAt"
+      FROM ${T('kwanza_associates')} WHERE lower(email) = ${g.email} LIMIT 1`);
     const a = rows[0];
-    if (!a) return { needsRegister: true as const, email, name: String(g.name ?? '').slice(0, 120) };
+    if (!a) return { needsRegister: true as const, email: g.email, name: g.name };
     if (a.status !== 'ACTIVE') throw new UnauthorizedException('Conta bloqueada. Contacte o suporte.');
+    if (!a.emailVerifiedAt) return { needsLink: true as const, email: g.email };
     await this.twoFactor.gate(TwoFactorService.kwanza(a.id), 'LOGIN', p.twoFaCode, p.twoFaResend === true);
-    return { token: await this.sign(a), associate: this.publicAssociate(a) };
+    const { emailVerifiedAt: _v, ...row } = a;
+    return { token: await this.sign(row), associate: this.publicAssociate(row) };
+  }
+
+  /** Liga a conta Google (mesmo e-mail) ao associado com sessão: o e-mail fica confirmado. */
+  async googleLink(a: AssociateRow, credential: string) {
+    const g = await this.googleProfile(credential);
+    if ((a.email ?? '').toLowerCase() !== g.email) throw new BadRequestException('A conta Google tem outro e-mail.');
+    await this.prisma.$executeRaw(Prisma.sql`UPDATE ${T('kwanza_associates')} SET "emailVerifiedAt" = now() WHERE id = ${a.id}::uuid`);
+    return { ok: true as const };
   }
 
   /**

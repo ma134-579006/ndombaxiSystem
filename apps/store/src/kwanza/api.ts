@@ -1,4 +1,5 @@
 import { request } from '../api/client';
+import { disablePush } from '../pushClient';
 import { PUBLIC_ORIGIN } from '../config';
 
 /** LPS Kwanza — cliente da API do marketplace central (contas globais de associado). */
@@ -62,7 +63,7 @@ export const session = {
   },
   /** Grava a sessão SEM avisar a app (a app só muda de ecrã no `set`): sobrevive a recarregar a página. */
   save(s: Session) { try { localStorage.setItem(KEY, JSON.stringify(s)); sessionStorage.removeItem(KEY); } catch { /* */ } },
-  clear() { try { localStorage.removeItem(KEY); sessionStorage.removeItem(KEY); } catch { /* */ } window.dispatchEvent(new Event('kwanza:session')); },
+  clear() { void disablePush(); try { localStorage.removeItem(KEY); sessionStorage.removeItem(KEY); } catch { /* */ } window.dispatchEvent(new Event('kwanza:session')); },
 };
 
 const e = encodeURIComponent;
@@ -72,11 +73,13 @@ export const kw = {
   /** Pesquisa por imagem: a IA diz que produto é (a fotografia não é guardada). */
   visual: (image: string, categories: string[]) => request<{ query: string; keywords: string[]; category: string | null }>('POST', '/kwanza/market/visual', { image, categories }),
   view: (c: string, p: string) => request<{ ok: true }>('POST', `/kwanza/market/${e(c)}/${e(p)}/view`),
-  register: (b: { name: string; phone: string; email?: string; password: string; taxId?: string; province?: string; municipality?: string; interests?: string[]; document?: string; documentAi?: string; acceptTerms: boolean; termsVersion: string }) => request<Session>('POST', '/kwanza/auth/register', b),
+  register: (b: { name: string; phone: string; email?: string; password: string; taxId?: string; province?: string; municipality?: string; interests?: string[]; document?: string; documentAi?: string; acceptTerms: boolean; termsVersion: string; googleCredential?: string }) => request<Session>('POST', '/kwanza/auth/register', b),
   nif: (nif: string) => request<NifCheck>('POST', '/kwanza/nif', { nif }),
   login: (b: { login: string; password: string; twoFaCode?: string; twoFaResend?: boolean }) => request<Session>('POST', '/kwanza/auth/login', b),
   /** Entrar com Google: sessão, ou (sem conta) o nome e o e-mail para o registo. */
-  google: (b: { credential: string; twoFaCode?: string; twoFaResend?: boolean }) => request<Session | { needsRegister: true; email: string; name: string }>('POST', '/kwanza/auth/google', b),
+  google: (b: { credential: string; twoFaCode?: string; twoFaResend?: boolean }) => request<Session | { needsRegister: true; email: string; name: string } | { needsLink: true; email: string }>('POST', '/kwanza/auth/google', b),
+  /** Liga a conta Google (mesmo e-mail) à conta com sessão. */
+  googleLink: (t: string, credential: string) => request<{ ok: true }>('POST', '/kwanza/me/google', { credential }, t),
   pushKey: () => request<{ key: string }>('GET', '/kwanza/push/key'),
   pushSubscribe: (t: string, sub: PushSubscriptionJSON) => request<{ ok: true }>('POST', '/kwanza/me/push', sub, t),
   recover: (login: string, via?: 'EMAIL' | 'WHATSAPP') => request<{ sent: true; viaEmail: boolean; via: 'EMAIL' | 'WHATSAPP' | null; to: string | null; twoFa: boolean; track?: string | null }>('POST', '/kwanza/auth/recover', { login, via }),

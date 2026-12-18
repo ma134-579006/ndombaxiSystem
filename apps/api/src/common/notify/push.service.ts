@@ -96,8 +96,10 @@ export class PushService implements OnModuleInit {
     return { ok: true };
   }
 
-  async unsubscribe(endpoint: string): Promise<{ ok: true }> {
-    await this.prisma.$executeRaw(Prisma.sql`DELETE FROM public.push_subs WHERE endpoint = ${String(endpoint ?? '')}`).catch(() => undefined);
+  async unsubscribe(endpoint: string, auth?: string): Promise<{ ok: true }> {
+    // Pedido do aparelho: tem de provar que é dele (a chave `auth` da subscrição).
+    if (auth !== undefined) await this.prisma.$executeRaw(Prisma.sql`DELETE FROM public.push_subs WHERE endpoint = ${String(endpoint ?? '')} AND auth = ${auth}`).catch(() => undefined);
+    else await this.prisma.$executeRaw(Prisma.sql`DELETE FROM public.push_subs WHERE endpoint = ${String(endpoint ?? '')}`).catch(() => undefined);
     return { ok: true };
   }
 

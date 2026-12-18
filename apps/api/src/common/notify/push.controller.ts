@@ -26,5 +26,5 @@ export class PushController {
 
   @Public()
   @Post('unsubscribe')
-  unsubscribe(@Body() d: { endpoint?: string }): Promise<{ ok: true }> { return this.push.unsubscribe(d?.endpoint ?? ''); }
+  unsubscribe(@Body() d: { endpoint?: string; keys?: { auth?: string } }): Promise<{ ok: true }> { return this.push.unsubscribe(d?.endpoint ?? '', String(d?.keys?.auth ?? '')); }
 }

@@ -1,4 +1,5 @@
 import { sess } from './sessionStore';
+import { disablePush } from '../pushClient';
 import React, {
   createContext,
   useCallback,
@@ -384,6 +385,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const logout = useCallback(async () => {
+    void disablePush();
     stopCloudSession();
     const rt = refreshRef.current;
     if (rt) {
