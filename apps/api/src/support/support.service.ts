@@ -8,6 +8,7 @@ import { AiConfigService } from '../ai/ai-config.service';
 import { AiProviderClient, type ChatTurn } from '../ai/ai-provider.client';
 import { fallbackAnswer, predict } from './neural-bot';
 import { WaBridgeService } from './wa-bridge.service';
+import { WaShopAssistant } from './wa-shop-assistant';
 import { HUMAN_STYLE, parseHuman, type ShopAiAnswer } from '../ecommerce/shop-ai.service';
 
 /**
@@ -94,6 +95,7 @@ export class SupportService implements OnModuleInit {
     private readonly ai: AiProviderClient,
     private readonly config: ConfigService<Env, true>,
     private readonly bridge: WaBridgeService,
+    private readonly shop: WaShopAssistant,
   ) {}
 
   // ── Limites do bot (em memória — protegem custos e abuso) ──
@@ -305,6 +307,14 @@ export class SupportService implements OnModuleInit {
    * (fica para o admin). needHuman = não percebeu ou o cliente quer uma pessoa.
    */
   async answerForWhatsapp(chatId: string, text: string): Promise<ShopAiAnswer | null> {
+    const phone = (await this.prisma.$queryRaw<{ p: string | null }[]>(Prisma.sql`
+      SELECT visitor_phone AS p FROM public.support_chats WHERE id = ${chatId}::uuid`).catch(() => []))[0]?.p ?? null;
+    const shopOn = !!phone && await this.shop.enabled().catch(() => false);
+    // SIM / NÃO / PARAR valem sempre (mesmo com o admin na conversa).
+    if (shopOn && phone) {
+      const c = await this.shop.consent(phone, text).catch(() => null);
+      if (c) return c;
+    }
     const human = await this.prisma.$queryRaw<{ n: number }[]>(Prisma.sql`
       SELECT 1 AS n FROM public.support_messages WHERE chat_id = ${chatId}::uuid AND sender = 'ADMIN' AND created_at > now() - interval '24 hours' LIMIT 1`).catch(() => [{ n: 1 }]);
     if (human.length) return null;
@@ -316,8 +326,13 @@ export class SupportService implements OnModuleInit {
       const past = rows[0]?.sender === 'VISITOR' && rows[0].body === text ? rows.slice(1) : rows.slice(0, 12);
       const turns: ChatTurn[] = past.reverse()
         .map((r) => ({ role: r.sender === 'VISITOR' ? 'user' as const : 'assistant' as const, content: r.body.slice(0, 500) }));
+      // Pedidos de catálogo do LPS Kwanza (produtos, novidades, promoções, lojas, compras): dados reais.
+      if (shopOn && phone) {
+        const a = await this.shop.shop(phone, text, turns).catch((e) => { this.logger.warn(`assistente de compras: ${(e as Error).message}`); return null; });
+        if (a) return a;
+      }
       turns.push({ role: 'user', content: text.slice(0, 1500) });
-      const system = `${KNOWLEDGE_FULL}\n\nESTILO NO WHATSAPP (prevalece sobre o resto):\n${HUMAN_STYLE}`;
+      const system = `${KNOWLEDGE_FULL}\n\nTAMBÉM ÉS O ASSISTENTE DE COMPRAS DO LPS KWANZA NO WHATSAPP: o cliente pode pedir-te aqui produtos, novidades, promoções, lojas e o estado das compras dele (sem abrir o site). Se ele perguntar o que podes fazer, diz-lhe isto.\n\nESTILO NO WHATSAPP (prevalece sobre o resto):\n${HUMAN_STYLE}`;
       const env = this.envOpenClaw();
       const r = env
         ? await this.ai.chat(env.provider, env.apiKey, turns, system, { maxTokens: 220, temperature: 0.7 })

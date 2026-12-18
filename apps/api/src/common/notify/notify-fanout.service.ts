@@ -52,6 +52,18 @@ export type WaReplyHandler = (r: { text: string; link: WaReplyLink }) => Promise
 /** Push (Web Push / app): quem recebe. */
 export interface PushAudience { audience: 'staff' | 'associate' | 'platform'; schema?: string | null; userId: string }
 export type PushSender = (to: PushAudience, kind: 'message' | 'notification', url: string) => void;
+/** Produto do catálogo do LPS Kwanza (o que o cliente vê no site). */
+export interface ShopItem { name: string; price: number; oldPrice: number | null; company: string; inStock: boolean; url: string; image: string | null; category: string | null }
+export interface ShopCompany { name: string; code: string; products: number; categories: string[]; url: string }
+export interface ShopOrder { number: string; company: string; status: string; total: number | null; at: Date; url: string }
+/** Catálogo registado pelo módulo do LPS Kwanza (evita dependências circulares entre módulos). */
+export interface ShopCatalog {
+  products(query: string, limit: number): Promise<ShopItem[]>;
+  news(limit: number): Promise<ShopItem[]>;
+  promos(limit: number): Promise<ShopItem[]>;
+  companies(query: string, limit: number): Promise<ShopCompany[]>;
+  orders(phone: string, limit: number): Promise<ShopOrder[]>;
+}
 /** Frase para quem pode responder no WhatsApp. */
 /** Respostas aceites sem citação (o destinatário é o cliente/associado, não a equipa). */
 export const UNCITED_KINDS = ['ORDER_BUYER', 'CCHAT_C', 'KW_AS'];
@@ -159,6 +171,26 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
       .then(() => this.prisma.$executeRawUnsafe(`ALTER TABLE public.wa_reply_links ADD COLUMN IF NOT EXISTS uncited BOOLEAN NOT NULL DEFAULT false`))
       .then(() => this.prisma.$executeRawUnsafe(`DELETE FROM public.wa_reply_links WHERE created_at < now() - interval '30 days'`))
       .catch((e) => this.log.warn(`wa_reply_links: ${(e as Error).message}`));
+    // Contactos WhatsApp dos clientes (compras do LPS Kwanza + mensagens recebidas) e consentimento.
+    void this.prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS public.wa_contacts (
+        phone TEXT PRIMARY KEY,
+        name TEXT,
+        source TEXT NOT NULL DEFAULT 'whatsapp',
+        first_order_at TIMESTAMPTZ,
+        last_inbound_at TIMESTAMPTZ,
+        opt_in BOOLEAN,
+        opt_in_at TIMESTAMPTZ,
+        opt_out_at TIMESTAMPTZ,
+        followup_sent_at TIMESTAMPTZ,
+        last_news_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      )`).then(() => this.prisma.$executeRawUnsafe(`
+        INSERT INTO public.wa_contacts (phone, source, first_order_at)
+        SELECT '244' || right(regexp_replace(phone, '\\D', '', 'g'), 9), 'kwanza_order', MIN("createdAt")
+        FROM nexus_public."kwanza_orders" WHERE right(regexp_replace(phone, '\\D', '', 'g'), 9) ~ '^9[0-9]{8}$'
+        GROUP BY 1 ON CONFLICT (phone) DO UPDATE SET first_order_at = COALESCE(public.wa_contacts.first_order_at, EXCLUDED.first_order_at)`))
+      .catch((e) => this.log.warn(`wa_contacts: ${(e as Error).message}`));
     // Estado de entrega das mensagens seguidas (recuperação de senha/PIN), atualizado pelo webhook.
     void this.prisma.$executeRawUnsafe(`
       CREATE TABLE IF NOT EXISTS public.wa_status (
@@ -513,6 +545,75 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
     }
     if (id) this.bump(hk);
     return id;
+  }
+
+  /**
+   * Mensagem de conversa (texto simples, como uma pessoa escreve) — só dentro da janela de 24 h
+   * da Meta; nunca recorre a modelos. Devolve o id da mensagem ou null.
+   */
+  async waPlain(phone: string | null | undefined, text: string): Promise<string | null> {
+    const to = waNumber(phone);
+    const wa = await this.integrations.getActive('WHATSAPP').catch(() => null);
+    const phoneId = String(wa?.settings?.phoneNumberId ?? '').trim();
+    if (!to || !wa?.secret || !phoneId) return null;
+    const hk = `wa-chat|${to}`;
+    if (this.overLimit(hk, 60)) { this.log.warn('WhatsApp (chat): limite de 60/h atingido para um número'); return null; }
+    const id = await this.sendWaPayload(wa.secret, phoneId, { messaging_product: 'whatsapp', to, type: 'text', text: { preview_url: true, body: text.trim().slice(0, 4000) } });
+    if (id) this.bump(hk);
+    return id;
+  }
+
+  /** Imagem com legenda (cartão de produto) — só dentro da janela de 24 h. */
+  async waImage(phone: string | null | undefined, link: string, caption: string): Promise<string | null> {
+    const to = waNumber(phone);
+    if (!/^https:\/\/\S+$/i.test(link)) return null;
+    const wa = await this.integrations.getActive('WHATSAPP').catch(() => null);
+    const phoneId = String(wa?.settings?.phoneNumberId ?? '').trim();
+    if (!to || !wa?.secret || !phoneId) return null;
+    const hk = `wa-chat|${to}`;
+    if (this.overLimit(hk, 60)) return null;
+    const id = await this.sendWaPayload(wa.secret, phoneId, { messaging_product: 'whatsapp', to, type: 'image', image: { link, caption: caption.slice(0, 1000) } });
+    if (id) this.bump(hk);
+    return id;
+  }
+
+  /** Modelo aprovado com variáveis de texto no corpo (ex.: novidades a quem aceitou). */
+  async waTemplate(phone: string | null | undefined, name: string, params: string[]): Promise<string | null> {
+    const to = waNumber(phone);
+    const wa = await this.integrations.getActive('WHATSAPP').catch(() => null);
+    const phoneId = String(wa?.settings?.phoneNumberId ?? '').trim();
+    if (!to || !wa?.secret || !phoneId || !name.trim()) return null;
+    const lang = String(wa.settings?.templateLang ?? '').trim() || 'pt_PT';
+    return this.sendWaPayload(wa.secret, phoneId, { messaging_product: 'whatsapp', to, type: 'template',
+      template: { name: name.trim(), language: { code: lang }, components: [{ type: 'body', parameters: params.map((t) => ({ type: 'text', text: t.replace(/\s+/g, ' ').slice(0, 900) })) }] } });
+  }
+
+  /** Definições da integração WhatsApp (campos públicos do Super Admin). */
+  async waSettings(): Promise<Record<string, unknown>> {
+    const wa = await this.integrations.getActive('WHATSAPP').catch(() => null);
+    return (wa?.settings ?? {}) as Record<string, unknown>;
+  }
+
+  // ── Catálogo do LPS Kwanza e contactos dos clientes ──
+  private catalog: ShopCatalog | null = null;
+  setShopCatalog(c: ShopCatalog): void { this.catalog = c; }
+  shopCatalog(): ShopCatalog | null { return this.catalog; }
+
+  /**
+   * Regista (ou atualiza) o contacto WhatsApp de um cliente: na compra do LPS Kwanza e em cada
+   * mensagem recebida. Nunca guarda números da equipa como clientes.
+   */
+  async waContact(phone: string | null | undefined, c: { name?: string | null; source: 'kwanza_order' | 'whatsapp'; ordered?: boolean; inbound?: boolean }): Promise<void> {
+    const to = waNumber(phone);
+    if (!to) return;
+    const name = (c.name ?? '').trim().slice(0, 80) || null;
+    await this.prisma.$executeRaw(Prisma.sql`
+      INSERT INTO public.wa_contacts (phone, name, source, first_order_at, last_inbound_at)
+      VALUES (${to}, ${name}, ${c.source}, ${c.ordered ? new Date() : null}, ${c.inbound ? new Date() : null})
+      ON CONFLICT (phone) DO UPDATE SET
+        name = COALESCE(public.wa_contacts.name, EXCLUDED.name),
+        first_order_at = COALESCE(public.wa_contacts.first_order_at, EXCLUDED.first_order_at),
+        last_inbound_at = COALESCE(EXCLUDED.last_inbound_at, public.wa_contacts.last_inbound_at)`).catch((e) => this.log.warn(`wa_contacts: ${(e as Error).message}`));
   }
 
   /** Marca como lida uma mensagem recebida (os dois vistos azuis no telemóvel de quem escreveu). */

@@ -5,7 +5,13 @@ import { AssistantService } from '../ai/assistant.service';
 import { plainText } from '../common/plain-text';
 
 export interface ShopAiTurn { from: 'client' | 'shop'; text: string }
-export interface ShopAiAnswer { text: string; needHuman: boolean }
+export interface ShopAiAnswer {
+  text: string; needHuman: boolean;
+  /** Cartões com foto (produtos) enviados a seguir ao texto, no WhatsApp. */
+  cards?: { image: string; caption: string }[];
+  /** Resolvido pelo assistente (catálogo/consentimento): a equipa não precisa de aviso no WhatsApp. */
+  quiet?: boolean;
+}
 
 /** Etiqueta que a IA põe quando não percebe ou o cliente quer falar com uma pessoa. */
 export const HUMAN_TAG = '[HUMANO]';
