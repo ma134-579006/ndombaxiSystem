@@ -674,9 +674,15 @@
 /* ═══ Publicidade: um só carrossel (cartazes → vídeos → repete) ═══ */
 .kv-stage { position: relative; margin: clamp(14px, 2.4vw, 26px) 0; border-radius: var(--kv-r); overflow: hidden; isolation: isolate;
   background: #0a1030; box-shadow: 0 22px 44px -30px rgba(2, 6, 23, .6), 0 0 0 1px rgba(15, 23, 42, .06); }
-.kv-stage-view { position: relative; height: clamp(300px, 36vw, 480px); }
-.kv-stage-it { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .7s var(--kv-ease), visibility 0s linear .7s; }
-.kv-stage-it.on { opacity: 1; visibility: visible; transition: opacity .7s var(--kv-ease), visibility 0s; z-index: 1; }
+.kv-stage-view { position: relative; height: clamp(300px, 36vw, 480px); display: flex; overflow-x: auto; overflow-y: hidden;
+  scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; touch-action: pan-x pan-y; }
+.kv-stage-view::-webkit-scrollbar { display: none; }
+.kv-stage-view:focus-visible { outline: 3px solid var(--kv-gold); outline-offset: -3px; }
+@media (prefers-reduced-motion: no-preference) { .kv-stage-view { scroll-behavior: smooth; } }
+.kv-stage-it { position: relative; flex: 0 0 100%; height: 100%; scroll-snap-align: center; scroll-snap-stop: always; overflow: hidden; }
+.kv-stage-ph { position: absolute; inset: 0; background: linear-gradient(135deg, #0b1a4a, #1c2f86); }
+.kv-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.kv-stage-it.on { z-index: 1; }
 .kv-stage-it .kv-poster { height: 100%; padding-top: 28px; }
 .kv-stage-pre { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .kv-stage .adr-embedded { height: 100%; border-radius: 0; box-shadow: none; }
@@ -684,11 +690,12 @@
 
 /* Barras de progresso (uma por anúncio; as dos vídeos têm a cor da marca) */
 .kv-stage-bars { position: absolute; z-index: 5; top: 0; left: 0; right: 0; display: flex; gap: 6px; padding: 12px clamp(14px, 2.2vw, 24px) 0; }
-.kv-stage-bars button { position: relative; flex: 1; height: 16px; padding: 0; border: 0; background: none; cursor: pointer; }
-.kv-stage-bars button::after { content: ''; position: absolute; left: 0; right: 0; top: 2px; height: 3px; border-radius: 3px; background: rgba(255, 255, 255, .3); }
+.kv-stage-bars button { position: relative; flex: 1; height: 24px; touch-action: manipulation; padding: 0; border: 0; background: none; cursor: pointer; }
+.kv-stage-bars button::after { content: ''; position: absolute; left: 0; right: 0; top: 6px; height: 3px; border-radius: 3px; background: rgba(255, 255, 255, .3); }
 .kv-stage-bars button:hover::after { background: rgba(255, 255, 255, .5); }
-.kv-stage-bars b { position: absolute; z-index: 1; left: 0; right: 0; top: 2px; height: 3px; border-radius: 3px; background: #fff; transform-origin: left; }
+.kv-stage-bars b { position: absolute; z-index: 1; left: 0; right: 0; top: 6px; height: 3px; border-radius: 3px; background: #fff; transform-origin: left; }
 .kv-stage-bars .is-video b { background: var(--kv-gold); }
+.kv-stage-bars button[aria-current='true']::after { height: 5px; top: 5px; }
 .kv-stage-bars button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; border-radius: 4px; }
 /* Setas: par compacto no canto inferior direito (nunca por cima do texto) */
 .kv-stage .kv-arrow { z-index: 5; top: auto; bottom: 16px; margin-top: 0; width: 40px; height: 40px; opacity: 0; transition: opacity .2s, background .2s;
@@ -712,7 +719,7 @@
   .kv-stage .adr-embedded .adr-foot { position: absolute; z-index: 4; top: 26px; right: 12px; }
   .kv-stage-it .kv-poster { flex-direction: column; justify-content: center; padding: 40px 22px 24px; }
 }
-@media (prefers-reduced-motion: reduce) { .kv-stage-it, .kv-stage-it.on { transition: none; } }
+
 
 /* Botão «Reenviar código» com as cores da LPS Kwanza. */
 .kv-auth .rc-btn, .kw-auth-form .rc-btn { --rc-accent: var(--kv-blue, #1a24c4); }
