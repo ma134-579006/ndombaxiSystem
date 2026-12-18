@@ -63,7 +63,7 @@ export function CustomerChatModal({ onClose, onRead }: { onClose(): void; onRead
       peer={cvPeer} peerStatus={peer ? `${[peer.email, peer.phone].filter(Boolean).join(' · ')}${peer.email || peer.phone ? ' · ' : ''}${seenLabel(peer)}` : ''}
       onOpen={(cv) => { const c = contacts.find((x) => x.id === cv.id); if (c) { setSelMode(false); setSel(new Set()); setPeer(c); } }}
       onBack={() => { setPeer(null); setSelMode(false); setSel(new Set()); }}
-      msgs={msgs.map((m) => ({ id: m.id, mine: m.sender_type === 'STAFF', body: m.body, at: time(m.created_at), author: m.sender_name }))}
+      msgs={msgs.map((m) => ({ id: m.id, mine: m.sender_type !== 'CUSTOMER', body: m.body, at: time(m.created_at), author: m.sender_name }))}
       selMode={selMode} sel={sel} onToggleSel={toggleMsg} onSelMode={(v) => { setSelMode(v); if (!v) setSel(new Set()); }} onDelete={() => void delSelected()}
       text={text} onText={setText} onSend={() => void send()} busy={busy} onClose={onClose}
     />

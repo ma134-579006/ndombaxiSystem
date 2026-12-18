@@ -379,10 +379,8 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
         if (other[0]?.at && other[0].at > row.created_at) return false;
       }
       if (several) {
-        // A mensagem fica retida (nunca vai para terceiros); o aviso para citar sai no máximo 3 vezes por hora.
-        const hk = `wa-cite|${phone}`;
-        if (this.overLimit(hk, 3)) return true;
-        this.bump(hk);
+        // A mensagem não é entregue a ninguém (nunca se adivinha o destinatário): quem escreveu recebe
+        // sempre o pedido para citar a mensagem certa e reenviar.
         await this.waConverse(phone, 'LPS Vendas', 'Tem várias conversas abertas. Para responder à pessoa certa, deslize para a direita na mensagem dela (Responder) e escreva a resposta.').catch(() => null);
         return true;
       }
