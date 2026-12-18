@@ -1,0 +1,32 @@
+import { createDecipheriv, createECDH, hkdfSync, randomBytes } from 'crypto';
+import { encryptPush } from './push.service';
+
+/** Decifra como o navegador (RFC 8291) — prova que o corpo cifrado segue a norma. */
+function decrypt(body: Buffer, uaPrivate: ReturnType<typeof createECDH>, uaPublic: Buffer, authSecret: Buffer): Buffer {
+  const salt = body.subarray(0, 16);
+  const idlen = body[20];
+  const asPublic = body.subarray(21, 21 + idlen);
+  const data = body.subarray(21 + idlen);
+  const secret = uaPrivate.computeSecret(asPublic);
+  const ikm = Buffer.from(hkdfSync('sha256', secret, authSecret, Buffer.concat([Buffer.from('WebPush: info\0'), uaPublic, asPublic]), 32));
+  const cek = Buffer.from(hkdfSync('sha256', ikm, salt, Buffer.from('Content-Encoding: aes128gcm\0'), 16));
+  const nonce = Buffer.from(hkdfSync('sha256', ikm, salt, Buffer.from('Content-Encoding: nonce\0'), 12));
+  const d = createDecipheriv('aes-128-gcm', cek, nonce);
+  d.setAuthTag(data.subarray(data.length - 16));
+  const out = Buffer.concat([d.update(data.subarray(0, data.length - 16)), d.final()]);
+  expect(out[out.length - 1]).toBe(2); // delimitador do último registo
+  return out.subarray(0, out.length - 1);
+}
+
+describe('encryptPush (Web Push aes128gcm)', () => {
+  it('o navegador consegue decifrar a notificação', () => {
+    const ua = createECDH('prime256v1');
+    const uaPublic = ua.generateKeys();
+    const auth = randomBytes(16);
+    const msg = Buffer.from(JSON.stringify({ title: 'LPS Vendas', body: 'Tens uma nova mensagem' }));
+    const body = encryptPush(msg, uaPublic, auth);
+    expect(body.readUInt32BE(16)).toBe(4096);
+    expect(body[20]).toBe(65);
+    expect(decrypt(body, ua, uaPublic, auth).toString()).toBe(msg.toString());
+  });
+});

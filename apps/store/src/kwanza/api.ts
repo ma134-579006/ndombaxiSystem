@@ -75,6 +75,10 @@ export const kw = {
   register: (b: { name: string; phone: string; email?: string; password: string; taxId?: string; province?: string; municipality?: string; interests?: string[]; document?: string; documentAi?: string; acceptTerms: boolean; termsVersion: string }) => request<Session>('POST', '/kwanza/auth/register', b),
   nif: (nif: string) => request<NifCheck>('POST', '/kwanza/nif', { nif }),
   login: (b: { login: string; password: string; twoFaCode?: string; twoFaResend?: boolean }) => request<Session>('POST', '/kwanza/auth/login', b),
+  /** Entrar com Google: sessão, ou (sem conta) o nome e o e-mail para o registo. */
+  google: (b: { credential: string; twoFaCode?: string; twoFaResend?: boolean }) => request<Session | { needsRegister: true; email: string; name: string }>('POST', '/kwanza/auth/google', b),
+  pushKey: () => request<{ key: string }>('GET', '/kwanza/push/key'),
+  pushSubscribe: (t: string, sub: PushSubscriptionJSON) => request<{ ok: true }>('POST', '/kwanza/me/push', sub, t),
   recover: (login: string, via?: 'EMAIL' | 'WHATSAPP') => request<{ sent: true; viaEmail: boolean; via: 'EMAIL' | 'WHATSAPP' | null; to: string | null; twoFa: boolean; track?: string | null }>('POST', '/kwanza/auth/recover', { login, via }),
   /** Estado de entrega da mensagem por WhatsApp (enviada → entregue → lida, ou falhou). */
   deliveryStatus: (track: string) => request<{ status: string; error: string | null }>('GET', `/auth/forgot-password/status?t=${encodeURIComponent(track)}`),

@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { LOGO_SRC, SYSTEM_NAME, copyrightLine } from '../brand';
 import { useAuth } from '../auth/AuthContext';
 import { api } from '../api/client';
+import { enablePush, notifyOnRise } from '../pushClient';
 import { IconLogout, IconCashRegister, IconHistory, IconCard, IconDownload, IconStore, IconBuilding, IconGear as EvaGear, IconBoxes, IconUser as EvaUser } from './Icons';
 import { THEMES, getTheme, setTheme } from '../theme';
 import { PrintBrandHead, PrintBrandFoot } from './PrintBrand';
@@ -26,11 +27,12 @@ import { takeDeepRef } from '../deeplink';
  *  novos do site — com badge e dropdown estilo rede social. */
 function NotifyBell({ onGo }: { onGo(section: string): void }) {
   const [n, setN] = useState<{ unreadChats: number; humanWaiting: number; newFeedback: number; pendingCompanies?: number; pendingSubs?: number } | null>(null);
+  const seen = useRef<number | null>(null);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     let alive = true;
-    const tick = () => { api.support.admin.notifications().then((r) => { if (alive) setN(r); }).catch(() => undefined); };
+    const tick = () => { api.support.admin.notifications().then((r) => { if (alive) { setN(r); seen.current = notifyOnRise(seen.current, r.unreadChats, 'LPS Vendas', 'message'); } }).catch(() => undefined); };
     tick();
     const t = pollEvery(tick, 20000);
     return () => { alive = false; stopPoll(t); };
@@ -473,6 +475,10 @@ export function Shell({
   const [chatPeer] = useState<string | null>(() => takeDeepRef('chat'));
   const [chatOpen, setChatOpen] = useState(() => !!chatPeer);
   const [chatUnread, setChatUnread] = useState(0);
+  const seenChat = useRef<number | null>(null);
+  const seenCust = useRef<number | null>(null);
+  // Notificações deste aparelho (Web Push no navegador; nas apps, a própria app avisa).
+  useEffect(() => { if (user) void enablePush(api.push.key, api.push.subscribe); }, [user?.sub]); // eslint-disable-line react-hooks/exhaustive-deps
   // Chat com clientes da loja online — só supervisor e acima.
   const [custChatOpen, setCustChatOpen] = useState(false);
   const [custUnread, setCustUnread] = useState(0);
@@ -485,8 +491,8 @@ export function Shell({
     if (!isTenant) return;
     let alive = true;
     const tick = () => {
-      api.chat.unread().then((r) => { if (alive) setChatUnread(r.count); }).catch(() => undefined);
-      if (custChatAllowed) api.customerChat.unread().then((r) => { if (alive) setCustUnread(r.count); }).catch(() => undefined);
+      api.chat.unread().then((r) => { if (alive) { setChatUnread(r.count); seenChat.current = notifyOnRise(seenChat.current, r.count, 'LPS Vendas', 'message'); } }).catch(() => undefined);
+      if (custChatAllowed) api.customerChat.unread().then((r) => { if (alive) { setCustUnread(r.count); seenCust.current = notifyOnRise(seenCust.current, r.count, 'LPS Vendas', 'message'); } }).catch(() => undefined);
     };
     tick();
     const t = pollEvery(tick, 10000);

@@ -14,6 +14,8 @@ import { NotifyFanoutService } from '../common/notify/notify-fanout.service';
 
 /** Endereço público da LPS Kwanza (links das notificações por e-mail/WhatsApp). */
 const KWANZA_URL = `${(process.env.STORE_URL || 'https://loja.lpsvendas.com.de').replace(/\/+$/, '')}/kwanza`;
+/** Painel (links das conversas do LPS Kwanza enviadas ao Super Admin). */
+const PANEL = (process.env.PANEL_URL || 'https://admin.lpsvendas.com.de').replace(/\/+$/, '');
 import { KwanzaRulesService, withdrawalDue } from './kwanza-rules';
 import { TwoFactorService, maskEmail, maskPhone } from '../security/two-factor.service';
 
@@ -72,6 +74,22 @@ export class KwanzaService implements OnModuleInit {
 
   /** Mantém os preços/stock do marketplace alinhados com as lojas (a cada 10 min). */
   onModuleInit() {
+    // Respostas no WhatsApp às conversas do LPS Kwanza (voltam ao sistema e seguem para o outro lado).
+    this.fanout.onReply('KW_CO', async ({ text, link }) => {
+      const c = link.schema ? await this.prisma.company.findFirst({ where: { schemaName: link.schema }, select: { id: true } }) : null;
+      if (!c) return;
+      const u = link.userId ? await this.prisma.runInTenant(link.schema!, (tx) => tx.$queryRaw<{ name: string }[]>(Prisma.sql`SELECT name FROM users WHERE id = ${link.userId}::uuid AND is_active = TRUE`)).catch(() => []) : [];
+      if (!u[0]) return;
+      await this.companySend(c.id, link.target, u[0].name, text);
+    });
+    this.fanout.onReply('KW_PL', async ({ text, link }) => { await this.platformSend(link.target, text); });
+    this.fanout.onReply('KW_AS', async ({ text, link }) => {
+      const [aid, code] = link.target.split('|');
+      const rows = await this.prisma.$queryRaw<AssociateRow[]>(Prisma.sql`
+        SELECT id, name, phone, email, code, "photoUrl", "taxId", "taxIdVerified", province, municipality, address, bio, status, "createdAt" FROM ${T('kwanza_associates')} WHERE id = ${aid}::uuid`);
+      if (!rows[0] || rows[0].status !== 'ACTIVE' || !code) return;
+      await this.associateSend(rows[0], code, text);
+    });
     if (process.env.NODE_ENV === 'test') return;
     const t = setInterval(() => { void this.syncAll().catch((e) => this.log.warn(`sync: ${(e as Error).message}`)); }, 10 * 60_000);
     t.unref?.();
@@ -125,6 +143,33 @@ export class KwanzaService implements OnModuleInit {
       throw new UnauthorizedException('A senha temporária expirou. Use «Recuperar senha» ou peça uma nova à empresa.');
     }
     // Verificação em 2 passos (opcional): sem código, envia-o e pede-o; com código, confere.
+    await this.twoFactor.gate(TwoFactorService.kwanza(a.id), 'LOGIN', p.twoFaCode, p.twoFaResend === true);
+    return { token: await this.sign(a), associate: this.publicAssociate(a) };
+  }
+
+  /**
+   * Entrar com Google: o e-mail verificado da conta Google tem de ser o de um associado.
+   * Sem conta, devolve o nome e o e-mail para o registo já vir preenchido (o NIF, o telefone,
+   * a senha e o termo continuam obrigatórios).
+   */
+  async googleLogin(p: { credential: string; twoFaCode?: string; twoFaResend?: boolean }) {
+    const cred = (p.credential ?? '').trim();
+    if (!/^eyJ[\w-]*\.[\w-]+\.[\w-]+$/.test(cred)) throw new UnauthorizedException('Não foi possível validar a conta Google.');
+    let g: Record<string, unknown> | null = null;
+    try {
+      const r = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(cred)}`, { signal: AbortSignal.timeout(8000) });
+      if (r.ok) g = (await r.json()) as Record<string, unknown>;
+    } catch { g = null; }
+    const expected = (process.env.GOOGLE_CLIENT_ID ?? '').trim();
+    if (!g?.sub || (expected && g.aud !== expected)) throw new UnauthorizedException('Não foi possível validar a conta Google.');
+    const email = String(g.email ?? '').toLowerCase();
+    if (!email || String(g.email_verified) !== 'true') throw new UnauthorizedException('O e-mail da conta Google não está verificado.');
+    const rows = await this.prisma.$queryRaw<(AssociateRow & { sessionVersion: number })[]>(Prisma.sql`
+      SELECT id, name, phone, email, code, "photoUrl", "taxId", "taxIdVerified", province, municipality, address, bio, status, "createdAt", "sessionVersion", "mustChangePassword"
+      FROM ${T('kwanza_associates')} WHERE lower(email) = ${email} LIMIT 1`);
+    const a = rows[0];
+    if (!a) return { needsRegister: true as const, email, name: String(g.name ?? '').slice(0, 120) };
+    if (a.status !== 'ACTIVE') throw new UnauthorizedException('Conta bloqueada. Contacte o suporte.');
     await this.twoFactor.gate(TwoFactorService.kwanza(a.id), 'LOGIN', p.twoFaCode, p.twoFaResend === true);
     return { token: await this.sign(a), associate: this.publicAssociate(a) };
   }
@@ -1183,7 +1228,8 @@ export class KwanzaService implements OnModuleInit {
     const c = await this.prisma.company.findUnique({ where: { id: companyId } }).catch(() => null);
     if (c) await this.adminNotes.push(c.schemaName, n);
   }
-  private async notifyAssociate(associateId: string, n: { kind: string; title: string; body?: string; link?: string }) {
+  /** `chatWith`: código da conversa — a mensagem pode ser respondida no WhatsApp e volta a ela. */
+  private async notifyAssociate(associateId: string, n: { kind: string; title: string; body?: string; link?: string }, chatWith: string | null = null) {
     await this.prisma.$executeRaw(Prisma.sql`
       INSERT INTO ${T('kwanza_notifications')} (id, "associateId", kind, title, body, link, "createdAt")
       VALUES (gen_random_uuid(), ${associateId}::uuid, ${n.kind}, ${n.title.slice(0, 160)}, ${(n.body ?? '').slice(0, 400) || null}, ${n.link ?? null}, now())`).catch(() => undefined);
@@ -1192,7 +1238,9 @@ export class KwanzaService implements OnModuleInit {
       SELECT id::text AS id, name, email, phone FROM ${T('kwanza_associates')} WHERE id = ${associateId}::uuid`).catch(() => []);
     if (r[0]) void this.fanout.toContact(r[0], 'LPS Kwanza', {
       title: n.title, body: n.body ?? null, link: `${KWANZA_URL}${n.link ?? '#/painel'}`, cta: 'Abrir na LPS Kwanza',
-      dedupeKey: `kw|${n.kind}|${n.title}|${n.body ?? ''}`,
+      dedupeKey: `kw|${n.kind}|${n.title}|${n.body ?? ''}${chatWith ? `|${Date.now()}` : ''}`,
+      reply: chatWith ? { kind: 'KW_AS', schema: null, target: `${associateId}|${chatWith}` } : null,
+      push: n.kind === 'MESSAGE' ? 'message' : 'notification',
     });
   }
   async notifications(a: AssociateRow) {
@@ -1276,12 +1324,16 @@ export class KwanzaService implements OnModuleInit {
     if (!text) throw new BadRequestException('Escreva a mensagem.');
     if (companyCode === KW_PLATFORM_CODE) {
       await this.prisma.$executeRaw(Prisma.sql`INSERT INTO ${T('kwanza_messages')} (id, "associateId", "companyId", sender, "senderName", body, "createdAt") VALUES (gen_random_uuid(), ${a.id}::uuid, ${KW_PLATFORM_ID}::uuid, 'ASSOCIATE', ${a.name}, ${text}, now())`);
+      // Super Admin: WhatsApp (pode responder ali) e notificação.
+      void this.fanout.converseToAdmins(`Mensagem de ${a.name} (associado ${a.code}) no LPS Kwanza\n\n«${text.slice(0, 1200)}»`,
+        `${PANEL}/?s=kwanza-chats&ref=${encodeURIComponent(a.id)}`, { kind: 'KW_PL', schema: null, target: a.id }).catch(() => undefined);
       return this.thread(a.id, KW_PLATFORM_ID);
     }
     const c = await this.companyByCode(companyCode);
     if (!(await this.canTalk(a.id, c.id))) throw new ForbiddenException('Só pode escrever a esta empresa depois de estar associado a pelo menos um produto dela.');
     await this.prisma.$executeRaw(Prisma.sql`INSERT INTO ${T('kwanza_messages')} (id, "associateId", "companyId", sender, "senderName", body, "createdAt") VALUES (gen_random_uuid(), ${a.id}::uuid, ${c.id}::uuid, 'ASSOCIATE', ${a.name}, ${text}, now())`);
-    await this.adminNotes.push(c.schemaName, { kind: 'KWANZA_MESSAGE', title: `Mensagem de ${a.name}`, body: text.slice(0, 160), section: 'kwanza', ref: `chat:${a.id}` });
+    await this.adminNotes.push(c.schemaName, { kind: 'KWANZA_MESSAGE', title: `Mensagem de ${a.name}`, body: text.slice(0, 700), section: 'kwanza', ref: `chat:${a.id}`,
+      reply: { kind: 'KW_CO', schema: c.schemaName, target: a.id }, push: 'message' });
     return this.thread(a.id, c.id);
   }
   private async thread(associateId: string, companyId: string) {
@@ -1309,7 +1361,7 @@ export class KwanzaService implements OnModuleInit {
     const ok = await this.prisma.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT 1 AS n FROM ${T('kwanza_associates')} WHERE id = ${associateId}::uuid AND status <> 'DELETED'`);
     if (!ok.length) throw new NotFoundException('Associado não encontrado.');
     await this.prisma.$executeRaw(Prisma.sql`INSERT INTO ${T('kwanza_messages')} (id, "associateId", "companyId", sender, "senderName", body, "createdAt") VALUES (gen_random_uuid(), ${associateId}::uuid, ${KW_PLATFORM_ID}::uuid, 'PLATFORM', 'LPS Kwanza', ${text}, now())`);
-    await this.notifyAssociate(associateId, { kind: 'MESSAGE', title: 'Mensagem do LPS Kwanza', body: text.slice(0, 160), link: `#/mensagens/${KW_PLATFORM_CODE}` });
+    await this.notifyAssociate(associateId, { kind: 'MESSAGE', title: 'Mensagem do LPS Kwanza', body: text.slice(0, 700), link: `#/mensagens/${KW_PLATFORM_CODE}` }, KW_PLATFORM_CODE);
     return this.thread(associateId, KW_PLATFORM_ID);
   }
   async companyChats(companyId: string) {
@@ -1336,7 +1388,7 @@ export class KwanzaService implements OnModuleInit {
     if (!ok.length) throw new NotFoundException('Associado não encontrado.');
     const c = await this.prisma.company.findUnique({ where: { id: companyId } });
     await this.prisma.$executeRaw(Prisma.sql`INSERT INTO ${T('kwanza_messages')} (id, "associateId", "companyId", sender, "senderName", body, "createdAt") VALUES (gen_random_uuid(), ${associateId}::uuid, ${companyId}::uuid, 'COMPANY', ${c?.name ?? senderName}, ${text}, now())`);
-    await this.notifyAssociate(associateId, { kind: 'MESSAGE', title: `Mensagem de ${c?.name ?? 'uma empresa'}`, body: text.slice(0, 160), link: `#/mensagens/${c?.code ?? ''}` });
+    await this.notifyAssociate(associateId, { kind: 'MESSAGE', title: `Mensagem de ${c?.name ?? 'uma empresa'}`, body: text.slice(0, 700), link: `#/mensagens/${c?.code ?? ''}` }, c?.code ?? null);
     return this.thread(associateId, companyId);
   }
 }

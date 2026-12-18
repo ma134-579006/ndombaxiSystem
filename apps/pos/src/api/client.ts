@@ -341,6 +341,9 @@ function sondarServidor(): void {
 }
 
 export const api = {
+  /** Notificações do aparelho (Web Push). */
+  pushKey: () => request<{ key: string }>('GET', '/push/key', undefined, { auth: false, background: true }),
+  pushSubscribe: (sub: PushSubscriptionJSON) => request<{ ok: true }>('POST', '/push/subscribe', sub, { background: true }),
   login: (input: TenantLoginInput) =>
     request<TokenPair>('POST', '/auth/login', input, { auth: false }),
   /** Operadores da empresa — aceita o E-MAIL registado ou o código. */

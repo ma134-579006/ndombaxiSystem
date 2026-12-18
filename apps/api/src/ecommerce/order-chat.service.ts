@@ -1,8 +1,12 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { AssistantService } from '../ai/assistant.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
+import { NotifyFanoutService } from '../common/notify/notify-fanout.service';
+import { Role } from '../rbac/roles.enum';
+
+const STORE_URL = (process.env.STORE_URL || 'https://loja.lpsvendas.com.de').replace(/\/+$/, '');
 
 export interface OrderMessageRow {
   id: string;
@@ -14,8 +18,8 @@ export interface OrderMessageRow {
   created_at: Date;
 }
 
-/** Estados em que o cliente pode conversar com a loja (depois de aprovado). */
-const CHATTABLE = ['PAID', 'SHIPPED', 'DELIVERED'];
+/** A conversa fica aberta desde a compra; só a encomenda anulada não aceita mensagens. */
+const CLOSED = ['CANCELLED'];
 
 /**
  * Conversa em tempo real entre o cliente e a equipa da loja, por encomenda
@@ -24,14 +28,35 @@ const CHATTABLE = ['PAID', 'SHIPPED', 'DELIVERED'];
  * esclarecendo as dúvidas do cliente.
  */
 @Injectable()
-export class OrderChatService {
+export class OrderChatService implements OnModuleInit {
   private readonly logger = new Logger(OrderChatService.name);
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly realtime: RealtimeService,
     private readonly assistant: AssistantService,
+    private readonly fanout: NotifyFanoutService,
   ) {}
+
+  /**
+   * Respostas dadas no WhatsApp:
+   *  - ORDER: alguém da equipa respondeu ao aviso da encomenda (ou a uma mensagem do cliente)
+   *    → entra na conversa da encomenda e segue para o WhatsApp do comprador;
+   *  - ORDER_BUYER: o comprador respondeu → entra na conversa e segue para a equipa.
+   */
+  onModuleInit(): void {
+    this.fanout.onReply('ORDER', async ({ text, link }) => {
+      if (!link.schema) return;
+      const u = link.userId ? await this.prisma.runInTenant(link.schema, (tx) => tx.$queryRaw<{ id: string; name: string }[]>(
+        Prisma.sql`SELECT id::text AS id, name FROM users WHERE id = ${link.userId}::uuid AND is_active = TRUE`)).catch(() => []) : [];
+      if (!u[0]) return;
+      await this.postStaffMessage(link.schema, link.target, text, u[0].id, u[0].name);
+    });
+    this.fanout.onReply('ORDER_BUYER', async ({ text, link }) => {
+      if (!link.schema) return;
+      await this.postCustomerMessage(link.schema, link.target, text, undefined, true);
+    });
+  }
 
   /** Garante que a encomenda existe e já está aprovada (chat aberto). */
   private async requireOpenOrder(
@@ -45,11 +70,7 @@ export class OrderChatService {
       ),
     );
     if (!rows[0]) throw new NotFoundException('Encomenda não encontrada');
-    if (!CHATTABLE.includes(rows[0].status)) {
-      throw new BadRequestException(
-        'A conversa fica disponível depois de a encomenda ser aprovada/paga.',
-      );
-    }
+    if (CLOSED.includes(rows[0].status)) throw new BadRequestException('Esta encomenda foi anulada.');
     return rows[0];
   }
 
@@ -92,6 +113,7 @@ export class OrderChatService {
     orderId: string,
     body: string,
     senderName?: string,
+    viaWhatsapp = false,
   ): Promise<{ message: OrderMessageRow; assistant?: OrderMessageRow }> {
     const order = await this.requireOpenOrder(schema, orderId);
     const message = await this.insert(
@@ -101,6 +123,10 @@ export class OrderChatService {
       senderName?.trim() || order.customer_name,
       body,
     );
+    // A equipa (supervisor, gerente e administrador) recebe no WhatsApp e no telemóvel/computador;
+    // responde ali mesmo e a resposta chega ao cliente.
+    void this.toStaff(schema, orderId, message.sender_name, body).catch((e) => this.logger.warn(`aviso à equipa: ${(e as Error).message}`));
+    if (viaWhatsapp) return { message };
 
     // Fallback OpenManus: se nenhum membro da equipa estiver online, responde já.
     if (!this.realtime.isStaffOnline(schema)) {
@@ -119,7 +145,33 @@ export class OrderChatService {
     senderName: string,
   ): Promise<OrderMessageRow> {
     await this.requireOpenOrder(schema, orderId);
-    return this.insert(schema, orderId, 'STAFF', senderName || 'Equipa da loja', body, senderId);
+    const msg = await this.insert(schema, orderId, 'STAFF', senderName || 'Equipa da loja', body, senderId);
+    void this.toBuyer(schema, orderId, body).catch((e) => this.logger.warn(`aviso ao comprador: ${(e as Error).message}`));
+    return msg;
+  }
+
+  private async orderInfo(schema: string, orderId: string) {
+    const o = (await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ order_number: string; customer_phone: string | null }[]>(
+      Prisma.sql`SELECT order_number, customer_phone FROM web_orders WHERE id = ${orderId}::uuid`)))[0];
+    const c = await this.prisma.company.findFirst({ where: { schemaName: schema }, select: { name: true, code: true } });
+    const kw = await this.prisma.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT 1 AS n FROM nexus_public."kwanza_orders" WHERE "orderId" = ${orderId}::uuid LIMIT 1`).catch(() => []);
+    return { o, empresa: c?.name ?? 'Loja', link: kw.length ? `${STORE_URL}/kwanza#/compras` : `${STORE_URL}/${encodeURIComponent(c?.code ?? '')}` };
+  }
+
+  /** Mensagem da equipa → WhatsApp do comprador (que pode responder ali). */
+  private async toBuyer(schema: string, orderId: string, body: string): Promise<void> {
+    const { o, empresa, link } = await this.orderInfo(schema, orderId);
+    if (!o?.customer_phone) return;
+    await this.fanout.converse(o.customer_phone, empresa, `Mensagem de ${empresa} sobre a encomenda ${o.order_number}\n\n${body.slice(0, 1500)}`, link,
+      { kind: 'ORDER_BUYER', schema, target: orderId });
+  }
+
+  /** Mensagem do cliente → equipa (WhatsApp com resposta + notificação). */
+  private async toStaff(schema: string, orderId: string, who: string, body: string): Promise<void> {
+    const { o } = await this.orderInfo(schema, orderId);
+    await this.fanout.converseToRole(schema, Role.SHIFT_SUPERVISOR,
+      `Mensagem de ${who} — encomenda ${o?.order_number ?? ''}\n\n«${body.slice(0, 1200)}»`,
+      `?s=orders&ref=${encodeURIComponent(orderId)}`, { kind: 'ORDER', target: orderId });
   }
 
   /** Gera e regista uma resposta do assistente (best-effort). */

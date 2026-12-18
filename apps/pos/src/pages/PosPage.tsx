@@ -1,4 +1,5 @@
 import { PhoneRequired } from '../components/PhoneRequired';
+import { enablePush, notifyOnRise } from '../pushClient';
 import { sellWithoutStockNow, useSellWithoutStock } from '../stockPolicy';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SubscriptionRing } from '../components/SubscriptionRing';
@@ -418,6 +419,10 @@ export function PosPage() {
   // Chat de equipa (caixa ↔ gerente): badge de não-lidas + janela.
   const [showChat, setShowChat] = useState(false);
   const [chatUnread, setChatUnread] = useState(0);
+  const seenChat = useRef<number | null>(null);
+  const seenCust = useRef<number | null>(null);
+  // Notificações deste aparelho (Web Push no navegador; na app, a própria app avisa).
+  useEffect(() => { if (user?.sub) void enablePush(api.pushKey, api.pushSubscribe); }, [user?.sub]); // eslint-disable-line react-hooks/exhaustive-deps
   const [showCustChat, setShowCustChat] = useState(false);
   const [custUnread, setCustUnread] = useState(0);
   const [showConsumption, setShowConsumption] = useState(false);
@@ -464,8 +469,8 @@ export function PosPage() {
   useEffect(() => {
     let alive = true;
     const tick = () => {
-      api.chatUnread().then((r) => { if (alive) setChatUnread(r.count); }).catch(() => undefined);
-      if (custChatAllowed) api.custChatUnread().then((r) => { if (alive) setCustUnread(r.count); }).catch(() => undefined);
+      api.chatUnread().then((r) => { if (alive) { setChatUnread(r.count); seenChat.current = notifyOnRise(seenChat.current, r.count, 'LPS Vendas', 'message'); } }).catch(() => undefined);
+      if (custChatAllowed) api.custChatUnread().then((r) => { if (alive) { setCustUnread(r.count); seenCust.current = notifyOnRise(seenCust.current, r.count, 'LPS Vendas', 'message'); } }).catch(() => undefined);
     };
     tick();
     const t = window.setInterval(tick, 10000);

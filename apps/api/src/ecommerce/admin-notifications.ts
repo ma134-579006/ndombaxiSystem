@@ -8,10 +8,10 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { JwtPayload } from '@nexus/types';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantContext } from '../tenancy/tenant-context';
-import { NotifyFanoutService } from '../common/notify/notify-fanout.service';
+import { NotifyFanoutService, type WaReplyTarget } from '../common/notify/notify-fanout.service';
 import { kz, type RichDetails } from '../common/mail/mail-template';
 
-export interface AdminNotificationInput { kind: string; title: string; body?: string | null; section?: string | null; ref?: string | null }
+export interface AdminNotificationInput { kind: string; title: string; body?: string | null; section?: string | null; ref?: string | null; reply?: WaReplyTarget | null; push?: 'message' | 'notification' }
 
 /**
  * Avisos das lojas online (loja da empresa e LPS Kwanza) que também chegam aos SUPERVISORES:
@@ -38,7 +38,9 @@ export class AdminNotificationsService {
     // cima. O administrador da empresa recebe sempre tudo. Encomendas levam cliente, entrega e produtos.
     const isOrder = n.kind === 'ORDER';
     const rich = isOrder && n.ref ? await this.orderDigest(schema, n.ref).catch(() => null) : null;
-    this.fanout.toRole(schema, forSupervisor(n.kind) ? Role.SHIFT_SUPERVISOR : Role.STORE_MANAGER, { title: n.title, body: n.body, section: n.section, ref: n.ref, rich });
+    // Encomendas e mensagens de associados: quem recebe pode responder no próprio WhatsApp.
+    const reply = n.reply ?? (isOrder && n.ref ? { kind: 'ORDER', schema, target: n.ref } : null);
+    this.fanout.toRole(schema, forSupervisor(n.kind) ? Role.SHIFT_SUPERVISOR : Role.STORE_MANAGER, { title: n.title, body: n.body, section: n.section, ref: n.ref, rich, reply, push: n.push });
     await this.prisma.runInTenant(schema, (tx) => tx.$executeRaw(Prisma.sql`
       INSERT INTO admin_notifications (kind, title, body, section, ref)
       VALUES (${n.kind.slice(0, 40)}, ${n.title.slice(0, 160)}, ${(n.body ?? '').slice(0, 400) || null}, ${n.section ?? null}, ${n.ref ?? null})`)).catch(() => undefined);
