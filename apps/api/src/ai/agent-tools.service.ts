@@ -60,7 +60,7 @@ export function likeEsc(t: string): string { return t.replace(/[\\%_]/g, (c) => 
 export function isPlainYes(text: string): boolean {
   const t = text.trim().toLowerCase().replace(/[.!,;]+/g, ' ').replace(/\s+/g, ' ').trim();
   if (!t || t.length > 40) return false;
-  return /^(sim|confirmo|confirmado|confirma|pode|podes|pode sim|sim pode|sim podes|ok|okay|ok pode|avança|avance|força|claro|certo|isso|sim confirmo|sim por favor|pode avançar)( por favor| obrigad[oa])?$/.test(t);
+  return /^(sim|confirmo|confirmado|pode|podes|pode sim|sim pode|sim podes|sim confirmo|sim por favor|pode avançar|ok pode)( por favor| obrigad[oa])?$/.test(t);
 }
 
 @Injectable()
@@ -487,7 +487,7 @@ export class AgentToolsService {
 
   private async editarProduto(schema: string, actor: { id: string; email: string; dryRun?: boolean }, args: Record<string, unknown>): Promise<ToolOutcome> {
     // Mexer em preço/custo mexe em dinheiro: só com o nome exato ou o código (um «parecido» vira sugestão).
-    const r = await this.resolveProduct(schema, String(args?.produto ?? ''), args?.preco !== undefined || args?.custo !== undefined);
+    const r = await this.resolveProduct(schema, String(args?.produto ?? ''), true);
     if (r.many) return { result: `Indica o nome exato ou o código. Encontrei: ${r.many.join(' · ')}. Nada alterado.` };
     if (!r.one) return { result: `Produto «${String(args?.produto ?? '')}» não encontrado. Nada alterado.` };
     const p = r.one;
@@ -514,7 +514,7 @@ export class AgentToolsService {
     if (r.many) return { result: `Para eliminar preciso do nome exato ou do código. Encontrei: ${r.many.join(' · ')}. Pergunta qual. Nada eliminado.` };
     if (!r.one) return { result: `Produto «${ident}» não encontrado. Nada eliminado.` };
     const p = r.one;
-    const gate = this.confirmGate(actor, 'eliminar_produto', p.id, confirmed, `Vai eliminar o produto «${p.name}» (${fmtKz(p.unit_price)}). Se já tiver vendas fica só desativado (histórico fiscal).`);
+    const gate = this.confirmGate(actor, 'eliminar_produto', p.id, confirmed, `Vai eliminar o produto «${p.name}» (${fmtKz(p.unit_price)}). Sem vendas: o produto, o stock em todas as lojas, os movimentos e os lotes são apagados de vez. Com vendas: fica só desativado (histórico fiscal).`);
     if (gate) return gate;
     if (actor.dryRun) return { result: `[simulação] «${p.name}» seria eliminado.` };
     const res = await this.pos.deleteProduct(schema, p.id);
