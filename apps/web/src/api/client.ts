@@ -780,6 +780,8 @@ export const api = {
     /** Avisos por email/WhatsApp do próprio utilizador. */
     notify: () => request<MyNotify>('GET', '/auth/me/notify'),
     setNotify: (dto: { phone?: string; password?: string; notifyEmail?: boolean; notifyWhatsapp?: boolean }) => request<MyNotify>('PATCH', '/auth/me/notify', dto),
+    sendPhoneCode: (dto: { phone: string; channel: 'whatsapp' | 'email'; password?: string }) => request<{ sent: 'whatsapp' | 'email'; to: string }>('POST', '/auth/me/phone/send', dto),
+    verifyPhoneCode: (code: string) => request<{ phone: string | null; phoneVerified: boolean }>('POST', '/auth/me/phone/verify', { code }),
   },
 
   /** Credenciais offline da empresa (o que permite entrar sem rede — ver
@@ -1823,7 +1825,7 @@ export const api = {
 setSyncRefresh((rt) => request<TokenPair>('POST', '/auth/refresh', { refreshToken: rt }, { auth: false, silent: true }));
 
 /** Telemóvel e canais de aviso do utilizador autenticado. */
-export interface MyNotify { supported: boolean; phone: string | null; notifyEmail: boolean; notifyWhatsapp: boolean; channels: { email: boolean; whatsapp: boolean } }
+export interface MyNotify { supported: boolean; phone: string | null; phoneVerified: boolean; email: string | null; codeChannels: { email: boolean; whatsapp: boolean }; notifyEmail: boolean; notifyWhatsapp: boolean; channels: { email: boolean; whatsapp: boolean } }
 
 /** Serviço de infraestrutura (Aiven, Railway, Render, Cloudflare) com estado ao vivo. */
 export interface InfraProviderView {

@@ -7,6 +7,7 @@ import { isNativeApp } from '../config';
 import { verifyOffline } from '../offline/session';
 import { PassButton, PassScanDialog } from '../pass/PassScanDialog';
 import { usePassWedge } from '../pass/usePassWedge';
+import { useLockFocus } from './useLockFocus';
 
 const IDLE_MS = 5 * 60 * 1000; // 5 min sem atividade → bloqueia (não faz logout)
 const WEEKDAYS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
@@ -46,6 +47,10 @@ export function IdleLock({ photo, name, role }: { photo: string | null; name: st
   const [err, setErr] = useState<string | null>(null);
   const timer = useRef<number | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  // O cursor fica sempre no campo do PIN/senha (o passe lido pelo leitor entra aí e o Enter dele desbloqueia).
+  useLockFocus(locked && !passOpen && !busy, inputRef);
+  // Avisa o resto do ecrã (ex.: o diálogo do telemóvel sai enquanto está bloqueado).
+  useEffect(() => { window.dispatchEvent(new Event('lps:lock-change')); }, [locked]);
 
   const arm = useCallback(() => {
     if (timer.current) window.clearTimeout(timer.current);

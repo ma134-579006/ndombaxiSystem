@@ -198,6 +198,22 @@ export class UpdateMyNotifyDto {
   notifyWhatsapp?: boolean;
 }
 
+export class SendPhoneCodeDto {
+  @IsString() @Length(9, 30)
+  phone!: string;
+  /** whatsapp | email */
+  @IsString() @Length(5, 8)
+  channel!: string;
+  /** Senha ou PIN — só para trocar um número já confirmado por outro. */
+  @IsOptional() @IsString() @Length(0, 200)
+  password?: string;
+}
+
+export class VerifyPhoneCodeDto {
+  @IsString() @Length(6, 6)
+  code!: string;
+}
+
 export class UpdateThemeDto {
   /** Id do tema (vazio = padrão). Validado/whitelisted no serviço. */
   @IsString()

@@ -127,3 +127,19 @@
 .phone-req-later { height: 44px; padding: 0 14px; border: 1px solid var(--nx-border, #e2e8f0); border-radius: 10px; background: #fff; color: #334155; font-weight: 600; cursor: pointer; }
 .phone-req-err { padding: 8px 10px; border-radius: 8px; background: #fef2f2; color: var(--nx-danger, #b91c1c); font-size: 13px; }
 .phone-req-ok { padding: 10px 12px; border-radius: 10px; background: #ecfdf3; color: var(--nx-success, #067647); font-weight: 600; }
+.phone-req form { margin: 0; }
+.phone-req-chan { border: 0; padding: 0; margin: 14px 0 0; display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.phone-req-chan legend { padding: 0; margin-bottom: 6px; font-size: 12.5px; font-weight: 600; color: #475569; }
+.phone-req .phone-req-chan label { flex: 1 1 140px; min-width: 0; margin: 0; display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--nx-border, #cbd5e1); border-radius: 10px; cursor: pointer; font-size: 14px; color: #0f172a; }
+.phone-req .phone-req-chan label:has(input:checked) { border-color: var(--nx-brand-600, #1a24c4); box-shadow: 0 0 0 2px color-mix(in oklab, var(--nx-brand-600, #1a24c4) 20%, transparent); }
+.phone-req .phone-req-chan label.off { opacity: .45; cursor: not-allowed; }
+.phone-req .phone-req-chan input { width: auto; height: auto; margin: 0; flex: none; }
+.phone-req-chan span { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.phone-req-chan small { font-size: 12px; color: #64748b; font-weight: 400; }
+.phone-req .phone-req-to { margin: 0 0 4px; overflow-wrap: anywhere; }
+.phone-req input.phone-req-code { font-size: 24px; letter-spacing: .45em; text-align: center; font-variant-numeric: tabular-nums; }
+.phone-req-links { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 10px; }
+.phone-req-links button { border: 0; background: none; padding: 4px 0; color: var(--nx-brand-600, #1a24c4); font-weight: 600; font-size: 13px; cursor: pointer; }
+.phone-req-links button:disabled { color: #94a3b8; cursor: default; }
+.phone-req-actions { flex-wrap: wrap; }
+.phone-req-actions .phone-req-later { margin-right: auto; }

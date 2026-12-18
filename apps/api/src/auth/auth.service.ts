@@ -24,7 +24,7 @@ import { OfflineCredentialsService, type OfflineBundle } from './offline-credent
 import { MailService } from '../common/mail/mail.service';
 import { NotifyFanoutService } from '../common/notify/notify-fanout.service';
 import { PlatformLoginDto, TenantLoginDto } from './dto/auth.dto';
-import { createHash, randomBytes } from 'crypto';
+import { createHash, randomBytes, randomInt, timingSafeEqual } from 'crypto';
 import { StaffPassService } from './staff-pass.service';
 
 /** Resultado do envio da recuperação: SENT (e-mail aceite), ACCEPTED (WhatsApp aceite pela Meta; seguir por `track`) ou FAILED. */
@@ -40,6 +40,19 @@ function lockMessage(until: Date): string {
   const secs = Math.max(1, Math.ceil((until.getTime() - Date.now()) / 1000));
   const human = secs >= 60 ? `${Math.ceil(secs / 60)} min` : `${secs} s`;
   return `Conta bloqueada temporariamente por tentativas falhadas. Tente novamente dentro de ${human} ou peça ao gestor para desbloquear o acesso.`;
+}
+
+/** Hash do código do telemóvel (ligado ao utilizador: o mesmo código noutra conta não serve). */
+function phoneCodeHash(userId: string, code: string): string {
+  return createHash('sha256').update(`phone:${userId}:${code}`).digest('hex');
+}
+
+/** E-mail parcialmente escondido (ex.: lo***0@gmail.com). */
+function maskEmail(e: string | null): string | null {
+  if (!e) return null;
+  const [u, d] = e.split('@');
+  if (!d) return null;
+  return `${u.length > 3 ? u.slice(0, 2) : u.slice(0, 1)}***${u.length > 4 ? u.slice(-1) : ''}@${d}`;
 }
 
 @Injectable()
@@ -208,14 +221,99 @@ export class AuthService {
   }
 
   /** Telemóvel e canais de aviso do próprio utilizador (só utilizadores de empresa). */
-  async getMyNotify(user: JwtPayload): Promise<{ supported: boolean; phone: string | null; notifyEmail: boolean; notifyWhatsapp: boolean; channels: { email: boolean; whatsapp: boolean } }> {
+  async getMyNotify(user: JwtPayload): Promise<{ supported: boolean; phone: string | null; phoneVerified: boolean; email: string | null; codeChannels: { email: boolean; whatsapp: boolean }; notifyEmail: boolean; notifyWhatsapp: boolean; channels: { email: boolean; whatsapp: boolean } }> {
     const channels = await this.recoveryChannels();
-    if (user.subjectType === 'PLATFORM' || !user.tenantSchema) return { supported: false, phone: null, notifyEmail: false, notifyWhatsapp: false, channels };
-    const rows = await this.prisma.runInTenant(user.tenantSchema, (tx) => tx.$queryRaw<{ phone: string | null; notify_email: boolean | null; notify_whatsapp: boolean | null }[]>(Prisma.sql`
-      SELECT phone, notify_email, notify_whatsapp FROM users WHERE id = ${user.sub}::uuid`));
+    if (user.subjectType === 'PLATFORM' || !user.tenantSchema) return { supported: false, phone: null, phoneVerified: true, email: null, codeChannels: { email: false, whatsapp: false }, notifyEmail: false, notifyWhatsapp: false, channels };
+    const rows = await this.prisma.runInTenant(user.tenantSchema, (tx) => tx.$queryRaw<{ phone: string | null; email: string | null; verified: boolean }[]>(Prisma.sql`
+      SELECT phone, email, (phone_verified_at IS NOT NULL AND phone_verified_num = right(regexp_replace(coalesce(phone, ''), '\\D', '', 'g'), 9)) AS verified FROM users WHERE id = ${user.sub}::uuid`));
     const r = rows[0];
     // Avisos OBRIGATÓRIOS pelos dois canais (já não se desligam no perfil).
-    return { supported: true, phone: r?.phone ?? null, notifyEmail: true, notifyWhatsapp: true, channels };
+    // Canais por onde o código de confirmação pode sair (sem nenhum, o painel não bloqueia a pessoa).
+    const codeChannels = { email: channels.email && !!r?.email, whatsapp: channels.whatsapp };
+    return { supported: true, phone: r?.phone ?? null, phoneVerified: !!(r?.phone && r.verified), email: maskEmail(r?.email ?? null), codeChannels, notifyEmail: true, notifyWhatsapp: true, channels };
+  }
+
+  /**
+   * TELEMÓVEL CONFIRMADO (obrigatório): envia um código de 6 dígitos por WhatsApp ou e-mail
+   * para o número indicado. O código vale 10 minutos; 8 tentativas por meia hora (acumulam entre reenvios); um envio por minuto.
+   * Trocar um número JÁ confirmado por outro pede a senha ou o PIN (uma sessão roubada não chega).
+   */
+  async sendPhoneCode(user: JwtPayload, p: { phone: string; channel: string; password?: string }): Promise<{ sent: 'whatsapp' | 'email'; to: string }> {
+    if (user.subjectType === 'PLATFORM' || !user.tenantSchema) throw new BadRequestException('Só para utilizadores de empresa.');
+    const schema = user.tenantSchema;
+    const t = aoPhone(p.phone);
+    if (!t) throw new BadRequestException(PHONE_HELP);
+    const channel = p.channel === 'email' ? 'email' : 'whatsapp';
+    if (await this.tenantUsers.phoneTakenByOther(schema, t, user.sub)) throw new BadRequestException('Este telemóvel já está noutra conta desta empresa.');
+    const cur = (await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ phone: string | null; email: string | null; has_secret: boolean; blocked: boolean }[]>(Prisma.sql`
+      SELECT phone, email, (phone_code_tries >= 8 AND phone_code_sent_at > now() - interval '30 minutes') AS blocked,
+        (password_hash IS NOT NULL AND password_hash <> '') OR (pin_hash IS NOT NULL AND pin_hash <> '') AS has_secret
+      FROM users WHERE id = ${user.sub}::uuid`)))[0];
+    if (!cur) throw new BadRequestException('Conta não encontrada.');
+    if (cur.blocked) throw new BadRequestException('Demasiadas tentativas erradas. Peça um novo código daqui a 30 minutos.');
+    // Mesma regra do perfil: pôr um número DIFERENTE do guardado pede a senha ou o PIN (uma sessão
+    // roubada não chega para ligar o telemóvel de outra pessoa). Confirmar o número já guardado não pede.
+    if (aoPhone(cur.phone ?? '') !== t && (cur.has_secret || /\d/.test(cur.phone ?? ''))) {
+      const secret = p.password ?? '';
+      const ok = (await this.verifyPassword(user, secret)).ok || (/^\d{4,8}$/.test(secret) && (await this.verifyPin(user, secret)).ok);
+      if (!ok) throw new ForbiddenException('Confirme com a sua senha atual (ou o PIN da caixa).');
+    }
+    // Um envio por minuto, reservado de forma atómica (dois pedidos em paralelo não passam os dois).
+    const slot = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ id: string }[]>(Prisma.sql`
+      UPDATE users SET phone_code_sent_at = now(),
+        -- As tentativas acumulam entre reenvios (8 por meia hora), para o reenvio não dar mais palpites.
+        phone_code_tries = CASE WHEN phone_code_sent_at IS NULL OR phone_code_sent_at < now() - interval '30 minutes' THEN 0 ELSE phone_code_tries END
+      WHERE id = ${user.sub}::uuid
+        AND (phone_code_sent_at IS NULL OR phone_code_sent_at <= now() - interval '60 seconds') RETURNING id::text AS id`));
+    if (!slot.length) throw new BadRequestException('Aguarde um minuto antes de pedir outro código.');
+    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    const company = (await this.prisma.company.findFirst({ where: { schemaName: schema }, select: { name: true } }).catch(() => null))?.name ?? 'LPS Vendas';
+    const text = `O seu código de confirmação do telemóvel é ${code}. Válido 10 minutos. Não o partilhe com ninguém.`;
+    let sent = false;
+    if (channel === 'whatsapp') sent = !!(await this.fanout?.whatsappTo(t, company, text).catch(() => false));
+    else if (cur.email) sent = await this.mail.send(cur.email, `${company}: código de confirmação do telemóvel`, `${text}\n\n— ${company} · LPS Vendas`).then(() => true, () => false);
+    if (!sent) {
+      // Falhou: liberta o minuto (sem apagar a janela das tentativas) para tentar já pelo outro canal.
+      await this.prisma.runInTenant(schema, (tx) => tx.$executeRaw(Prisma.sql`UPDATE users SET phone_code_sent_at = now() - interval '61 seconds' WHERE id = ${user.sub}::uuid`)).catch(() => undefined);
+      throw new BadRequestException(channel === 'whatsapp'
+        ? 'Não foi possível enviar pelo WhatsApp. Escolha receber o código por e-mail.'
+        : 'Não foi possível enviar o e-mail. Escolha receber o código por WhatsApp.');
+    }
+    await this.prisma.runInTenant(schema, (tx) => tx.$executeRaw(Prisma.sql`
+      UPDATE users SET phone_pending = ${t}, phone_code_hash = ${phoneCodeHash(user.sub, code)}, phone_code_exp = now() + interval '10 minutes',
+        phone_code_sent_at = now(), updated_at = now() WHERE id = ${user.sub}::uuid`));
+    return { sent: channel, to: channel === 'whatsapp' ? `+244 ${t.slice(0, 3)} *** ${t.slice(-3)}` : (maskEmail(cur.email) ?? '') };
+  }
+
+  /** Confirma o código: o número fica guardado e confirmado. */
+  async verifyPhoneCode(user: JwtPayload, code: string) {
+    if (user.subjectType === 'PLATFORM' || !user.tenantSchema) throw new BadRequestException('Só para utilizadores de empresa.');
+    const schema = user.tenantSchema;
+    const r = (await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ pending: string | null; hash: string | null; valid: boolean; tries: number }[]>(Prisma.sql`
+      SELECT phone_pending AS pending, phone_code_hash AS hash, (phone_code_exp IS NOT NULL AND phone_code_exp > now()) AS valid, phone_code_tries AS tries
+      FROM users WHERE id = ${user.sub}::uuid`)))[0];
+    if (!r?.pending || !r.hash || !r.valid) throw new BadRequestException('O código expirou. Peça um novo.');
+    // Conta a tentativa ANTES de comparar e de forma atómica (pedidos paralelos não passam do limite).
+    const tryOk = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ id: string }[]>(Prisma.sql`
+      UPDATE users SET phone_code_tries = phone_code_tries + 1 WHERE id = ${user.sub}::uuid AND phone_code_tries < 8 RETURNING id::text AS id`));
+    if (!tryOk.length) throw new BadRequestException('Demasiadas tentativas erradas. Peça um novo código daqui a 30 minutos.');
+    const a = Buffer.from(phoneCodeHash(user.sub, String(code ?? '').trim()));
+    const b = Buffer.from(r.hash);
+    if (a.length !== b.length || !timingSafeEqual(a, b)) {
+      throw new BadRequestException('Código errado.');
+    }
+    if (await this.tenantUsers.phoneTakenByOther(schema, r.pending, user.sub)) throw new BadRequestException('Este telemóvel já está noutra conta desta empresa.');
+    // Atómico: só grava se o código ainda for o mesmo (sem reenvio pelo meio) e se o número não
+    // tiver sido confirmado por outra conta entretanto.
+    const n = await this.prisma.runInTenant(schema, (tx) => tx.$executeRaw(Prisma.sql`
+      UPDATE users u SET phone = phone_pending, phone_verified_at = now(), phone_verified_num = phone_pending, phone_pending = NULL, phone_code_hash = NULL, phone_code_exp = NULL,
+        phone_code_tries = 0, notify_email = TRUE, notify_whatsapp = TRUE, updated_at = now()
+      WHERE u.id = ${user.sub}::uuid AND u.phone_code_hash = ${r.hash} AND u.phone_pending = ${r.pending}
+        AND NOT EXISTS (SELECT 1 FROM users o WHERE o.id <> u.id AND o.is_active = TRUE
+          AND right(regexp_replace(coalesce(o.phone, ''), '\\D', '', 'g'), 9) = u.phone_pending)`));
+    if (!n) throw new BadRequestException('O código mudou ou o número já está noutra conta. Peça um novo código.');
+    await this.audit.record({ actorType: 'TENANT', actorId: user.sub, tenantSchema: schema, action: 'PHONE_VERIFIED', entity: 'User', entityId: user.sub, after: { phone: `***${r.pending.slice(-3)}` } }).catch(() => undefined);
+    return this.getMyNotify(user);
   }
 
   async setMyNotify(user: JwtPayload, p: { phone?: string; password?: string; notifyEmail?: boolean; notifyWhatsapp?: boolean }) {
@@ -244,7 +342,10 @@ export class AuthService {
       if (!ok) {
         throw new ForbiddenException('Confirme com a sua senha atual (ou o PIN da caixa) para mudar o telemóvel.');
       }
+      // Número novo = por confirmar (código por WhatsApp ou e-mail).
       sets.push(Prisma.sql`phone = ${t}`);
+      // e apaga um código pendente (um código antigo não pode trocar o número acabado de pôr).
+      if (t !== cur) sets.push(Prisma.sql`phone_verified_at = NULL`, Prisma.sql`phone_pending = NULL`, Prisma.sql`phone_code_hash = NULL`, Prisma.sql`phone_code_exp = NULL`);
     }
     // Os dois canais são obrigatórios: repõe-nos ligados (contas que os tinham desligado).
     sets.push(Prisma.sql`notify_email = TRUE`, Prisma.sql`notify_whatsapp = TRUE`);
