@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import { toast } from '../components/feedback';
 import { Modal } from '../components/ui';
+import { bestPosition, geoFailKind } from '../geo';
 
 /** LPS Kwanza (painel) — reclamações, avaliações, política de devolução e congelamento de saldo. */
 export interface KComplaint { id: string; code: string; kind: string; body: string; status: 'OPEN' | 'ANSWERED' | 'RESOLVED'; reply: string | null; name: string; phone: string; orderNumber: string | null; productCode: string | null; product: string | null; associateCode: string | null; associate: string | null; date: string }
@@ -192,10 +193,9 @@ export function StoreLocation() {
   const here = () => {
     if (!('geolocation' in navigator)) { setErr('Este aparelho não tem localização.'); return; }
     setBusy('gps'); setErr(null);
-    navigator.geolocation.getCurrentPosition(
-      (p) => { setF((x) => ({ label: x?.label ?? '', lat: p.coords.latitude.toFixed(6), lng: p.coords.longitude.toFixed(6) })); setBusy(null); },
-      () => { setErr('Localização recusada ou indisponível neste aparelho.'); setBusy(null); },
-      { enableHighAccuracy: true, timeout: 15_000, maximumAge: 0 },
+    bestPosition({ target: 25, maxWaitMs: 12_000 }).then(
+      (p) => { setF((x) => ({ label: x?.label ?? '', lat: p.lat.toFixed(6), lng: p.lng.toFixed(6) })); setBusy(null); },
+      (e) => { setErr(geoFailKind(e) === 'denied' ? 'Localização recusada neste aparelho.' : 'Localização indisponível neste aparelho.'); setBusy(null); },
     );
   };
   const num = (v: string) => Number(v.replace(',', '.'));

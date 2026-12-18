@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { bestPosition, geoFailKind } from '../geo';
 
 /**
  * "Como chegar" dentro do sistema: a partir da posição DESTE aparelho (quem vai
@@ -116,11 +117,27 @@ export function useNavigation(dest: LatLng | null) {
         if (!lastRouted.current || distanceM(lastRouted.current, here) > 60) void route(here);
       },
       (e) => {
+        // TIMEOUT/sem sinal (comum num PC): continua a observar; só pára se a permissão for recusada.
+        if (e.code !== e.PERMISSION_DENIED) return;
         if (watch.current != null) { navigator.geolocation.clearWatch(watch.current); watch.current = null; }
         setS((p) => ({ ...p, active: false, error: geoErrorMessage(e.code) }));
       },
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 },
     );
+    // Começa já com a posição de rede (rápida); o GPS substitui-a quando chegar.
+    bestPosition({ target: 50, maxWaitMs: 12000 }).then((f) => {
+      if (watch.current == null) return;
+      const here = { lat: f.lat, lng: f.lng };
+      setS((p) => (p.start ? p : { ...p, start: here }));
+      if (!lastRouted.current) void route(here);
+    }, (e) => {
+      if (watch.current == null) return;
+      const k = geoFailKind(e);
+      if (k === 'denied' || k === 'unsupported') {
+        navigator.geolocation.clearWatch(watch.current); watch.current = null;
+        setS((p) => ({ ...p, active: false, error: geoErrorMessage(k === 'denied' ? 1 : 2) }));
+      }
+    });
   }, [route]);
 
   // Bússola do telemóvel (para onde está virado): roda a seta da direção.
