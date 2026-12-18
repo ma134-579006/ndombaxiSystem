@@ -81,3 +81,5 @@ Só para contactos com `opt_in = true`, no máximo 1 por semana, e só se o Supe
 - O texto do cliente nunca é usado como instrução; os dados do catálogo vão delimitados.
 - O assistente nunca pede senhas nem dados de cartão; a compra faz-se sempre no site (link).
 - Utilizadores do sistema (equipa) nunca recebem seguimento nem respostas automáticas.
+- Retenção: contactos sem compra nem mensagem há 12 meses são apagados (limpeza diária). Quem pediu PARAR fica só com o número e a recusa, para nunca mais receber mensagens; o nome é apagado ao fim de 12 meses.
+- Falha a consultar as compras: o assistente diz para tentar daqui a pouco e nunca inventa um estado.
