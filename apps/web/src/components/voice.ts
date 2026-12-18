@@ -56,8 +56,13 @@ export async function startRecording(): Promise<Recorder> {
    escuta fica EM PAUSA (não se ouve a si próprio).
    ──────────────────────────────────────────────────────────────── */
 export interface VoiceCall {
-  /** Pausa/retoma a escuta (ex.: pausar enquanto o assistente fala). */
+  /** Pausa/retoma a escuta (ex.: microfone desligado ou à espera da resposta). */
   setPaused(p: boolean): void;
+  /**
+   * Interromper enquanto o assistente fala: continua a ouvir com um limiar mais alto (o eco da
+   * coluna não conta) e, se a pessoa falar, chama `onBargeIn` e grava o que disse.
+   */
+  setBargeIn(on: boolean): void;
   stop(): void;
 }
 export interface VoiceCallHandlers {
@@ -67,6 +72,8 @@ export interface VoiceCallHandlers {
   onState?(s: 'listening' | 'recording'): void;
   /** Nível de áudio 0..1 (para o visualizador). */
   onLevel?(level: number): void;
+  /** A pessoa começou a falar por cima do assistente (deve parar a voz dele). */
+  onBargeIn?(): void;
   onError?(e: unknown): void;
 }
 
@@ -84,6 +91,7 @@ export async function startVoiceCall(h: VoiceCallHandlers): Promise<VoiceCall> {
   const buf = new Float32Array(analyser.fftSize);
 
   let paused = false;
+  let barge = false;
   let state: 'listening' | 'recording' = 'listening';
   let noiseFloor = 0.01;
   let calib = 0;            // ticks de calibração do ruído ambiente
@@ -137,10 +145,14 @@ export async function startVoiceCall(h: VoiceCallHandlers): Promise<VoiceCall> {
 
     // calibração do ruído ambiente (primeiros ~12 ticks)
     if (calib < 12) { noiseFloor = noiseFloor * 0.7 + level * 0.3; calib++; return; }
-    const threshold = Math.max(noiseFloor * 2.5, 0.015);
+    // A interromper: limiar mais alto e mais tempo de fala, para o eco da coluna não contar.
+    const threshold = barge ? Math.max(noiseFloor * 5, 0.04) : Math.max(noiseFloor * 2.5, 0.015);
 
     if (state === 'listening') {
-      if (level > threshold) { loudTicks++; if (loudTicks >= START_TICKS) startRec(); }
+      if (level > threshold) {
+        loudTicks++;
+        if (loudTicks >= (barge ? START_TICKS + 3 : START_TICKS)) { if (barge) { barge = false; h.onBargeIn?.(); } startRec(); }
+      }
       else { loudTicks = Math.max(0, loudTicks - 1); }
     } else {
       if (level > threshold) lastLoud = Date.now();
@@ -149,6 +161,7 @@ export async function startVoiceCall(h: VoiceCallHandlers): Promise<VoiceCall> {
   }, TICK);
 
   return {
+    setBargeIn: (on) => { barge = on; loudTicks = 0; if (on) paused = false; },
     setPaused: (p) => {
       paused = p;
       if (p && state === 'recording') finishRec(true);
@@ -165,6 +178,45 @@ export async function startVoiceCall(h: VoiceCallHandlers): Promise<VoiceCall> {
 
 let current: HTMLAudioElement | null = null;
 
+/** Voz do próprio navegador em português (reserva quando a voz da IA não está disponível). */
+function browserSpeak(text: string): Promise<void> {
+  return new Promise((resolve) => {
+    const ss = typeof window !== 'undefined' ? window.speechSynthesis : undefined;
+    if (!ss || !text.trim()) { resolve(); return; }
+    try { ss.cancel(); } catch { /* */ }
+    const u = new SpeechSynthesisUtterance(text);
+    const vs = ss.getVoices();
+    u.voice = vs.find((v) => /^pt-(PT|AO)/i.test(v.lang)) ?? vs.find((v) => /^pt/i.test(v.lang)) ?? null;
+    u.lang = u.voice?.lang ?? 'pt-PT';
+    u.rate = 1.02;
+    const done = () => resolve();
+    u.onend = done; u.onerror = done;
+    window.setTimeout(done, Math.min(60_000, 4000 + text.length * 90)); // nunca fica preso
+    ss.speak(u);
+  });
+}
+
+/**
+ * Fala a resposta e resolve QUANDO ACABA (ou falha/é interrompida) — nunca fica preso em «a falar».
+ * Com o áudio da IA bloqueado ou indisponível, usa a voz do navegador.
+ */
+export function speakReply(audio: { base64?: string | null; mimeType?: string | null } | null, text: string): Promise<void> {
+  stopAudio();
+  if (!audio?.base64) return browserSpeak(text);
+  return new Promise((resolve) => {
+    const a = new Audio(`data:${audio.mimeType || 'audio/mpeg'};base64,${audio.base64}`);
+    current = a;
+    let over = false;
+    const finish = () => { if (over) return; over = true; window.clearTimeout(guard); if (current === a) current = null; resolve(); };
+    let guard = window.setTimeout(finish, 60_000);
+    a.onloadedmetadata = () => { if (Number.isFinite(a.duration)) { window.clearTimeout(guard); guard = window.setTimeout(finish, a.duration * 1000 + 3000); } };
+    a.onended = finish;
+    a.onerror = () => { if (over) return; over = true; window.clearTimeout(guard); void browserSpeak(text).then(resolve); };
+    a.addEventListener('pause', () => { if (a.ended || current !== a) finish(); });
+    a.play().catch(() => { if (over) return; over = true; window.clearTimeout(guard); void browserSpeak(text).then(resolve); });
+  });
+}
+
 export function playBase64Audio(base64: string, mimeType = 'audio/mpeg'): HTMLAudioElement {
   stopAudio();
   const audio = new Audio(`data:${mimeType};base64,${base64}`);
@@ -174,5 +226,6 @@ export function playBase64Audio(base64: string, mimeType = 'audio/mpeg'): HTMLAu
 }
 
 export function stopAudio(): void {
-  if (current) { try { current.pause(); } catch { /* ignore */ } current = null; }
+  if (current) { const a = current; current = null; try { a.pause(); } catch { /* ignore */ } }
+  try { window.speechSynthesis?.cancel(); } catch { /* sem voz do navegador */ }
 }

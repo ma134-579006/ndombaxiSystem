@@ -1,3 +1,4 @@
+import { spokenText } from '../common/plain-text';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { AiConfigService } from './ai-config.service';
 import { AiProviderClient, type ChatTurn } from './ai-provider.client';
@@ -246,6 +247,10 @@ export class AssistantService {
     mem?: { schema?: string; userId?: string },
   ) {
     const { text: userText } = await this.transcribe(audioBase64, mimeType);
+    if (!userText?.trim()) {
+      const a = await this.speak('Não consegui ouvir. Pode repetir?');
+      return { userText: '', reply: 'Não consegui ouvir. Pode repetir?', audioBase64: a.audioBase64, mimeType: a.mimeType };
+    }
     // MEMÓRIA: na chamada, o assistente lembra-se das conversas anteriores
     // (contexto cortado a um orçamento menor — voz precisa de ser rápida/barata).
     let turns: ChatTurn[] = [{ role: 'user', content: userText }];
@@ -256,7 +261,8 @@ export class AssistantService {
     }
     const result = await this.chat(turns, { ...ctx, channel: 'voice' });
     if (mem?.schema && mem?.userId) await this.memory.append(mem.schema, mem.userId, 'assistant', result.reply);
-    const audio = await this.speak(result.reply);
+    // A voz lê só texto limpo e curto (sem Markdown, emojis nem endereços).
+    const audio = await this.speak(spokenText(result.reply) || 'Desculpe, não consegui responder agora.');
     return { userText, reply: result.reply, audioBase64: audio.audioBase64, mimeType: audio.mimeType };
   }
 
