@@ -108,13 +108,15 @@ export class KwanzaWaCatalog implements ShopCatalog, OnModuleInit {
     const ko = await this.prisma.$queryRaw<{ orderId: string; orderNumber: string; companyCode: string; createdAt: Date; schemaName: string; name: string }[]>(Prisma.sql`
       SELECT o."orderId"::text AS "orderId", o."orderNumber", o."companyCode", o."createdAt", c."schemaName", c.name
       FROM nexus_public."kwanza_orders" o JOIN nexus_public.companies c ON c.id = o."companyId"
-      WHERE o.phone = ${nine} ORDER BY o."createdAt" DESC LIMIT ${limit}`).catch(() => []);
+      WHERE o.phone = ${nine} ORDER BY o."createdAt" DESC LIMIT ${limit}`);
     const out: ShopOrder[] = [];
     for (const k of ko) {
       try { assertValidSchemaName(k.schemaName); } catch { continue; }
+      // Falha a ler o estado: o erro sobe (o assistente diz para tentar daqui a pouco) — nunca inventa «encomenda feita».
       const w = await this.prisma.runInTenant(k.schemaName, (tx) => tx.$queryRaw<{ status: string; total: string | null }[]>(Prisma.sql`
-        SELECT status, gross_total::text AS total FROM web_orders WHERE id = ${k.orderId}::uuid`)).catch(() => []);
-      out.push({ number: k.orderNumber, company: k.name, status: w[0]?.status ?? 'PENDING', total: w[0]?.total == null ? null : Number(w[0].total), at: k.createdAt, url: `${STORE_URL}/kwanza#/compras` });
+        SELECT status, gross_total::text AS total FROM web_orders WHERE id = ${k.orderId}::uuid`));
+      if (!w[0]) continue;
+      out.push({ number: k.orderNumber, company: k.name, status: w[0].status, total: w[0]?.total == null ? null : Number(w[0].total), at: k.createdAt, url: `${STORE_URL}/kwanza#/compras` });
     }
     return out;
   }

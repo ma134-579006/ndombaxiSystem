@@ -34,7 +34,7 @@ export function consentOf(text: string): 'yes' | 'no' | 'stop' | null {
 export function ruleIntent(text: string): { intent: Intent; query: string } {
   const t = fold(text);
   if (/\b(humano|pessoa|atendente|funcionario|falar com alguem|gerente|reclama)/.test(t)) return { intent: 'humano', query: '' };
-  if (/\b(minha[s]? (encomenda|compra)|meu[s]? pedido|estado d[ao]|onde esta|ja (saiu|chegou|foi)|entrega da minha)/.test(t)) return { intent: 'encomenda', query: '' };
+  if (/\b(minha[s]? (encomenda|compra)s?|meu[s]? pedidos?|estado d[ao] minha|onde esta (a|o) minha?|(a minha|o meu) .{0,20}ja (saiu|chegou|foi)|entrega da minha)/.test(t)) return { intent: 'encomenda', query: '' };
   if (/\b(novidade|lancamento|chegou de novo|novos produtos|o que ha de novo|ultimos)/.test(t)) return { intent: 'novidades', query: '' };
   if (/\b(promo|desconto|saldos|oferta)/.test(t)) return { intent: 'promocoes', query: '' };
   if (/\b(lojas|empresas|que lojas|quais lojas|vendedores)\b/.test(t)) return { intent: 'empresas', query: t.replace(/.*\b(lojas|empresas|vendedores)\b( de)?/, '').trim() };
@@ -212,7 +212,11 @@ export class WaShopAssistant implements OnModuleInit, OnModuleDestroy {
         return { text: [intro, ...cs.map(companyLine)].join('\n\n'), needHuman: false, quiet: true };
       }
       case 'encomenda': {
-        const os = await cat.orders(phone, 5);
+        let os: ShopOrder[];
+        try { os = await cat.orders(phone, 5); } catch (e) {
+          this.log.warn(`compras do cliente: ${(e as Error).message}`);
+          return { text: 'Não consegui consultar as suas compras agora. Pode tentar daqui a pouco? Também as vê em ' + `${STORE}/kwanza#/compras`, needHuman: false, quiet: false };
+        }
         if (!os.length) return { text: 'Não encontrei compras do LPS Kwanza com este número. Fez a compra com outro telefone? Pode ver tudo em ' + `${STORE}/kwanza#/compras`, needHuman: false, quiet: true };
         const intro = await this.opener('encomenda', text, os.map((o) => `${o.number} ${STATUS[o.status] ?? o.status}`).join('; '), history);
         return { text: [intro, ...os.map(orderLine), `Detalhes: ${STORE}/kwanza#/compras`].join('\n\n'), needHuman: false, quiet: true };
@@ -223,6 +227,7 @@ export class WaShopAssistant implements OnModuleInit, OnModuleDestroy {
 
   // ── Seguimento e novidades (a cada 15 min) ──
   async tick(): Promise<void> {
+    await this.retention().catch((e) => this.log.warn(`retenção de contactos: ${(e as Error).message}`));
     if (!(await this.enabled())) return;
     const st = await this.fanout.waSettings();
     const hRaw = String(st.followUpHours ?? '').trim();
@@ -230,6 +235,22 @@ export class WaShopAssistant implements OnModuleInit, OnModuleDestroy {
     if (hours > 0) await this.followUps(hours);
     const tpl = String(st.newsTemplateName ?? '').trim();
     if (tpl) await this.news(tpl);
+  }
+
+  /**
+   * Retenção (minimização de dados): apaga contactos sem compra nem mensagem há 12 meses.
+   * Quem pediu PARAR fica só com o número e o registo da recusa (para nunca mais lhe escrever).
+   */
+  private lastRetention = 0;
+  async retention(): Promise<void> {
+    if (Date.now() - this.lastRetention < 24 * 3600_000) return;
+    this.lastRetention = Date.now();
+    await this.prisma.$executeRaw(Prisma.sql`
+      DELETE FROM public.wa_contacts
+      WHERE opt_out_at IS NULL AND GREATEST(COALESCE(last_inbound_at, 'epoch'), COALESCE(first_order_at, 'epoch'), created_at) < now() - interval '12 months'
+        AND NOT EXISTS (SELECT 1 FROM nexus_public."kwanza_orders" o WHERE o.phone = right(public.wa_contacts.phone, 9) AND o."createdAt" > now() - interval '12 months')`);
+    await this.prisma.$executeRaw(Prisma.sql`
+      UPDATE public.wa_contacts SET name = NULL WHERE opt_out_at IS NOT NULL AND opt_out_at < now() - interval '12 months' AND name IS NOT NULL`);
   }
 
   /** Uma única mensagem, dentro da janela de 24 h, a quem comprou e já conversou connosco. */
