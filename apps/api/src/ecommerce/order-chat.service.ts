@@ -207,11 +207,18 @@ export class OrderChatService implements OnModuleInit {
         `${o.total ? `, total ${o.total} Kz` : ''}${items.length ? `. Artigos: ${items.map((i) => `${i.qty} × ${i.name}`).join('; ')}` : ''}.`;
       const reply = await this.shopAi.reply(`order|${schema}|${orderId}`, context, hist, customerText);
       if (!reply) return null;
-      // A equipa pode ter respondido enquanto a IA pensava: nesse caso a IA cala-se.
-      const late = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ n: number }[]>(Prisma.sql`
-        SELECT 1 AS n FROM order_messages WHERE order_id = ${orderId}::uuid AND sender_type = 'STAFF' LIMIT 1`));
-      if (late.length) return null;
-      return { row: await this.insert(schema, orderId, 'ASSISTANT', await this.shopAi.name(), reply.text), needHuman: reply.needHuman };
+      // Grava só se a equipa não respondeu enquanto a IA pensava (verificação e escrita atómicas).
+      const name = await this.shopAi.name();
+      const rows = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<OrderMessageRow[]>(Prisma.sql`
+        INSERT INTO order_messages (order_id, sender_type, sender_id, sender_name, body)
+        SELECT ${orderId}::uuid, 'ASSISTANT', NULL, ${name}, ${reply.text}
+        WHERE NOT EXISTS (SELECT 1 FROM order_messages WHERE order_id = ${orderId}::uuid AND sender_type = 'STAFF')
+        RETURNING *`));
+      const row = rows[0];
+      if (!row) return null;
+      this.realtime.publishToOrder(schema, orderId, 'order.message', row);
+      this.realtime.publish(schema, 'order.message', row);
+      return { row, needHuman: reply.needHuman };
     } catch (err) {
       this.logger.debug(`IA da encomenda indisponível: ${err instanceof Error ? err.message : 'desconhecido'}`);
       return null;
