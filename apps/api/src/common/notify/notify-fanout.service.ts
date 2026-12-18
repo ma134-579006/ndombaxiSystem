@@ -155,6 +155,8 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
         phone TEXT NOT NULL,
         created_at TIMESTAMPTZ NOT NULL DEFAULT now()
       )`).then(() => this.prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS wa_reply_links_phone_idx ON public.wa_reply_links (phone, created_at DESC)`))
+      // uncited: a equipa pode responder sem citar (só mensagens de clientes; nunca avisos do sistema).
+      .then(() => this.prisma.$executeRawUnsafe(`ALTER TABLE public.wa_reply_links ADD COLUMN IF NOT EXISTS uncited BOOLEAN NOT NULL DEFAULT false`))
       .then(() => this.prisma.$executeRawUnsafe(`DELETE FROM public.wa_reply_links WHERE created_at < now() - interval '30 days'`))
       .catch((e) => this.log.warn(`wa_reply_links: ${(e as Error).message}`));
     // Estado de entrega das mensagens seguidas (recuperação de senha/PIN), atualizado pelo webhook.
@@ -289,17 +291,17 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
   onReply(kind: string, h: WaReplyHandler): void { this.replyHandlers.set(kind, h); }
 
   /** Liga a mensagem enviada (wamid) à conversa, para a resposta citada voltar ao sítio certo. */
-  async waLink(wamid: string | null, phone: string | null | undefined, l: WaReplyTarget & { userId?: string | null }): Promise<void> {
+  async waLink(wamid: string | null, phone: string | null | undefined, l: WaReplyTarget & { userId?: string | null; uncited?: boolean }): Promise<void> {
     const to = waNumber(phone);
     if (!wamid || wamid === 'ok' || !to) return;
     await this.prisma.$executeRaw(Prisma.sql`
-      INSERT INTO public.wa_reply_links (wamid, kind, schema_name, target, user_id, phone)
-      VALUES (${wamid}, ${l.kind}, ${l.schema ?? null}, ${l.target}, ${l.userId ?? null}, ${to})
+      INSERT INTO public.wa_reply_links (wamid, kind, schema_name, target, user_id, phone, uncited)
+      VALUES (${wamid}, ${l.kind}, ${l.schema ?? null}, ${l.target}, ${l.userId ?? null}, ${to}, ${!!l.uncited})
       ON CONFLICT (wamid) DO NOTHING`).catch(() => undefined);
   }
 
   /** Conversa por WhatsApp com ligação de resposta (texto livre nas 24 h, senão o modelo aprovado). */
-  async converse(phone: string | null | undefined, empresa: string, text: string, link: string, reply: WaReplyTarget & { userId?: string | null }): Promise<boolean> {
+  async converse(phone: string | null | undefined, empresa: string, text: string, link: string, reply: WaReplyTarget & { userId?: string | null; uncited?: boolean }): Promise<boolean> {
     const id = await this.waConverse(phone, empresa, `${text}\n\n${WA_REPLY_HINT}`, link);
     await this.waLink(id, phone, reply);
     return !!id;
@@ -321,7 +323,8 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
     if (wa) { this.bump(hk); this.bump(hc); }
     for (const r of rs) {
       this.pushTo({ audience: 'staff', schema, userId: r.id }, kind, link);
-      if (wa && r.phone && r.notify_whatsapp) await this.converse(r.phone, empresa, text, link, { ...reply, schema, userId: r.id }).catch(() => false);
+      // Só as mensagens dos clientes aceitam resposta sem citar; os avisos exigem citação.
+      if (wa && r.phone && r.notify_whatsapp) await this.converse(r.phone, empresa, text, link, { ...reply, schema, userId: r.id, uncited: kind === 'message' }).catch(() => false);
     }
   }
 
@@ -366,7 +369,7 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
         const staff = await this.prisma.$queryRaw<Row[]>(Prisma.sql`
           SELECT * FROM (
             SELECT DISTINCT ON (kind, schema_name, target) kind, schema_name, target, user_id, phone, created_at FROM public.wa_reply_links
-            WHERE phone = ${phone} AND kind NOT IN (${Prisma.join(UNCITED_KINDS)}) AND created_at > now() - interval '24 hours'
+            WHERE phone = ${phone} AND kind NOT IN (${Prisma.join(UNCITED_KINDS)}) AND uncited AND created_at > now() - interval '24 hours'
             ORDER BY kind, schema_name, target, created_at DESC) x
           ORDER BY created_at DESC LIMIT 2`).catch(() => [] as Row[]);
         row = staff[0];

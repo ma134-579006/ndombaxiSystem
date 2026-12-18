@@ -270,7 +270,10 @@ export class WaBridgeService implements OnModuleInit {
     let needHuman = false;
     if (!isAdmin && this.aiResponder && !(await this.fanout.isSystemUser(from).catch(() => true))) {
       const answer = await this.aiResponder(chatId, text).catch(() => null);
-      if (answer) {
+      // O admin pode ter respondido enquanto a IA pensava: nesse caso a IA cala-se.
+      const late = answer ? await this.prisma.$queryRaw<{ n: number }[]>(Prisma.sql`
+        SELECT 1 AS n FROM public.support_messages WHERE chat_id = ${chatId}::uuid AND sender = 'ADMIN' AND created_at > now() - interval '1 minute' LIMIT 1`).catch(() => [{ n: 1 }]) : [];
+      if (answer && !late.length) {
         const id = await this.fanout.waConverse(from, 'Suporte', answer.text);
         if (id) {
           await this.remember(id, chatId, from, 'VISITOR');
