@@ -590,6 +590,9 @@ export function Shell({
 
   // Fecha a gaveta ao mudar de secção (importante no telemóvel).
   useEffect(() => { setMenuOpen(false); }, [section]);
+  // Cada página abre no topo (antes herdava o scroll da anterior e os cartões ficavam cortados debaixo da barra).
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => { contentRef.current?.scrollTo({ top: 0, left: 0 }); }, [section]);
   // Nome da empresa SEMPRE inteiro (pode ocupar várias linhas): a altura real do
   // cabeçalho do menu entra nas contas das linhas, para o menu continuar a caber sem scroll.
   const brandRef = useRef<HTMLDivElement | null>(null);
@@ -829,7 +832,7 @@ export function Shell({
           />
         </header>
         <PhoneNudge enabled={isTenant && !shadow} onGo={() => { setSection('profile'); window.setTimeout(() => window.dispatchEvent(new Event('lps:focus-phone')), 60); }} />
-        <div className="content"><div className="page-anim" key={section} data-sec={section}>
+        <div className="content" ref={contentRef}><div className="page-anim" key={section} data-sec={section}>
           {/* Breadcrumb do padrão de referência ("Grupo / Página"); as ações do
               cabeçalho da página ficam na mesma linha, à direita. */}
           <div className="vd-crumbbar no-print">
