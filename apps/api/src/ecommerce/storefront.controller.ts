@@ -62,7 +62,7 @@ const CUSTOMER_AUTH_THROTTLE = { default: { limit: Number(process.env.AUTH_RATE_
 /** Campos da encomenda que NÃO saem na rota pública de acompanhamento (AUD-004). */
 export const PRIVATE_ORDER_FIELDS = [
   'customer_id', 'customer_email', 'customer_phone', 'customer_tax_id',
-  'geo_lat', 'geo_lng', 'geo_accuracy', 'geo_updated_at', 'geo_consent',
+  'geo_lat', 'geo_lng', 'geo_accuracy', 'geo_source', 'geo_updated_at', 'geo_consent',
   'admin_seen_at', 'admin_hidden_at', 'affiliate_customer_id', 'affiliate_code',
 ] as const;
 

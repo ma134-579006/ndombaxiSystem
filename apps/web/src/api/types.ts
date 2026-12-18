@@ -313,6 +313,8 @@ export interface OrderLocation {
   accuracy: number | null;
   consent: boolean;
   updatedAt: string | null;
+  /** GPS, NETWORK (Wi-Fi/antenas) ou MANUAL (o cliente confirmou o ponto no mapa). */
+  source?: 'GPS' | 'NETWORK' | 'MANUAL' | null;
 }
 
 /** Pedido de adiantamento salarial (vista do gestor — sino de notificações). */

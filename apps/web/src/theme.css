@@ -3906,6 +3906,10 @@ body:has(.sc-fab) .admin .content { padding-bottom: calc(96px + env(safe-area-in
 .loc-pill.live i { animation: lmap-blink 1.2s ease-in-out infinite; }
 @keyframes lmap-blink { 50% { opacity: .25; } }
 .loc-head .loc-meta { margin-left: auto; font-size: 12.5px; color: var(--muted); }
+.loc-q { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; padding: 4px 10px; border-radius: var(--nx-radius-full);
+  font-size: 12.5px; font-weight: 800; overflow-wrap: anywhere; }
+.loc-q.ok { background: color-mix(in srgb, var(--nx-success) 18%, transparent); color: var(--nx-success); }
+.loc-q.warn { background: color-mix(in srgb, var(--warning, #d97706) 20%, transparent); color: var(--warning, #b45309); }
 .loc-body { padding: var(--nx-space-3); }
 .loc-info { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--nx-space-3); padding: var(--nx-space-3) var(--nx-space-4); border-top: 1px solid var(--border); }
 .loc-info .k { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: 2px; }

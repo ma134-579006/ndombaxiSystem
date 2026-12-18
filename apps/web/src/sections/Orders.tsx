@@ -430,8 +430,14 @@ function LiveOrderMap({ orderId }: { orderId: string }) {
       <div className="loc-head">
         <h4>Localização do cliente</h4>
         <span className={`loc-pill${fresh ? ' live' : ''}`}><i />{fresh ? 'Ao vivo' : 'Última posição'}</span>
+        {/* Qualidade do ponto, bem visível: confirmado pelo cliente no mapa, ou aproximado (Wi-Fi/antenas). */}
+        {loc.source === 'MANUAL'
+          ? <span className="loc-q ok">Ponto confirmado pelo cliente</span>
+          : loc.accuracy != null && loc.accuracy > 50
+            ? <span className="loc-q warn">Localização aproximada ±{Math.round(loc.accuracy)} m</span>
+            : null}
         <span className="loc-meta">
-          Atualizado {sinceLabel(loc.updatedAt)}{loc.accuracy != null ? ` · precisão ±${Math.round(loc.accuracy)} m` : ''}
+          Atualizado {sinceLabel(loc.updatedAt)}{loc.source !== 'MANUAL' && loc.accuracy != null ? ` · precisão ±${Math.round(loc.accuracy)} m` : ''}
         </span>
       </div>
       <div className="loc-body">

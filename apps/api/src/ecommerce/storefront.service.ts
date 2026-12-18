@@ -1,3 +1,4 @@
+import { ensureGeoSource } from './geo-source';
 import { onStockPolicyChange, sellWithoutStock } from '../common/stock-policy';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -276,6 +277,7 @@ export class StorefrontService {
       merged.set(l.productCode, prev ? { ...prev, quantity: prev.quantity + l.quantity } : { ...l });
     }
     dto = { ...dto, lines: [...merged.values()] };
+    await ensureGeoSource(this.prisma, schema).catch(() => undefined);
     return this.prisma.runInTenant(schema, async (tx) => {
       const codes = dto.lines.map((l) => l.productCode);
       // FOR UPDATE serializa checkouts simultâneos do MESMO produto: o 2.º espera
@@ -380,7 +382,7 @@ export class StorefrontService {
             (order_number, customer_name, customer_email, customer_phone, customer_tax_id,
              shipping_address, province, municipality, neighborhood, payment_method,
              status, net_total, iva_total, gross_total,
-             geo_lat, geo_lng, geo_accuracy, geo_consent, geo_updated_at, delivery_method, notes${couponCode ? Prisma.sql`, coupon_code, coupon_discount` : Prisma.empty})
+             geo_lat, geo_lng, geo_accuracy, geo_source, geo_consent, geo_updated_at, delivery_method, notes${couponCode ? Prisma.sql`, coupon_code, coupon_discount` : Prisma.empty})
           VALUES (${orderNumber}, ${dto.customerName || 'Cliente'}, ${dto.customerEmail ?? null},
                   ${dto.customerPhone ?? null}, ${dto.customerTaxId ?? null},
                   ${dto.shippingAddress ?? null}, ${dto.province ?? null}, ${dto.municipality ?? null},
@@ -388,6 +390,7 @@ export class StorefrontService {
                   ${totals.netTotal}, ${totals.ivaTotal}, ${totals.grossTotal},
                   ${hasGeo ? dto.geoLat : null}, ${hasGeo ? dto.geoLng : null},
                   ${hasGeo && Number.isFinite(dto.geoAccuracy) ? dto.geoAccuracy : null},
+                  ${hasGeo && dto.geoSource && ['GPS', 'NETWORK', 'MANUAL'].includes(dto.geoSource) ? dto.geoSource : null},
                   ${dto.geoConsent === true}, ${hasGeo ? Prisma.sql`now()` : Prisma.sql`NULL`},
                   ${dto.deliveryMethod === 'PICKUP' ? 'PICKUP' : 'DELIVERY'}, ${dto.notes?.trim() || null}${couponCode ? Prisma.sql`, ${couponCode}, ${couponDiscount}` : Prisma.empty})
           RETURNING id`,

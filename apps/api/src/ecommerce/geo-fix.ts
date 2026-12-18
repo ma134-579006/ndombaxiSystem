@@ -19,9 +19,18 @@ export function metersBetween(a: GeoPoint, b: GeoPoint): number {
 export function keepNewFix(
   newAcc: number | undefined | null, oldAcc: number | null, oldAt: Date | null, now = Date.now(),
   newPos?: GeoPoint | null, oldPos?: GeoPoint | null,
+  newSource?: string | null, oldSource?: string | null,
 ): boolean {
   // Sem precisão indicada (clientes antigos): conta como uma leitura razoável, não como antena.
   const n = Number.isFinite(newAcc as number) ? (newAcc as number) : 150;
+  // O cliente confirmou o ponto no mapa: é a melhor informação que há — substitui sempre.
+  if (newSource === 'MANUAL') return true;
+  // Ponto confirmado pelo cliente: só um GPS bom (≤ 30 m) ou uma deslocação real com uma leitura
+  // boa (≤ 50 m, mais longe do que ela + 30 m) o substituem — nunca uma posição de Wi-Fi/antenas.
+  if (oldSource === 'MANUAL') {
+    if (n <= 30) return true;
+    return n <= 50 && !!newPos && !!oldPos && metersBetween(newPos, oldPos) > n + 30;
+  }
   if (oldAcc == null || !oldAt) return true;
   if (n <= oldAcc) return true;
   if (n <= 150 && newPos && oldPos && metersBetween(newPos, oldPos) > n + oldAcc) return true;

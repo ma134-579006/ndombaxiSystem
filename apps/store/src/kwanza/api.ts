@@ -122,11 +122,11 @@ export const kw = {
   chat: (t: string, c: string) => request<KMsg[]>('GET', `/kwanza/me/chats/${e(c)}`, undefined, t),
   send: (t: string, c: string, body: string) => request<KMsg[]>('POST', `/kwanza/me/chats/${e(c)}`, { body }, t),
   listing: (c: string, p: string, a?: string) => request<Listing>('GET', `/kwanza/listing/${e(c)}/${e(p)}${a ? `?a=${e(a)}` : ''}`),
-  checkout: (b: { companyCode: string; associateCode?: string; lines: { productCode: string; quantity: number }[]; name: string; phone: string; address?: string; province?: string; municipality?: string; deliveryMethod: 'DELIVERY' | 'PICKUP'; paymentMethod?: string; notes?: string; geoLat: number; geoLng: number; geoAccuracy?: number; geoConsent: true; device?: string }) =>
+  checkout: (b: { companyCode: string; associateCode?: string; lines: { productCode: string; quantity: number }[]; name: string; phone: string; address?: string; province?: string; municipality?: string; deliveryMethod: 'DELIVERY' | 'PICKUP'; paymentMethod?: string; notes?: string; geoLat: number; geoLng: number; geoAccuracy?: number; geoSource?: 'GPS' | 'NETWORK' | 'MANUAL'; geoConsent: true; device?: string }) =>
     request<{ token: string; orderId: string; orderNumber: string; grossTotal: number; companyCode: string; companyName: string }>('POST', '/kwanza/checkout', b),
   orders: (tokens: string[]) => request<KOrder[]>('POST', '/kwanza/orders/list', { tokens }),
   findOrder: (phone: string, orderNumber: string) => request<KOrder>('POST', '/kwanza/orders/find', { phone, orderNumber }),
-  orderLocation: (token: string, b: { lat: number; lng: number; accuracy?: number }) => request<{ ok: true }>('POST', `/kwanza/orders/${e(token)}/location`, b),
+  orderLocation: (token: string, b: { lat: number; lng: number; accuracy?: number; source?: 'GPS' | 'NETWORK' | 'MANUAL' }) => request<{ ok: true }>('POST', `/kwanza/orders/${e(token)}/location`, b),
   social: (c: string, p: string, device: string) => request<Social>('GET', `/kwanza/social/${e(c)}/${e(p)}?device=${e(device)}`),
   react: (c: string, p: string, device: string, value: number) => request<Social>('POST', `/kwanza/social/${e(c)}/${e(p)}/react`, { device, value }),
   review: (c: string, p: string, b: { name?: string; phone?: string; rating: number; comment?: string }, token?: string) => request<{ ok: true }>('POST', `/kwanza/social/${e(c)}/${e(p)}/review`, b, token),
