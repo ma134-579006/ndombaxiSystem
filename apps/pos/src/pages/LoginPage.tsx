@@ -249,7 +249,7 @@ function OpenCashHandoff({ email, name }: { email: string; name: string }) {
 /** Pede o e-mail e envia o link de recuperação do PIN. */
 /** "Recuperar PIN" dentro do cartão (como o "Recuperar Password" do Vendus). */
 function ForgotPinView({ defaultEmail }: { defaultEmail?: string }) {
-  const [email, setEmail] = useState(defaultEmail && /@/.test(defaultEmail) ? defaultEmail : '');
+  const [email, setEmail] = useState(defaultEmail && (/@/.test(defaultEmail) || aoPhone(defaultEmail)) ? defaultEmail : '');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [warn, setWarn] = useState<string | null>(null);
@@ -262,7 +262,8 @@ function ForgotPinView({ defaultEmail }: { defaultEmail?: string }) {
     return () => { live = false; };
   }, []);
   const submit = async () => {
-    if (!/^\S+@\S+\.\S+$/.test(email.trim())) { setWarn('Indica o teu e-mail.'); return; }
+    // E-mail OU telemóvel (9 dígitos), como no login.
+    if (!/^\S+@\S+\.\S+$/.test(email.trim()) && !aoPhone(email)) { setWarn('Indica o e-mail ou o telemóvel (9 dígitos) da conta.'); return; }
     setBusy(true); setWarn(null); setDelivery(null);
     try {
       const r = await api.forgotPin(email.trim().toLowerCase(), undefined, via);
@@ -283,8 +284,8 @@ function ForgotPinView({ defaultEmail }: { defaultEmail?: string }) {
           : 'Enviámos um link para definir um novo PIN (válido 1 hora).'}</div>
       )) : (
         <>
-          <label className="va-label" htmlFor="va-forgot-pin">E-Mail:</label>
-          <input id="va-forgot-pin" className="va-input" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="E-Mail" inputMode="email" type="email"
+          <label className="va-label" htmlFor="va-forgot-pin">E-mail ou telemóvel:</label>
+          <input id="va-forgot-pin" className="va-input" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="E-mail ou telemóvel" type="text" autoComplete="username"
             onKeyDown={(e) => { if (e.key === 'Enter') void submit(); }} />
           <ViaPicker via={via} setVia={setVia} chans={chans} />
           <button className="va-btn" onClick={() => void submit()} disabled={busy}>{busy ? 'A enviar…' : 'Recuperar PIN'}</button>

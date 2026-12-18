@@ -283,7 +283,8 @@ function ForgotView({ initialEmail }: { initialEmail: string }) {
     return () => { live = false; };
   }, []);
   const submit = async () => {
-    if (!/^\S+@\S+\.\S+$/.test(email.trim())) { setWarn('Indica o e-mail da tua conta.'); return; }
+    // E-mail OU telemóvel (9 dígitos), como no login.
+    if (!/^\S+@\S+\.\S+$/.test(email.trim()) && !aoPhone(email)) { setWarn('Indica o e-mail ou o telemóvel (9 dígitos) da conta.'); return; }
     setBusy(true); setWarn(null); setDelivery(null);
     try {
       const r = await api.forgotPassword(email.trim().toLowerCase(), undefined, via);
@@ -304,8 +305,8 @@ function ForgotView({ initialEmail }: { initialEmail: string }) {
           : 'Enviámos um link para definir uma nova Password (válido 1 hora). Veja também a pasta Spam/Promoções.'}</div>
       )) : (
         <>
-          <label className="va-label" htmlFor="va-forgot">E-Mail:</label>
-          <input id="va-forgot" className="va-input" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="E-Mail" inputMode="email" type="email"
+          <label className="va-label" htmlFor="va-forgot">E-mail ou telemóvel:</label>
+          <input id="va-forgot" className="va-input" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="E-mail ou telemóvel" type="text" autoComplete="username"
             onKeyDown={(e) => { if (e.key === 'Enter') void submit(); }} />
           <ViaPicker via={via} setVia={setVia} chans={chans} />
           <button className="va-btn" onClick={() => void submit()} disabled={busy}>{busy ? 'A enviar…' : 'Recuperar Password'}</button>
