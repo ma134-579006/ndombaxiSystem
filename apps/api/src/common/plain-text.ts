@@ -21,7 +21,8 @@ export function spokenText(s: string, max = 420): string {
     .replace(/\(https?:\/\/[^)\s]+\)/g, '')
     .replace(/https?:\/\/\S+/g, '')
     .replace(/^\s*\|.*\|\s*$/gm, '')
-    .replace(/^\s*(?:[-*•▸➜→]|\d+[.)️⃣]?)\s+/gm, '')
+    // Só marcadores de lista («- », «1. », «2) », «3️⃣»): um número a abrir a frase («1500 Kz…») fica.
+    .replace(/^\s*(?:[-*•▸➜→]|\d{1,2}[.)](?!\d)|\d\uFE0F?\u20E3)\s+/gmu, '')
     .replace(/[\p{Extended_Pictographic}\u{FE0F}\u{20E3}]/gu, '')
     .replace(/[*_#>`~|]/g, '')
     .replace(/\s*\n+\s*/g, '. ')

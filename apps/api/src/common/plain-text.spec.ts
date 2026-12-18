@@ -13,6 +13,13 @@ describe('spokenText (o que a voz lê)', () => {
     expect(t.length).toBeLessThanOrEqual(200);
     expect(t.endsWith('.')).toBe(true);
   });
+  it('mantém números no início da frase (montantes, quantidades)', () => {
+    const t = spokenText('1500 Kz em vendas hoje.\n2. Feche a caixa\n3) Imprima o resumo\n1.5 kg de arroz');
+    expect(t).toContain('1500 Kz em vendas');
+    expect(t).toContain('Feche a caixa');
+    expect(t).not.toMatch(/\b2\. Feche|3\) Imprima/);
+    expect(t).toContain('1.5 kg');
+  });
   it('texto vazio continua vazio', () => {
     expect(spokenText('   ')).toBe('');
   });

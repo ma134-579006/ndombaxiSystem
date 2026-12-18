@@ -429,10 +429,11 @@ function CallOverlay({ onClose }: { onClose(): void }) {
       setHearing(false); setStatus('thinking'); setErr(null);
       try {
         // Nunca fica preso em «A pensar…»: 40 s no máximo.
+        let guard = 0;
         const r = await Promise.race([
           api.assistant.voiceTurn(audio.base64, audio.mimeType),
-          new Promise<never>((_, rej) => window.setTimeout(() => rej(new Error('timeout')), 40_000)),
-        ]);
+          new Promise<never>((_, rej) => { guard = window.setTimeout(() => rej(new Error('timeout')), 40_000); }),
+        ]).finally(() => window.clearTimeout(guard));
         if (!alive || my !== turn) return;
         setTranscript((p) => (r.userText ? [...p, { who: 'you' as const, text: r.userText }, { who: 'ai' as const, text: r.reply }] : [...p, { who: 'ai' as const, text: r.reply }]));
         await say({ base64: r.audioBase64, mimeType: r.mimeType }, r.reply, my);
