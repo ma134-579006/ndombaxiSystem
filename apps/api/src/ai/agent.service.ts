@@ -179,7 +179,10 @@ export class AgentService {
         emit({ type: 'step_start', tool: call.name, args });
         let out: ToolOutcome;
         try {
-          out = call.name === 'consultar_especialista'
+          // Só executa o que foi oferecido nesta conversa (papel e canal): um nome fora da lista é recusado.
+          out = !defs.some((d) => d.name === call.name)
+            ? { result: `A ferramenta ${call.name} não está disponível aqui (permissão ou canal). Explica ao utilizador.` }
+            : call.name === 'consultar_especialista'
             ? await this.specialist(String(args.area ?? ''), String(args.pergunta ?? ''), user, actor, callTools, emit)
             : await this.tools.execute(schema, actor, call.name, args);
         } catch (e) {

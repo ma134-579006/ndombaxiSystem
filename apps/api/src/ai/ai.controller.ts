@@ -56,6 +56,7 @@ export class AiController {
       const out = await this.evals.run(user, (r) => send({ type: 'case', ...r }), () => gone);
       send({ type: 'score', score: out.score, passed: out.passed, total: out.total });
     } catch (e) {
+      AiController.lastEval.delete(key); // falhou: pode tentar de novo já
       send({ type: 'error', text: e instanceof Error ? e.message : 'Falha no exame.' });
     } finally {
       clearInterval(beat);

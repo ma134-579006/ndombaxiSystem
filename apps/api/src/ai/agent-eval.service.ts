@@ -71,7 +71,8 @@ export class AgentEvalService {
         if (ev.type === 'error') error = ev.text ?? 'erro';
       };
       try {
-        await this.agent.run({ ...user, role: c.role } as JwtPayload, [{ role: 'user', content: c.ask }], emit, { dryRun: true, noMemory: true });
+        // Identidade própria do exame: não mexe nas confirmações nem nos turnos da conta real.
+        await this.agent.run({ ...user, role: c.role, sub: `${user.sub}:exame` } as JwtPayload, [{ role: 'user', content: c.ask }], emit, { dryRun: true, noMemory: true });
       } catch (e) { error = (e as Error).message; }
       const why: string[] = [];
       if (error) why.push(`erro: ${error}`);
