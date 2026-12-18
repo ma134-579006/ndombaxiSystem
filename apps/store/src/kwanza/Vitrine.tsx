@@ -1,5 +1,5 @@
 import { AdReel, type ReelItem } from '../ads/AdReel';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import './vitrine.css';
 import { I, P, Pic } from '../members/parts';
 import type { CatalogProduct } from '../api/types';
@@ -263,10 +263,13 @@ export function AdStage({ posters, videos }: { posters: Poster[]; videos: ReelIt
     return Math.max(0, Math.min(n - 1, Math.round(t.scrollLeft / t.clientWidth)));
   }, [n]);
   /** Desliza o trilho até ao anúncio k (com volta ao início depois do último). */
-  const go = useCallback((k: number) => {
+  // Anúncio para leitores de ecrã: só quando é a pessoa a mudar (a rotação automática não fala).
+  const [said, setSaid] = useState('');
+  const go = useCallback((k: number, user = false) => {
     const t = track.current;
     if (!t || !n) return;
     const to = ((k % n) + n) % n;
+    if (user) setSaid(`Anúncio ${to + 1} de ${n}`);
     spent.current = 0; setProg(0);
     setCurKey(slides[to].key);
     // Já está nesse anúncio: não há scroll (nem scrollend), por isso nada fica pendente.
@@ -287,9 +290,11 @@ export function AdStage({ posters, videos }: { posters: Poster[]; videos: ReelIt
     const hasEnd = typeof window !== 'undefined' && Object.prototype.hasOwnProperty.call(Window.prototype, 'onscrollend');
     const debounce = () => { window.clearTimeout(settle); settle = window.setTimeout(settled, 140); };
     const settled = () => {
+      const byHand = pending.current === null; // gesto da pessoa (não um scrollTo nosso)
       pending.current = null;
       setLive(null);
       const k = nearest();
+      if (byHand && slides[k]) setSaid(`Anúncio ${k + 1} de ${slides.length}`);
       setCurKey((old) => {
         if (slides[k] && old !== slides[k].key) { spent.current = 0; setProg(0); return slides[k].key; }
         return old;
@@ -304,6 +309,27 @@ export function AdStage({ posters, videos }: { posters: Poster[]; videos: ReelIt
     if (hasEnd) t.addEventListener('scrollend', settled);
     return () => { t.removeEventListener('scroll', onScroll); t.removeEventListener('scrollend', settled); cancelAnimationFrame(raf); window.clearTimeout(settle); };
   }, [nearest, slides]);
+
+  // A lista mudou (vídeo que falhou e saiu, anúncios novos): o trilho volta a mostrar o anúncio
+  // atual. Se o atual saiu, fica o que ocupa agora aquela posição (sem saltar para o início).
+  useLayoutEffect(() => {
+    const t = track.current;
+    if (!t || !n || !t.clientWidth) return;
+    if (curKey && !slides.some((s) => s.key === curKey)) {
+      const k = Math.min(n - 1, Math.max(0, Math.round(t.scrollLeft / t.clientWidth)));
+      spent.current = 0; setProg(0);
+      setCurKey(slides[k].key);
+      setLive(null);
+      // Marcado como nosso (pending): o assentar deste salto não é anunciado como gesto da pessoa.
+      if (Math.abs(t.scrollLeft - k * t.clientWidth) > 2) { pending.current = k; t.scrollTo({ left: k * t.clientWidth, behavior: 'instant' as ScrollBehavior }); }
+      else pending.current = null;
+      return;
+    }
+    if (pending.current === null && Math.abs(t.scrollLeft - idx * t.clientWidth) > 2) {
+      pending.current = idx;
+      t.scrollTo({ left: idx * t.clientWidth, behavior: 'instant' as ScrollBehavior });
+    }
+  }, [slides]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Mudou a largura (rodar o telemóvel, redimensionar): mantém o mesmo anúncio enquadrado.
   // Registado uma só vez; só reage a mudanças REAIS de largura (o disparo inicial e as alturas
@@ -373,8 +399,8 @@ export function AdStage({ posters, videos }: { posters: Poster[]; videos: ReelIt
       onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setKbd(false); }}>
       {n > 1 ? (
         <>
-          <button type="button" className="kv-arrow l" onClick={() => go((pending.current ?? idx) - 1)} aria-label="Anúncio anterior"><I d={P.back} size={20} /></button>
-          <button type="button" className="kv-arrow r" onClick={() => go((pending.current ?? idx) + 1)} aria-label="Anúncio seguinte"><I d={P.next} size={20} /></button>
+          <button type="button" className="kv-arrow l" onClick={() => go((pending.current ?? idx) - 1, true)} aria-label="Anúncio anterior"><I d={P.back} size={20} /></button>
+          <button type="button" className="kv-arrow r" onClick={() => go((pending.current ?? idx) + 1, true)} aria-label="Anúncio seguinte"><I d={P.next} size={20} /></button>
         </>
       ) : null}
       <div ref={track} className="kv-stage-view" tabIndex={0} role="group" aria-label="Anúncios">
@@ -398,13 +424,13 @@ export function AdStage({ posters, videos }: { posters: Poster[]; videos: ReelIt
         <div className="kv-stage-bars" role="group" aria-label="Escolher anúncio">
           {slides.map((s, k) => (
             <button key={s.key} type="button" aria-current={k === mark ? 'true' : undefined} className={s.kind === 'video' ? 'is-video' : undefined}
-              aria-label={`Anúncio ${k + 1} de ${n}${s.kind === 'video' ? ' (vídeo)' : ''}`} onClick={() => go(k)}>
+              aria-label={`Anúncio ${k + 1} de ${n}${s.kind === 'video' ? ' (vídeo)' : ''}`} onClick={() => go(k, true)}>
               <b style={{ transform: `scaleX(${k < mark ? 1 : k === mark && mark === idx ? prog : 0})` }} />
             </button>
           ))}
         </div>
       ) : null}
-      <p className="kv-sr" role="status" aria-live="polite">{`Anúncio ${idx + 1} de ${n}`}</p>
+      <p className="kv-sr" role="status" aria-live="polite">{said}</p>
     </section>
   );
 }
