@@ -61,6 +61,7 @@ export const INTEGRATION_CATALOG: IntegrationCatalogEntry[] = [
       { name: 'templateName', label: 'Modelo de aviso aprovado (Meta) — 2 variáveis: {{1}} empresa, {{2}} mensagem' },
       { name: 'templateLogoName', label: 'Modelo com logótipo (cabeçalho de imagem) — mesmas 2 variáveis' },
       { name: 'templateLang', label: 'Idioma do modelo (ex.: pt_PT ou pt_BR)' },
+      { name: 'authTemplateName', label: 'Modelo de AUTENTICAÇÃO aprovado para códigos de confirmação (vazio = codigo_lps); enquanto não estiver aprovado, o telemóvel é opcional' },
       { name: 'wabaId', label: 'ID da conta WhatsApp Business (WABA) — liga as mensagens recebidas' },
       { name: 'adminPhone', label: 'WhatsApp do administrador — recebe os pedidos do chat do site (vários: separe por vírgula)' },
       { name: 'businessNumber', label: 'Número público do WhatsApp (botão «Falar no WhatsApp»; vazio = o da Meta)' },
