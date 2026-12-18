@@ -26,14 +26,37 @@ export async function openCustomerScreen(): Promise<string | null> {
     return r.ok ? null : r.error ?? 'Não foi possível abrir o ecrã do cliente.';
   }
   if (win && !win.closed) { win.focus(); return null; }
+  // Ecrãs já conhecidos (autorização dada antes): sem 2.º ecrã não abre nada por cima da caixa.
+  const t = known ? second(known) : null;
+  if (known && !t) return 'Ecrã do cliente não detetado. Ligue o 2.º monitor (no Windows: Win+P → Expandir).';
   // A janela abre JÁ, ainda no toque do operador: se esperássemos pela autorização do navegador
   // para ver os ecrãs, o toque deixava de contar e o navegador bloqueava a janela (o interruptor
-  // «Ativar publicidade» não ligava). Depois de aberta, passa para o 2.º ecrã se houver.
-  win = window.open(displayUrl(), 'lps-ecra-cliente', 'popup,width=1280,height=800');
+  // «Ativar publicidade» não ligava). Com os ecrãs conhecidos nasce logo no 2.º ecrã.
+  const at = t ? `,left=${t.availLeft ?? t.left},top=${t.availTop ?? t.top},width=${t.width},height=${t.height}` : ',width=1280,height=800';
+  win = window.open(displayUrl(), 'lps-ecra-cliente', `popup${at}`);
   if (!win) return 'O navegador bloqueou a janela. Permita janelas pop-up para a caixa e tente de novo.';
   void moveToSecondScreen(win);
   return null;
 }
+
+/** Ecrãs vistos da última vez (só quando o navegador já autorizou a gestão de janelas). */
+let known: ScreenLike[] | null = null;
+const second = (all: ScreenLike[]) => {
+  const cur = all.find((s) => window.screenX >= s.left && window.screenX < s.left + s.width) ?? all.find((s) => s.isPrimary);
+  return all.find((s) => s !== cur && !s.isPrimary) ?? all.find((s) => s !== cur) ?? null;
+};
+async function loadScreens(): Promise<void> {
+  try {
+    const st = await navigator.permissions.query({ name: 'window-management' as PermissionName });
+    if (st.state !== 'granted') return;
+    const gsd = (window as unknown as { getScreenDetails?: () => Promise<{ screens: ScreenLike[]; addEventListener(t: string, f: () => void): void }> }).getScreenDetails;
+    if (!gsd) return;
+    const d = await gsd.call(window);
+    known = d.screens;
+    d.addEventListener('screenschange', () => { known = d.screens; });
+  } catch { /* navegador sem esta API */ }
+}
+if (typeof window !== 'undefined' && !bridge()) void loadScreens();
 
 /** Leva a janela do cliente para o ecrã secundário (API de gestão de janelas, se autorizada). */
 async function moveToSecondScreen(w: Window): Promise<void> {
@@ -42,7 +65,8 @@ async function moveToSecondScreen(w: Window): Promise<void> {
     if (!gsd) return;
     const d = await gsd.call(window);
     // Sem 2.º ecrã ligado: fica na janela normal (pode ser arrastada para o ecrã do cliente).
-    const t = d.screens.find((s) => !s.isPrimary);
+    known = d.screens;
+    const t = second(d.screens);
     if (!t || w.closed) return;
     w.moveTo(t.availLeft ?? t.left, t.availTop ?? t.top);
     w.resizeTo(t.width, t.height);
