@@ -62,14 +62,15 @@ export class CustomerChatService implements OnModuleInit {
 
   /** Mensagem do cliente: a IA responde (se puder) e a equipa é avisada — com destaque se a IA não soube. */
   private async afterCustomer(schema: string, m: CustomerMsgRow, viaWhatsapp: boolean): Promise<void> {
-    void this.toStaff(schema, m).catch((e) => this.log.warn(`aviso à equipa: ${(e as Error).message}`));
+    void this.toStaff(schema, m, false, viaWhatsapp).catch((e) => this.log.warn(`aviso à equipa: ${(e as Error).message}`));
     const needHuman = await this.aiReply(schema, m, viaWhatsapp).catch((e) => { this.log.warn(`IA: ${(e as Error).message}`); return false; });
-    if (needHuman) await this.toStaff(schema, m, true).catch(() => undefined);
+    if (needHuman) await this.toStaff(schema, m, true, viaWhatsapp).catch(() => undefined);
   }
 
-  private async toStaff(schema: string, m: CustomerMsgRow, needHuman = false): Promise<void> {
-    // O cliente que também é da equipa (mesmo número) não recebe a própria mensagem.
-    const own = await this.customerPhone(schema, m.customer_id);
+  private async toStaff(schema: string, m: CustomerMsgRow, needHuman = false, viaWhatsapp = false): Promise<void> {
+    // O cliente que também é da equipa (mesmo número) não recebe a própria mensagem — só quando
+    // escreveu desse WhatsApp (número provado pela Meta); senão ninguém da equipa fica de fora.
+    const own = viaWhatsapp ? await this.customerPhone(schema, m.customer_id) : null;
     if (needHuman) {
       await this.fanout.converseToRole(schema, Role.SHIFT_SUPERVISOR, `⚠ O cliente ${m.sender_name} precisa de uma pessoa da equipa`, '', { kind: 'CCHAT', target: m.customer_id }, 'notification', own);
       return;

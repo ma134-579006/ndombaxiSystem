@@ -125,10 +125,10 @@ export class OrderChatService implements OnModuleInit {
     // A IA responde primeiro (enquanto ninguém da equipa respondeu); depois a equipa (supervisor,
     // gerente e administrador) recebe no WhatsApp e no telemóvel/computador — com destaque quando
     // a IA não soube responder — e responde ali mesmo.
-    void this.toStaff(schema, orderId, message.sender_name, body).catch((e) => this.logger.warn(`aviso à equipa: ${(e as Error).message}`));
+    void this.toStaff(schema, orderId, message.sender_name, body, viaWhatsapp).catch((e) => this.logger.warn(`aviso à equipa: ${(e as Error).message}`));
     const after = async () => {
       const ai = await this.replyWithAssistant(schema, orderId, body);
-      if (ai?.needHuman) void this.needHuman(schema, orderId, message.sender_name).catch(() => undefined);
+      if (ai?.needHuman) void this.needHuman(schema, orderId, message.sender_name, viaWhatsapp).catch(() => undefined);
       return ai?.row ?? null;
     };
     // Pelo WhatsApp responde-se já à Meta; a IA e os avisos seguem em segundo plano.
@@ -173,19 +173,21 @@ export class OrderChatService implements OnModuleInit {
   }
 
   /** A IA não soube responder (ou o cliente quer uma pessoa): aviso em destaque à equipa. */
-  private async needHuman(schema: string, orderId: string, who: string): Promise<void> {
+  // O número do comprador só exclui alguém da equipa quando a mensagem veio DESSE WhatsApp (número
+  // provado pela Meta). Um número escrito à mão na montra não pode silenciar a equipa.
+  private async needHuman(schema: string, orderId: string, who: string, viaWhatsapp = false): Promise<void> {
     const { o } = await this.orderInfo(schema, orderId);
     await this.fanout.converseToRole(schema, Role.SHIFT_SUPERVISOR,
       `⚠ ${who} precisa de uma pessoa da equipa — encomenda ${o?.order_number ?? ''}`,
-      `?s=orders&ref=${encodeURIComponent(orderId)}`, { kind: 'ORDER', target: orderId }, 'notification', o?.customer_phone ?? null);
+      `?s=orders&ref=${encodeURIComponent(orderId)}`, { kind: 'ORDER', target: orderId }, 'notification', viaWhatsapp ? o?.customer_phone ?? null : null);
   }
 
   /** Mensagem do cliente → equipa (WhatsApp com resposta + notificação). */
-  private async toStaff(schema: string, orderId: string, who: string, body: string): Promise<void> {
+  private async toStaff(schema: string, orderId: string, who: string, body: string, viaWhatsapp = false): Promise<void> {
     const { o } = await this.orderInfo(schema, orderId);
     await this.fanout.converseToRole(schema, Role.SHIFT_SUPERVISOR,
       `Mensagem de ${who} — encomenda ${o?.order_number ?? ''}\n\n«${body.slice(0, 1200)}»`,
-      `?s=orders&ref=${encodeURIComponent(orderId)}`, { kind: 'ORDER', target: orderId }, 'message', o?.customer_phone ?? null);
+      `?s=orders&ref=${encodeURIComponent(orderId)}`, { kind: 'ORDER', target: orderId }, 'message', viaWhatsapp ? o?.customer_phone ?? null : null);
   }
 
   /**

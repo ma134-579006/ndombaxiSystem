@@ -515,8 +515,8 @@ export class OrdersService {
       throw new BadRequestException('Coordenadas inválidas.');
     }
     await this.prisma.runInTenant(schema, async (tx) => {
-      const rows = await tx.$queryRaw<{ status: string; customer_email: string | null; geo_accuracy: string | null; geo_updated_at: Date | null }[]>(
-        Prisma.sql`SELECT status, customer_email, geo_accuracy, geo_updated_at FROM web_orders WHERE id = ${orderId}::uuid FOR UPDATE`,
+      const rows = await tx.$queryRaw<{ status: string; customer_email: string | null; geo_accuracy: string | null; geo_updated_at: Date | null; geo_lat: string | null; geo_lng: string | null }[]>(
+        Prisma.sql`SELECT status, customer_email, geo_accuracy, geo_updated_at, geo_lat, geo_lng FROM web_orders WHERE id = ${orderId}::uuid FOR UPDATE`,
       );
       if (rows.length === 0) throw new NotFoundException('Encomenda não encontrada');
       if (email && rows[0].customer_email && rows[0].customer_email.toLowerCase() !== email.toLowerCase()) {
@@ -525,7 +525,9 @@ export class OrdersService {
       // Só rastreia enquanto faz sentido para a entrega.
       if (!['PENDING', 'PAID', 'SHIPPED'].includes(rows[0].status)) return;
       // Nunca troca um ponto bom por um pior (ex.: GPS preciso → posição aproximada por antena).
-      if (!keepNewFix(input.accuracy, rows[0].geo_accuracy == null ? null : Number(rows[0].geo_accuracy), rows[0].geo_updated_at)) return;
+      const o = rows[0];
+      const oldPos = o.geo_lat != null && o.geo_lng != null ? { lat: Number(o.geo_lat), lng: Number(o.geo_lng) } : null;
+      if (!keepNewFix(input.accuracy, o.geo_accuracy == null ? null : Number(o.geo_accuracy), o.geo_updated_at, Date.now(), { lat: input.lat, lng: input.lng }, oldPos)) return;
       await tx.$executeRaw(
         Prisma.sql`UPDATE web_orders
                    SET geo_lat = ${input.lat}, geo_lng = ${input.lng},

@@ -131,7 +131,7 @@ export class WaBridgeService implements OnModuleInit {
   }
 
   /** Visitante escreveu (pediu humano ou já está com humano) → avisa o Super Admin por e-mail e WhatsApp. */
-  async onVisitorMessage(chatId: string, text: string, isNew: boolean, needHuman = false, quiet = false): Promise<void> {
+  async onVisitorMessage(chatId: string, text: string, isNew: boolean, needHuman = false, quiet = false, fromWa = false): Promise<void> {
     const c = await this.chat(chatId);
     if (!c) return;
     const name = c.visitor_name?.trim() || (c.visitor_phone ? `+${c.visitor_phone}` : 'Visitante do site');
@@ -141,7 +141,9 @@ export class WaBridgeService implements OnModuleInit {
     this.fanout.pushTo({ audience: 'platform', userId: 'super' }, 'message', link);
     if (quiet) return;
     for (const admin of await this.fanout.waAdminNumbers()) {
-      if (samePhone(admin, c.visitor_phone)) continue; // o admin que escreve do próprio número não recebe a cópia
+      // O admin que escreve do próprio WhatsApp não recebe a cópia (só com o número provado pela Meta;
+      // o número escrito no chat do site não pode silenciar um admin).
+      if (fromWa && samePhone(admin, c.visitor_phone)) continue;
       const id = await this.fanout.waConverse(admin, 'Suporte',
         `${title}\nDe: ${name}${c.visitor_phone ? ` (WhatsApp +${c.visitor_phone})` : ''}\n\n«${text.slice(0, 700)}»\n\nResponda a esta mensagem para responder ao visitante, ou abra a conversa:`, link);
       await this.remember(id, chatId, admin, 'ADMIN');
@@ -318,6 +320,6 @@ export class WaBridgeService implements OnModuleInit {
     }
     // O admin recebe a mensagem (WhatsApp, notificação e e-mail), com destaque quando a IA não soube.
     // Pedidos que o assistente resolveu sozinho (catálogo, consentimento) ficam só no painel.
-    await this.onVisitorMessage(chatId, text, isNew, needHuman, quiet).catch((e) => this.log.warn(`aviso ao admin: ${(e as Error).message}`));
+    await this.onVisitorMessage(chatId, text, isNew, needHuman, quiet, true).catch((e) => this.log.warn(`aviso ao admin: ${(e as Error).message}`));
   }
 }

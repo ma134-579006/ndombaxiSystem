@@ -91,8 +91,10 @@ export function worthSending(prev: GeoFix | null, f: GeoFix, msSincePrev: number
   if (!prev) return true;
   if (f.accuracy > 1500 && prev.accuracy <= 1500) return false;
   if (f.accuracy < prev.accuracy * 0.7) return true;
-  const moved = distanceM(prev, f) > Math.max(15, f.accuracy + prev.accuracy * 0.5);
-  if (moved && f.accuracy <= Math.max(100, prev.accuracy * 2)) return true;
+  // Igual ao servidor (keepNewFix): deslocação real = leitura boa (≤ 150 m) mais longe do que as
+  // duas margens de erro somadas.
+  const moved = distanceM(prev, f) > Math.max(15, f.accuracy + prev.accuracy);
+  if (moved && f.accuracy <= 150) return true;
   // Igual ao servidor (keepNewFix): passados 2 min aceita uma leitura razoável; 10 min, qualquer uma.
   if (msSincePrev > 10 * 60_000) return true;
   return msSincePrev > 2 * 60_000 && f.accuracy <= Math.max(150, prev.accuracy * 4);

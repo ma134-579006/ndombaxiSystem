@@ -10,7 +10,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { StorefrontService } from './storefront.service';
 import { SOLD_STATUSES } from './affiliates.service';
 import { AdminNotificationsService } from './admin-notifications';
-import { NotifyFanoutService } from '../common/notify/notify-fanout.service';
+import { NotifyFanoutService, samePhone } from '../common/notify/notify-fanout.service';
 
 /** Endereço público da LPS Kwanza (links das notificações por e-mail/WhatsApp). */
 const KWANZA_URL = `${(process.env.STORE_URL || 'https://loja.lpsvendas.com.de').replace(/\/+$/, '')}/kwanza`;
@@ -1384,8 +1384,14 @@ export class KwanzaService implements OnModuleInit {
   async platformSend(associateId: string, body: string, senderPhone: string | null = null) {
     const text = (body ?? '').trim().slice(0, 2000);
     if (!text) throw new BadRequestException('Escreva a mensagem.');
-    const ok = await this.prisma.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT 1 AS n FROM ${T('kwanza_associates')} WHERE id = ${associateId}::uuid AND status <> 'DELETED'`);
+    const ok = await this.prisma.$queryRaw<{ n: number; phone: string | null }[]>(Prisma.sql`SELECT 1 AS n, phone FROM ${T('kwanza_associates')} WHERE id = ${associateId}::uuid AND status <> 'DELETED'`);
     if (!ok.length) throw new NotFoundException('Associado não encontrado.');
+    // Pelo painel do Super Admin: os números WhatsApp da própria plataforma (admins) nunca recebem
+    // a cópia do que a plataforma escreveu (o admin que também é associado não recebe o eco).
+    if (!senderPhone && ok[0].phone) {
+      const mine = await this.fanout.waAdminNumbers().catch(() => [] as string[]);
+      if (mine.some((x) => samePhone(x, ok[0].phone))) senderPhone = ok[0].phone;
+    }
     await this.prisma.$executeRaw(Prisma.sql`INSERT INTO ${T('kwanza_messages')} (id, "associateId", "companyId", sender, "senderName", body, "createdAt") VALUES (gen_random_uuid(), ${associateId}::uuid, ${KW_PLATFORM_ID}::uuid, 'PLATFORM', 'LPS Kwanza', ${text}, now())`);
     await this.notifyAssociate(associateId, { kind: 'MESSAGE', title: 'Mensagem do LPS Kwanza', body: text.slice(0, 700), link: `#/mensagens/${KW_PLATFORM_CODE}` }, KW_PLATFORM_CODE, senderPhone);
     return this.thread(associateId, KW_PLATFORM_ID);
