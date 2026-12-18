@@ -55,6 +55,8 @@ export type PushSender = (to: PushAudience, kind: 'message' | 'notification', ur
 /** Frase para quem pode responder no WhatsApp. */
 /** Respostas aceites sem citação (o destinatário é o cliente/associado, não a equipa). */
 export const UNCITED_KINDS = ['ORDER_BUYER', 'CCHAT_C', 'KW_AS'];
+/** Ligações enviadas a quem trabalha no sistema (equipa da empresa ou admin da plataforma). */
+export const STAFF_KINDS = ['ORDER', 'CCHAT', 'KW_CO', 'KW_PL'];
 export const WA_REPLY_HINT = '↩ Responda a esta mensagem para responder.';
 interface WaSend { id: string | null; error: string | null; code?: number }
 interface WaTpl { name: string; logo: string; lang: string }
@@ -415,7 +417,7 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
     let v = (await this.waAdminNumbers()).includes(to);
     if (!v) {
       const seen = await this.prisma.$queryRaw<{ n: number }[]>(Prisma.sql`
-        SELECT 1 AS n FROM public.wa_reply_links WHERE phone = ${to} AND kind NOT IN (${Prisma.join(UNCITED_KINDS)})
+        SELECT 1 AS n FROM public.wa_reply_links WHERE phone = ${to} AND kind IN (${Prisma.join(STAFF_KINDS)})
         UNION ALL SELECT 1 FROM public.wa_staff_threads WHERE phone = ${to} LIMIT 1`).catch(() => []);
       v = seen.length > 0;
     }
@@ -424,7 +426,7 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
     if (!v) {
       const now = Date.now();
       if (now - this.scanWin.at > 60_000) this.scanWin = { at: now, n: 0 };
-      if (++this.scanWin.n > 60) failed = true;
+      if (++this.scanWin.n > 60) { failed = true; if (this.scanWin.n === 61) this.log.warn('WhatsApp: mais de 60 remetentes novos por minuto — a IA não responde aos restantes neste minuto'); }
     }
     if (!v && !failed) {
       // Uma só consulta a todas as empresas ativas (nomes de esquema validados antes de entrar no SQL).

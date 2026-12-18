@@ -170,7 +170,6 @@ export class OrderChatService implements OnModuleInit {
       { kind: 'ORDER_BUYER', schema, target: orderId });
   }
 
-  /** Mensagem do cliente → equipa (WhatsApp com resposta + notificação). */
   /** A IA não soube responder (ou o cliente quer uma pessoa): aviso em destaque à equipa. */
   private async needHuman(schema: string, orderId: string, who: string): Promise<void> {
     const { o } = await this.orderInfo(schema, orderId);
@@ -179,6 +178,7 @@ export class OrderChatService implements OnModuleInit {
       `?s=orders&ref=${encodeURIComponent(orderId)}`, { kind: 'ORDER', target: orderId }, 'notification');
   }
 
+  /** Mensagem do cliente → equipa (WhatsApp com resposta + notificação). */
   private async toStaff(schema: string, orderId: string, who: string, body: string): Promise<void> {
     const { o } = await this.orderInfo(schema, orderId);
     await this.fanout.converseToRole(schema, Role.SHIFT_SUPERVISOR,
@@ -207,6 +207,10 @@ export class OrderChatService implements OnModuleInit {
         `${o.total ? `, total ${o.total} Kz` : ''}${items.length ? `. Artigos: ${items.map((i) => `${i.qty} × ${i.name}`).join('; ')}` : ''}.`;
       const reply = await this.shopAi.reply(`order|${schema}|${orderId}`, context, hist, customerText);
       if (!reply) return null;
+      // A equipa pode ter respondido enquanto a IA pensava: nesse caso a IA cala-se.
+      const late = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ n: number }[]>(Prisma.sql`
+        SELECT 1 AS n FROM order_messages WHERE order_id = ${orderId}::uuid AND sender_type = 'STAFF' LIMIT 1`));
+      if (late.length) return null;
       return { row: await this.insert(schema, orderId, 'ASSISTANT', await this.shopAi.name(), reply.text), needHuman: reply.needHuman };
     } catch (err) {
       this.logger.debug(`IA da encomenda indisponível: ${err instanceof Error ? err.message : 'desconhecido'}`);
