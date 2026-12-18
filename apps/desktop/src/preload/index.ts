@@ -91,6 +91,17 @@ const api = {
       ipcRenderer.invoke('ndombaxi:google-signin'),
   },
 
+  /**
+   * GPS pela localização do Windows (sem chave da Google). O painel usa-o por baixo de
+   * `navigator.geolocation`, por isso o código das páginas não muda.
+   */
+  geo: {
+    get: (opts?: { maxAgeMs?: number; timeoutMs?: number }): Promise<
+      { ok: true; fix: { lat: number; lon: number; acc: number; alt: number | null; ts: number } } | { ok: false; code: 1 | 2 | 3; message: string }
+    > => ipcRenderer.invoke('ndombaxi:geo-get', opts),
+    openSettings: (): Promise<void> => ipcRenderer.invoke('ndombaxi:geo-settings'),
+  },
+
   /** Ecrã do cliente no 2.º monitor (publicidade em vídeo). */
   customerDisplay: {
     open: (): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('ndombaxi:customer-display', 'open'),

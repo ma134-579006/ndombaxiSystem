@@ -27,6 +27,7 @@ import {
 import { signInWithGoogle } from './google-auth';
 import { buildMenu } from './menu';
 import { closeCustomerDisplay, initCustomerDisplay, openCustomerDisplay } from './customer-display';
+import { getWindowsPosition, openWindows7LocationSettings, stopWindowsPosition } from './geolocation';
 
 registerScheme(); // obrigatoriamente antes de `whenReady`
 
@@ -667,6 +668,15 @@ function registerIpc(): void {
     return w.isFullScreen();
   });
 
+  // GPS pela localização do Windows (o Electron sozinho precisaria de uma chave da Google).
+  handleTrusted('ndombaxi:geo-get', (_e, opts?: { maxAgeMs?: number; timeoutMs?: number }) =>
+    getWindowsPosition({ maxAgeMs: Number(opts?.maxAgeMs) || 0, timeoutMs: Number(opts?.timeoutMs) || 20_000 }, logLocal));
+  // Abre as definições de localização do Windows (10/11); no Windows 7 abre o Painel de Controlo.
+  handleTrusted('ndombaxi:geo-settings', async () => {
+    try { await shell.openExternal('ms-settings:privacy-location'); }
+    catch { openWindows7LocationSettings(); }
+  });
+
   /**
    * ECRÃ DO CLIENTE (PC tátil de 2 ecrãs): janela sem moldura, em ecrã inteiro, no ecrã
    * SECUNDÁRIO, com a publicidade em vídeo. Sem preload (não precisa da ponte) e sem
@@ -828,6 +838,7 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', () => {
+  stopWindowsPosition();
   closeDatabase();
   // Encerra a base local em modo `fast` (faz checkpoint): o próximo arranque não
   // tem de recuperar o WAL e nada fica por gravar.
