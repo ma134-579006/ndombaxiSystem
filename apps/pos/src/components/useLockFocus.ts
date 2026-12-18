@@ -4,7 +4,7 @@ import { useEffect, type RefObject } from 'react';
  * Ecrã bloqueado: o cursor fica SEMPRE no campo do PIN/senha, para o operador saber onde
  * escrever e para o passe lido pelo leitor USB (que «escreve» o código e carrega Enter
  * sozinho) cair no sítio certo. Volta a focar quando o campo perde o foco, quando a janela
- * volta a ficar ativa e quando se carrega numa tecla com o foco noutro sítio.
+ * volta a ficar ativa (exceto em toque) e quando se carrega numa tecla com o foco noutro sítio.
  * Os botões do próprio cartão (passe, terminar sessão) continuam a funcionar.
  */
 export function useLockFocus(active: boolean, ref: RefObject<HTMLInputElement | null>, root = '.lock-screen') {
@@ -15,7 +15,11 @@ export function useLockFocus(active: boolean, ref: RefObject<HTMLInputElement | 
       if (!el || el.disabled || document.activeElement === el) return;
       el.focus({ preventScroll: true });
     };
-    const soon = () => window.setTimeout(focus, 0);
+    // Em ecrãs tácteis não se volta a focar ao tocar (abria o teclado virtual a cada toque);
+    // o leitor do passe e o teclado físico continuam a ir para o campo (keydown abaixo).
+    let touch = false;
+    const onPointer = (e: PointerEvent) => { touch = e.pointerType === 'touch' || e.pointerType === 'pen'; };
+    const soon = () => { if (!touch) window.setTimeout(focus, 0); };
     const onFocusIn = (e: FocusEvent) => {
       const t = e.target as HTMLElement | null;
       // Um botão do ecrã de bloqueio pode ter o foco (clique/Tab); o resto do painel não.
@@ -42,7 +46,7 @@ export function useLockFocus(active: boolean, ref: RefObject<HTMLInputElement | 
     window.addEventListener('keydown', onKey, true);
     window.addEventListener('focus', soon);
     document.addEventListener('visibilitychange', soon);
-    document.addEventListener('pointerup', soon);
+    document.addEventListener('pointerdown', onPointer, true);
     return () => {
       window.clearTimeout(t0); window.clearTimeout(t1);
       el?.removeEventListener('blur', onBlur);
@@ -50,7 +54,7 @@ export function useLockFocus(active: boolean, ref: RefObject<HTMLInputElement | 
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('focus', soon);
       document.removeEventListener('visibilitychange', soon);
-      document.removeEventListener('pointerup', soon);
+      document.removeEventListener('pointerdown', onPointer, true);
     };
   }, [active, ref, root]);
 }

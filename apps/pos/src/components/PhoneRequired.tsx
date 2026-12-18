@@ -65,8 +65,10 @@ export function PhoneRequired({ enabled = true, onLogout }: { enabled?: boolean;
       if (!lock && !d.open) d.showModal();
     };
     sync();
-    const t = window.setInterval(sync, 800);
-    return () => window.clearInterval(t);
+    // Reage logo que o ecrã de bloqueio aparece ou sai (sem esperar por um temporizador).
+    const mo = new MutationObserver(sync);
+    mo.observe(document.body, { childList: true, subtree: true });
+    return () => mo.disconnect();
   }, [info]);
   useEffect(() => {
     if (wait <= 0) return;
