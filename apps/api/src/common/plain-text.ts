@@ -44,31 +44,43 @@ export function spokenText(s: string, max = 420): string {
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 
 /**
- * Como uma pessoa diria ao telefone: sem rótulos de relatório («Conclusão:», «Detalhe:»), sem
- * parênteses, datas por extenso, «≈» → «cerca de», «Kz» → «kwanzas», «A/B» → «A ou B».
- * Curto: no máximo `max` caracteres, cortado no fim de uma frase.
+ * Como uma pessoa diria ao telefone: sem rótulos de relatório («Conclusão:», «Detalhe:»), o que
+ * estava entre parênteses dito entre vírgulas, datas por extenso, «≈» → «cerca de», «Kz» →
+ * «kwanzas», «A/B» → «A ou B». Curto (até `max` caracteres, no fim de uma frase), mas a PERGUNTA
+ * final (ex.: confirmar uma ação) nunca se perde.
  */
 export function conversational(s: string, max = 280, now = new Date()): string {
   let t = spokenText(s, 2000)
     .replace(/(^|[.!?]\s+)(?:Conclusão|Conclusao|Detalhes?|Resumo|Resposta|Nota|Observação|Sugestão|Próximo passo)\s*:\s*([a-zà-ÿ])?/giu, (_m, p: string, c?: string) => p + (c ? c.toUpperCase() : ''))
-    .replace(/\s*\([^()]*\)/g, '')
     .replace(/(\d{1,2})\/(\d{1,2})\/(\d{4})/g, (_m, d: string, mo: string, y: string) => {
       const m = MESES[Number(mo) - 1];
-      if (!m) return `${d}/${mo}/${y}`;
+      if (!m || Number(d) < 1 || Number(d) > 31) return `${d}/${mo}/${y}`;
       return Number(y) === now.getFullYear() ? `${Number(d)} de ${m}` : `${Number(d)} de ${m} de ${y}`;
     })
     .replace(/≈\s*/g, 'cerca de ')
     .replace(/(\d)\s*Kz\b/g, '$1 kwanzas')
     .replace(/\bKz\b/g, 'kwanzas')
     .replace(/(\d)\s*%/g, '$1 por cento')
+    .replace(/\be\/ou\b/gi, 'ou')
     .replace(/\b([A-Za-zÀ-ÿ]{2,})\/([A-Za-zÀ-ÿ]{2,})\b/g, '$1 ou $2')
+    // Parênteses → entre vírgulas (como se diz), sem vírgulas duplicadas antes da pontuação.
+    .replace(/\s*\(([^()]*)\)/g, ', $1,')
+    .replace(/,\s*([,.!?;:])/g, '$1')
     .replace(/\s{2,}/g, ' ')
     .replace(/^\s*[a-zà-ÿ]/, (c) => c.toUpperCase())
     .trim();
   if (t.length > max) {
-    const cut = t.slice(0, max);
-    const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('? '), cut.lastIndexOf('! '));
-    t = end > max * 0.35 ? cut.slice(0, end + 1) : `${cut.replace(/\s+\S*$/, '')}…`;
+    // A última pergunta (confirmação, «queres mais detalhe?») fica sempre, no fim.
+    const q = t.trimEnd().endsWith('?') ? (t.match(/[^.!?]*\?\s*$/)?.[0].trim() ?? '') : '';
+    const room = Math.max(80, max - (q ? q.length + 1 : 0));
+    const body = q ? t.slice(0, t.length - q.length).trim() : t;
+    let head = body;
+    if (body.length > room) {
+      const cut = body.slice(0, room);
+      const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('? '), cut.lastIndexOf('! '));
+      head = end > room * 0.35 ? cut.slice(0, end + 1) : `${cut.replace(/\s+\S*$/, '')}…`;
+    }
+    t = q ? `${head} ${q}`.trim() : head;
   }
   return t;
 }

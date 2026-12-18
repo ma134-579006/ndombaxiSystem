@@ -41,13 +41,24 @@ describe('spokenText (o que a voz lê)', () => {
       const r = '**Conclusão:** Até hoje (18/12/2026) faturaste **≈ 846 mil Kz** no mês de dezembro.\n\n**Detalhe:** soma das faturas dos dias 1 a 16 de dezembro (dias 13, 17 e 18 ainda sem registo). Se quiseres o relatório completo (incluindo os dias restantes ou exportar para Excel/PDF), avisa‑me que gero‑o para ti.';
       const t = conversational(r, 280, now);
       expect(t).not.toMatch(/Conclus|Detalhe|\(|\)|≈|\d+\/\d+\/\d+|Kz/);
-      expect(t.startsWith('Até hoje faturaste cerca de 846 mil kwanzas')).toBe(true);
+      expect(t.startsWith('Até hoje, 18 de dezembro, faturaste cerca de 846 mil kwanzas')).toBe(true);
       expect(t).toContain('. Soma das faturas');
       expect(t.length).toBeLessThanOrEqual(280);
     });
     it('datas por extenso (com ano só se não for o atual)', () => {
       expect(conversational('Venceu a 5/1/2027.', 280, now)).toBe('Venceu a 5 de janeiro de 2027.');
       expect(conversational('Pago a 03/12/2026.', 280, now)).toBe('Pago a 3 de dezembro.');
+    });
+    it('a pergunta final nunca é cortada', () => {
+      const long = Array.from({ length: 20 }, (_, i) => `Linha ${i + 1} do resumo de vendas.`).join(' ');
+      const t = conversational(`${long} Confirmas a anulação da fatura FT 2026/15?`, 280, now);
+      expect(t.endsWith('Confirmas a anulação da fatura FT 2026/15?')).toBe(true);
+      expect(t.length).toBeLessThanOrEqual(300);
+    });
+    it('parênteses ditos entre vírgulas; e/ou; data inválida fica', () => {
+      expect(conversational('Total de 500 Kz (IVA incluído).', 280, now)).toBe('Total de 500 kwanzas, IVA incluído.');
+      expect(conversational('Pode pagar em dinheiro e/ou cartão.', 280, now)).toBe('Pode pagar em dinheiro ou cartão.');
+      expect(conversational('Data 45/12/2026.', 280, now)).toBe('Data 45/12/2026.');
     });
     it('Excel/PDF → Excel ou PDF; 15% → 15 por cento', () => {
       expect(conversational('Exporto em Excel/PDF com 15% de desconto.', 280, now)).toBe('Exporto em Excel ou PDF com 15 por cento de desconto.');
