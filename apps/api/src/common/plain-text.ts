@@ -63,7 +63,8 @@ export function conversational(s: string, max = 280, now = new Date()): string {
     .replace(/\bKz\b/g, 'kwanzas')
     .replace(/(\d)\s*%/g, '$1 por cento')
     .replace(/\be\/ou\b/gi, 'ou')
-    .replace(/\b([A-Za-zÀ-ÿ]{2,})\/([A-Za-zÀ-ÿ]{2,})\b/g, '$1 ou $2')
+    // «Excel/PDF», «sim/não» → «ou»; séries de documentos (FT/FR, NC/ND) ficam como estão.
+    .replace(/\b([A-Za-zÀ-ÿ][a-zà-ÿ]+)\/([A-Za-zÀ-ÿ][a-zà-ÿ]+|PDF|CSV|XML)\b/g, '$1 ou $2')
     // Parênteses → entre vírgulas (como se diz), sem vírgulas duplicadas antes da pontuação.
     .replace(/\s*\(([^()]*)\)/g, ', $1,')
     .replace(/,\s*([,.!?;:])/g, '$1')
