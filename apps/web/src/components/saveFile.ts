@@ -9,7 +9,10 @@
 export interface SavableFile { name: string; mime: string; base64: string }
 
 type CapPlugins = {
-  Filesystem?: { writeFile(o: { path: string; data: string; directory: string; recursive?: boolean }): Promise<{ uri: string }> };
+  Filesystem?: {
+    writeFile(o: { path: string; data: string; directory: string; recursive?: boolean }): Promise<{ uri: string }>;
+    rmdir?(o: { path: string; directory: string; recursive?: boolean }): Promise<void>;
+  };
   Share?: { share(o: { title?: string; url?: string; files?: string[]; dialogTitle?: string }): Promise<unknown> };
 };
 type CapWin = { Capacitor?: { isNativePlatform?: () => boolean; Plugins?: CapPlugins } };
@@ -50,6 +53,8 @@ export async function saveAiFile(f: SavableFile): Promise<string | null> {
     const cap = (window as unknown as CapWin).Capacitor;
     const P = cap?.Plugins;
     if (cap?.isNativePlatform?.() && P?.Filesystem && P?.Share) {
+      // Higiene: apaga os ficheiros partilhados antes (o atual fica até à próxima partilha).
+      await P.Filesystem.rmdir?.({ path: 'ia', directory: 'CACHE', recursive: true }).catch(() => undefined);
       const { uri } = await P.Filesystem.writeFile({ path: `ia/${Date.now()}-${name}`, data: f.base64, directory: 'CACHE', recursive: true });
       await P.Share.share({ title: name, files: [uri], dialogTitle: name });
       return null;
