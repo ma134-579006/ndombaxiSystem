@@ -11,7 +11,8 @@ import {
 } from 'class-validator';
 
 export class ForgotPasswordDto {
-  @IsEmail()
+  /** E-mail OU telemóvel (9 dígitos) da conta. */
+  @IsString() @Length(3, 200)
   email!: string;
 
   /** PASSWORD (painel) ou PIN (caixa). */

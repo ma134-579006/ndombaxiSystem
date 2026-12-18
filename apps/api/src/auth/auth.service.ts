@@ -500,6 +500,36 @@ export class AuthService {
     return { email, whatsapp };
   }
 
+  /** Pedidos de recuperação por telemóvel: no máximo 3 por número a cada 10 min (a procura passa por todas as empresas). */
+  private readonly phoneResetHits = new Map<string, number[]>();
+  private phoneResetAllowed(phone: string): boolean {
+    const now = Date.now();
+    const hits = (this.phoneResetHits.get(phone) ?? []).filter((t) => t > now - 10 * 60_000);
+    if (hits.length >= 3) { this.phoneResetHits.set(phone, hits); return false; }
+    hits.push(now);
+    this.phoneResetHits.set(phone, hits);
+    // Limpa só os números sem pedidos recentes (nunca apaga limites ainda ativos).
+    if (this.phoneResetHits.size > 5000) for (const [k, v] of this.phoneResetHits) if (!v.some((t) => t > now - 10 * 60_000)) this.phoneResetHits.delete(k);
+    return true;
+  }
+
+  /** Contas (e-mail + empresa) com este telemóvel, em todas as empresas ativas ou só na indicada. */
+  private async accountsByPhone(phone: string, companyCode?: string): Promise<{ email: string; companyCode: string }[]> {
+    const all = companyCode
+      ? await this.prisma.company.findMany({ where: { code: companyCode.toLowerCase() }, select: { code: true, schemaName: true } })
+      : await this.prisma.company.findMany({ where: { status: { notIn: ['SUSPENDED', 'CANCELLED'] } }, select: { code: true, schemaName: true } });
+    const hits = new Set<string>();
+    for (let i = 0; i < all.length; i += 200) {
+      (await this.tenantUsers.schemasWithPhone(all.slice(i, i + 200).map((c) => c.schemaName), phone)).forEach((s) => hits.add(s));
+    }
+    const out: { email: string; companyCode: string }[] = [];
+    for (const c of all.filter((x) => hits.has(x.schemaName))) {
+      for (const em of await this.tenantUsers.emailsByPhone(c.schemaName, phone)) out.push({ email: em.toLowerCase(), companyCode: c.code });
+      if (out.length > 1) break;
+    }
+    return out;
+  }
+
   /**
    * Pede a recuperação de senha (painel) ou PIN (caixa). Envia um link com token (1h) por e-mail
    * ou WhatsApp (à escolha) e diz SE A MENSAGEM SAIU: `delivery` = SENT (e-mail aceite pelo
@@ -507,12 +537,25 @@ export class AuthService {
    * FAILED com o motivo. Pedido do dono do produto: a pessoa tem de saber se recebeu ou não.
    */
   async requestPasswordReset(email: string, kind: 'PASSWORD' | 'PIN', companyCode?: string, via: 'EMAIL' | 'WHATSAPP' = 'EMAIL'): Promise<{ ok: true; emailConfigured: boolean; channelConfigured: boolean; via: 'EMAIL' | 'WHATSAPP'; delivery: ResetDelivery }> {
-    const e = email.trim().toLowerCase();
+    let e = email.trim().toLowerCase();
     const ch = await this.recoveryChannels();
     const emailConfigured = ch.email;
     const channelConfigured = via === 'WHATSAPP' ? ch.whatsapp : ch.email;
     const out = (delivery: ResetDelivery) => ({ ok: true as const, emailConfigured, channelConfigured, via, delivery });
-    if (!/^\S+@\S+\.\S+$/.test(e)) return out({ status: 'FAILED', error: 'Indique um e-mail válido.' });
+    // Também pelo TELEMÓVEL (como no login): encontra a conta com esse número.
+    const byPhone = !e.includes('@') ? aoPhone(e) : null;
+    if (!byPhone && !/^\S+@\S+\.\S+$/.test(e)) return out({ status: 'FAILED', error: 'Indique o e-mail ou o telemóvel (9 dígitos) da conta.' });
+    if (byPhone) {
+      if (!channelConfigured) return out({ status: 'FAILED', error: via === 'WHATSAPP' ? 'O WhatsApp ainda não está configurado.' : 'O envio de e-mail ainda não está configurado.' });
+      if (!this.phoneResetAllowed(byPhone)) return out({ status: 'FAILED', error: 'Demasiados pedidos para este número. Tente de novo dentro de 10 minutos.' });
+      const found = await this.accountsByPhone(byPhone, companyCode).catch((err) => { this.logger.warn(`Recuperação por telemóvel: ${(err as Error).message}`); return null; });
+      if (!found) return out({ status: 'FAILED', error: 'Não foi possível enviar agora. Tente de novo dentro de momentos.' });
+      if (found.length === 0) return out({ status: 'FAILED', error: 'Não encontrámos uma conta ativa com este telemóvel.' });
+      // Várias contas com o mesmo número: não se escolhe por ninguém (nem se listam as contas).
+      if (found.length > 1) return out({ status: 'FAILED', error: 'Este telemóvel está em mais do que uma conta. Use o e-mail da conta.' });
+      e = found[0].email;
+      companyCode = found[0].companyCode;
+    }
     if (!channelConfigured) return out({ status: 'FAILED', error: via === 'WHATSAPP' ? 'O WhatsApp ainda não está configurado.' : 'O envio de e-mail ainda não está configurado.' });
     const notFound: ResetDelivery = { status: 'FAILED', error: via === 'WHATSAPP'
       ? 'Não encontrámos uma conta ativa com este e-mail e um número de WhatsApp registado.'
