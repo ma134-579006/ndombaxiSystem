@@ -345,7 +345,16 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
     if (!row) return false;
     const h = this.replyHandlers.get(row.kind);
     if (!h) return false;
-    await h({ text: text.trim().slice(0, 2000), link: { kind: row.kind, schema: row.schema_name, target: row.target, userId: row.user_id, phone: row.phone } });
+    try {
+      await h({ text: text.trim().slice(0, 2000), link: { kind: row.kind, schema: row.schema_name, target: row.target, userId: row.user_id, phone: row.phone } });
+    } catch (e) {
+      // Recusa definitiva (encomenda anulada, conversa fechada…): avisa quem escreveu e não deixa
+      // a Meta repetir. Falhas temporárias (base de dados) sobem para a Meta tentar de novo.
+      const status = (e as { getStatus?: () => number }).getStatus?.() ?? 500;
+      if (status >= 500) throw e;
+      this.log.warn(`resposta pelo WhatsApp recusada (${row.kind}): ${(e as Error).message}`);
+      await this.waConverse(phone, 'LPS Vendas', `Não foi possível entregar a sua resposta: ${(e as Error).message}`).catch(() => null);
+    }
     return true;
   }
 
