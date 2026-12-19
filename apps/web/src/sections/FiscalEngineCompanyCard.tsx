@@ -11,14 +11,14 @@ const STATE: Record<string, { t: string; c: 'ok' | 'off' | 'bad' }> = {
   A_ENVIAR: { t: 'A enviar', c: 'off' },
   CRIADO_NO_VENDUS: { t: 'Criado no Vendus', c: 'off' },
   COMUNICACAO_AGT_PENDENTE: { t: 'Comunicação AGT pendente', c: 'off' },
-  AGT_ACEITE: { t: 'Aprovado · Nº AGT atribuído', c: 'ok' },
+  AGT_ACEITE: { t: 'Emitido · com Nº AGT', c: 'ok' },
   AGT_REJEITADO: { t: 'Rejeitado pela AGT', c: 'bad' },
   ESTADO_DESCONHECIDO: { t: 'Estado desconhecido', c: 'bad' },
   ERRO_DE_COMUNICACAO: { t: 'Erro de comunicação', c: 'bad' },
   CORRECCAO_NECESSARIA: { t: 'Rejeitado · correcção necessária', c: 'bad' },
 };
 const REJEITADOS = 'AGT_REJEITADO,CORRECCAO_NECESSARIA';
-const FILTERS: [string, string][] = [['', 'Todos'], ['AGT_ACEITE', 'Aprovados AGT'], ['COMUNICACAO_AGT_PENDENTE', 'Pendentes AGT'], [REJEITADOS, 'Rejeitados'], ['ERRO_DE_COMUNICACAO', 'Erros'], ['ESTADO_DESCONHECIDO', 'Desconhecidos']];
+const FILTERS: [string, string][] = [['', 'Todos'], ['AGT_ACEITE', 'Com Nº AGT'], ['COMUNICACAO_AGT_PENDENTE', 'Pendentes AGT'], [REJEITADOS, 'Rejeitados'], ['ERRO_DE_COMUNICACAO', 'Erros'], ['ESTADO_DESCONHECIDO', 'Desconhecidos']];
 const ENGINE: Record<string, string> = { LPS: 'Motor próprio LPS', VENDUS: 'Cegid Vendus', SUSPENSO: 'Emissão suspensa' };
 const RETRYABLE = new Set(['CORRECCAO_NECESSARIA', 'ERRO_DE_COMUNICACAO', 'ESTADO_DESCONHECIDO', 'A_PREPARAR']);
 
@@ -85,7 +85,7 @@ export function FiscalEngineCompanyCard({ admin }: { admin: boolean }) {
       </div>
       {filter === 'AGT_ACEITE' ? (
         <div className="fx-note">
-          Aprovados = documentos a que a AGT já atribuiu o número AGT (impresso na fatura original junto do QR da AGT).
+          Documentos emitidos pelo Vendus com número AGT e QR (impressos na fatura original). Ter número não é o mesmo que estar aceite pela AGT.
           O Vendus não envia uma confirmação à parte: se a AGT rejeitar depois um documento, isso só aparece no Backoffice Vendus (Gestão → Factura Electrónica).
         </div>
       ) : null}
@@ -104,6 +104,7 @@ export function FiscalEngineCompanyCard({ admin }: { admin: boolean }) {
                 <b translate="no">{d.agt_number ?? d.number ?? 'Sem número fiscal'}</b>
                 {d.agt_number ? <span className="fe-doc-agt" translate="no">Nº AGT · Vendus {d.number ?? '—'}</span> : null}
                 <small>{d.kind === 'TEST' ? 'Teste (sem validade fiscal)' : `Ref. interna ${d.internal_number ?? '—'}`} · {new Date(d.created_at).toLocaleString('pt-PT')}</small>
+                {d.store_name || d.register_name || d.cashier_name ? <small>{[d.store_name, d.register_name, d.cashier_name && `Vendido por ${d.cashier_name}`].filter(Boolean).join(' · ')}</small> : null}
                 {d.last_error ? <small>{d.last_error}</small> : null}
                 {d.divergence ? <small>{d.divergence}</small> : null}
               </div>

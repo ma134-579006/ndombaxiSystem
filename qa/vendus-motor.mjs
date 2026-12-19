@@ -4,14 +4,14 @@
  * Nada aqui é uma emissão real nem uma aceitação da AGT.
  *
  * A API tem de estar a correr com VENDUS_BASE_URL=http://127.0.0.1:3997/ws,
- * VENDUS_TIMEOUT_MS=3000 e FISCAL_ENGINE_SCHEDULER=off.
+ * VENDUS_TIMEOUT_MS=8000 e FISCAL_ENGINE_SCHEDULER=off.
  *
  * Uso: node qa/vendus-motor.mjs
  */
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { randomBytes } from 'node:crypto';
-import { call, ok, db, uuid, Report } from './lib.mjs';
+import { call, ok, db, uuid, signup, Report } from './lib.mjs';
 import { startVendusMock } from './vendus-mock.mjs';
 
 const require = createRequire(import.meta.url);
@@ -23,6 +23,8 @@ const mock = await startVendusMock({ apiKey });
 const ctl = (body) => fetch('http://127.0.0.1:3997/__control', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 const mstate = async () => (await fetch('http://127.0.0.1:3997/__control')).json();
 const pub = await db('nexus_public');
+/** Documento criado no Vendus: com Nº AGT (AGT_ACEITE) ou ainda à espera dele. */
+const EMITIDO = new Set(['AGT_ACEITE', 'COMUNICACAO_AGT_PENDENTE']);
 const j = (x) => JSON.stringify(x).slice(0, 220);
 
 try {
@@ -37,7 +39,7 @@ try {
   const plan = (await ok('GET', '/public/landing')).plans?.[0]?.tier ?? 'STARTER';
   const nif = `54${tag}07`;
   const email = `qa-vd-${tag}@qa.test`;
-  await ok('POST', '/onboarding/register-simple', { body: { email, password: 'QaTeste#2026x', planTier: plan, nif } });
+  await ok('POST', '/onboarding/register-simple', { body: signup({ email, password: 'QaTeste#2026x', planTier: plan, nif }) });
   let A = tok(await ok('POST', '/auth/login', { body: { email, password: 'QaTeste#2026x' } }));
   await ok('POST', '/onboarding/complete-setup', { token: A, body: { name: `QA Vendus ${tag} Lda`, nif, address: 'Rua 1', city: 'Luanda' } });
   A = tok(await ok('POST', '/auth/login', { body: { email, password: 'QaTeste#2026x' } }));
@@ -46,7 +48,7 @@ try {
   const code = `VD${tag}`;
   await ok('POST', '/pos/products', { token: A, body: { code, name: 'Sabão', ivaCode: 'NOR', unitPrice: 500, costPrice: 0, stockQty: 100 } });
   const cust = await ok('POST', '/pos/customers', { token: A, body: { name: 'Cliente Vendus Lda', taxId: '5417000999' } });
-  await call('POST', '/cashbox/session/open', { token: A, body: { openingFloat: 0 } });
+  await call('POST', '/cashbox/session/open', { token: A, body: { openingFloat: 0, registerCode: 'Loja QA - Caixa 1' } });
   const sell = (extra = {}) => call('POST', '/pos/invoices', { token: A, body: { docType: 'FT', paymentType: 'CASH', clientOpId: uuid(), customerId: cust.id, lines: [{ productCode: code, quantity: 2 }], ...extra } });
   const countInvoices = async () => Number((await pub.query(`SELECT COUNT(*)::int AS n FROM "${company.schemaName}".invoices`)).rows[0].n);
 
@@ -143,7 +145,7 @@ try {
   // ── Ligação partilhada entre empresas do MESMO contribuinte ─────────────────
   {
     const email2 = `qa-vd2-${tag}@qa.test`;
-    await ok('POST', '/onboarding/register-simple', { body: { email: email2, password: 'QaTeste#2026x', planTier: plan, nif: `54${tag}08` } });
+    await ok('POST', '/onboarding/register-simple', { body: signup({ email: email2, password: 'QaTeste#2026x', planTier: plan, nif: `54${tag}08` }) });
     const cid2 = (await pub.query(`SELECT id FROM nexus_public.companies WHERE "responsibleEmail" = $1`, [email2])).rows[0].id;
     let cp = await call('POST', `/super-admin/fiscal-engine/company/${cid2}/copy-from`, { token: SA, body: { sourceCompanyId: cid } });
     R.check('V-SH1', 'copiar a ligação para uma empresa de OUTRO NIF → recusado', cp.status === 409 && /mesmo contribuinte/.test(j(cp.body)), `${cp.status}`);
@@ -173,14 +175,14 @@ try {
   const lpsRow = (await pub.query(`SELECT series, fiscal_engine, signature FROM "${company.schemaName}".invoices WHERE id = $1`, [inv1.id])).rows[0];
   R.check('V-E1', 'venda emitida pelo Vendus: número fiscal do Vendus devolvido ao caixa', r.status < 300 && /^FR AO/.test(inv1.fiscal?.number ?? ''), j(inv1.fiscal));
   R.check('V-E2', 'no LPS fica o registo comercial (série interna VND, sem assinatura fiscal do LPS)', lpsRow.series === 'VND' && lpsRow.fiscal_engine === 'VENDUS' && !lpsRow.signature, j(lpsRow));
-  R.check('V-E3', 'estado AGT: COMUNICACAO_AGT_PENDENTE (HTTP 201/PDF/hash não são aceitação)', inv1.fiscal.state === 'COMUNICACAO_AGT_PENDENTE', inv1.fiscal.state);
+  R.check('V-E3', 'estado: emitido com Nº AGT (o simulador devolve-o logo, como o Vendus)', EMITIDO.has(inv1.fiscal.state), inv1.fiscal.state);
   const docs = await ok('GET', '/fiscal-engine/documents', { token: A });
   const d1 = docs.find((d) => d.invoice_id === inv1.id);
   const pdfRes = await fetch(`http://127.0.0.1:3901/fiscal-engine/documents/${d1.id}/pdf`, { headers: { authorization: `Bearer ${A}` } });
   const pdfBytes = Buffer.from(await pdfRes.arrayBuffer());
   R.check('V-E4', 'PDF ORIGINAL do Vendus conservado e descarregável sem alterações', pdfRes.status === 200 && pdfBytes.toString('latin1').includes(`Documento ${inv1.fiscal.number}`), `${pdfRes.status} ${pdfBytes.length}B`);
   const det1 = await ok('GET', `/fiscal-engine/documents/${d1.id}`, { token: A });
-  R.check('V-E5', 'trilho do documento (A_PREPARAR → A_ENVIAR → CRIADO → pendente AGT)', det1.events.map((e) => e.state).join('>').includes('A_PREPARAR>A_ENVIAR>CRIADO_NO_VENDUS>COMUNICACAO_AGT_PENDENTE') && det1.tx_id === `lps-${inv1.id}-FT`, det1.events.map((e) => e.state).join('>'));
+  R.check('V-E5', 'trilho do documento (A_PREPARAR → A_ENVIAR → CRIADO → emitido)', /A_PREPARAR>A_ENVIAR>CRIADO_NO_VENDUS>(AGT_ACEITE|COMUNICACAO_AGT_PENDENTE)/.test(det1.events.map((e) => e.state).join('>')) && det1.tx_id === `lps-${inv1.id}-FT`, det1.events.map((e) => e.state).join('>'));
 
   // ── CANAIS: talão térmico, várias lojas/caixas, loja online e loja dos associados ──
   {
@@ -208,7 +210,7 @@ try {
       const em = `qa-vd-cx${i}-${tag}@qa.test`;
       await ok('POST', '/staff/users', { token: A, body: { name: `Caixa ${i} QA`, email: em, role: 'CASHIER', storeId: lj.id, password: 'QaTeste#2026x', pin: `${5300 + i}${tag}`.slice(0, 6), mustResetPw: false } });
       const T = tok(await ok('POST', '/auth/login', { body: { email: em, password: 'QaTeste#2026x' } }));
-      await call('POST', '/cashbox/session/open', { token: T, body: { openingFloat: 0 } });
+      await call('POST', '/cashbox/session/open', { token: T, body: { openingFloat: 0, registerCode: 'Loja QA - Caixa 1' } });
       caixas.push({ T, store: lj.id });
     }
     const vendas = await Promise.all(caixas.flatMap((c) => [1, 2].map(() => call('POST', '/pos/invoices', { token: c.T, body: { docType: 'FT', paymentType: 'CASH', clientOpId: uuid(), lines: [{ productCode: code, quantity: 1 }] } }))));
@@ -277,16 +279,42 @@ try {
   const lostDoc = (await ok('GET', '/fiscal-engine/documents', { token: A })).find((d) => d.invoice_id === lost.body.id);
   const rec = await ok('POST', `/fiscal-engine/documents/${lostDoc.id}/retry`, { token: A });
   ms = await mstate();
-  R.check('V-16b', 'reconciliação por external_reference encontra o documento — sem segundo POST', rec.state === 'COMUNICACAO_AGT_PENDENTE' && ms.docs.filter((d) => d.external_reference === `LPS-${lost.body.id}`).length === 1, `${rec.state}`);
-  await ctl({ mode: 'slow', times: 1, delayMs: 5000 });
+  R.check('V-16b', 'reconciliação por external_reference encontra o documento — sem segundo POST', EMITIDO.has(rec.state) && ms.docs.filter((d) => d.external_reference === `LPS-${lost.body.id}`).length === 1, `${rec.state}`);
+  // Vendus LENTO (visto em produção: cria logo, responde 20 s depois): a caixa não fica à espera.
+  const postsFor = async () => (await mstate()).log.filter((l) => l.method === 'POST' && l.path.endsWith('/documents/')).length;
+  const until = async (id, ms0) => { const t = Date.now(); let f; do { await new Promise((res) => setTimeout(res, 500)); f = await ok('GET', `/fiscal-engine/invoice/${id}`, { token: A }); } while (!f?.number && Date.now() - t < ms0); return { f, s: (Date.now() - t) / 1000 }; };
+  let p0 = await postsFor();
+  await ctl({ mode: 'slow', times: 1, delayMs: 7000 });
+  let t0 = Date.now();
   const slow = await sell();
-  R.check('V-16c', 'timeout do cliente (3 s) com o Vendus a processar → ESTADO_DESCONHECIDO', slow.body.fiscal?.state === 'ESTADO_DESCONHECIDO', j(slow.body.fiscal));
-  await new Promise((res) => setTimeout(res, 2500));
-  const slowDoc = (await ok('GET', '/fiscal-engine/documents', { token: A })).find((d) => d.invoice_id === slow.body.id);
-  const rec2 = await ok('POST', `/fiscal-engine/documents/${slowDoc.id}/retry`, { token: A });
+  let took = (Date.now() - t0) / 1000;
+  R.check('V-16c', 'Vendus lento: a caixa recebe resposta em < 6 s', slow.status < 300 && took < 6, `${took.toFixed(1)} s ${j(slow.body.fiscal)}`);
+  let w = await until(slow.body.id, 10_000);
   ms = await mstate();
-  const posts = ms.log.filter((l) => l.method === 'POST' && l.path.endsWith('/documents/')).length;
-  R.check('V-16d', 'depois do timeout: adoptado o documento existente, 1 só documento para a venda', rec2.state === 'COMUNICACAO_AGT_PENDENTE' && ms.docs.filter((d) => d.external_reference === `LPS-${slow.body.id}`).length === 1, `${rec2.state} POSTs=${posts}`);
+  R.check('V-16d', 'o documento é encontrado em segundos, sem esperar pela resposta nem reenviar', !!w.f?.number && took + w.s < 9 && ms.docs.filter((d) => d.external_reference === `LPS-${slow.body.id}`).length === 1 && (await postsFor()) === p0 + 1, `${(took + w.s).toFixed(1)} s ${w.f?.number}`);
+  // Nota de crédito com o Vendus lento.
+  const ncs0 = ms.docs.filter((d) => d.type === 'NC').length;
+  await ctl({ mode: 'slow', times: 1, delayMs: 7000 });
+  t0 = Date.now();
+  const ncSlow = await call('POST', `/pos/invoices/${slow.body.id}/cancel`, { token: A, body: { reason: 'Anular com o Vendus lento' } });
+  took = (Date.now() - t0) / 1000;
+  R.check('V-16e', 'anular com o Vendus lento: resposta em < 6 s', ncSlow.status < 300 && took < 6, `${took.toFixed(1)} s ${j(ncSlow.body)}`);
+  await new Promise((res) => setTimeout(res, 5000));
+  ms = await mstate();
+  R.check('V-16f', 'uma só nota de crédito no Vendus', ms.docs.filter((d) => d.type === 'NC').length === ncs0 + 1, `${ms.docs.filter((d) => d.type === 'NC').length - ncs0}`);
+  // Pior caso: só cria DEPOIS de o LPS desistir de esperar. Nunca pode haver segundo envio.
+  p0 = await postsFor();
+  await ctl({ mode: 'late', times: 1, delayMs: 16_000 });
+  const late = await sell();
+  w = await until(late.body.id, 45_000);
+  ms = await mstate();
+  R.check('V-16g', 'Vendus cria só ao fim de 16 s (depois do timeout) → 1 só envio e 1 só documento', !!w.f?.number && ms.docs.filter((d) => d.external_reference === `LPS-${late.body.id}`).length === 1 && (await postsFor()) === p0 + 1, `${w.s.toFixed(1)} s ${w.f?.number} POSTs=${(await postsFor()) - p0}`);
+  // Loja, caixa e vendedor: no sistema, nunca no documento enviado ao Vendus.
+  const lista = await ok('GET', '/fiscal-engine/documents', { token: A });
+  const rep = await ok('GET', '/reports/documents', { token: A });
+  const rl = rep.find((d) => d.id === late.body.id), fl = lista.find((d) => d.invoice_id === late.body.id);
+  R.check('V-LOJA1', 'lista de documentos traz loja, caixa e vendedor', !!rl && 'register_name' in rl && !!rl.cashier_name && 'store_name' in rl, j(rl && { l: rl.store_name, c: rl.register_name, v: rl.cashier_name }));
+  R.check('V-LOJA2', 'AG Tributária traz loja, caixa e vendedor', !!fl && 'register_name' in fl && !!fl.cashier_name, j(fl && { l: fl.store_name, c: fl.register_name, v: fl.cashier_name }));
 
   // ── Teste 17 — rejeição simulada ───────────────────────────────────────────
   await ctl({ mode: 'reject', times: 1 });
@@ -308,14 +336,14 @@ try {
   const offDoc = (await ok('GET', '/fiscal-engine/documents', { token: A })).find((d) => d.invoice_id === off1.body.id);
   const rec3 = await ok('POST', `/fiscal-engine/documents/${offDoc.id}/retry`, { token: A }); // = o que o ciclo automático faz
   ms = await mstate();
-  R.check('V-OFF3', 'rede/Vendus de volta → a venda offline é comunicada (1 só documento no Vendus, com número)', rec3.state === 'COMUNICACAO_AGT_PENDENTE' && !!rec3.number && ms.docs.filter((d) => d.external_reference === `LPS-${off1.body.id}`).length === 1, `${rec3.state} ${rec3.number}`);
+  R.check('V-OFF3', 'rede/Vendus de volta → a venda offline é comunicada (1 só documento no Vendus, com número)', EMITIDO.has(rec3.state) && !!rec3.number && ms.docs.filter((d) => d.external_reference === `LPS-${off1.body.id}`).length === 1, `${rec3.state} ${rec3.number}`);
   const fi = await ok('GET', `/fiscal-engine/invoice/${off1.body.id}`, { token: A });
   R.check('V-OFF4', 'Nº AGT disponível para o recibo e a 2.ª via da venda offline', !!fi?.agt_number, j(fi));
 
   // ── NC: anulação e devolução emitidas pelo Vendus ──────────────────────────
   const ncAll = await call('POST', `/pos/invoices/${inv1.id}/cancel`, { token: A, body: { reason: 'Cliente desistiu da compra' } });
   ms = await mstate();
-  const ncDoc = ms.docs.find((d) => d.type === 'NC');
+  const ncDoc = ms.docs.filter((d) => d.type === 'NC').pop();
   R.check('V-NC1', 'anulação → NC no Vendus com referência ao documento original', ncAll.status < 300 && /^NC AO/.test(ncAll.body.fiscal?.number ?? '') && !!ncDoc, `${ncAll.status} ${j(ncAll.body.fiscal)}`);
   const ncPart = await call('POST', `/pos/invoices/${a1.body.id}/return`, { token: A, body: { reason: 'Devolução de 1 unidade', items: [{ productCode: code, quantity: 1 }], clientOpId: uuid() } });
   R.check('V-NC2', 'devolução parcial → NC no Vendus só da linha devolvida', ncPart.status < 300 && /^NC AO/.test(ncPart.body.fiscal?.number ?? ''), `${ncPart.status} ${j(ncPart.body.fiscal)}`);
@@ -346,10 +374,10 @@ try {
   R.check('V-18b', 'chave reposta e ligação testada → volta a emitir pelo Vendus', det.effective.engine === 'VENDUS' && r.status < 300 && !!r.body.fiscal?.number, j(det.effective));
 
   // ── Teste 19 — validade expirada ───────────────────────────────────────────
-  await pub.query(`UPDATE nexus_public.fiscal_engine_settings SET "providerValidUntil" = (now() - interval '3 days')::date`);
+  await pub.query(`UPDATE nexus_public.fiscal_engine_settings SET "providerValidUntil" = (now() - interval '3 days')::date, "providerFeCertNo" = ''`);
   const before19 = await countInvoices();
   r = await sell();
-  R.check('V-19a', 'validação AGT do fornecedor expirada → emissão bloqueada (503)', r.status === 503 && /expirada/.test(j(r.body)) && (await countInvoices()) === before19, `${r.status} ${j(r.body)}`);
+  R.check('V-19a', 'validação expirada e sem certificado FE → emissão bloqueada (503)', r.status === 503 && /expirada/.test(j(r.body)) && (await countInvoices()) === before19, `${r.status} ${j(r.body)}`);
   await ok('PATCH', '/super-admin/fiscal-engine/settings', { token: SA, body: { vendusEnabled: false } });
   r = await call('PATCH', '/super-admin/fiscal-engine/settings', { token: SA, body: { vendusEnabled: true } });
   R.check('V-19b', 'desligar e voltar a ligar o switch não contorna o bloqueio', r.status === 409, `${r.status}`);

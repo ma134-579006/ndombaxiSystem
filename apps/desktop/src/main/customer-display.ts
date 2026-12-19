@@ -4,8 +4,10 @@
  * Regras:
  *  • A publicidade abre SEMPRE num ecrã diferente do da caixa — nunca por cima da caixa.
  *  • Windows em modo «Duplicar» (o caso habitual quando se liga o 2.º monitor): o Electron só vê
- *    UM ecrã e os dois monitores mostram o mesmo. Confirmamos pelo WMI que há mais de um monitor
- *    ativo e passamos o Windows para «Expandir» (DisplaySwitch /extend), à espera do 2.º ecrã.
+ *    UM ecrã e os dois monitores mostram o mesmo. O Windows diz quantas saídas estão ativas
+ *    (QueryDisplayConfig: funciona com ecrãs de caixa que não se identificam, ao contrário do WMI)
+ *    e passamos para «Expandir», à espera do 2.º ecrã.
+ *  • Com os dois ecrãs iguais, a publicidade abre sozinha ao entrar na caixa ('auto').
  *  • O 2.º ecrã desligado: a janela da publicidade esconde-se (não cai em cima da caixa) e volta
  *    sozinha quando o ecrã for ligado de novo.
  */
@@ -57,12 +59,18 @@ const sys32 = () => {
   return path.join(root, dir);
 };
 
-/** Monitores ativos segundo o Windows (conta também os que estão em modo «Duplicar»). */
+const powershell = (command: string, timeout: number) =>
+  run(path.join(sys32(), 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', command], timeout);
+
+/** API de ecrãs do Windows (user32), a mesma do painel «Ecrã» e do Win+P. */
+const DC = `Add-Type -Namespace Lps -Name Dc -MemberDefinition '[DllImport("user32.dll")] public static extern int GetDisplayConfigBufferSizes(uint f, out uint p, out uint m); [DllImport("user32.dll")] public static extern int SetDisplayConfig(uint np, IntPtr p, uint nm, IntPtr m, uint f);';`;
+
+/** Ecrãs ativos segundo o Windows (conta também os que estão em modo «Duplicar»). */
 async function activeMonitors(): Promise<number> {
   if (process.platform !== 'win32') return 0;
-  const ps = path.join(sys32(), 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-  const out = await run(ps, ['-NoProfile', '-NonInteractive', '-Command',
-    '@(Get-WmiObject -Namespace root\\wmi -Class WmiMonitorBasicDisplayParams -ErrorAction SilentlyContinue | Where-Object { $_.Active }).Count'], 8000);
+  // 2 = só ligações ativas: cada ecrã ligado conta uma, mesmo a mostrar a mesma imagem.
+  const out = await powershell(`${DC} [uint32]$p=0; [uint32]$m=0; [void][Lps.Dc]::GetDisplayConfigBufferSizes(2, [ref]$p, [ref]$m); `
+    + `$w=@(Get-WmiObject -Namespace root\\wmi -Class WmiMonitorBasicDisplayParams -ErrorAction SilentlyContinue | Where-Object { $_.Active }).Count; [Math]::Max([int]$p, [int]$w)`, 15_000);
   const n = parseInt(out.trim(), 10);
   return Number.isFinite(n) ? n : 0;
 }
@@ -80,11 +88,15 @@ function waitForSecond(ms: number): Promise<boolean> {
 }
 
 /** Windows em «Duplicar» com 2 monitores ligados → «Expandir». Devolve true se ficou com 2 ecrãs. */
-async function extendIfMirrored(): Promise<boolean> {
+async function extendIfMirrored(mirrored?: boolean): Promise<boolean> {
   if (process.platform !== 'win32' || screen.getAllDisplays().length > 1) return screen.getAllDisplays().length > 1;
-  if ((await activeMonitors()) < 2) return false;
+  // Sem 2.º ecrã à vista também se tenta (pode estar ligado e apagado em «Só o ecrã do PC»): não faz mal nenhum.
+  const two = mirrored ?? (await activeMonitors()) >= 2;
+  // 0x84 = aplicar a disposição «Expandir» guardada pelo Windows.
+  await powershell(`${DC} [Lps.Dc]::SetDisplayConfig(0, [IntPtr]::Zero, 0, [IntPtr]::Zero, 0x84)`, 15_000);
+  if (await waitForSecond(two ? 4000 : 2500)) return true;
   await run(path.join(sys32(), 'DisplaySwitch.exe'), ['/extend'], 8000);
-  return waitForSecond(8000);
+  return waitForSecond(two ? 8000 : 2500);
 }
 
 /** Põe a janela no ecrã do cliente, em ecrã inteiro; sem 2.º ecrã, esconde-a. */
@@ -134,16 +146,32 @@ function create(): BrowserWindow {
 
 export function initCustomerDisplay(d: Deps): void { deps = d; }
 
-export async function openCustomerDisplay(): Promise<{ ok: boolean; error?: string }> {
+let opening: Promise<{ ok: boolean; error?: string }> | null = null;
+/**
+ * Abre o ecrã do cliente. `auto`: o operador nunca escolheu — só abre quando os dois ecrãs estão a
+ * mostrar a mesma imagem (um 2.º ecrã já expandido pode estar a ser usado para outra coisa).
+ */
+export function openCustomerDisplay(auto = false): Promise<{ ok: boolean; error?: string }> {
+  opening ??= doOpen(auto).finally(() => { opening = null; });
+  return opening;
+}
+
+async function doOpen(auto: boolean): Promise<{ ok: boolean; error?: string }> {
   if (!deps) return { ok: false, error: 'Indisponível.' };
+  let mirrored: boolean | undefined;
+  if (auto) {
+    if (screen.getAllDisplays().length > 1) return { ok: false };
+    mirrored = (await activeMonitors()) >= 2;
+    if (!mirrored) return { ok: false };
+  }
   wanted = true;
   listen();
-  const two = await extendIfMirrored();
+  const two = await extendIfMirrored(mirrored);
   if (!two && !pickCustomerDisplay(screen.getAllDisplays(), hostDisplay().id)) {
     wanted = false;
     if (win && !win.isDestroyed()) win.close();
     win = null;
-    return { ok: false, error: 'Ecrã do cliente não detetado. Ligue o 2.º monitor.' };
+    return { ok: false, error: 'Ecrã do cliente não detetado. Confirme o cabo do 2.º ecrã; se os dois mostram a mesma imagem, carregue em Windows + P e escolha «Expandir».' };
   }
   if (!win || win.isDestroyed()) win = create();
   else place();

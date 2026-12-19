@@ -128,7 +128,7 @@ const D: Record<string, [string, string, string]> = {
   "Confirmar a validação AGT própria do LPS Vendas com os dados e a evidência indicados?": ["Confirm LPS Vendas' own AGT validation with the data and evidence provided?","Confirmer la validation AGT propre de LPS Vendas avec les données et preuves indiquées ?","¿Confirmar la validación AGT propia de LPS Vendas con los datos y la evidencia indicados?"],
   "Rascunho": ["Draft","Brouillon","Borrador"],
   "Comunicação AGT pendente": ["AGT communication pending","Communication AGT en attente","Comunicación AGT pendiente"],
-  "Aceite pela AGT": ["Accepted by the AGT","Acceptée par l'AGT","Aceptado por la AGT"],
+  "Emitido · com Nº AGT": ["Issued · with AGT number","Émis · avec nº AGT","Emitido · con nº AGT"],
   "Rejeitado pela AGT": ["Rejected by the AGT","Rejeté par l'AGT","Rechazado por la AGT"],
   "Erro de comunicação": ["Communication error","Erreur de communication","Error de comunicación"],
   "Correcção necessária": ["Correction required","Correction requise","Corrección necesaria"],

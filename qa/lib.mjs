@@ -27,6 +27,8 @@ for (const u of [API, DB]) {
 }
 
 export const uuid = randomUUID;
+/** Registo de empresa: telemóvel e termo são obrigatórios (versão em COMPANY_TERMS_VERSION). */
+export const signup = (b) => ({ phone: `+2449${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`, acceptTerms: true, termsVersion: '2026-12-16', ...b });
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Pedido HTTP à API local. Devolve { status, body, ms }. */

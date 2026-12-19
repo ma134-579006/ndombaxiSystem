@@ -18,7 +18,7 @@ const STATE_LABEL: Record<string, string> = {
   A_ENVIAR: 'A enviar',
   CRIADO_NO_VENDUS: 'Criado no Cegid Vendus',
   COMUNICACAO_AGT_PENDENTE: 'Comunicação AGT pendente',
-  AGT_ACEITE: 'Aceite pela AGT',
+  AGT_ACEITE: 'Emitido · com Nº AGT',
   AGT_REJEITADO: 'Rejeitado pela AGT',
   ESTADO_DESCONHECIDO: 'A confirmar com o Cegid Vendus',
   ERRO_DE_COMUNICACAO: 'Erro de comunicação',
@@ -96,13 +96,13 @@ export function ExternalFiscalReceipt({ invoice, identity, reprint = false, onCl
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [invoice.id]);
 
-  // Enquanto o Vendus não devolve o número/PDF, consulta sozinho (até ~1 min).
+  // Enquanto o Vendus não devolve o número/PDF, consulta sozinho (até ~3 min: cobre uma nova tentativa).
   const issued = !!doc?.number;
   const ready = issued && !!doc?.pdf;
   useEffect(() => {
     if (ready) return;
     let n = 0;
-    const t = setInterval(() => { n += 1; if (n > 20) clearInterval(t); else void refresh(true); }, 3000);
+    const t = setInterval(() => { n += 1; if (n > 60) clearInterval(t); else void refresh(true); }, 3000);
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, invoice.id]);

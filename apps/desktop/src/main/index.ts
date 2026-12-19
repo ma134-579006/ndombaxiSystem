@@ -684,7 +684,7 @@ function registerIpc(): void {
    */
   handleTrusted('ndombaxi:customer-display', async (_e, action: string) => {
     if (action === 'close') { closeCustomerDisplay(); return { ok: true }; }
-    return openCustomerDisplay();
+    return openCustomerDisplay(action === 'auto');
   });
 
   // Voltar ao lançador (seta de voltar dentro de cada módulo).

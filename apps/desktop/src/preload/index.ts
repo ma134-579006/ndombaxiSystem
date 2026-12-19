@@ -105,6 +105,8 @@ const api = {
   /** Ecrã do cliente no 2.º monitor (publicidade em vídeo). */
   customerDisplay: {
     open: (): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('ndombaxi:customer-display', 'open'),
+    /** Só abre se os dois ecrãs estiverem a mostrar a mesma imagem («Duplicar»). */
+    auto: (): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('ndombaxi:customer-display', 'auto'),
     close: (): Promise<void> => ipcRenderer.invoke('ndombaxi:customer-display', 'close'),
   },
   update: {

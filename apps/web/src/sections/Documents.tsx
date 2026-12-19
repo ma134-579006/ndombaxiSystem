@@ -29,7 +29,7 @@ export function Documents({ onGo }: { onGo?: (section: string) => void } = {}) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   // Filtros (rascunho no painel → aplicados com "Aplicar filtro").
-  const [draft, setDraft] = useState({ storeId: '', from: monthStart(), to: today(), docType: '', status: '', min: '', max: '' });
+  const [draft, setDraft] = useState({ storeId: '', register: '', from: monthStart(), to: today(), docType: '', status: '', min: '', max: '' });
   const [applied, setApplied] = useState(draft);
   const [q, setQ] = useState('');
   const [open, setOpen] = useState<{ row: ReportDocRow; detail: SaleDetail | null } | null>(null);
@@ -62,13 +62,15 @@ export function Documents({ onGo }: { onGo?: (section: string) => void } = {}) {
     return rows.filter((d) => {
       if (applied.status === 'VALID' && d.status === 'A') return false;
       if (applied.status === 'ANNULLED' && d.status !== 'A') return false;
+      if (applied.register && d.register_name !== applied.register) return false;
       const g = num(d.gross_total);
       if (lo != null && g < lo) return false;
       if (hi != null && g > hi) return false;
-      if (term && !`${d.number} ${d.customer_name ?? ''} ${d.customer_tax_id ?? ''}`.toLowerCase().includes(term)) return false;
+      if (term && !`${d.number} ${d.customer_name ?? ''} ${d.customer_tax_id ?? ''} ${d.store_name ?? ''} ${d.register_name ?? ''} ${d.cashier_name ?? ''}`.toLowerCase().includes(term)) return false;
       return true;
     });
   }, [rows, applied, q]);
+  const registers = useMemo(() => [...new Set(rows.map((d) => d.register_name).filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b, 'pt')), [rows]);
   // Total líquido: vendas válidas menos notas de crédito (as NC estornam).
   const total = list.filter((d) => d.status !== 'A').reduce((t, d) => t + (d.doc_type === 'NC' ? -1 : 1) * num(d.gross_total), 0);
 
@@ -80,8 +82,8 @@ export function Documents({ onGo }: { onGo?: (section: string) => void } = {}) {
 
   const exportCsv = () => {
     const esc = (v: unknown) => { const t = String(v ?? ''); return /[";\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
-    const head = ['Documento', 'Tipo', 'Data', 'Cliente', 'NIF', 'Loja', 'Operador', 'Base', 'IVA', 'Total', 'Estado'];
-    const lines = list.map((d) => [d.number, d.doc_type, fmtDT(d.system_entry_date), d.customer_name ?? '', d.customer_tax_id ?? '', d.store_name ?? '', d.cashier_name ?? '',
+    const head = ['Documento', 'Tipo', 'Data', 'Cliente', 'NIF', 'Loja', 'Caixa', 'Vendedor', 'Base', 'IVA', 'Total', 'Estado'];
+    const lines = list.map((d) => [d.number, d.doc_type, fmtDT(d.system_entry_date), d.customer_name ?? '', d.customer_tax_id ?? '', d.store_name ?? '', d.register_name ?? '', d.cashier_name ?? '',
       num(d.net_total).toFixed(2), num(d.iva_total).toFixed(2), num(d.gross_total).toFixed(2), d.status === 'A' ? 'Anulado' : 'Válido'].map(esc).join(';'));
     const blob = new Blob(['﻿' + [head.join(';'), ...lines].join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `documentos-${applied.from}-${applied.to}.csv`; a.click();
@@ -106,7 +108,7 @@ export function Documents({ onGo }: { onGo?: (section: string) => void } = {}) {
             <form className="doc-q" role="search" onSubmit={(e) => { e.preventDefault(); void load(); }}>
               <span className="doc-q-in">
                 <IconSearch size={18} />
-                <input className="vd-in" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Pesquisar por número, cliente ou NIF" aria-label="Pesquisar documentos" />
+                <input className="vd-in" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Número, cliente, loja, caixa ou vendedor" aria-label="Pesquisar documentos" />
               </span>
               <button type="submit" className="vd-btn doc-q-btn">Pesquisar</button>
             </form>
@@ -126,7 +128,8 @@ export function Documents({ onGo }: { onGo?: (section: string) => void } = {}) {
                       <span className={`doc-badge t-${d.doc_type}`}>{d.doc_type}</span>
                       <span className="doc-id">
                         <b>{d.number}</b>
-                        <small>{d.customer_name || (d.customer_tax_id ? `NIF ${d.customer_tax_id}` : 'Consumidor final')}{d.store_name ? ` · ${d.store_name}` : ''}</small>
+                        <small>{d.customer_name || (d.customer_tax_id ? `NIF ${d.customer_tax_id}` : 'Consumidor final')}</small>
+                        {d.store_name || d.register_name || d.cashier_name ? <small>{[d.store_name, d.register_name, d.cashier_name && `Vendido por ${d.cashier_name}`].filter(Boolean).join(' · ')}</small> : null}
                       </span>
                       <span className="doc-val">
                         <b className={d.doc_type === 'NC' ? 'neg' : ''}>{d.doc_type === 'NC' ? '−' : ''}{formatKz(num(d.gross_total))}</b>
@@ -146,6 +149,12 @@ export function Documents({ onGo }: { onGo?: (section: string) => void } = {}) {
             <option value="">Todas as lojas</option>
             {stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select></label>
+          {registers.length || draft.register ? (
+            <label className="vd-f"><span>Caixa</span><select value={draft.register} onChange={(e) => setDraft({ ...draft, register: e.target.value })}>
+              <option value="">Todas as caixas</option>
+              {(draft.register && !registers.includes(draft.register) ? [draft.register, ...registers] : registers).map((r) => <option key={r} value={r}>{r}</option>)}
+            </select></label>
+          ) : null}
           <div className="vd-f"><span>Data de emissão</span>
             <div className="vd-range">
               <input type="date" value={draft.from} max={draft.to} onChange={(e) => setDraft({ ...draft, from: e.target.value })} aria-label="De" />
@@ -166,7 +175,7 @@ export function Documents({ onGo }: { onGo?: (section: string) => void } = {}) {
               <input inputMode="decimal" value={draft.max} onChange={(e) => setDraft({ ...draft, max: e.target.value })} placeholder="Max" aria-label="Valor máximo" />
             </div></div>
           <button className="vd-btn block doc-apply" onClick={() => setApplied({ ...draft })}>Aplicar filtro</button>
-          <button className="vd-clear block" onClick={() => { const d = { storeId: '', from: monthStart(), to: today(), docType: '', status: '', min: '', max: '' }; setDraft(d); setApplied(d); }}>✕ Limpar filtro</button>
+          <button className="vd-clear block" onClick={() => { const d = { storeId: '', register: '', from: monthStart(), to: today(), docType: '', status: '', min: '', max: '' }; setDraft(d); setApplied(d); }}>✕ Limpar filtro</button>
         </aside>
       </div>
 
@@ -175,7 +184,9 @@ export function Documents({ onGo }: { onGo?: (section: string) => void } = {}) {
           <div className="doc-meta">
             <span>{fmtDT(open.row.system_entry_date)}</span>
             <span>{open.row.customer_name || (open.row.customer_tax_id ? `NIF ${open.row.customer_tax_id}` : 'Consumidor final')}</span>
-            {open.row.cashier_name ? <span>Operador: {open.row.cashier_name}</span> : null}
+            {open.row.store_name ? <span>Loja: {open.row.store_name}</span> : null}
+            {open.row.register_name ? <span>Caixa: {open.row.register_name}</span> : null}
+            {open.row.cashier_name ? <span>Vendido por: {open.row.cashier_name}</span> : null}
             {open.row.status === 'A' ? <span className="vd-tag bad">Anulado</span> : <span className="vd-tag ok">Válido</span>}
             {orig?.agt_number ? <span translate="no">Nº AGT {orig.agt_number}</span> : null}
           </div>

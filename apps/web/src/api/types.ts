@@ -605,6 +605,8 @@ export interface ReportDocRow {
   number: string; doc_type: string; system_entry_date: string;
   gross_total: string; net_total: string; iva_total: string; status: string;
   customer_tax_id: string | null; store_name: string | null; cashier_name: string | null;
+  /** Caixa (aparelho/turno) onde a venda foi feita. */
+  register_name?: string | null;
 }
 export interface ReportCashSession {
   opened_at: string; closed_at: string; opened_by_name: string | null; closed_by_name: string | null;
@@ -1603,8 +1605,10 @@ export interface FiscalEngineDocRow {
   id: string; kind: string; mode: string; state: string; attempts: number; vendus_id: string | null; doc_type: string | null; number: string | null;
   doc_date: string | null; amount_gross: string | null; amount_net: string | null; hash: string | null; divergence: string | null;
   last_error: string | null; last_error_code: string | null; created_at: string; updated_at: string; has_pdf: boolean; internal_number: string | null; invoice_id: string | null;
-  /** Número atribuído pela AGT (bloco `agt` do Vendus). Presente = aprovado pela AGT. */
+  /** Número AGT do documento (bloco `agt` do Vendus). Não prova que a AGT já o aceitou. */
   agt_number?: string | null;
+  /** Onde e quem vendeu (só no sistema; não vai no documento fiscal). */
+  store_name?: string | null; register_name?: string | null; cashier_name?: string | null;
 }
 export interface FiscalEngineDocDetail extends FiscalEngineDocRow {
   events: { state: string; detail: string; at: string }[]; tx_id: string; external_reference: string; qrcode_data: string | null; pdf_sha256: string | null;
