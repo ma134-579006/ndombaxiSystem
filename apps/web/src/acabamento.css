@@ -303,3 +303,8 @@
 .cd-chip { background: var(--surface-2); border-color: var(--border); }
 .cd-lines li { border-color: var(--border); }
 .cd-big { color: var(--text); }
+
+/* Ecrãs muito estreitos: a linha por loja passa a uma coluna e os avisos compridos quebram. */
+@media (max-width: 420px) { .vd-storerow { grid-template-columns: minmax(0, 1fr); } .vd-storerow > * { min-width: 0; max-width: 100%; } .vd-sr-vl { font-size: 17px; white-space: normal; } }
+.admin .content .notify-chans .chip { white-space: normal; max-width: 100%; }
+.vd-sr-vl { color: var(--text); font-weight: 650; font-variant-numeric: tabular-nums; }
