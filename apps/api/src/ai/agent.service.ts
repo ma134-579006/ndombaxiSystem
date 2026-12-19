@@ -112,7 +112,14 @@ export class AgentService {
         && !/\b429\b|quota|resource_exhausted|rate.?limit/i.test(m);
     };
     const isQuota = (e: unknown): boolean => /\b429\b|quota|resource_exhausted|rate.?limit/i.test((e as Error)?.message ?? '');
+    // Limite POR MINUTO (o provedor diz «retry in 17s»): vale a pena esperar um pouco e repetir.
+    const shortWait = (e: unknown): number => {
+      const s = Number((e as Error)?.message?.match(/retry in (\d+(?:\.\d+)?)s/i)?.[1] ?? NaN);
+      return Number.isFinite(s) && s <= 20 ? Math.ceil(s * 1000) + 300 : 0;
+    };
     const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    // Orçamento TOTAL de espera por limite/minuto neste pedido (não soma esperas sem fim).
+    let waited = 0;
     const callTools = async (msgs: AgentMessage[], toolDefs: typeof defs): Promise<AgentReply> => {
       let lastErr: unknown = null;
       let allQuota = true;
@@ -122,9 +129,12 @@ export class AgentService {
           try { const r = await this.cfg.withModelFallback(providers[i].provider, providers[i].apiKey, (p, k) => this.client.chatTools(p, k, msgs, system, toolDefs)); pi = i; this.cfg.noteOk(providers[i].provider.id); return r; }
           catch (e) {
             lastErr = e;
+            this.logger.warn(`Agente: ${providers[i].provider.name} (${providers[i].provider.model ?? '?'}) falhou: ${(e as Error)?.message?.slice(0, 160)}`);
             this.cfg.notePaused(providers[i].provider.id, e);
             if (!isQuota(e)) allQuota = false;
             if (attempt < 2 && retrySame(e)) { await sleep(700 * (attempt + 1)); continue; }
+            const w = attempt < 1 && isQuota(e) ? shortWait(e) : 0;
+            if (w && waited + w <= 20_000) { waited += w; await sleep(w); continue; }
             break; // quota/token/esgotou tentativas → próximo provedor
           }
         }
@@ -158,8 +168,30 @@ export class AgentService {
     // A última mensagem do utilizador vai para o portão das ações destrutivas (confirmação verificada no servidor).
     const actor = { id: user.sub, email: user.email, storeId: user.storeId ?? null, role: user.role, lastUserText: newUserMsg, seq: this.tools.nextTurn(user.sub), dryRun: opts?.dryRun === true };
 
+    // O que já foi feito neste pedido: se a resposta final falhar (quota), responde-se com isto em vez de um erro.
+    const done: { tool: string; file?: string }[] = [];
+    const doneText = () => {
+      const files = done.map((d) => d.file).filter(Boolean) as string[];
+      // Lista sempre os passos feitos (o gestor não repete uma ação que já aconteceu).
+      const steps = `Passos feitos: ${[...new Set(done.map((d) => d.tool.replace(/_/g, ' ')))].join(', ')}.`;
+      const f = files.length > 1 ? ` Os ficheiros ${files.join(', ')} estão prontos para descarregar.`
+        : files.length ? ` O ficheiro ${files[0]} está pronto para descarregar.` : ' Os resultados estão no painel de atividade.';
+      return steps + f;
+    };
     for (let round = 0; round < MAX_ROUNDS; round++) {
-      const r = await callTools(messages, defs);
+      let r: AgentReply;
+      try { r = await callTools(messages, defs); }
+      catch (e) {
+        // Só quota/limite: outros erros (chave inválida, rede…) continuam a aparecer ao gestor.
+        if (!done.length || !(isQuota(e) || /quota das chaves/i.test((e as Error)?.message ?? ''))) throw e;
+        this.logger.warn(`Agente: resposta final falhou depois das ferramentas (${(e as Error).message?.slice(0, 120)})`);
+        // Pode ter faltado algum passo: diz o que ficou feito e que dá para continuar.
+        const text = `${doneText()} O limite da IA foi atingido antes de terminar tudo — se faltar algo, peça para continuar.`;
+        if (!opts?.noMemory) await this.memory.append(schema, user.sub, 'assistant', text);
+        emit({ type: 'text', text });
+        emit({ type: 'done' });
+        return;
+      }
 
       if (!r.toolCalls.length) {
         let text = (r.text ?? '').trim();
@@ -167,8 +199,8 @@ export class AgentService {
           // alguns modelos devolvem 2.º turno vazio após ferramentas →
           // força um fecho textual com base nos resultados já obtidos
           messages.push({ role: 'user', content: 'Com base nos resultados das ferramentas acima, dá agora a resposta final ao gestor (curta e clara, com os números obtidos).' });
-          const r2 = await callTools(messages, []);
-          text = (r2.text ?? '').trim() || 'Concluí a análise — os resultados estão no painel de atividade.';
+          const r2 = await callTools(messages, []).catch(() => null);
+          text = (r2?.text ?? '').trim() || doneText();
         }
         if (text && !opts?.noMemory) await this.memory.append(schema, user.sub, 'assistant', text);
         emit({ type: 'text', text });
@@ -183,6 +215,7 @@ export class AgentService {
         try { args = JSON.parse(call.argsJson || '{}'); } catch { /* args malformados → {} */ }
         emit({ type: 'step_start', tool: call.name, args });
         let out: ToolOutcome;
+        let ok = defs.some((d) => d.name === call.name);
         try {
           // Só executa o que foi oferecido nesta conversa (papel e canal): um nome fora da lista é recusado.
           out = !defs.some((d) => d.name === call.name)
@@ -191,9 +224,12 @@ export class AgentService {
             ? await this.specialist(String(args.area ?? ''), String(args.pergunta ?? ''), user, actor, callTools, emit)
             : await this.tools.execute(schema, actor, call.name, args);
         } catch (e) {
+          ok = false;
           out = { result: `Erro na ferramenta: ${(e as Error).message?.slice(0, 200)}` };
         }
         emit({ type: 'step_done', tool: call.name, summary: out.result.slice(0, 400) });
+        // Só conta como feito o que correu mesmo (sem erro).
+        if (ok && !/^(Erro|Error)\b/i.test(out.result)) done.push({ tool: call.name, file: out.file?.name });
         if (out.file || out.imageBase64 || out.guideUrl || out.waLink || out.navTo || out.videoUrl) {
           emit({ type: 'attachment', tool: call.name, file: out.file, imageBase64: out.imageBase64, guideUrl: out.guideUrl, waLink: out.waLink, navTo: out.navTo, navLabel: out.navLabel, videoUrl: out.videoUrl });
         }

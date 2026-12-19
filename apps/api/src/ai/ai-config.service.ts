@@ -161,6 +161,31 @@ export class AiConfigService {
         this.logger.warn(`Chave do provedor de IA "${provider.name}" ilegível (chave de encriptação diferente) — ignorado.`);
       }
     }
+    // CHAT: as chaves Gemini configuradas só para voz/imagem também servem de RESERVA do chat
+    // (cada chave tem a sua quota). Assim, quando a quota dos provedores do chat acaba, o
+    // assistente troca sozinho para elas. Vão no fim da fila, com id próprio (a pausa do chat
+    // não afeta a voz).
+    if (capability === 'CHAT') {
+      const keys = new Set(out.map((r) => r.apiKey).filter(Boolean));
+      for (const provider of all) {
+        // Só a API Gemini (generativelanguage); outros serviços Google ficam de fora.
+        let host = '';
+        try { host = new URL(provider.baseUrl).host; } catch { /* URL inválido */ }
+        if (!provider.isActive || host !== 'generativelanguage.googleapis.com' || provider.capabilities.includes('CHAT')) continue;
+        let key: string | null = null;
+        try { key = this.readKey(provider); } catch { continue; }
+        if (!key || keys.has(key)) continue;
+        keys.add(key);
+        out.push({
+          provider: {
+            ...provider, id: `${provider.id}:chat`, name: `${provider.name} (reserva do chat)`, adapter: 'openai',
+            baseUrl: AiConfigService.GEMINI_OPENAI, model: 'gemini-2.5-flash', headers: null, settings: null,
+            capabilities: [...provider.capabilities, 'CHAT'],
+          },
+          apiKey: key,
+        });
+      }
+    }
     if (!out.length && unreadable.length) {
       throw new UnprocessableEntityException(this.unreadableMessage(unreadable));
     }
@@ -183,6 +208,8 @@ export class AiConfigService {
     return /respondeu (429|402)\b|resource.?exhausted|exceeded your current quota|quota (exceeded|esgotad)|free.?limit|rate.?limit(ed| exceeded| reached)/i.test(m);
   }
 
+  /** Endpoint do Gemini compatível com OpenAI (/chat/completions). */
+  static readonly GEMINI_OPENAI = 'https://generativelanguage.googleapis.com/v1beta/openai';
   /** Modelos Gemini de reserva (cada modelo tem a sua quota na mesma chave). */
   private static readonly GEMINI_RESERVE = ['gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
   /** Variantes do provedor com outros modelos (só Gemini): a tentar quando a quota do modelo acaba. */
