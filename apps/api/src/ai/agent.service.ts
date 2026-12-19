@@ -172,9 +172,11 @@ export class AgentService {
     const done: { tool: string; file?: string }[] = [];
     const doneText = () => {
       const files = done.map((d) => d.file).filter(Boolean) as string[];
-      return files.length
-        ? (files.length > 1 ? `Os ficheiros ${files.join(', ')} estão prontos para descarregar.` : `O ficheiro ${files[0]} está pronto para descarregar.`)
-        : 'Concluí as consultas — os resultados estão no painel de atividade.';
+      // Lista sempre os passos feitos (o gestor não repete uma ação que já aconteceu).
+      const steps = `Passos feitos: ${[...new Set(done.map((d) => d.tool.replace(/_/g, ' ')))].join(', ')}.`;
+      const f = files.length > 1 ? ` Os ficheiros ${files.join(', ')} estão prontos para descarregar.`
+        : files.length ? ` O ficheiro ${files[0]} está pronto para descarregar.` : ' Os resultados estão no painel de atividade.';
+      return steps + f;
     };
     for (let round = 0; round < MAX_ROUNDS; round++) {
       let r: AgentReply;
