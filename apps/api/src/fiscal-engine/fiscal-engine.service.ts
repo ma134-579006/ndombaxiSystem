@@ -7,8 +7,9 @@ import { AuditService } from '../audit/audit.service';
 import { decryptSecret, encryptSecret, maskSecret } from '../common/crypto/secret-box';
 import type { Env } from '../config/env.validation';
 import { PrismaService } from '../prisma/prisma.service';
-import { hasFeCertificate,
+import {
   agtStateFromDetails,
+  hasFeCertificate,
   companyReadiness,
   dueAlerts,
   effectiveEngine,
@@ -247,10 +248,12 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
     // nova evidência (documento carregado ou URL diferente) e nova verificação.
     const untilChanged = data.providerValidUntil !== undefined && ymd(data.providerValidUntil as Date | null) !== ymd(s.providerValidUntil);
     const noChanged = data.providerValidationNo !== undefined && data.providerValidationNo !== s.providerValidationNo;
-    if (untilChanged || noChanged) {
+    // O certificado FE dispensa a data de validade: mudá-lo exige a mesma evidência e verificação.
+    const feChanged = data.providerFeCertNo !== undefined && data.providerFeCertNo !== (s.providerFeCertNo ?? '');
+    if (untilChanged || noChanged || feChanged) {
       const newEvidence = (data.providerEvidenceId !== undefined && data.providerEvidenceId !== s.providerEvidenceId)
         || (data.providerEvidenceUrl !== undefined && data.providerEvidenceUrl !== s.providerEvidenceUrl);
-      if (!newEvidence) throw new BadRequestException('Nova validade ou novo número exigem nova evidência documental');
+      if (!newEvidence) throw new BadRequestException('Nova validade, novo número ou novo certificado FE exigem nova evidência documental');
       if (!String(dto.providerVerifiedBy ?? '').trim()) throw new BadRequestException('Indique o responsável pela verificação');
       data.providerVerifiedAt = new Date();
     } else if (dto.verifyNow === true) {
