@@ -300,6 +300,8 @@ export async function startVoiceCall(h: VoiceCallHandlers): Promise<VoiceCall> {
 
 let current: HTMLAudioElement | null = null;
 let currentSrc: { stop(): void } | null = null;
+/** Termina a fala do <audio> em curso (o elemento é reutilizado: o «pause» já não chega à fala antiga). */
+let currentFinish: (() => void) | null = null;
 let playSeq = 0;
 
 /** Voz do próprio navegador em português (reserva quando a voz da IA não está disponível). */
@@ -356,8 +358,10 @@ function playViaElement(audio: { base64: string; mimeType?: string | null }, tex
     a.src = `data:${audio.mimeType || 'audio/mpeg'};base64,${audio.base64}`;
     current = a;
     let over = false;
-    const finish = () => { if (over) return; over = true; window.clearTimeout(guard); if (current === a) current = null; resolve(); };
+    const finish = () => { if (over) return; over = true; window.clearTimeout(guard); if (current === a) current = null; if (currentFinish === finish) currentFinish = null; resolve(); };
+    currentFinish = finish;
     const fallback = () => {
+      if (currentFinish === finish) currentFinish = null;
       if (over) return; over = true; window.clearTimeout(guard); if (current === a) current = null;
       if (my !== playSeq) { resolve(); return; }
       void browserSpeak(text).then(resolve);
@@ -401,5 +405,6 @@ export function stopAudio(): void {
   playSeq++;
   if (currentSrc) { const s = currentSrc; currentSrc = null; s.stop(); }
   if (current) { const a = current; current = null; try { a.pause(); } catch { /* ignore */ } }
+  if (currentFinish) { const f = currentFinish; currentFinish = null; f(); }
   try { window.speechSynthesis?.cancel(); } catch { /* sem voz do navegador */ }
 }
