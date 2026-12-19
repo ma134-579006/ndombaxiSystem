@@ -38,7 +38,7 @@ export function InfraBilling() {
       <div className="content-head"><h2>Servidores e pagamentos</h2></div>
       <p className="muted" style={{ marginTop: 0 }}>Tudo aquilo de que o sistema depende para estar ligado. Avisamos por e-mail a 7, 3 e 1 dias do fim de cada período e quando o disco da base de dados passa dos 80 %.</p>
       {err ? <div className="banner danger" style={{ marginBottom: 12 }}>{err}</div> : null}
-      {!list ? <div className="muted">A ler…</div> : (
+      {!list ? <div className="card"><div className="loading">A ler o estado dos servidores…</div></div> : (
         <div className="infra-grid">
           {list.map((p) => <InfraCard key={p.id} p={p} now={now} onEdit={() => setEdit(p)} renewing={renewing === p.id} onRenewed={() => void renewed(p)} />)}
         </div>

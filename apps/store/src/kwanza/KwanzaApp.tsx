@@ -27,6 +27,7 @@ import { GoogleKw, googleOn } from './GoogleKw';
 import { ChatHeads } from './ChatHeads';
 import { AppsButton, AppsHost, DownloadIcon, useKwanzaManifest } from './Apps';
 import { enablePush } from '../pushClient';
+import './acabamento.css'; // a seguir a todas as outras folhas
 
 /* LPS Kwanza — marketplace de associados com a estrutura do Kikolo Online (cabeçalho por cima
    do anúncio, carrosséis, faixa de ofertas, categorias, descobertas do dia, página de produto com
@@ -391,7 +392,7 @@ function Footer({ go, sess }: { go(r: Route): void; sess: boolean }) {
   return (
     <footer className="kk-foot">
       <div className="kk-wrap kk-foot-in">
-        <div className="kk-foot-brand"><KwLogo /><p>© {new Date().getFullYear()} {BRAND} TODOS OS DIREITOS RESERVADOS</p></div>
+        <div className="kk-foot-brand"><KwLogo /><p>© {new Date().getFullYear()} {BRAND}. Todos os direitos reservados.</p></div>
         <div><h4>LPS Kwanza</h4><button onClick={() => go({ n: 'home' })}>Marketplace</button><button onClick={() => go({ n: 'search', s: { q: '' } })}>Todos os produtos</button><button onClick={() => go({ n: sess ? 'panel' : 'register' })}>Central do Associado</button></div>
         <div><h4>Consumidor</h4><button onClick={() => go({ n: 'orders' })}>Minhas compras</button><button onClick={() => go({ n: 'claims' })}>Reclamações</button><button onClick={() => go({ n: 'claims' })}>Devoluções e reembolsos</button></div>
         <div><h4>Associados</h4><button onClick={() => go({ n: 'market' })}>Mercado de Associados</button><button onClick={() => go({ n: 'withdraw' })}>Transações (Saques)</button><button onClick={() => go({ n: 'profile' })}>Perfil</button></div>
@@ -431,9 +432,10 @@ function KCard({ p, onOpen, hot, aff }: { p: MP; onOpen(): void; hot?: boolean; 
           <span className="kc-meta"><span className="kc-seller"><I d={P.bag} size={12} />{seller}</span></span>
         </>}
         <span className="kc-stats">
-          <span title="Visualizações"><I d={P.eye} size={13} />{l.views ?? 0}</span>
-          <span title="Vendidos"><I d={P.cart} size={13} />{l.sold ?? 0}</span>
-          {l.associates ? <span title="Associados"><I d={P.user} size={13} />{l.associates}</span> : <span title="Entrega pela empresa"><I d={P.truck} size={13} /></span>}
+          {/* Só o que já aconteceu: uma fila de zeros em cada cartão só dizia que ninguém comprou. */}
+          {l.sold ? <span>{l.sold === 1 ? '1 vendido' : `${l.sold} vendidos`}</span> : null}
+          {l.views ? <span title="Visualizações"><I d={P.eye} size={13} />{l.views}</span> : null}
+          {(l.associates ?? 0) > 1 ? <span title="Associados"><I d={P.user} size={13} />{l.associates}</span> : null}
         </span>
       </button>
     </article>
@@ -744,9 +746,8 @@ function Product({ listing: l, loading, refCode, qty, sess, go, flash, card, pro
               : l.affiliation === 'RESTRICTED' ? <span className="kk-card-restr"><I d={P.close} size={13} /> Afiliação Restrita</span> : null}
           </div>
         </div>
-        <section className="kk-box"><header className="kk-box-h"><h2>Detalhes</h2></header>
+        {l.category || l.description || l.videoUrl || pics.length > 1 ? <section className="kk-box"><header className="kk-box-h"><h2>Detalhes</h2></header>
           <div className={`kk-desc${more ? ' open' : ''}`}>
-            <h3>O que precisa de saber sobre este produto</h3>
             {l.category ? <p className="kk-desc-k"><span>Categoria:</span> {l.category}</p> : null}
             {l.description ? <p>{l.description}</p> : null}
             {l.videoUrl ? (yt ? <div className="kw-video"><iframe src={`https://www.youtube-nocookie.com/embed/${yt}`} title="Vídeo do produto" loading="lazy" allow="accelerometer; encrypted-media; picture-in-picture" allowFullScreen /></div>
@@ -754,7 +755,7 @@ function Product({ listing: l, loading, refCode, qty, sess, go, flash, card, pro
             {pics.slice(1, 4).map((u) => <img key={u} src={u} alt="" loading="lazy" className="kk-desc-img" />)}
           </div>
           {(l.description?.length ?? 0) > 280 || pics.length > 1 ? <div className="kk-desc-more"><button onClick={() => setMore((m) => !m)}>{more ? 'Ver menos' : 'Ver mais'}</button></div> : null}
-        </section>
+        </section> : null}
         <section className="kk-box"><header className="kk-box-h"><h2>Loja</h2></header>
           <div className="kk-store"><CompanyLogo code={l.companyCode} /><div><b>{l.companyName}</b><small>{products.filter((p) => p.listing.companyCode === l.companyCode).length} produtos no LPS Kwanza</small></div>
             <button className="kk-more" onClick={() => go({ n: 'shop', c: l.companyCode })}>Ver todos desta loja <I d={P.next} size={14} /></button></div>

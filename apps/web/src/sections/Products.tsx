@@ -4,6 +4,7 @@ import { api, ApiError } from '../api/client';
 import type { CreateProductInput, IvaCode, ManagerProduct, WarehouseRow } from '../api/types';
 import { IVA_RATE } from '../api/types';
 import { IconChevronDown, IconEdit, IconImage, IconPlus, IconSearch, IconTruck } from '../components/Icons';
+import { FilterToggle } from '../components/FilterToggle';
 import { takeQuickCreate } from '../components/TopStatus';
 import { Modal, Switch } from '../components/ui';
 import { BarcodeScanner } from '../components/BarcodeScanner';
@@ -98,7 +99,7 @@ function monoColor(name: string): string {
 
 /** Rótulo do formulário de produto (fora do componente: estável entre renders). */
 function L({ children, hint }: { children: React.ReactNode; hint?: string }) {
-  return <div className="vd-lbl">{children}{hint ? <span className="q" title={hint} aria-label={hint}>?</span> : null} :</div>;
+  return <div className="vd-lbl">{children}{hint ? <span className="q" title={hint} aria-label={hint}>?</span> : null}</div>;
 }
 
 export function Products() {
@@ -815,6 +816,7 @@ export function Products() {
       <form className="vd-card vd-filters" onSubmit={(e) => { e.preventDefault(); searchNow(); }}>
         <div className="vd-frow">
           <label className="vd-f grow"><input className="vd-in" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Pesquisa por nome, referência ou código de barras" aria-label="Procurar produtos" /></label>
+          <FilterToggle />
           <label className="vd-f"><select value={fCat} onChange={(e) => setFCat(e.target.value)} aria-label="Categorias">
             <option value="">Categorias</option>
             {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}

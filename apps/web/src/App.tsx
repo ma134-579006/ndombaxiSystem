@@ -158,7 +158,7 @@ export const TENANT_NAV: NavItem[] = [
   {
     key: 'documents-group', label: 'Documentos', icon: IconFolder, children: [
       { key: 'documents-new', label: 'Criar Documento', icon: IconPlus, min: 3 },
-      { key: 'documents', label: 'Todos', icon: IconReceipt },
+      { key: 'documents', label: 'Todos', title: 'Documentos', icon: IconReceipt },
     ],
   },
   { key: 'promotions', label: 'Promoções', icon: IconPercent },
@@ -221,8 +221,8 @@ export const TENANT_NAV: NavItem[] = [
   },
   {
     key: 'cameras-group', label: 'Câmaras', icon: IconCamera, children: [
-      { key: 'cameras-config', label: 'Configurar', icon: IconGear, min: 1 },
-      { key: 'cameras-live', label: 'Abrir', icon: IconCamera },
+      { key: 'cameras-config', label: 'Configurar', title: 'Configurar câmaras', icon: IconGear, min: 1 },
+      { key: 'cameras-live', label: 'Abrir', title: 'Câmaras ao vivo', icon: IconCamera },
       // Supervisor incluído: mapa com câmaras da empresa (fotogramas) e públicas.
       { key: 'cameras-map', label: 'Olho de Deus', icon: IconCamera, min: 4 },
     ],
@@ -287,9 +287,16 @@ function useWorkspace(defaultSection: string): [string, (s: string) => void] {
 
 function PlatformPanel() {
   const [section, setSection] = useWorkspace('dashboard');
+  // «nx:go» também aqui: avisos e atalhos abrem uma secção do Super Admin como no painel da empresa.
+  React.useEffect(() => {
+    const keys = new Set(PLATFORM_NAV.flatMap((n) => (n.children ? n.children.map((c) => c.key) : [n.key])));
+    const go = (e: Event) => { const k = (e as CustomEvent<string>).detail; if (keys.has(k)) setSection(k); };
+    window.addEventListener('nx:go', go);
+    return () => window.removeEventListener('nx:go', go);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Shell nav={PLATFORM_NAV} section={section} setSection={setSection} roleLabel="Super Admin" subtitle="Administração">
-      <React.Suspense fallback={<div className="vproc-bg" role="status" aria-live="polite"><div className="vproc"><div className="vproc-ring"><img src={LOGO_ROUND} alt="" /><i /><b /></div><span>A carregar…</span></div></div>}>
+      <React.Suspense fallback={<div className="pg-load" role="status"><i aria-hidden="true" /><span>A carregar…</span></div>}>
       {section === 'dashboard' ? <PlatformDashboard /> : null}
       {section === 'tenants' ? <Tenants /> : null}
       {section === 'subs' ? <SubsAdmin /> : null}
@@ -491,7 +498,7 @@ function TenantPanel() {
   }
   return (
     <Shell nav={nav} section={safeSection} setSection={setSection} roleLabel="Gestor" subtitle="Gestão da empresa">
-      <React.Suspense fallback={<div className="vproc-bg" role="status" aria-live="polite"><div className="vproc"><div className="vproc-ring"><img src={LOGO_ROUND} alt="" /><i /><b /></div><span>A carregar…</span></div></div>}>
+      <React.Suspense fallback={<div className="pg-load" role="status"><i aria-hidden="true" /><span>A carregar…</span></div>}>
       {section === 'overview' ? <Overview /> : null}
       {section === 'service-hub' ? (bizType === 'RESTAURANT' ? <RestaurantHome onGo={setSection} /> : bizType === 'HOSPITALITY' ? <HotelHome onGo={setSection} /> : bizType === 'CLINIC' ? <ClinicHome onGo={setSection} /> : bizType === 'SERVICES' ? <ServicesHome onGo={setSection} /> : <ServiceHub businessType={bizType} onGo={setSection} />) : null}
       {section === 'restaurant' ? <Restaurant onGo={setSection} /> : null}

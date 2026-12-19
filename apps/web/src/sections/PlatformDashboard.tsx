@@ -5,13 +5,13 @@ import { StatusBadge } from '../components/ui';
 import { IconBuilding, IconCard, IconRefresh, IconStar } from '../components/Icons';
 import { AreaChart } from '../components/AreaChart';
 import { DonutChart } from '../components/DonutChart';
-import { formatDate } from '../format';
+import { formatDate, formatKzShort } from '../format';
 import { pollEvery, stopPoll } from '../poll';
 
 function kz(n: number): string {
   if (n >= 1_000_000) return (n / 1_000_000).toLocaleString('pt-PT', { maximumFractionDigits: 1 }) + 'M Kz';
   if (n >= 1_000) return (n / 1_000).toLocaleString('pt-PT', { maximumFractionDigits: 0 }) + 'k Kz';
-  return n.toLocaleString('pt-PT') + ' Kz';
+  return formatKzShort(n);
 }
 
 /** Dashboard GLOBAL da plataforma (Super Admin) — KPIs + gráfico + atividade, ao vivo. */

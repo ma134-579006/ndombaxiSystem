@@ -4,6 +4,7 @@ import { api, ApiError } from '../api/client';
 import type { PaymentMethodInput, PaymentMethodType, PaymentProof, StorePaymentMethod } from '../api/types';
 import { Modal } from '../components/ui';
 import { IconCard, IconCheck, IconClose, IconEdit, IconPlus, IconTrash } from '../components/Icons';
+import { formatKz } from '../format';
 
 const TYPE_LABEL: Record<PaymentMethodType, string> = {
   BANK_TRANSFER: 'Transferência bancária (IBAN)',
@@ -14,7 +15,7 @@ const TYPE_LABEL: Record<PaymentMethodType, string> = {
 
 function kz(v: string | number): string {
   const n = typeof v === 'string' ? Number(v) : v;
-  return Number.isFinite(n) ? n.toLocaleString('pt-PT', { minimumFractionDigits: 2 }) + ' Kz' : '—';
+  return formatKz(n);
 }
 
 export function Payments() {

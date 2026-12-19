@@ -2,11 +2,12 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import type { AuditEvent, CashSessionRow } from '../api/types';
 import { IconCheck, IconClose } from '../components/Icons';
+import { formatKz } from '../format';
 
 function kz(v: string | number | null): string {
   if (v == null) return '—';
   const n = typeof v === 'string' ? Number(v) : v;
-  return Number.isFinite(n) ? n.toLocaleString('pt-PT', { minimumFractionDigits: 2 }) + ' Kz' : '—';
+  return formatKz(n);
 }
 
 const ACTION_LABEL: Record<string, string> = {
@@ -167,7 +168,7 @@ function renderDetails(d: Record<string, unknown> | null): string {
   if (!d) return '';
   const bits: string[] = [];
   if (d.number) bits.push(String(d.number));
-  if (d.grossTotal != null) bits.push(`${Number(d.grossTotal).toLocaleString('pt-PT')} Kz`);
+  if (d.grossTotal != null) bits.push(formatKz(Number(d.grossTotal)));
   if (d.creditNote) bits.push(`NC ${d.creditNote}`);
   if (d.reason) bits.push(String(d.reason));
   if (d.verdict) bits.push(String(d.verdict));

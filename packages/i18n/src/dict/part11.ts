@@ -254,5 +254,12 @@ const D: Record<string, [string, string, string]> = {
   "Venda abaixo do custo: {x}": ["Sale below cost: {x}","Vente sous le coût : {x}","Venta por debajo del coste: {x}"],
   "{x} venda(s) em 30 dias com preço abaixo do custo": ["{x} sale(s) in 30 days priced below cost","{x} vente(s) en 30 jours à un prix inférieur au coût","{x} venta(s) en 30 días con precio por debajo del coste"],
   "{x} produto(s) com stock sem vendas há 30 dias": ["{x} product(s) with stock and no sales for 30 days","{x} produit(s) en stock sans ventes depuis 30 jours","{x} producto(s) con stock sin ventas desde hace 30 días"],
+  "Câmaras ao vivo": ["Live cameras", "Caméras en direct", "Cámaras en vivo"],
+  "Configurar câmaras": ["Set up cameras", "Configurer les caméras", "Configurar cámaras"],
+  "Motivos das notas de crédito": ["Credit note reasons", "Motifs des avoirs", "Motivos de las notas de crédito"],
+  "1 vendido": ["1 sold", "1 vendu", "1 vendido"],
+  "{n} vendidos": ["{n} sold", "{n} vendus", "{n} vendidos"],
+  "Publicada em {x}": ["Published on {x}", "Publiée le {x}", "Publicada el {x}"],
+  "A ler o estado dos servidores…": ["Reading server status…", "Lecture de l'état des serveurs…", "Leyendo el estado de los servidores…"],
 };
 export default D;

@@ -31,6 +31,16 @@ export function formatKz(value: number | string): string {
   return `${sign}${int.replace(/\B(?=(\d{3})+(?!\d))/g, '.')},${dec} Kz`;
 }
 
+/** Inteiro agrupado com «.» (1.500, 12.000). O pt-PT do browser não agrupa 4 dígitos. */
+export function formatInt(value: number): string {
+  return `${value < 0 ? '-' : ''}${Math.abs(Math.round(value)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')}`;
+}
+
+/** Preço de tabela: sem cêntimos quando são zero (45.000 Kz), senão como formatKz. */
+export function formatKzShort(value: number): string {
+  return Number.isInteger(value) ? `${formatInt(value)} Kz` : formatKz(value);
+}
+
 /** Data LOCAL no formato AAAA-MM-DD (para campos de data e filtros por dia).
  *  Não usar toISOString(): em UTC+1 a meia-noite local cai no dia anterior. */
 export function localIso(d: Date = new Date()): string {

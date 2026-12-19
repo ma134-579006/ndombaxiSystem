@@ -2,8 +2,8 @@ import React, { useId, useMemo, useState } from 'react';
 
 export interface DonutSlice { label: string; value: number }
 
-/** Paleta moderna (ciano→azul→violeta→verde→âmbar→rosa…) para as fatias. */
-const PALETTE = ['#3b82f6', '#22d3ee', '#a855f7', '#34d399', '#64748b', '#ec4899', '#6366f1', '#14b8a6', '#fb7185', '#84cc16'];
+/** Cor da marca primeiro; as seguintes distinguem-se bem entre si também para daltónicos. */
+const PALETTE = ['#2430e8', '#0f9d8a', '#e09112', '#8a94a6', '#c2476b', '#4a9ad4', '#7d8c2c', '#8560b8', '#b5652b', '#3f4a5f'];
 
 /**
  * Gráfico de ROSCA (donut) SVG, sem dependências — mesmo nível dos gráficos de

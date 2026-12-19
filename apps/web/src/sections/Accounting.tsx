@@ -89,7 +89,7 @@ export function Accounting() {
           <div className="card">
             <h3>Demonstração de Resultados — {range.label}</h3>
             <table className="ptable stack">
-              <thead><tr><th>Rubrica</th><th>Conta (PGC-AO)</th><th style={{ textAlign: 'right' }}>Valor</th></tr></thead>
+              <thead><tr><th>Rubrica</th><th style={{ textAlign: 'right' }}>Conta (PGC-AO)</th><th style={{ textAlign: 'right' }}>Valor</th></tr></thead>
               <tbody>
                 <tr><td data-label="Rubrica"><strong>Proveitos — vendas de mercadorias</strong></td><td data-label="Conta">61 — Vendas</td><td data-label="Valor" style={{ textAlign: 'right' }}>{formatKz(profit.salesNet)}</td></tr>
                 <tr><td data-label="Rubrica">IVA liquidado</td><td data-label="Conta">34.5 — IVA</td><td data-label="Valor" style={{ textAlign: 'right' }}>{formatKz(profit.ivaTotal)}</td></tr>
