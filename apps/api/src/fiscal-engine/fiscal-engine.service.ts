@@ -964,7 +964,7 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
    *   3. timeout/erro de rede depois de enviar → ESTADO_DESCONHECIDO (pode ter sido
    *      criado), e a próxima passagem reconcilia antes de qualquer novo POST.
    */
-  async dispatch(schema: string, id: string, co?: CompanyRef): Promise<{ id: string; state: DocState; number: string | null; pdf: boolean; error: string | null }> {
+  async dispatch(schema: string, id: string, co?: CompanyRef): Promise<{ id: string; state: DocState; number: string | null; agt: string | null; pdf: boolean; error: string | null }> {
     const key = `${schema}:${id}`;
     const company = co ?? (await this.companyBySchema(schema));
     if (this.inFlight.has(key)) return this.docSummary(schema, id);
