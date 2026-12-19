@@ -12,6 +12,12 @@ interface Props {
   onSubmit?(): void;
   submitLabel?: string;
   autoFocus?: boolean;
+  /** Id do <input>, para o <label htmlFor> de quem usa o campo. */
+  inputId?: string;
+  /** Id do texto de erro a mostrar; marca o campo como inválido. */
+  errorId?: string;
+  /** Código, link ou identificador: sem correção nem maiúsculas automáticas. */
+  identifier?: boolean;
 }
 
 /**
@@ -19,7 +25,7 @@ interface Props {
  * campo fica read-only e a entrada faz-se pelo teclado virtual. Degrada para
  * input normal se não houver KeyboardProvider acima.
  */
-export function KeyboardInput({ value, onChange, type = 'text', placeholder, label, numeric, maxLength, onSubmit, submitLabel, autoFocus }: Props) {
+export function KeyboardInput({ value, onChange, type = 'text', placeholder, label, numeric, maxLength, onSubmit, submitLabel, autoFocus, inputId, errorId, identifier }: Props) {
   const kbd = useKeyboardOptional();
   const id = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -59,8 +65,12 @@ export function KeyboardInput({ value, onChange, type = 'text', placeholder, lab
 
   return (
     <div className="field">
-      {label ? <label>{label}</label> : null}
+      {label ? <label htmlFor={inputId ?? id}>{label}</label> : null}
       <input
+        id={inputId ?? id}
+        aria-invalid={errorId ? true : undefined}
+        aria-describedby={errorId}
+        {...(identifier ? { autoCapitalize: 'none', autoCorrect: 'off', spellCheck: false, autoComplete: 'off' } : {})}
         ref={inputRef}
         type={type}
         value={value}

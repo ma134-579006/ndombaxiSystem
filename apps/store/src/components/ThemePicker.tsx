@@ -30,8 +30,9 @@ export function ThemePicker() {
 
   return (
     <div className="theme-pick" ref={ref}>
-      <button className="acct-btn" onClick={() => setOpen((v) => !v)} aria-label="Mudar tema" title="Mudar tema">
+      <button className="ax-icon-btn" aria-expanded={open} onClick={() => setOpen((v) => !v)} aria-label="Mudar tema" title="Mudar tema">
         <IconPalette size={22} />
+        <span className="lbl">Tema</span>
       </button>
       {open ? (
         <div className="theme-pop">
