@@ -53,6 +53,11 @@ export class CustomerLocationDto {
   @IsNumber()
   @Min(0)
   accuracy?: number;
+
+  /** GPS, NETWORK (Wi-Fi/antenas) ou MANUAL (o cliente confirmou o ponto no mapa). */
+  @IsOptional()
+  @IsIn(['GPS', 'NETWORK', 'MANUAL'])
+  source?: 'GPS' | 'NETWORK' | 'MANUAL';
 }
 
 export class CheckoutDto {
@@ -147,6 +152,16 @@ export class CheckoutDto {
   @IsNumber()
   @Min(0)
   geoAccuracy?: number;
+
+  /** Fonte do ponto (ver CustomerLocationDto.source). */
+  @IsOptional()
+  @IsIn(['GPS', 'NETWORK', 'MANUAL'])
+  geoSource?: 'GPS' | 'NETWORK' | 'MANUAL';
+
+  /** Ponto MANUAL: a posição MEDIDA de onde o cliente partiu (o servidor limita o salto a partir dela). */
+  @IsOptional() @IsNumber() @Min(-90) @Max(90) geoRefLat?: number;
+  @IsOptional() @IsNumber() @Min(-180) @Max(180) geoRefLng?: number;
+  @IsOptional() @IsNumber() @Min(0) geoRefAccuracy?: number;
 
   /** O cliente autorizou a partilha da localização para entrega. */
   @IsOptional()

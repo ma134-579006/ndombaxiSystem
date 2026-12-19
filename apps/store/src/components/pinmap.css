@@ -1,0 +1,65 @@
+/* Confirmar o ponto no mapa — responsivo de 240 px a 8K, sem scroll lateral. */
+.pm-dlg {
+  padding: 0; border: 0; border-radius: 16px; background: var(--nx-surface, #fff); color: var(--nx-text, #0f172a);
+  width: min(720px, calc(100vw - 16px)); max-width: none; max-height: calc(100dvh - 16px);
+  box-shadow: 0 24px 60px -20px rgb(0 0 0 / .45); overflow: hidden;
+}
+/* Guia «prevent-page-scroll-under-modal-dialog»: a página por baixo não rola. */
+.pm-dlg:modal { overscroll-behavior: contain; }
+.pm-dlg::backdrop { background: rgb(8 12 30 / .55); overflow: hidden; overscroll-behavior: contain; }
+.pm-dlg[open] { display: flex; }
+.pm-in { display: flex; flex-direction: column; width: 100%; min-width: 0; max-height: calc(100dvh - 16px); }
+.pm-h { display: flex; align-items: center; gap: 8px; padding: 10px 12px 10px 16px; }
+.pm-h h1 { flex: 1; min-width: 0; margin: 0; font-size: clamp(14px, 1.2vw + 10px, 18px); line-height: 1.25; overflow-wrap: anywhere; }
+.pm-x { flex: none; width: 40px; height: 40px; border: 0; border-radius: 10px; background: transparent; color: inherit; font-size: 26px; line-height: 1; cursor: pointer; }
+.pm-x:focus-visible, .pm-tools button:focus-visible { outline: 2px solid var(--nx-brand-600, #2430e8); outline-offset: 2px; }
+
+.pm-map {
+  position: relative; overflow: hidden; flex: 1 1 auto; min-height: 180px;
+  height: clamp(180px, 62dvh, 1400px); background: var(--nx-surface-2, #e8eef5);
+  touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab;
+}
+.pm-map:active { cursor: grabbing; }
+.pm-map:focus-visible { outline: 3px solid var(--nx-brand-600, #2430e8); outline-offset: -3px; }
+.pm-tile { position: absolute; width: 256px; height: 256px; max-width: none; pointer-events: none; }
+
+/* Círculo de precisão e ponto da posição detetada. */
+.pm-acc, .pm-dot { position: absolute; transform: translate(-50%, -50%); pointer-events: none; border-radius: 50%; }
+/* WebViews antigas sem color-mix: ficam com a cor fixa. */
+.pm-acc { background: rgb(36 48 232 / .14); border: 2px solid rgb(36 48 232 / .55); }
+@supports (color: color-mix(in srgb, red, blue)) {
+.pm-acc { background: color-mix(in srgb, var(--nx-brand-600, #2430e8) 14%, transparent); border: 2px solid color-mix(in srgb, var(--nx-brand-600, #2430e8) 55%, transparent); }
+}
+.pm-dot { width: 12px; height: 12px; background: var(--nx-brand-600, #2430e8); border: 2px solid #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / .3); }
+
+/* Alfinete FIXO no centro: o mapa mexe-se por baixo. */
+.pm-pin {
+  position: absolute; left: 50%; top: 50%; width: 34px; height: 48px; transform: translate(-50%, -100%);
+  pointer-events: none; filter: drop-shadow(0 4px 6px rgb(0 0 0 / .35));
+}
+.pm-pin path { fill: var(--nx-danger, #e11d48); stroke: #fff; stroke-width: 1.5; }
+.pm-pin circle { fill: #fff; }
+
+.pm-tools { position: absolute; right: 8px; top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.pm-tools button {
+  min-width: 44px; height: 44px; padding: 0 10px; border: 0; border-radius: 10px; cursor: pointer;
+  background: var(--nx-surface, #fff); color: var(--nx-text, #0f172a); font: 600 14px/1 var(--nx-font-title, system-ui), sans-serif;
+  box-shadow: 0 2px 8px rgb(0 0 0 / .2);
+}
+.pm-tools button:first-child, .pm-tools button:nth-child(2) { font-size: 22px; }
+.pm-tools button[aria-pressed="true"] { background: var(--nx-brand-600, #2430e8); color: var(--nx-text-on-brand, #fff); }
+.pm-attr { position: absolute; left: 6px; bottom: 4px; font-size: 10px; color: #334155; background: rgb(255 255 255 / .8); padding: 1px 5px; border-radius: 4px; }
+
+.pm-f { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; }
+.pm-meta { flex: 1 1 100px; min-width: 0; font-size: 13px; color: var(--nx-text-muted, #64748b); font-variant-numeric: tabular-nums; }
+.pm-f .kw-btn { flex: 1 1 120px; min-height: 44px; }
+
+@media (max-width: 360px) {
+  .pm-h { padding: 6px 6px 6px 10px; }
+  .pm-tools { right: 4px; top: 4px; gap: 4px; }
+  .pm-tools button { min-width: 36px; height: 36px; font-size: 12px; }
+  .pm-f { padding: 8px; }
+}
+@media (max-height: 420px) { .pm-map { height: clamp(150px, 52dvh, 1400px); min-height: 150px; } }
+@media (min-width: 1600px) { .pm-dlg { width: min(1100px, 60vw); } }
+.pm-far { color: var(--nx-danger-text, #b4233b); font-weight: 600; }

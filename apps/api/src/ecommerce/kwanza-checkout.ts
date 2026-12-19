@@ -45,6 +45,10 @@ class KCheckoutDto {
   @Type(() => Number) @IsNumber() @Min(-90) @Max(90) geoLat!: number;
   @Type(() => Number) @IsNumber() @Min(-180) @Max(180) geoLng!: number;
   @IsOptional() @Type(() => Number) @IsNumber() @Min(0) geoAccuracy?: number;
+  @IsOptional() @IsIn(['GPS', 'NETWORK', 'MANUAL']) geoSource?: 'GPS' | 'NETWORK' | 'MANUAL';
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(-90) @Max(90) geoRefLat?: number;
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(-180) @Max(180) geoRefLng?: number;
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(0) geoRefAccuracy?: number;
   @Equals(true, { message: 'É obrigatório partilhar a localização GPS para concluir a encomenda.' }) geoConsent!: boolean;
   @IsOptional() @IsString() @MaxLength(64) device?: string;
 }
@@ -54,6 +58,7 @@ class LocDto {
   @Type(() => Number) @IsNumber() @Min(-90) @Max(90) lat!: number;
   @Type(() => Number) @IsNumber() @Min(-180) @Max(180) lng!: number;
   @IsOptional() @Type(() => Number) @IsNumber() @Min(0) accuracy?: number;
+  @IsOptional() @IsIn(['GPS', 'NETWORK', 'MANUAL']) source?: 'GPS' | 'NETWORK' | 'MANUAL';
 }
 
 @Injectable()
@@ -99,7 +104,7 @@ export class KwanzaCheckoutService {
       province: d.province?.trim() || undefined, municipality: d.municipality?.trim() || undefined,
       deliveryMethod: d.deliveryMethod === 'PICKUP' ? 'PICKUP' : 'DELIVERY', paymentMethod: d.paymentMethod || undefined,
       notes: [d.notes?.trim(), 'LPS Kwanza'].filter(Boolean).join(' · ').slice(0, 500),
-      geoLat: d.geoLat, geoLng: d.geoLng, geoAccuracy: d.geoAccuracy, geoConsent: true,
+      geoLat: d.geoLat, geoLng: d.geoLng, geoAccuracy: d.geoAccuracy, geoSource: d.geoSource, geoRefLat: d.geoRefLat, geoRefLng: d.geoRefLng, geoRefAccuracy: d.geoRefAccuracy, geoConsent: true,
       affiliateCode: assoc || undefined,
     } as unknown as CheckoutDto;
     const r = await this.storefront.checkout(c.schemaName, dto, null, markups);
@@ -172,7 +177,7 @@ export class KwanzaCheckoutService {
     if (!k[0]) throw new NotFoundException('Compra não encontrada.');
     const c = await this.prisma.company.findUnique({ where: { id: k[0].companyId } });
     if (!c) throw new NotFoundException('Compra não encontrada.');
-    return this.orders.updateLocation(c.schemaName, k[0].orderId, { lat: l.lat, lng: l.lng, accuracy: l.accuracy });
+    return this.orders.updateLocation(c.schemaName, k[0].orderId, { lat: l.lat, lng: l.lng, accuracy: l.accuracy, source: l.source });
   }
 }
 

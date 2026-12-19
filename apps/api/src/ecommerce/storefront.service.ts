@@ -1,3 +1,5 @@
+import { ensureGeoSource } from './geo-source';
+import { MANUAL_ACCURACY, manualJumpLimit, metersBetween } from './geo-fix';
 import { onStockPolicyChange, sellWithoutStock } from '../common/stock-policy';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -276,6 +278,7 @@ export class StorefrontService {
       merged.set(l.productCode, prev ? { ...prev, quantity: prev.quantity + l.quantity } : { ...l });
     }
     dto = { ...dto, lines: [...merged.values()] };
+    const geoSrcCol = await ensureGeoSource(this.prisma, schema);
     return this.prisma.runInTenant(schema, async (tx) => {
       const codes = dto.lines.map((l) => l.productCode);
       // FOR UPDATE serializa checkouts simultâneos do MESMO produto: o 2.º espera
@@ -375,19 +378,37 @@ export class StorefrontService {
       const orderNumber = formatCounterNumber('WEB', year, sequence);
 
       const hasGeo = Number.isFinite(dto.geoLat) && Number.isFinite(dto.geoLng);
+      // Fonte/precisão/referência do ponto. MANUAL só conta como «confirmado» se vier com a posição
+      // MEDIDA de onde o cliente partiu e não se afastar dela mais do que o limite; senão fica como
+      // ponto não verificado (sem fonte, ±500 m) — nunca protegido contra leituras reais.
+      let geoSrc: string | null = hasGeo && dto.geoSource && ['GPS', 'NETWORK', 'MANUAL'].includes(dto.geoSource) ? dto.geoSource : null;
+      let geoAcc: number | null = hasGeo && Number.isFinite(dto.geoAccuracy) ? Math.max(3, dto.geoAccuracy as number) : null;
+      let geoRef: { lat: number; lng: number; acc: number | null } | null = hasGeo && geoSrc !== 'MANUAL' ? { lat: dto.geoLat as number, lng: dto.geoLng as number, acc: geoAcc } : null;
+      if (geoSrc === 'MANUAL') {
+        const r = Number.isFinite(dto.geoRefLat) && Number.isFinite(dto.geoRefLng)
+          ? { lat: dto.geoRefLat as number, lng: dto.geoRefLng as number, acc: Number.isFinite(dto.geoRefAccuracy) ? Math.max(3, dto.geoRefAccuracy as number) : 150 }
+          : null;
+        // Referência vinda do cliente: só se aceita uma medição plausível (≤ 2 km de margem).
+        if (r && (r.acc ?? 150) <= 2000 && metersBetween(r, { lat: dto.geoLat as number, lng: dto.geoLng as number }) <= manualJumpLimit(r.acc)) {
+          geoAcc = MANUAL_ACCURACY; geoRef = r;
+        } else {
+          geoSrc = null; geoAcc = 500; geoRef = null;
+        }
+      }
       const orderRows = await tx.$queryRaw<{ id: string }[]>(
         Prisma.sql`INSERT INTO web_orders
             (order_number, customer_name, customer_email, customer_phone, customer_tax_id,
              shipping_address, province, municipality, neighborhood, payment_method,
              status, net_total, iva_total, gross_total,
-             geo_lat, geo_lng, geo_accuracy, geo_consent, geo_updated_at, delivery_method, notes${couponCode ? Prisma.sql`, coupon_code, coupon_discount` : Prisma.empty})
+             geo_lat, geo_lng, geo_accuracy${geoSrcCol ? Prisma.sql`, geo_source, geo_ref_lat, geo_ref_lng, geo_ref_acc` : Prisma.empty}, geo_consent, geo_updated_at, delivery_method, notes${couponCode ? Prisma.sql`, coupon_code, coupon_discount` : Prisma.empty})
           VALUES (${orderNumber}, ${dto.customerName || 'Cliente'}, ${dto.customerEmail ?? null},
                   ${dto.customerPhone ?? null}, ${dto.customerTaxId ?? null},
                   ${dto.shippingAddress ?? null}, ${dto.province ?? null}, ${dto.municipality ?? null},
                   ${dto.neighborhood ?? null}, ${dto.paymentMethod ?? null}, 'PENDING',
                   ${totals.netTotal}, ${totals.ivaTotal}, ${totals.grossTotal},
                   ${hasGeo ? dto.geoLat : null}, ${hasGeo ? dto.geoLng : null},
-                  ${hasGeo && Number.isFinite(dto.geoAccuracy) ? dto.geoAccuracy : null},
+                  ${geoAcc}${geoSrcCol ? Prisma.sql`,
+                  ${geoSrc}, ${geoRef?.lat ?? null}, ${geoRef?.lng ?? null}, ${geoRef?.acc ?? null}` : Prisma.empty},
                   ${dto.geoConsent === true}, ${hasGeo ? Prisma.sql`now()` : Prisma.sql`NULL`},
                   ${dto.deliveryMethod === 'PICKUP' ? 'PICKUP' : 'DELIVERY'}, ${dto.notes?.trim() || null}${couponCode ? Prisma.sql`, ${couponCode}, ${couponDiscount}` : Prisma.empty})
           RETURNING id`,

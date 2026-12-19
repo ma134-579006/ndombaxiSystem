@@ -4,7 +4,8 @@ import type { OrderMessage, PaymentMethod } from '../api/types';
 import { notifyOnRise } from '../pushClient';
 import '../kwanza/chatheads.css';
 import { formatDateTime } from '../format';
-import { GeoError, GOOD_ACCURACY, getPreciseFix, watchHighAccuracy, worthSending, type GeoFix } from '../store/geo';
+import { CONFIRM_ACCURACY, MANUAL_ACCURACY, GeoError, GOOD_ACCURACY, getPreciseFix, watchHighAccuracy, worthSending, type GeoFix } from '../store/geo';
+import { PinMap } from '../components/PinMap';
 import { readFileProgress } from '../transfer';
 import { I, KLoader, P, kz } from '../members/parts';
 import { kw, type KOrder, type Listing } from './api';
@@ -60,23 +61,43 @@ function useGps(auto = true) {
   const [rough, setRough] = useState<GeoFix | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Mapa para confirmar o ponto (posição aproximada: Wi-Fi/antenas).
+  const [picking, setPicking] = useState(false);
+  // Última posição MEDIDA (GPS/rede): o servidor limita o ponto do mapa a partir dela.
+  const [measured, setMeasured] = useState<GeoFix | null>(null);
   const ask = useCallback(async () => {
     setBusy(true); setErr(null); setRough(null);
-    try { setFix(await getPreciseFix({ onProgress: setRough })); }
+    try {
+      const f = await getPreciseFix({ onProgress: setRough });
+      setMeasured(f);
+      // Nunca troca um ponto confirmado no mapa por uma leitura pior.
+      setFix((old) => (old?.source === 'MANUAL' && !worthSending(old, f, 0) ? old : f));
+    }
     catch (e) { setErr(e instanceof GeoError ? e.message : 'É obrigatório partilhar a localização GPS.'); }
     finally { setBusy(false); }
   }, []);
   useEffect(() => { if (auto) void ask(); }, [auto, ask]);
-  return { fix, rough, err, busy, ask, setFix };
+  /** O cliente confirmou o sítio exato no mapa: ponto preciso (fonte MANUAL). */
+  const confirm = useCallback((p: { lat: number; lng: number }) => { setFix({ lat: p.lat, lng: p.lng, accuracy: MANUAL_ACCURACY, source: 'MANUAL' }); setErr(null); }, []);
+  const needsConfirm = !!fix && fix.source !== 'MANUAL' && fix.accuracy > CONFIRM_ACCURACY;
+  return { fix, rough, err, busy, ask, setFix, measured, picking, pick: () => setPicking(true), unpick: () => setPicking(false), confirm, needsConfirm };
 }
 
 function GpsBar({ g }: { g: ReturnType<typeof useGps> }) {
+  const map = g.picking && (g.fix || g.rough) ? (
+    <PinMap lat={(g.fix ?? g.rough)!.lat} lng={(g.fix ?? g.rough)!.lng} accuracy={g.fix?.source === 'MANUAL' ? 30 : (g.fix ?? g.rough)!.accuracy}
+      limitFrom={g.measured} onConfirm={g.confirm} onClose={g.unpick} />
+  ) : null;
   if (g.fix) {
-    const weak = g.fix.accuracy > GOOD_ACCURACY * 3;
+    const manual = g.fix.source === 'MANUAL';
+    const weak = !manual && g.fix.accuracy > GOOD_ACCURACY * 3;
     return (
       <div className={`kw-gps ${weak ? 'weak' : 'ok'}`} role="status"><span><I d={P.pin} size={18} /></span>
-        <div><b>{weak ? 'Localização aproximada' : 'Localização ativa'}</b><small>± {Math.round(g.fix.accuracy)} m</small></div>
+        <div><b>{manual ? 'Ponto confirmado' : weak ? 'Localização aproximada' : 'Localização ativa'}</b>{manual ? null : <small>± {Math.round(g.fix.accuracy)} m</small>}</div>
+        {g.needsConfirm ? <button type="button" className="kw-btn kw-btn-primary" onClick={g.pick}>Confirmar no mapa</button> : null}
+        {manual ? <button type="button" className="kw-btn" onClick={g.pick}>Alterar</button> : null}
         {weak ? <button type="button" className="kw-btn" onClick={() => void g.ask()}>Melhorar</button> : null}
+        {map}
       </div>
     );
   }
@@ -151,10 +172,12 @@ export function Checkout({ go, flash }: { go(r: { n: 'orders' } | { n: 'home' })
     // Morada opcional: a localização GPS exata (obrigatória) chega para a entrega.
     let fix = g.fix;
     if (!fix) { await g.ask(); return setErr('É obrigatório partilhar a localização GPS para concluir a encomenda.'); }
+    // Posição aproximada (Wi-Fi/antenas): o cliente confirma o sítio exato no mapa antes de enviar.
+    if (g.needsConfirm) { g.pick(); return; }
     setBusy(true);
     // Leitura final antes de enviar: só substitui se for mais precisa (nunca piora o ponto).
-    // Já com um ponto bom não espera; com um aproximado, tenta melhorar no máximo 6 s.
-    if (fix.accuracy > GOOD_ACCURACY * 2) { try { const nf = await getPreciseFix({ maxWaitMs: 6000 }); if (nf.accuracy <= fix.accuracy) fix = nf; } catch { /* usa a última posição */ } }
+    // Já com um ponto bom (ou confirmado no mapa) não espera; com um aproximado, tenta melhorar no máximo 6 s.
+    if (fix.source !== 'MANUAL' && fix.accuracy > GOOD_ACCURACY * 2) { try { const nf = await getPreciseFix({ maxWaitMs: 6000 }); if (nf.accuracy <= fix.accuracy) fix = nf; } catch { /* usa a última posição */ } }
     try {
       write(BUYER_KEY, { name: f.name, phone: f.phone, address: f.address, province: f.province, municipality: f.municipality });
       // Uma encomenda por empresa e por associado (cada empresa entrega a sua).
@@ -167,7 +190,9 @@ export function Checkout({ go, flash }: { go(r: { n: 'orders' } | { n: 'home' })
           lines: lines.map((l) => ({ productCode: l.productCode, quantity: l.qty })),
           name: f.name.trim(), phone: f.phone.trim(), address: f.delivery === 'DELIVERY' ? f.address.trim() : undefined, province: f.province || undefined, municipality: f.municipality || undefined,
           deliveryMethod: f.delivery, paymentMethod: pay[lines[0].companyCode], notes: f.notes.trim() || undefined,
-          geoLat: fix!.lat, geoLng: fix!.lng, geoAccuracy: fix!.accuracy, geoConsent: true, device: deviceId(),
+          geoLat: fix!.lat, geoLng: fix!.lng, geoAccuracy: fix!.accuracy, geoSource: fix!.source,
+          ...(fix!.source === 'MANUAL' && g.measured ? { geoRefLat: g.measured.lat, geoRefLng: g.measured.lng, geoRefAccuracy: g.measured.accuracy } : {}),
+          geoConsent: true, device: deviceId(),
         });
         myOrders.add(r.token);
         for (const x of lines) track('BUY', { companyCode: x.companyCode, productCode: x.productCode, category: null });
@@ -316,13 +341,13 @@ export function Orders({ go }: { go(r: { n: 'home' } | { n: 'cart' }): void }) {
     if (!sent.current) {
       const f0 = g.fix;
       sent.current = { f: f0, at: Date.now() };
-      for (const o of listRef.current ?? []) if (['PENDING', 'PAID', 'SHIPPED'].includes(o.status)) void kw.orderLocation(o.token, { lat: f0.lat, lng: f0.lng, accuracy: f0.accuracy }).catch(() => undefined);
+      for (const o of listRef.current ?? []) if (['PENDING', 'PAID', 'SHIPPED'].includes(o.status)) void kw.orderLocation(o.token, { lat: f0.lat, lng: f0.lng, accuracy: f0.accuracy, source: f0.source }).catch(() => undefined);
     }
     let beatAt = Date.now(); // último envio (inclui o sinal de vida); `sent.at` é a última leitura NOVA
     const push = (f: GeoFix, beat = false) => {
       if (!beat) sent.current = { f, at: Date.now() };
       beatAt = Date.now();
-      for (const o of listRef.current ?? []) if (['PENDING', 'PAID', 'SHIPPED'].includes(o.status)) void kw.orderLocation(o.token, { lat: f.lat, lng: f.lng, accuracy: f.accuracy }).catch(() => undefined);
+      for (const o of listRef.current ?? []) if (['PENDING', 'PAID', 'SHIPPED'].includes(o.status)) void kw.orderLocation(o.token, { lat: f.lat, lng: f.lng, accuracy: f.accuracy, source: f.source }).catch(() => undefined);
     };
     const stop = watchHighAccuracy((f) => {
       const prev = sent.current;
@@ -338,6 +363,14 @@ export function Orders({ go }: { go(r: { n: 'home' } | { n: 'cart' }): void }) {
     return () => { stop(); window.clearInterval(beat); };
   }, [!!g.fix, setFix]); // eslint-disable-line react-hooks/exhaustive-deps
   const listRef = useRef<KOrder[] | null>(null); listRef.current = list;
+  // Ponto confirmado no mapa: vai JÁ para as encomendas ativas (fonte MANUAL) e passa a ser a base.
+  useEffect(() => {
+    const f = g.fix;
+    if (f?.source !== 'MANUAL' || sent.current?.f === f) return;
+    sent.current = { f, at: Date.now() };
+    for (const o of listRef.current ?? []) if (['PENDING', 'PAID', 'SHIPPED'].includes(o.status)) void kw.orderLocation(o.token, { lat: f.lat, lng: f.lng, accuracy: f.accuracy, source: 'MANUAL' }).catch(() => undefined);
+  }, [g.fix]);
+  const hasActive = !!list?.some((o) => ['PENDING', 'PAID', 'SHIPPED'].includes(o.status));
   // Encomendas que acabaram de aparecer na lista recebem a última posição enviada (as leituras
   // seguintes vêm do acompanhamento acima — nunca o mesmo ponto duas vezes).
   // Chave = encomendas ATIVAS (não só o tamanho da lista): uma que passe a ativa também recebe logo.
@@ -349,7 +382,7 @@ export function Orders({ go }: { go(r: { n: 'home' } | { n: 'cart' }): void }) {
     for (const tk of activeKey.split(',')) {
       if (sentTo.current.has(tk)) continue;
       sentTo.current.add(tk);
-      void kw.orderLocation(tk, { lat: f.lat, lng: f.lng, accuracy: f.accuracy }).catch(() => undefined);
+      void kw.orderLocation(tk, { lat: f.lat, lng: f.lng, accuracy: f.accuracy, source: f.source }).catch(() => undefined);
     }
   }, [activeKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const find = async (e: React.FormEvent) => {
@@ -362,6 +395,7 @@ export function Orders({ go }: { go(r: { n: 'home' } | { n: 'cart' }): void }) {
       <h1 className="kk-ptitle"><span><I d={P.box} size={20} /></span>Meus Pedidos</h1>
       {!g.fix ? <div className="kw-orders-gate"><GpsBar g={g} /></div> : (
         <>
+          {hasActive ? <GpsBar g={g} /> : null}
           <div className="kk-okpis">
             <div><b>{list?.length ?? 0}</b><span>Todos os Pedidos</span></div>
             <div><b>{list?.filter((x) => x.status === 'SHIPPED' || x.status === 'DELIVERED').length ?? 0}</b><span>Pacotes enviados</span></div>
