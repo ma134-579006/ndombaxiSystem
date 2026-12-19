@@ -1,5 +1,126 @@
 /** Gravação do microfone (push-to-talk) e reprodução de áudio base64. */
 
+/* ────────────────────────────────────────────────────────────────
+   SAFARI / iOS: o som (Web Audio, <audio> e a voz do navegador) só pode
+   arrancar dentro de um toque/clique do utilizador. Depois de esperar
+   pelo servidor já não há «gesto» e o Safari bloqueia — a IA ficava muda
+   e a escuta surda (AudioContext suspenso). `unlockAudio()` é chamado no
+   próprio clique e deixa um AudioContext e um <audio> desbloqueados, que
+   são reutilizados em todas as falas seguintes.
+   ──────────────────────────────────────────────────────────────── */
+let shared: AudioContext | null = null;
+let primedEl: HTMLAudioElement | null = null;
+
+function audioCtx(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  if (shared && shared.state !== 'closed') return shared;
+  const C = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!C) return null;
+  try { shared = new C(); } catch { shared = null; }
+  return shared;
+}
+
+/** WAV PCM 16-bit mono. */
+function encodeWav(samples: Float32Array, rate: number): Uint8Array {
+  const out = new Uint8Array(44 + samples.length * 2);
+  const v = new DataView(out.buffer);
+  const str = (o: number, t: string) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  str(0, 'RIFF'); v.setUint32(4, 36 + samples.length * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  str(36, 'data'); v.setUint32(40, samples.length * 2, true);
+  for (let i = 0; i < samples.length; i++) {
+    const x = Math.max(-1, Math.min(1, samples[i]));
+    v.setInt16(44 + i * 2, x < 0 ? x * 0x8000 : x * 0x7fff, true);
+  }
+  return out;
+}
+
+function bytesToBase64(u: Uint8Array): string {
+  let bin = '';
+  for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode(...u.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+function base64ToBuffer(b64: string): ArrayBuffer {
+  const bin = atob(b64);
+  const u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return u.buffer;
+}
+
+/** decodeAudioData com callbacks (o Safari antigo não devolve Promise). */
+function decode(ctx: AudioContext, ab: ArrayBuffer): Promise<AudioBuffer> {
+  return new Promise((resolve, reject) => {
+    try {
+      const p = ctx.decodeAudioData(ab, resolve, reject) as Promise<AudioBuffer> | undefined;
+      p?.catch?.(reject);
+    } catch (e) { reject(e); }
+  });
+}
+
+let silentUri = '';
+/**
+ * Chamar DENTRO do clique/toque (antes de qualquer `await`): desbloqueia o som no Safari/iOS
+ * para o resto da conversa. Nos outros navegadores não faz mal nenhum.
+ */
+export function unlockAudio(): void {
+  const ctx = audioCtx();
+  if (ctx) {
+    try { void ctx.resume(); } catch { /* */ }
+    try {
+      const s = ctx.createBufferSource();
+      s.buffer = ctx.createBuffer(1, 1, 22050);
+      s.connect(ctx.destination);
+      s.start(0);
+    } catch { /* */ }
+  }
+  try {
+    if (!silentUri) silentUri = `data:audio/wav;base64,${bytesToBase64(encodeWav(new Float32Array(800), 8000))}`;
+    if (!primedEl) primedEl = new Audio();
+    if (primedEl !== current) { primedEl.src = silentUri; void primedEl.play().catch(() => { /* */ }); }
+  } catch { /* */ }
+  try {
+    const ss = window.speechSynthesis;
+    if (ss && !ss.speaking && !ss.pending) {
+      const u = new SpeechSynthesisUtterance(' ');
+      u.volume = 0;
+      ss.speak(u);
+    }
+  } catch { /* */ }
+}
+
+/**
+ * O Safari grava em MP4/AAC, que nem todos os provedores de transcrição aceitam: converte para
+ * WAV mono 16 kHz (aceite por todos). WebM/Ogg (Chrome, Firefox, Edge) segue sem mexer.
+ */
+async function toUpload(blob: Blob): Promise<{ base64: string; mimeType: string }> {
+  const type = (blob.type || '').toLowerCase();
+  if (!type || /webm|ogg|wav/.test(type)) return { base64: await blobToBase64(blob), mimeType: blob.type || 'audio/webm' };
+  const ctx = audioCtx();
+  if (ctx) {
+    try {
+      const buf = await decode(ctx, await blob.arrayBuffer());
+      const ch = buf.numberOfChannels;
+      const n = buf.length;
+      const mono = new Float32Array(n);
+      for (let c = 0; c < ch; c++) { const d = buf.getChannelData(c); for (let i = 0; i < n; i++) mono[i] += d[i] / ch; }
+      const rate = 16000;
+      const ratio = buf.sampleRate / rate;
+      const len = Math.max(1, Math.floor(n / ratio));
+      const out = new Float32Array(len);
+      for (let i = 0; i < len; i++) {
+        const a = Math.floor(i * ratio);
+        const b = Math.min(n, Math.floor((i + 1) * ratio));
+        let sum = 0; for (let k = a; k < b; k++) sum += mono[k];
+        out[i] = b > a ? sum / (b - a) : mono[Math.min(a, n - 1)];
+      }
+      return { base64: bytesToBase64(encodeWav(out, rate)), mimeType: 'audio/wav' };
+    } catch { /* envia o original */ }
+  }
+  return { base64: await blobToBase64(blob), mimeType: blob.type };
+}
+
 export interface Recorder {
   stop(): Promise<{ base64: string; mimeType: string }>;
   cancel(): void;
@@ -39,7 +160,7 @@ export async function startRecording(): Promise<Recorder> {
         mr.onstop = async () => {
           cleanup();
           const blob = new Blob(chunks, { type: mr.mimeType || 'audio/webm' });
-          resolve({ base64: await blobToBase64(blob), mimeType: blob.type || 'audio/webm' });
+          resolve(await toUpload(blob));
         };
         try { mr.stop(); } catch { cleanup(); }
       }),
@@ -81,8 +202,8 @@ export async function startVoiceCall(h: VoiceCallHandlers): Promise<VoiceCall> {
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
   });
-  const AC = (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext);
-  const ctx = new AC();
+  const ctx = audioCtx();
+  if (!ctx) { stream.getTracks().forEach((t) => t.stop()); throw new Error('audio'); }
   try { await ctx.resume(); } catch { /* já ativo */ }
   const source = ctx.createMediaStreamSource(stream);
   const analyser = ctx.createAnalyser();
@@ -132,7 +253,7 @@ export async function startVoiceCall(h: VoiceCallHandlers): Promise<VoiceCall> {
     rec.onstop = async () => {
       if (discard || dur < MIN_MS) return;
       const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
-      try { h.onUtterance({ base64: await blobToBase64(blob), mimeType: blob.type || 'audio/webm' }); }
+      try { h.onUtterance(await toUpload(blob)); }
       catch (e) { h.onError?.(e); }
     };
     try { rec.stop(); } catch { /* ignore */ }
@@ -171,19 +292,23 @@ export async function startVoiceCall(h: VoiceCallHandlers): Promise<VoiceCall> {
       window.clearInterval(timer);
       if (mr) { try { mr.stop(); } catch { /* ignore */ } mr = null; }
       stream.getTracks().forEach((t) => t.stop());
-      try { void ctx.close(); } catch { /* ignore */ }
+      // O contexto é partilhado (desbloqueado no clique): só se desliga a fonte do microfone.
+      try { source.disconnect(); } catch { /* ignore */ }
     },
   };
 }
 
 let current: HTMLAudioElement | null = null;
+let currentSrc: { stop(): void } | null = null;
+let playSeq = 0;
 
 /** Voz do próprio navegador em português (reserva quando a voz da IA não está disponível). */
 function browserSpeak(text: string): Promise<void> {
   return new Promise((resolve) => {
     const ss = typeof window !== 'undefined' ? window.speechSynthesis : undefined;
     if (!ss || !text.trim()) { resolve(); return; }
-    try { ss.cancel(); } catch { /* */ }
+    // Safari: cancel() seguido de speak() no mesmo instante perde a fala — só cancela se houver algo.
+    try { if (ss.speaking || ss.pending) ss.cancel(); } catch { /* */ }
     const u = new SpeechSynthesisUtterance(text);
     const vs = ss.getVoices();
     u.voice = vs.find((v) => /^pt-(PT|AO)/i.test(v.lang)) ?? vs.find((v) => /^pt/i.test(v.lang)) ?? null;
@@ -199,36 +324,82 @@ function browserSpeak(text: string): Promise<void> {
   });
 }
 
-/**
- * Fala a resposta e resolve QUANDO ACABA (ou falha/é interrompida) — nunca fica preso em «a falar».
- * Com o áudio da IA bloqueado ou indisponível, usa a voz do navegador.
- */
-export function speakReply(audio: { base64?: string | null; mimeType?: string | null } | null, text: string): Promise<void> {
-  stopAudio();
-  if (!audio?.base64) return browserSpeak(text);
+/** Toca pelo AudioContext desbloqueado. Devolve false se não for possível (usa-se o <audio>). */
+async function playViaContext(base64: string, my: number): Promise<boolean> {
+  const ctx = shared && shared.state !== 'closed' ? shared : null;
+  if (!ctx) return false;
+  try { if (ctx.state !== 'running') await ctx.resume(); } catch { /* */ }
+  if (ctx.state !== 'running') return false;
+  let buf: AudioBuffer;
+  try { buf = await decode(ctx, base64ToBuffer(base64)); } catch { return false; }
+  if (my !== playSeq) return true;
+  await new Promise<void>((resolve) => {
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(ctx.destination);
+    let over = false;
+    const fin = () => { if (over) return; over = true; window.clearTimeout(guard); if (currentSrc === handle) currentSrc = null; resolve(); };
+    const handle = { stop: () => { try { src.stop(); } catch { /* */ } fin(); } };
+    currentSrc = handle;
+    const guard = window.setTimeout(fin, buf.duration * 1000 + 3000);
+    src.onended = fin;
+    try { src.start(0); } catch { fin(); }
+  });
+  return true;
+}
+
+function playViaElement(audio: { base64: string; mimeType?: string | null }, text: string, my: number): Promise<void> {
   return new Promise((resolve) => {
-    const a = new Audio(`data:${audio.mimeType || 'audio/mpeg'};base64,${audio.base64}`);
+    // Reutiliza o <audio> desbloqueado no clique (o Safari/iOS bloqueia um <audio> novo).
+    const a = primedEl ?? new Audio();
+    a.onloadedmetadata = null; a.onended = null; a.onerror = null; a.onpause = null;
+    a.src = `data:${audio.mimeType || 'audio/mpeg'};base64,${audio.base64}`;
     current = a;
     let over = false;
     const finish = () => { if (over) return; over = true; window.clearTimeout(guard); if (current === a) current = null; resolve(); };
+    const fallback = () => {
+      if (over) return; over = true; window.clearTimeout(guard); if (current === a) current = null;
+      if (my !== playSeq) { resolve(); return; }
+      void browserSpeak(text).then(resolve);
+    };
     let guard = window.setTimeout(finish, 60_000);
     a.onloadedmetadata = () => { if (Number.isFinite(a.duration)) { window.clearTimeout(guard); guard = window.setTimeout(finish, a.duration * 1000 + 3000); } };
     a.onended = finish;
-    a.onerror = () => { if (over) return; over = true; window.clearTimeout(guard); void browserSpeak(text).then(resolve); };
-    a.addEventListener('pause', () => { if (a.ended || current !== a) finish(); });
-    a.play().catch(() => { if (over) return; over = true; window.clearTimeout(guard); void browserSpeak(text).then(resolve); });
+    a.onerror = fallback;
+    a.onpause = () => { if (a.ended || current !== a) finish(); };
+    a.play().catch(fallback);
   });
+}
+
+/**
+ * Fala a resposta e resolve QUANDO ACABA (ou falha/é interrompida) — nunca fica preso em «a falar».
+ * Ordem: AudioContext desbloqueado (Safari/iOS) → <audio> → voz do navegador.
+ */
+export function speakReply(audio: { base64?: string | null; mimeType?: string | null } | null, text: string): Promise<void> {
+  stopAudio();
+  const my = playSeq;
+  if (!audio?.base64) return browserSpeak(text);
+  const b64 = audio.base64;
+  return (async () => {
+    if (await playViaContext(b64, my)) return;
+    if (my !== playSeq) return;
+    await playViaElement({ base64: b64, mimeType: audio.mimeType }, text, my);
+  })();
 }
 
 export function playBase64Audio(base64: string, mimeType = 'audio/mpeg'): HTMLAudioElement {
   stopAudio();
-  const audio = new Audio(`data:${mimeType};base64,${base64}`);
+  const audio = primedEl ?? new Audio();
+  audio.onloadedmetadata = null; audio.onended = null; audio.onerror = null; audio.onpause = null;
+  audio.src = `data:${mimeType};base64,${base64}`;
   current = audio;
   void audio.play().catch(() => { /* autoplay bloqueado */ });
   return audio;
 }
 
 export function stopAudio(): void {
+  playSeq++;
+  if (currentSrc) { const s = currentSrc; currentSrc = null; s.stop(); }
   if (current) { const a = current; current = null; try { a.pause(); } catch { /* ignore */ } }
   try { window.speechSynthesis?.cancel(); } catch { /* sem voz do navegador */ }
 }

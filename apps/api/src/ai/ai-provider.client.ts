@@ -218,7 +218,10 @@ export class AiProviderClient {
     const path = this.path(provider, 'sttPath', '/audio/transcriptions');
     const form = new FormData();
     const bytes = Buffer.from(audioBase64, 'base64');
-    form.append('file', new Blob([bytes], { type: mimeType }), 'audio.webm');
+    // O nome do ficheiro diz o formato ao provedor (o Safari grava MP4, o Chrome WebM).
+    const mt = mimeType.split(';')[0].trim().toLowerCase();
+    const ext = ({ 'audio/mp4': 'mp4', 'audio/x-m4a': 'm4a', 'audio/aac': 'm4a', 'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/ogg': 'ogg' } as Record<string, string>)[mt] ?? 'webm';
+    form.append('file', new Blob([bytes], { type: mt || 'audio/webm' }), `audio.${ext}`);
     form.append('model', provider.model ?? 'whisper-1');
 
     const res = await this.fetchOrThrow(this.url(provider, path), {
