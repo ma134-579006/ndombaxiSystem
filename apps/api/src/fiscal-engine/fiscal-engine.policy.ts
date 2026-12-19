@@ -268,8 +268,10 @@ export function isYes(v: unknown): boolean {
  * na especificação OpenAPI da Cegid, 01-12-2026) — não há campo de rejeição.
  *   • HTTP 200/201, PDF, hash ou QR sozinhos NUNCA bastam: COMUNICACAO_AGT_PENDENTE.
  *   • NÚMERO no bloco `agt` («AGT Invoice Details», ex.: "FR FR4026S94851N/57") →
- *     AGT_ACEITE: só existe depois de a AGT registar o documento (vem impresso
- *     no PDF original junto do QR da AGT).
+ *     AGT_ACEITE (nome histórico = «emitido com Nº AGT»): o Vendus numera pela série comunicada
+ *     à AGT e imprime-o logo no PDF. NÃO prova que a AGT já aceitou: em 19-12-2026 a FR
+ *     02P2026/224 tinha Nº AGT na API e «Pendente comunicação» no Backoffice Vendus. Por isso
+ *     nunca se mostra «aprovado/aceite» ao utilizador.
  *   • Rejeições feitas pela própria AGT só se vêem no Backoffice Vendus
  *     (Gestão → Factura Electrónica); a API não as devolve.
  */
@@ -281,7 +283,8 @@ export function agtStateFromDetails(details: Record<string, any> | null | undefi
 
 /** Próxima tentativa (backoff exponencial, máx. 30 min). */
 export function nextAttemptDelayMs(attempts: number): number {
-  return Math.min(30 * 60_000, 30_000 * 2 ** Math.max(0, attempts - 1));
+  // 5 s, 10 s, 20 s, 40 s, 80 s… até 30 min. O reenvio só acontece depois de procurar no Vendus.
+  return Math.min(30 * 60_000, 5_000 * 2 ** Math.max(0, attempts - 1));
 }
 
 /** Conta lida de GET /account/ — tolerante à forma real (objecto, lista ou envelope). */

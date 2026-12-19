@@ -998,3 +998,6 @@ ALTER TABLE "{{SCHEMA}}"."users" ADD COLUMN IF NOT EXISTS phone_code_exp TIMESTA
 ALTER TABLE "{{SCHEMA}}"."users" ADD COLUMN IF NOT EXISTS phone_code_tries INT NOT NULL DEFAULT 0;
 ALTER TABLE "{{SCHEMA}}"."users" ADD COLUMN IF NOT EXISTS phone_code_sent_at TIMESTAMPTZ;
 ALTER TABLE "{{SCHEMA}}"."users" ADD COLUMN IF NOT EXISTS phone_verified_num TEXT;
+-- Caixa em que cada documento foi feito (lista de Documentos): procura o movimento pela venda ou pelo numero da NC.
+CREATE INDEX IF NOT EXISTS cash_movements_ref_id_idx ON "{{SCHEMA}}"."cash_movements"(reference_id);
+CREATE INDEX IF NOT EXISTS cash_movements_ref_idx ON "{{SCHEMA}}"."cash_movements"(reference);

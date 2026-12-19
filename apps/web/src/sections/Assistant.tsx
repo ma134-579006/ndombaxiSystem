@@ -172,6 +172,16 @@ export function Assistant() {
     if (turns.length) loaded.current = true;
   }, [turns, steps, busy]);
 
+  // Janela redimensionada, teclado aberto ou aviso do microfone: quem estava no fim continua no fim.
+  const atEndRef = useRef(true);
+  atEndRef.current = atEnd;
+  useEffect(() => {
+    const el = scroller.current; if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(() => { if (atEndRef.current && loaded.current) el.scrollTo({ top: el.scrollHeight }); });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [online]);
+
   // Sem `field-sizing` (navegadores antigos) a caixa cresce com o texto por aqui.
   useEffect(() => {
     const t = box.current; if (!t || window.CSS?.supports?.('field-sizing', 'content')) return;

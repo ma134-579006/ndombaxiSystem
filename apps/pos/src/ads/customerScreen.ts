@@ -5,12 +5,23 @@
  *    a janela no ecrã secundário; o próprio ecrã do cliente põe-se em ecrã inteiro.
  * A preferência «Ativar publicidade» é do operador (guardada por conta neste posto).
  */
-type Bridge = { customerDisplay?: { open(): Promise<{ ok: boolean; error?: string }>; close(): Promise<void> } };
+type Bridge = { customerDisplay?: { open(): Promise<{ ok: boolean; error?: string }>; auto?(): Promise<{ ok: boolean; error?: string }>; close(): Promise<void> } };
 const bridge = () => (window as unknown as { ndombaxi?: Bridge }).ndombaxi?.customerDisplay;
 
 const KEY = (userId: string) => `lps.publicidade.cliente:${userId}`;
 export const adsEnabled = (userId?: string | null) => { if (!userId) return false; try { return localStorage.getItem(KEY(userId)) === '1'; } catch { return false; } };
-export const setAdsEnabled = (userId: string, on: boolean) => { try { if (on) localStorage.setItem(KEY(userId), '1'); else localStorage.removeItem(KEY(userId)); } catch { /* sem armazenamento */ } };
+export const setAdsEnabled = (userId: string, on: boolean) => { try { localStorage.setItem(KEY(userId), on ? '1' : '0'); } catch { /* sem armazenamento */ } };
+
+/** O operador já escolheu (ligado ou desligado)? */
+const adsChosen = (userId: string) => { try { return localStorage.getItem(KEY(userId)) !== null; } catch { return true; } };
+
+/** App Windows, operador que nunca escolheu: se os dois ecrãs mostram o mesmo, passa a publicidade para o do cliente. */
+export async function autoCustomerScreen(userId: string): Promise<void> {
+  const b = bridge();
+  if (!b?.auto || adsChosen(userId)) return;
+  const r = await b.auto().catch(() => ({ ok: false }));
+  if (r.ok && !adsChosen(userId)) { setAdsEnabled(userId, true); window.dispatchEvent(new Event('lps:publicidade')); }
+}
 
 let win: Window | null = null;
 

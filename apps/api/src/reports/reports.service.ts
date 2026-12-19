@@ -144,7 +144,16 @@ export class ReportsService {
     filters: { from?: string; to?: string; storeId?: string; docType?: string } = {},
   ) {
     const { from: f, to: t } = this.range(filters.from, filters.to);
-    return this.prisma.runInTenant(schema, (tx) => {
+    return this.prisma.runInTenant(schema, async (tx) => {
+      // CAIXA em que a venda foi feita = o turno onde entrou o dinheiro (nas NC, o do reembolso).
+      const cash = await tx.$queryRaw<{ ok: boolean }[]>(
+        Prisma.sql`SELECT to_regclass('cash_movements') IS NOT NULL AND to_regclass('cash_sessions') IS NOT NULL AS ok`,
+      );
+      const register = cash[0]?.ok
+        ? Prisma.sql`(SELECT NULLIF(btrim(s.register_code), '') FROM cash_movements m JOIN cash_sessions s ON s.id = m.session_id
+                       WHERE (m.type = 'SALE' AND m.reference_id = i.id) OR (i.doc_type = 'NC' AND m.type = 'REFUND' AND m.reference = i.number)
+                       ORDER BY m.created_at LIMIT 1)`
+        : Prisma.sql`NULL::text`;
       const conds: Prisma.Sql[] = [
         Prisma.sql`i.system_entry_date >= ${f}::date`,
         Prisma.sql`i.system_entry_date < (${t}::date + 1)`,
@@ -154,6 +163,7 @@ export class ReportsService {
       return tx.$queryRaw(Prisma.sql`
         SELECT i.id::text AS id, i.number, i.doc_type, i.system_entry_date, i.gross_total, i.net_total, i.iva_total,
                i.status, i.customer_tax_id, w.name AS store_name, u.name AS cashier_name,
+               ${register} AS register_name,
                c.name AS customer_name
         FROM invoices i
         LEFT JOIN stores w ON w.id = i.store_id

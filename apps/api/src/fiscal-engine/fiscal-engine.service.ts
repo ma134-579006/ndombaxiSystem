@@ -61,9 +61,18 @@ interface DocRow {
   details: any;
   pdf_sha256: string | null;
   last_error: string | null;
+  last_error_code: string | null;
 }
 
 const TICK_MS = 60_000;
+/** Tempo máximo que a caixa espera pelo Vendus antes de seguir (o envio continua em segundo plano). */
+const POS_WAIT_MS = 4_000;
+/** Sem resposta ao envio ao fim deste tempo, começa a procurar o documento no Vendus (já costuma existir). */
+const WATCH_AFTER_MS = 3_000;
+const WATCH_EVERY_MS = 2_500;
+/** Um pedido sem resposta ainda pode estar a ser tratado no Vendus: antes disto só se procura, nunca se reenvia. */
+const RESEND_AFTER_MS = 60_000;
+const QUICK_RETRY: ReadonlySet<string> = new Set(['ESTADO_DESCONHECIDO', 'ERRO_DE_COMUNICACAO']);
 const HEALTH_EVERY_MS = 30 * 60_000;
 const EVIDENCE_TYPES = ['application/pdf', 'image/png', 'image/jpeg'];
 const EVIDENCE_MAX = 5 * 1024 * 1024;
@@ -806,8 +815,14 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
     if (!l) throw new ConflictException('Ligação Vendus inexistente');
     let exemptions: string[] = [];
     if (api) {
-      const ex = await api.exemptions();
-      exemptions = Array.isArray(ex.data) ? ex.data.map((e: any) => String(e.id)) : [];
+      // Os motivos de isenção da conta quase nunca mudam: não se perguntam em cada venda.
+      const c = this.exemptionCache.get(companyId);
+      if (c && Date.now() - c.at < 10 * 60_000) exemptions = c.ids;
+      else {
+        const ex = await api.exemptions();
+        exemptions = Array.isArray(ex.data) ? ex.data.map((e: any) => String(e.id)) : [];
+        if (exemptions.length) this.exemptionCache.set(companyId, { at: Date.now(), ids: exemptions });
+      }
     }
     return { registerId: l.registerId, taxMap: (l.taxMap as Record<string, string>) ?? {}, paymentMap: (l.paymentMap as Record<string, string>) ?? {}, exemptions };
   }
@@ -827,7 +842,7 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
       ON CONFLICT (tx_id) DO UPDATE SET tx_id = EXCLUDED.tx_id
       RETURNING id`);
     await this.event(schema, rows[0].id, 'A_PREPARAR', `Venda ${sale.internalNumber}`);
-    return this.dispatch(schema, rows[0].id, co);
+    return this.dispatchSoon(schema, rows[0].id, co);
   }
 
   /** Nota de crédito no Vendus para um documento emitido pelo Vendus (anulação/devolução). */
@@ -857,7 +872,7 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
       ON CONFLICT (tx_id) DO UPDATE SET tx_id = EXCLUDED.tx_id
       RETURNING id`);
     await this.event(schema, rows[0].id, 'A_PREPARAR', `Nota de crédito de ${s0.number}`);
-    return this.dispatch(schema, rows[0].id, co);
+    return this.dispatchSoon(schema, rows[0].id, co);
   }
 
   /** Antes de anular/devolver uma venda emitida pelo Vendus: o documento fiscal tem de existir e o motor tem de estar operacional. */
@@ -907,6 +922,40 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
     if (typeof fields.state === 'string') await this.event(schema, id, fields.state, detail ?? '');
   }
 
+  private readonly exemptionCache = new Map<string, { at: number; ids: string[] }>();
+
+  /**
+   * Envio pedido pela caixa/loja: espera pouco (o Vendus às vezes leva 20 s ou mais) e responde com
+   * o estado do momento; o envio continua em segundo plano e a caixa actualiza-se sozinha. Se ficar
+   * por confirmar, volta a procurá-lo logo que passe a espera da fila, sem aguardar pelo agendador.
+   */
+  private async dispatchSoon(schema: string, id: string, co: CompanyRef): Promise<Awaited<ReturnType<FiscalEngineService['docSummary']>>> {
+    const work = this.dispatch(schema, id, co).then((r) => {
+      if (!r.number && QUICK_RETRY.has(r.state)) this.retrySoon(schema, id, co, 1);
+      return r;
+    });
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), POS_WAIT_MS); });
+    try {
+      const r = await Promise.race([work, late]);
+      if (r) return r;
+      work.catch((e) => this.log.warn(`documento ${id}: ${msg(e)}`));
+      return this.docSummary(schema, id);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** Até 6 novas passagens, em segundos (cada uma procura primeiro no Vendus); depois fica para a fila normal. */
+  private retrySoon(schema: string, id: string, co: CompanyRef, n: number): void {
+    const t = setTimeout(() => {
+      void this.dispatch(schema, id, co)
+        .then((r) => { if (n < 6 && !r.number && QUICK_RETRY.has(r.state)) this.retrySoon(schema, id, co, n + 1); })
+        .catch((e) => this.log.warn(`documento ${id}: ${msg(e)}`));
+    }, nextAttemptDelayMs(n) + 1_000);
+    t.unref?.();
+  }
+
   /**
    * Processa UM documento da fila. Ordem de segurança:
    *   1. reclama-o atomicamente (nunca dois envios em paralelo);
@@ -954,6 +1003,11 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
             await this.adopt(schema, d, hit, company, 'Encontrado no Vendus (reconciliação) — não foi reenviado');
             return this.docSummary(schema, id);
           }
+          // Só quando ficou SEM resposta: com resposta (mesmo de erro) o Vendus já acabou e a procura é fiável.
+          if (d.state === 'ESTADO_DESCONHECIDO' && ['TIMEOUT', 'REDE'].includes(d.last_error_code ?? '') && (await this.sentRecently(schema, id))) {
+            await this.setDoc(schema, id, { state: 'ESTADO_DESCONHECIDO', next_attempt_at: new Date(Date.now() + nextAttemptDelayMs(d.attempts)) }, 'Ainda não está no Vendus — volta a procurar antes de reenviar');
+            return this.docSummary(schema, id);
+          }
         } else if (!found.ok && !(found.status === 404)) {
           // Sem conseguir confirmar se existe, NÃO se envia de novo.
           await this.setDoc(schema, id, { state: 'ESTADO_DESCONHECIDO', last_error: `Reconciliação impossível: ${found.error?.message}`, last_error_code: found.error?.code ?? 'REDE', next_attempt_at: new Date(Date.now() + nextAttemptDelayMs(d.attempts)) }, 'Reconciliação pendente');
@@ -974,7 +1028,7 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
         body = built.body;
       }
       await this.setDoc(schema, id, { state: 'A_ENVIAR', request: d.kind === 'TEST' ? body : { ...d.request, body } }, 'POST /documents/');
-      const res = await api.createDocument(body);
+      const res = await this.createAndWatch(api, body, d.external_reference, d.mode);
       if (res.ok && (res.data as any)?.id) {
         await this.adopt(schema, d, res.data, company, `Criado no Vendus (HTTP ${res.status})`);
         return this.docSummary(schema, id);
@@ -984,6 +1038,38 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
     } finally {
       this.inFlight.delete(key);
     }
+  }
+
+  /**
+   * Envia o documento e, se o Vendus demorar a responder, vai perguntando se ele já existe: costuma
+   * criá-lo em 1–2 s e só responder muito depois. O primeiro a chegar (resposta ou documento) ganha;
+   * é UM só envio — a procura é só leitura.
+   */
+  private async createAndWatch(api: VendusClient, body: unknown, externalReference: string, mode: string): Promise<VendusResult> {
+    let answer: VendusResult | null = null;
+    const post = api.createDocument(body).then((r) => { answer = r; return r; });
+    const wait = async (ms: number): Promise<void> => {
+      let t: NodeJS.Timeout | undefined;
+      await Promise.race([post, new Promise<void>((resolve) => { t = setTimeout(resolve, ms); })]).finally(() => clearTimeout(t));
+    };
+    await wait(WATCH_AFTER_MS);
+    while (!answer) {
+      const found = await api.documents({ external_reference: externalReference, mode, per_page: 5 }).catch(() => null);
+      if (answer) break;
+      // Aqui exige-se a referência exacta: nunca se adopta um documento «parecido».
+      const hit = found?.ok && Array.isArray(found.data) ? found.data.find((x: any) => x?.id && String(x.external_reference ?? '') === externalReference) : null;
+      if (hit) { post.catch(() => undefined); return { ...found!, data: hit }; }
+      await wait(WATCH_EVERY_MS);
+    }
+    return post;
+  }
+
+  /** O último envio foi há pouco (pode ainda estar a ser tratado no Vendus)? */
+  private async sentRecently(schema: string, id: string): Promise<boolean> {
+    const r = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ recent: boolean }[]>`
+      SELECT COALESCE(max(at) > now() - make_interval(secs => ${RESEND_AFTER_MS / 1000}::int), false) AS recent
+      FROM fiscal_engine_events WHERE document_id = ${id}::uuid AND state = 'A_ENVIAR'`);
+    return !!r[0]?.recent;
   }
 
   private async failed(schema: string, d: DocRow, res: VendusResult): Promise<void> {
@@ -1038,7 +1124,7 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
         RETURNING d.id
       )
       INSERT INTO fiscal_engine_events (document_id, state, detail)
-      SELECT id, 'AGT_ACEITE', ${'Nº AGT atribuído pela AGT (bloco agt do Vendus)'}::text FROM up`).catch((e) => this.log.warn(`Nº AGT → aprovados (${co.name}): ${msg(e)}`));
+      SELECT id, 'AGT_ACEITE', ${'Documento com Nº AGT (bloco agt do Vendus); a aceitação confirma-se no Vendus'}::text FROM up`).catch((e) => this.log.warn(`Nº AGT → aprovados (${co.name}): ${msg(e)}`));
     const rows = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ id: string; vendus_id: string; mode: string }[]>`
       SELECT id, vendus_id, mode FROM fiscal_engine_documents
       WHERE vendus_id IS NOT NULL AND COALESCE(mode, 'normal') <> 'tests'
@@ -1066,7 +1152,7 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
         const up = await this.prisma.runInTenant(schema, (tx) => tx.$executeRaw`
           UPDATE fiscal_engine_documents SET state = 'AGT_ACEITE', updated_at = now()
           WHERE id = ${r.id}::uuid AND state = 'COMUNICACAO_AGT_PENDENTE'`).catch(() => 0);
-        if (up) await this.event(schema, r.id, 'AGT_ACEITE', 'Nº AGT atribuído pela AGT (bloco agt do Vendus)');
+        if (up) await this.event(schema, r.id, 'AGT_ACEITE', 'Documento com Nº AGT (bloco agt do Vendus); a aceitação confirma-se no Vendus');
       }
     }
     return n;
@@ -1107,14 +1193,14 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
         fields.last_error = `PDF: ${pdf.error?.message ?? `HTTP ${pdf.status}`}`.slice(0, 500);
       }
     }
-    if (Object.keys(fields).length) await this.setDoc(schema, id, fields, fields.state ? (d.mode === 'tests' ? 'Documento de testes (sem validade fiscal)' : fields.state === 'AGT_ACEITE' ? 'Nº AGT atribuído pela AGT (bloco agt do Vendus)' : 'A aguardar o Nº AGT (consulta no Backoffice Vendus)') : undefined);
+    if (Object.keys(fields).length) await this.setDoc(schema, id, fields, fields.state ? (d.mode === 'tests' ? 'Documento de testes (sem validade fiscal)' : fields.state === 'AGT_ACEITE' ? 'Documento com Nº AGT (bloco agt do Vendus); a aceitação confirma-se no Vendus' : 'A aguardar o Nº AGT (consulta no Backoffice Vendus)') : undefined);
   }
 
   private async docSummary(schema: string, id: string) {
-    const r = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ id: string; state: DocState; number: string | null; pdf: boolean; last_error: string | null }[]>`
-      SELECT id, state, number, pdf IS NOT NULL AS pdf, last_error FROM fiscal_engine_documents WHERE id = ${id}::uuid`);
+    const r = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ id: string; state: DocState; number: string | null; pdf: boolean; last_error: string | null; agt: unknown }[]>`
+      SELECT id, state, number, pdf IS NOT NULL AS pdf, last_error, agt FROM fiscal_engine_documents WHERE id = ${id}::uuid`);
     const x = r[0];
-    return { id, state: x?.state ?? 'ESTADO_DESCONHECIDO', number: x?.number ?? null, pdf: !!x?.pdf, error: x?.last_error ?? null };
+    return { id, state: x?.state ?? 'ESTADO_DESCONHECIDO', number: x?.number ?? null, agt: agtDocumentNumber(x?.agt), pdf: !!x?.pdf, error: x?.last_error ?? null };
   }
 
   async processQueue(schema: string, co: CompanyRef, limit = 20): Promise<void> {
@@ -1143,11 +1229,16 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
     const states = String(q.state ?? '').split(',').map((s) => s.trim()).filter((s) => (DOC_STATES as readonly string[]).includes(s));
     // Filtro pedido mas sem nenhum estado válido → lista vazia (nunca «todos»).
     const where = states.length ? Prisma.sql`WHERE d.state IN (${Prisma.join(states)})` : q.state ? Prisma.sql`WHERE false` : Prisma.empty;
+    // Loja, caixa e vendedor: só para a empresa ver no sistema (não vão para o documento fiscal).
     return this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<any[]>`
       SELECT d.id, d.kind, d.mode, d.state, d.attempts, d.vendus_id, d.doc_type, d.number, d.doc_date, d.amount_gross, d.amount_net,
              d.hash, d.agt, d.divergence, d.last_error, d.last_error_code, d.created_at, d.updated_at, d.pdf IS NOT NULL AS has_pdf,
-             i.number AS internal_number, d.invoice_id
+             i.number AS internal_number, d.invoice_id, w.name AS store_name, u.name AS cashier_name,
+             (SELECT NULLIF(btrim(s.register_code), '') FROM cash_movements m JOIN cash_sessions s ON s.id = m.session_id
+               WHERE (m.type = 'SALE' AND m.reference_id = i.id) OR (i.doc_type = 'NC' AND m.type = 'REFUND' AND m.reference = i.number)
+               ORDER BY m.created_at LIMIT 1) AS register_name
       FROM fiscal_engine_documents d LEFT JOIN invoices i ON i.id = d.invoice_id
+      LEFT JOIN stores w ON w.id = i.store_id LEFT JOIN users u ON u.id = i.cashier_id
       ${where} ORDER BY d.created_at DESC LIMIT ${lim}`).then((rows) => rows.map((r) => ({ ...r, agt_number: agtDocumentNumber(r.agt) })));
   }
 

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import './adreel.css';
-import { adsEnabled, closeCustomerScreen, openCustomerScreen, setAdsEnabled } from './customerScreen';
+import { adsEnabled, autoCustomerScreen, closeCustomerScreen, openCustomerScreen, setAdsEnabled } from './customerScreen';
 
 /**
  * «Ativar publicidade» (perfil do operador): no PC tátil de 2 ecrãs, abre no lado do
@@ -13,7 +13,12 @@ export function AdsToggle() {
   const uid = user?.sub ?? null;
   const [on, setOn] = useState(() => adsEnabled(uid));
   const [msg, setMsg] = useState<string | null>(null);
-  useEffect(() => setOn(adsEnabled(uid)), [uid]);
+  useEffect(() => {
+    const sync = () => setOn(adsEnabled(uid));
+    sync();
+    window.addEventListener('lps:publicidade', sync);
+    return () => window.removeEventListener('lps:publicidade', sync);
+  }, [uid]);
 
   const toggle = async () => {
     if (!uid) return;
@@ -41,7 +46,7 @@ export function useAutoCustomerScreen() {
   const { user } = useAuth();
   const uid = user?.sub ?? null;
   useEffect(() => {
-    if (!adsEnabled(uid)) return;
+    if (!adsEnabled(uid)) { if (uid) void autoCustomerScreen(uid); return; }
     const native = !!(window as unknown as { ndombaxi?: { customerDisplay?: unknown } }).ndombaxi?.customerDisplay;
     if (native) { void openCustomerScreen(); return; }
     // No navegador, abrir uma janela precisa de um toque: abre ao primeiro toque na caixa.

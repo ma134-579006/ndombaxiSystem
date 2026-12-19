@@ -12,7 +12,7 @@
  *
  * Controlo (só testes): POST /__control {mode, times, apiKey, account, register…}; GET /__control.
  * Modos: ok | http500 | http429 | invalid-key | reject (422) | lost (cria e responde 500)
- *        | slow (cria e responde depois de `delayMs`) | subscription-off.
+ *        | slow (cria e responde depois de `delayMs`) | late (só cria depois de `delayMs`) | subscription-off.
  */
 import http from 'node:http';
 
@@ -119,6 +119,7 @@ export function startVendusMock({ port = 3997, apiKey }) {
         // devolve o documento já criado (comportamento conservador; ver docs/fiscal-engine).
         const prev = body.tx_id ? [...st.docs.values()].find((d) => d.tx_id === body.tx_id) : null;
         if (prev) { entry.status = 201; entry.dupTx = true; return send(201, summary(prev)); }
+        if (mode === 'late') { await new Promise((r) => setTimeout(r, st.delayMs)); }
         const doc = createDoc(body);
         if (mode === 'lost') { entry.status = 500; return send(500, { errors: [{ message: 'Internal error' }] }); }
         if (mode === 'slow') { await new Promise((r) => setTimeout(r, st.delayMs)); }
