@@ -4,7 +4,7 @@ import { NeedsNetwork, useNetwork } from '../components/NeedsNetwork';
 import { api, ApiError } from '../api/client';
 import type { AgentEvent } from '../api/types';
 import { IconCpu } from '../components/Icons';
-import { micSupported, speakReply, startRecording, startVoiceCall, stopAudio, type Recorder, type VoiceCall } from '../components/voice';
+import { micSupported, speakReply, startRecording, startVoiceCall, stopAudio, unlockAudio, type Recorder, type VoiceCall } from '../components/voice';
 import { UiIcon } from '../components/UiIcon';
 import { saveAiFile, type SavableFile } from '../components/saveFile';
 
@@ -215,12 +215,12 @@ export function Assistant() {
               <div className="agent-composer-row">
                 <span className="spacer" />
                 {voiceOk ? (
-                  <button className={`agent-iconbtn${recording ? ' rec' : ''}`} onClick={() => void toggleMic()} disabled={busy} title={recording ? 'Enviar' : 'Falar'}>
+                  <button className={`agent-iconbtn${recording ? ' rec' : ''}`} onClick={() => { unlockAudio(); void toggleMic(); }} disabled={busy} title={recording ? 'Enviar' : 'Falar'}>
                     {recording ? <IconStop size={16} /> : <IconMic size={17} />}
                   </button>
                 ) : null}
                 {voiceOk ? (
-                  <button className="agent-iconbtn" onClick={() => setCallOpen(true)} title="Chamada de voz"><IconPhone size={16} /></button>
+                  <button className="agent-iconbtn" onClick={() => { unlockAudio(); setCallOpen(true); }} title="Chamada de voz"><IconPhone size={16} /></button>
                 ) : null}
                 <button className="agent-sendbtn" onClick={() => void send(input)} disabled={busy || !input.trim()} title="Enviar"><IconSend /></button>
               </div>
