@@ -100,7 +100,9 @@ const micFail = (p: MicProblem): MicNote => ({
   wait: false,
   ...(p === 'blocked' ? { title: 'O microfone está bloqueado', text: inApp()
     ? 'Abre as Definições do telemóvel › Aplicações › LPS Vendas › Permissões, permite o Microfone e tenta de novo.'
-    : 'Clica no ícone à esquerda do endereço, no cimo da página, põe o Microfone em «Permitir» e tenta de novo.' }
+    : /Electron/i.test(navigator.userAgent)
+      ? 'Abre as Definições do Windows › Privacidade › Microfone, permite que as aplicações o usem e tenta de novo.'
+      : 'Clica no ícone à esquerda do endereço, no cimo da página, põe o Microfone em «Permitir» e tenta de novo.' }
     : p === 'missing' ? { title: 'Nenhum microfone encontrado', text: 'Liga um microfone ou uns auriculares a este aparelho e tenta de novo.' }
       : p === 'busy' ? { title: 'O microfone está ocupado', text: 'Outro programa está a usá-lo. Fecha chamadas ou gravações abertas e tenta de novo.' }
         : { title: 'O microfone não ligou', text: 'Tenta de novo. Se continuar, atualiza a página.' }),
@@ -179,14 +181,15 @@ export function Assistant() {
   // Sair da página desliga o microfone.
   useEffect(() => () => { micSeq.current++; recRef.current?.cancel(); recRef.current = null; }, []);
 
-  const send = async (text: string) => {
+  /** `base`: conversa a que a pergunta se junta (o «Tentar de novo» tira a pergunta e o erro anteriores). */
+  const send = async (text: string, base: Turn[] = turns) => {
     const content = text.trim();
     if (!content || busy) return;
     const history = [
-      ...turns.filter((t) => !t.error).map((t) => ({ role: t.role, content: t.content })),
+      ...base.filter((t) => !t.error).map((t) => ({ role: t.role, content: t.content })),
       { role: 'user' as const, content },
     ];
-    setTurns((p) => [...p, { role: 'user', content }]);
+    setTurns([...base, { role: 'user', content }]);
     setInput('');
     setBusy(true);
     setSteps([]);
@@ -324,7 +327,10 @@ export function Assistant() {
       )}
     </>
   );
-  const lastAsk = [...turns].reverse().find((t) => t.role === 'user')?.content;
+  // Última resposta com erro: repete a pergunta sem a duplicar na conversa.
+  const last = turns.length - 1;
+  const asked = turns[last]?.error && turns[last - 1]?.role === 'user' ? turns[last - 1].content : null;
+  const retry = asked && !busy ? () => void send(asked, turns.slice(0, last - 1)) : undefined;
 
   return (
     <div className={`agent nxa${steps.length ? ' has-steps' : ''}`}>
@@ -361,7 +367,7 @@ export function Assistant() {
                   </div>
                 </div>
               ) : null}
-              {turns.map((t, i) => <AgentTurn key={i} turn={t} onRetry={t.error && i === turns.length - 1 && lastAsk && !busy ? () => void send(lastAsk) : undefined} />)}
+              {turns.map((t, i) => <AgentTurn key={i} turn={t} onRetry={i === last ? retry : undefined} />)}
               {busy ? <LiveSteps steps={steps} /> : null}
             </div>
           </div>
@@ -618,6 +624,14 @@ function CallOverlay({ onClose }: { onClose(): void }) {
   }, []);
 
   useEffect(() => { tr.current?.scrollTo({ top: tr.current.scrollHeight }); }, [transcript, status]);
+
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') closeRef.current(); };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, []);
 
   const toggleMute = () => {
     const m = !muted; setMuted(m); mutedRef.current = m;
