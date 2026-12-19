@@ -46,6 +46,7 @@
   background: var(--nx-surface, #fff); color: var(--nx-text, #0f172a); font: 600 14px/1 var(--nx-font-title, system-ui), sans-serif;
   box-shadow: 0 2px 8px rgb(0 0 0 / .2);
 }
+.pm-tools button:disabled { opacity: .45; cursor: default; }
 .pm-tools button:first-child, .pm-tools button:nth-child(2) { font-size: 22px; }
 .pm-tools button[aria-pressed="true"] { background: var(--nx-brand-600, #2430e8); color: var(--nx-text-on-brand, #fff); }
 .pm-attr { position: absolute; left: 6px; bottom: 4px; font-size: 10px; color: #334155; background: rgb(255 255 255 / .8); padding: 1px 5px; border-radius: 4px; }

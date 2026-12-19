@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import './pinmap.css';
 
 /**
@@ -15,6 +16,8 @@ import './pinmap.css';
 const TILE = 256;
 const MIN_Z = 3;
 const MAX_Z = 19;
+/** Imagens de satélite (Esri) só existem com detalhe até ao 17 em muitas zonas de Angola. */
+const SAT_MAX_Z = 17;
 const STREETS = [
   (z: number, x: number, y: number) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`,
   (z: number, x: number, y: number) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${x}`,
@@ -89,7 +92,8 @@ export function PinMap({ lat, lng, accuracy, limitFrom, onConfirm, onClose }: {
   const panBy = useCallback((dx: number, dy: number) => {
     setC((p) => { const w = project(p.lat, p.lng, z); return unproject(w.x - dx, w.y - dy, z); });
   }, [z]);
-  const zoom = (d: number) => setZ((v) => Math.max(MIN_Z, Math.min(MAX_Z, v + d)));
+  const maxZ = sat ? SAT_MAX_Z : MAX_Z;
+  const zoom = (d: number) => setZ((v) => Math.max(MIN_Z, Math.min(maxZ, v + d)));
 
   // Os botões (zoom, satélite, centrar) ficam fora do gesto: capturar o ponteiro engolia o clique.
   const onTool = (e: React.PointerEvent) => !!(e.target as HTMLElement).closest('.pm-tools');
@@ -147,9 +151,12 @@ export function PinMap({ lat, lng, accuracy, limitFrom, onConfirm, onClose }: {
   const fromRef = Math.hypot(refPx.x - center.x, refPx.y - center.y) * metersPerPixel(c.lat, z);
   const far = fromRef > Math.min(5000, Math.max(3000, 3 * ref.accuracy));
 
-  return (
+  const confirmPoint = () => { if (far) return; onConfirm(c); dlg.current?.close(); };
+  // Portal na raiz da app: o mapa abre dentro do formulário do checkout e um <form> dentro de outro
+  // fazia o «Confirmar ponto» falhar. Sem formulário: os botões são todos type="button".
+  return createPortal(
     <dialog ref={dlg} className="pm-dlg" aria-labelledby="pm-title">
-      <form method="dialog" className="pm-in" onSubmit={(e) => { e.preventDefault(); if (far) return; onConfirm(c); dlg.current?.close(); }}>
+      <div className="pm-in">
         <header className="pm-h">
           <h1 id="pm-title">Confirmar o ponto de entrega</h1>
           <button type="button" className="pm-x" aria-label="Fechar" onClick={() => dlg.current?.close()}>×</button>
@@ -163,19 +170,21 @@ export function PinMap({ lat, lng, accuracy, limitFrom, onConfirm, onClose }: {
           <span className="pm-dot" aria-hidden="true" style={{ left: det.x - left0, top: det.y - top0 }} />
           <svg className="pm-pin" viewBox="0 0 24 34" aria-hidden="true"><path d="M12 0C5.4 0 0 5.3 0 11.9 0 20.8 12 34 12 34s12-13.2 12-22.1C24 5.3 18.6 0 12 0Z" /><circle cx="12" cy="12" r="4.6" /></svg>
           <div className="pm-tools">
-            <button type="button" aria-label="Aproximar" onClick={() => zoom(1)}>+</button>
-            <button type="button" aria-label="Afastar" onClick={() => zoom(-1)}>−</button>
+            <button type="button" aria-label="Aproximar" disabled={z >= maxZ} onClick={() => zoom(1)}>+</button>
+            <button type="button" aria-label="Afastar" disabled={z <= MIN_Z} onClick={() => zoom(-1)}>−</button>
             <button type="button" aria-label="Voltar à posição detetada" onClick={() => setC({ lat, lng })}>⌖</button>
-            <button type="button" aria-pressed={sat} aria-label="Satélite" onClick={() => setSat((v) => !v)}>{sat ? 'Mapa' : 'Satélite'}</button>
+            <button type="button" aria-pressed={sat} aria-label="Satélite" onClick={() => { if (!sat) setZ((v) => Math.min(v, SAT_MAX_Z)); setSat((v) => !v); }}>{sat ? 'Mapa' : 'Satélite'}</button>
           </div>
           <small className="pm-attr">{sat ? '© Esri' : '© OpenStreetMap'}</small>
         </div>
         <footer className="pm-f">
           <span className={far ? 'pm-meta pm-far' : 'pm-meta'}>± {Math.round(accuracy)} m · {moved} m</span>
           <button type="button" className="kw-btn" onClick={() => dlg.current?.close()}>Cancelar</button>
-          <button type="submit" className="kw-btn kw-btn-primary" autoFocus disabled={far}>Confirmar ponto</button>
+          <button type="button" className="kw-btn kw-btn-primary" autoFocus disabled={far} onClick={confirmPoint}>Confirmar ponto</button>
         </footer>
-      </form>
-    </dialog>
+      </div>
+    </dialog>,
+    // Raiz da app (onde estão as variáveis de cor --kw-*), fora de qualquer formulário.
+    (document.querySelector('.kw-root:not(form .kw-root)') as HTMLElement | null) ?? document.body,
   );
 }
