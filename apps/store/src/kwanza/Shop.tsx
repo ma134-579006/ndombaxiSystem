@@ -69,7 +69,7 @@ function loadPin(): SavedPin | null {
 function useGps(auto = true) {
   const [fix, setFix] = useState<GeoFix | null>(() => loadPin()?.pin ?? null);
   const fixRef = useRef(fix);
-  fixRef.current = fix;
+  useEffect(() => { fixRef.current = fix; }, [fix]);
   // Leitura provisória enquanto o GPS afina (mostra a precisão a melhorar).
   const [rough, setRough] = useState<GeoFix | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -90,8 +90,7 @@ function useGps(auto = true) {
         && distanceM(old, f) <= Math.min(5000, Math.max(3000, 3 * f.accuracy))
         && !worthSending(old, f, 0);
       if (!keep) {
-        if (old?.source === 'MANUAL') { try { sessionStorage.removeItem(PIN_KEY); } catch { /* ignora */ } }
-        setFix(f);
+        setFixTracked(f);
       }
     }
     catch (e) { setErr(e instanceof GeoError ? e.message : 'É obrigatório partilhar a localização GPS.'); }
@@ -105,7 +104,14 @@ function useGps(auto = true) {
     try { sessionStorage.setItem(PIN_KEY, JSON.stringify({ pin, ref: measured, at: Date.now() } satisfies SavedPin)); } catch { /* sem armazenamento: só nesta página */ }
   }, [measured]);
   const needsConfirm = !!fix && fix.source !== 'MANUAL' && fix.accuracy > CONFIRM_ACCURACY;
-  return { fix, rough, err, busy, ask, setFix, measured, picking, pick: () => setPicking(true), unpick: () => setPicking(false), confirm, needsConfirm };
+  // Quem substituir o ponto por uma medição (ex.: acompanhamento em «Meus Pedidos») apaga também
+  // o ponto guardado na sessão — senão voltava ao reabrir a página.
+  const setFixTracked = useCallback((f: GeoFix | null) => {
+    if (f?.source !== 'MANUAL') { try { sessionStorage.removeItem(PIN_KEY); } catch { /* ignora */ } }
+    fixRef.current = f;
+    setFix(f);
+  }, []);
+  return { fix, rough, err, busy, ask, setFix: setFixTracked, measured, picking, pick: () => setPicking(true), unpick: () => setPicking(false), confirm, needsConfirm };
 }
 
 function GpsBar({ g }: { g: ReturnType<typeof useGps> }) {
