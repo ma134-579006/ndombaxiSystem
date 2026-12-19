@@ -535,7 +535,8 @@ export class OrdersService {
       let src = input.source && ['GPS', 'NETWORK', 'MANUAL'].includes(input.source) ? input.source : null;
       const hasRef = o.geo_ref_lat != null && o.geo_ref_lng != null;
       // Ponto do mapa sem nenhuma posição medida para o verificar: entra como ponto não verificado.
-      if (src === 'MANUAL' && !hasRef && !oldPos) { src = null; input = { ...input, accuracy: 500 }; }
+      // Idem sem as colunas novas (migração ainda por correr): sem referência fixa não se aceita como confirmado.
+      if (src === 'MANUAL' && ((!hasRef && !oldPos) || !srcCol)) { src = null; input = { ...input, accuracy: 500 }; }
       // Ponto confirmado no mapa: a precisão é fixada AQUI (não se confia na que o cliente envia).
       const acc = src === 'MANUAL' ? MANUAL_ACCURACY : Number.isFinite(input.accuracy) ? Math.max(3, input.accuracy as number) : 150;
       const newPos = { lat: input.lat, lng: input.lng };

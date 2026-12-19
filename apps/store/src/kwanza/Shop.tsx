@@ -4,7 +4,7 @@ import type { OrderMessage, PaymentMethod } from '../api/types';
 import { notifyOnRise } from '../pushClient';
 import '../kwanza/chatheads.css';
 import { formatDateTime } from '../format';
-import { CONFIRM_ACCURACY, GeoError, GOOD_ACCURACY, getPreciseFix, watchHighAccuracy, worthSending, type GeoFix } from '../store/geo';
+import { CONFIRM_ACCURACY, MANUAL_ACCURACY, GeoError, GOOD_ACCURACY, getPreciseFix, watchHighAccuracy, worthSending, type GeoFix } from '../store/geo';
 import { PinMap } from '../components/PinMap';
 import { readFileProgress } from '../transfer';
 import { I, KLoader, P, kz } from '../members/parts';
@@ -78,7 +78,7 @@ function useGps(auto = true) {
   }, []);
   useEffect(() => { if (auto) void ask(); }, [auto, ask]);
   /** O cliente confirmou o sítio exato no mapa: ponto preciso (fonte MANUAL). */
-  const confirm = useCallback((p: { lat: number; lng: number }) => { setFix({ lat: p.lat, lng: p.lng, accuracy: 15, source: 'MANUAL' }); setErr(null); }, []);
+  const confirm = useCallback((p: { lat: number; lng: number }) => { setFix({ lat: p.lat, lng: p.lng, accuracy: MANUAL_ACCURACY, source: 'MANUAL' }); setErr(null); }, []);
   const needsConfirm = !!fix && fix.source !== 'MANUAL' && fix.accuracy > CONFIRM_ACCURACY;
   return { fix, rough, err, busy, ask, setFix, measured, picking, pick: () => setPicking(true), unpick: () => setPicking(false), confirm, needsConfirm };
 }

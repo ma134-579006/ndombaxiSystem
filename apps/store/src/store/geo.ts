@@ -1,6 +1,8 @@
 /** Localização GPS de alta precisão (mesma fonte do Google Maps no telemóvel). */
 
 /** `source`: GPS (alta precisão), NETWORK (Wi-Fi/antenas) ou MANUAL (o cliente confirmou no mapa). */
+/** Precisão de um ponto confirmado no mapa (igual a MANUAL_ACCURACY no servidor). */
+export const MANUAL_ACCURACY = 15;
 export interface GeoFix { lat: number; lng: number; accuracy: number; source?: 'GPS' | 'NETWORK' | 'MANUAL' }
 
 /** Acima disto pede-se ao cliente que confirme o ponto no mapa (Wi-Fi/antenas: ±100 m a km). */
