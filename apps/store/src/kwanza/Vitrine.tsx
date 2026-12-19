@@ -543,22 +543,11 @@ export function PassField({ value, onChange, autoComplete }: { value: string; on
 }
 
 /* ───────────── guardados (neste aparelho) ───────────── */
+/** Topo da Kwanza: só comércio e produtos, nunca fotografias de cidades. */
 export const PHOTOS: HeroSlide[] = [
-  { id: 'namibe-porto', image: '/kwanza-fotos/namibe-porto.webp', caption: 'Porto comercial de Moçâmedes · Paulo César Santos, CC0', href: 'https://commons.wikimedia.org/wiki/File:Commercial_port_of_Namibe,_2009.JPG' },
-  { id: 'namibe-marginal', image: '/kwanza-fotos/namibe-marginal.webp', caption: 'Marginal de Moçâmedes · Paulo César Santos, CC0', href: 'https://commons.wikimedia.org/wiki/File:Marginal_of_Namibe.JPG' },
-  { id: 'namibe-baia', image: '/kwanza-fotos/namibe-baia.webp', caption: 'Baía de Moçâmedes · David Stanley, CC BY 2.0', href: 'https://commons.wikimedia.org/wiki/File:Namibe_Waterfront_(19432713306).jpg' },
-  { id: 'namibe-cinema', image: '/kwanza-fotos/namibe-cinema.webp', caption: 'Cine Moçâmedes · Anatoly Tkachuk, CC BY-SA 4.0', href: 'https://commons.wikimedia.org/wiki/File:Cinema_in_Namibe,_Angola.jpg' },
-  { id: 'baia', image: '/kwanza-fotos/baia-luanda.webp', caption: 'Baía de Luanda · Fabio Vanin, CC BY-SA 3.0', href: 'https://commons.wikimedia.org/wiki/File:Marginal_Avenida_4_de_Fevreiro_Luanda_March_2013_05_(cropped).JPG' },
-  { id: 'ponte', image: '/kwanza-fotos/ponte-kwanza.webp', caption: 'Rio Kwanza · Patyfessora, CC BY-SA 4.0', href: 'https://commons.wikimedia.org/wiki/File:Bridge_over_Kwanza_River.jpg' },
-  { id: 'marginal', image: '/kwanza-fotos/marginal-luanda.webp', caption: 'Marginal de Luanda · Fabio Vanin, CC BY-SA 3.0', href: 'https://commons.wikimedia.org/wiki/File:Marginal_Avenida_4_de_Fevreiro_Luanda_March_2013_01.JPG' },
-  { id: 'belas-shopping', image: '/kwanza-fotos/belas-shopping.webp', caption: 'Belas Shopping, Luanda · L.Willms, CC BY-SA 3.0', href: 'https://commons.wikimedia.org/wiki/File:Luanda-Sul_Talatona_Belas-Shopping_19.JPG' },
-  { id: 'palmeiras-luanda', image: '/kwanza-fotos/palmeiras-luanda.webp', caption: 'Marginal de Luanda · Fabio Vanin, CC BY-SA 3.0', href: 'https://commons.wikimedia.org/wiki/File:Marginal_Avenida_4_de_Fevreiro_Luanda_March_2013_(cropped).JPG' },
-  { id: 'banco-nacional', image: '/kwanza-fotos/banco-nacional.webp', caption: 'Baixa de Luanda · Fabio Vanin, CC BY-SA 3.0', href: 'https://commons.wikimedia.org/wiki/File:Marginal_Avenida_4_de_Fevreiro_Luanda_March_2013_14.JPG' },
-  { id: 'torres-luanda', image: '/kwanza-fotos/torres-luanda.webp', caption: 'Luanda · Fabio Vanin, CC BY-SA 3.0', href: 'https://commons.wikimedia.org/wiki/File:Marginal_Avenida_4_de_Fevreiro_Luanda_March_2013_03_(cropped).JPG' },
-  { id: 'lubango', image: '/kwanza-fotos/lubango.webp', caption: 'Lubango · Erik Kristensen, CC BY 2.0', href: 'https://commons.wikimedia.org/wiki/File:Lubango_sight.jpg' },
-  { id: 'frescos', image: '/kwanza-fotos/frescos.webp', caption: 'Frescos · Bdx, CC0', href: 'https://commons.wikimedia.org/wiki/File:Rimi_supermarket_at_Kaunas_Mega_mall,_2025,_produce_section.jpg' },
-  { id: 'calcado', image: '/kwanza-fotos/calcado.webp', caption: 'Calçado · Tomascastelazo, CC BY-SA 4.0', href: 'https://commons.wikimedia.org/wiki/File:Shoes_in_a_spanish_shoe_store.jpg' },
   { id: 'galeria', image: '/kwanza-fotos/galeria.webp', caption: 'Galeria comercial · Andre Carrotflower, CC BY-SA 3.0', href: 'https://commons.wikimedia.org/wiki/File:MarketArcadeInterior.JPG' },
+  { id: 'calcado', image: '/kwanza-fotos/calcado.webp', caption: 'Calçado · Tomascastelazo, CC BY-SA 4.0', href: 'https://commons.wikimedia.org/wiki/File:Shoes_in_a_spanish_shoe_store.jpg' },
+  { id: 'frescos', image: '/kwanza-fotos/frescos.webp', caption: 'Frescos · Bdx, CC0', href: 'https://commons.wikimedia.org/wiki/File:Rimi_supermarket_at_Kaunas_Mega_mall,_2025,_produce_section.jpg' },
 ];
 const SAVED_KEY = 'ndx:kwanza_saved';
 const readSaved = (): string[] => { try { const v: unknown = JSON.parse(localStorage.getItem(SAVED_KEY) ?? '[]'); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, 200) : []; } catch { return []; } };

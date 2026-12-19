@@ -387,7 +387,7 @@ export function Landing({ onGoLogin, onGoRegister }: Props) {
           <div className="lv-stats-nums">
             <div><b><CountUp to={15} prefix="+" run={statsIn} /></b><span>{t.st1}</span></div>
             <div><b><CountUp to={10} prefix="+" run={statsIn} /></b><span>{t.st2}</span></div>
-            <div><b><CountUp to={99.9} decimals={1} suffix="%" run={statsIn} /></b><span>{t.st3}</span></div>
+            <div><b><CountUp to={3} run={statsIn} /></b><span>{t.st3}</span></div>
           </div>
         </div>
       </section>
