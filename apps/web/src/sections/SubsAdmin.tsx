@@ -3,8 +3,9 @@ import { api, ApiError } from '../api/client';
 import type { BankAccount, SubMessage, Subscription, SubStatus } from '../api/types';
 import { Modal } from '../components/ui';
 import { IconAudit, IconCheck, IconClose, IconHistory, IconPlus, IconWallet } from '../components/Icons';
+import { formatKzShort } from '../format';
 
-function kz(n: number): string { return n.toLocaleString('pt-PT') + ' Kz'; }
+function kz(n: number): string { return formatKzShort(n); }
 /** Duração legível de uma subscrição (trial / meses+dias). */
 function durLabel(s: { durationMonths: number; durationDays?: number; isTrial?: boolean }): string {
   if (s.isTrial) return 'teste grátis';

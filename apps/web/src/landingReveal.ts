@@ -1,22 +1,12 @@
 /**
- * MOTION da LANDING — nível enterprise (Apple/Stripe/Linear), zero dependências.
+ * ENTRADAS DA LANDING — discretas e só uma vez.
  *
- * Coreografia POR SECÇÃO (cada bloco tem personalidade própria):
- *  · Títulos/leads  → blur-reveal cinemático (fade + rise + blur 6→0)
- *  · Módulos        → cascata (stagger) de cartões a materializar
- *  · Passos         → slide alternado esquerda/direita (ritmo de narrativa)
- *  · Porquê/FAQ/Stats → rise suave escalonado
- *  · Planos/CTA     → scale 0.96→1 + fade (presença, sem espalhafato)
- *  · Mockup do hero → parallax discreto (±14px, transform-only, rAF)
+ * Todos os blocos entram da mesma forma (sobem 12px e aparecem), um pouco antes
+ * de chegarem ao ecrã, e ficam. Antes cada um vinha do seu lado, com desfoque, e
+ * voltava a esconder-se ao sair: quem descia depressa via faixas vazias.
  *
- * Comportamento CONTÍNUO: os blocos recuam ao sair do ecrã e reaparecem ao
- * voltar (subir ou descer) — IntersectionObserver bidirecional. O delay do
- * stagger aplica-se SÓ na entrada (saída é imediata, sem "cauda").
- *
- * Performance: só opacity/transform (+blur apenas em títulos pequenos),
- * will-change, sem mudanças de layout (zero CLS), listeners passivos.
- * Acessibilidade: prefers-reduced-motion → nada anima; sem JS → tudo visível
- * (os estados escondidos só existem sob html.fxr-on).
+ * Só opacity/transform, sem mudanças de layout. prefers-reduced-motion → nada
+ * anima; sem JS → tudo visível (os estados escondidos só existem sob html.fxr-on).
  */
 
 type FxKind = 'up' | 'left' | 'right' | 'scale' | 'title';
@@ -59,13 +49,6 @@ const CHOREOGRAPHY: [selector: string, fx: FxKind, staggerMs: number][] = [
   ['.lv-fbar', 'up', 0],
 ];
 
-/**
- * Blocos que entram UMA vez e nunca recuam: conteúdo que o utilizador abre e
- * lê (FAQ). Antes recuavam ao sair do ecrã e a resposta aberta "desaparecia"
- * enquanto se lia ou se deslocava a página.
- */
-const ONCE = '.lv-qa, .lv-faq-list .lv-h3, .lv-faq-aside';
-
 let io: IntersectionObserver | null = null;
 let mo: MutationObserver | null = null;
 let parallaxRaf = 0;
@@ -76,16 +59,16 @@ function applyChoreography(): void {
   for (const [sel, fx, stagger] of CHOREOGRAPHY) {
     document.querySelectorAll<HTMLElement>(sel).forEach((el, i) => {
       // Já marcado (ex.: o efeito voltou a montar): basta voltar a observar.
-      if (el.dataset.fx) { if (!el.classList.contains('fx-in') || !el.matches(ONCE)) io?.observe(el); return; }
+      if (el.dataset.fx) { if (!el.classList.contains('fx-in')) io?.observe(el); return; }
       el.dataset.fx = fx;
-      if (stagger) el.style.setProperty('--fxd', `${Math.min(i, 6) * stagger}ms`);
+      if (stagger) el.style.setProperty('--fxd', `${Math.min(i, 4) * Math.min(stagger, 50)}ms`);
       io?.observe(el);
     });
   }
   document.querySelectorAll<HTMLElement>('.lp-steps .lp-step').forEach((el, i) => {
     if (el.dataset.fx) { io?.observe(el); return; }
     el.dataset.fx = i % 2 === 0 ? 'left' : 'right';
-    el.style.setProperty('--fxd', `${Math.min(i, 6) * 110}ms`);
+    el.style.setProperty('--fxd', `${Math.min(i, 4) * 50}ms`);
     io?.observe(el);
   });
 }
@@ -99,15 +82,12 @@ export function initLandingReveal(): () => void {
     (entries) => {
       for (const e of entries) {
         const el = e.target as HTMLElement;
-        if (e.isIntersecting) {
-          el.classList.add('fx-in');
-          if (el.matches(ONCE)) io?.unobserve(el);
-        } else if (!el.matches(ONCE)) {
-          el.classList.remove('fx-in');
-        }
+        if (!e.isIntersecting) continue;
+        el.classList.add('fx-in');
+        io?.unobserve(el);
       }
     },
-    { threshold: 0.06, rootMargin: '-4% 0px -6% 0px' },
+    { threshold: 0, rootMargin: '0px 0px 12% 0px' },
   );
 
   applyChoreography();

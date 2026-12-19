@@ -1,19 +1,17 @@
 /**
  * SCROLL-FX global (admin, caixa, loja) — ZERO dependências.
  *
- * Os blocos de conteúdo entram no ecrã com uma animação e, ao saírem, ficam
- * prontos para voltar a entrar — por isso aparecem ao rolar para baixo E para
- * cima. A animação MUDA de cada vez (sobe, desce, entra pela esquerda/direita,
- * zoom, inclinação), escolhida ao sair do ecrã, e os blocos que entram juntos
- * escalonam-se. Nunca se esconde nada que esteja visível (só se prepara o que
+ * Os blocos de conteúdo aparecem ao rolar, sempre da mesma forma (sobem um
+ * pouco). O painel (.admin) fica de fora: é uma ferramenta de trabalho e os
+ * cartões a entrar cada um para seu lado atrapalhavam a leitura. Nunca se esconde nada que esteja visível (só se prepara o que
  * está totalmente fora do ecrã) e blocos muito altos ficam sempre visíveis.
  * Respeita prefers-reduced-motion e, sem JS, nada fica escondido.
  */
 const SELECTOR =
   '.card, .kpi-card, .ui-tile, .fx-stat, .fx-card, .pcard, .pc2, .prod, .ax-card, .ax-sec, .rt-table, .rc-row, .ph-row, .chart-card, .bar-card, ' +
   '.ptable, .minilist, .store-info, .order-card';
-const SKIP = '.login, .modal-bg, .modal, .sidebar, .topbar, .header, .ax-header, .drawer, .cart-drawer, .lock, .shadow-bar, .toolbar-sticky, .fx-toolbar, .gate, .lp-section, .lp-hero, .lp-cta-band, .dl-section, [data-fx]';
-const VARIANTS = ['up', 'down', 'left', 'right', 'zoom', 'tilt'];
+const SKIP = '.admin, .login, .modal-bg, .modal, .sidebar, .topbar, .header, .ax-header, .drawer, .cart-drawer, .lock, .shadow-bar, .toolbar-sticky, .fx-toolbar, .gate, .lp-section, .lp-hero, .lp-cta-band, .dl-section, [data-fx]';
+const VARIANTS = ['up'];
 
 let io: IntersectionObserver | null = null;
 const pick = () => VARIANTS[Math.floor(Math.random() * VARIANTS.length)];

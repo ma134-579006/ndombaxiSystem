@@ -1,7 +1,7 @@
 /* Secção "Baixar aplicativos" da landing.
    Os cartões são informação (estáticos); a interação e a animação estão nos BOTÕES. */
 
-.dl-section h2 { margin-bottom: 28px; }
+.dl-section .wrap > h2 { margin-bottom: 28px; }
 
 .dl-group { margin: 0 auto 40px; max-width: 1180px; }
 .dl-group:last-child { margin-bottom: 0; }
@@ -12,51 +12,42 @@
 .dl-group-h h3 { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: -.01em; color: #0f1729; }
 .dl-group-n { margin-left: auto; font-size: 12.5px; font-weight: 700; color: #8a94a6; }
 
-.dl-section .dl-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
-.dl-g-kwanza .dl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 590px; }
+.dl-section .dl-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 24px; align-items: start; }
 
+/* Uma linha por aplicação: ícone, nome, o que é preciso saber e o botão. O resto em «Detalhes». */
 .dl-card {
-  background: #fff; border: 1px solid #e4e9f2; border-radius: 18px; padding: 20px;
-  display: flex; flex-direction: column; text-align: left; min-width: 0;
-  box-shadow: 0 1px 2px rgba(16, 24, 40, .04);
-  cursor: default;
+  display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; column-gap: 14px; align-items: center;
+  padding: 16px; background: #fff; border: 1px solid #e4e9f2; border-radius: 10px; text-align: left; min-width: 0;
 }
-
-.dl-head { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
-.dl-ht { min-width: 0; flex: 1; }
-.dl-icon { width: 54px; height: 54px; border-radius: 15px; display: grid; place-items: center; flex: none; color: #fff; overflow: hidden; }
-.dl-windows .dl-icon, .dl-windows7 .dl-icon, .dl-windows7-32 .dl-icon { background: linear-gradient(145deg, #2ab4ff, #0067c0); }
-.dl-android .dl-icon { background: linear-gradient(145deg, #4ee58f, #1fa463); }
-.dl-ios .dl-icon { background: linear-gradient(145deg, #3a3a42, #0b0b0f); }
+.dl-ht { min-width: 0; }
+.dl-icon { width: 44px; height: 44px; border-radius: 10px; display: grid; place-items: center; flex: none; color: #fff; overflow: hidden; align-self: start; }
+.dl-icon svg { max-width: 24px; max-height: 24px; }
+.dl-windows .dl-icon, .dl-windows7 .dl-icon, .dl-windows7-32 .dl-icon { background: #0a6fc9; }
+.dl-android .dl-icon { background: #23915a; }
+.dl-ios .dl-icon { background: #1b1b20; }
 .dl-android-loja .dl-icon, .dl-android-kwanza .dl-icon, .dl-windows-kwanza .dl-icon { background: none; }
-.dl-card h4 { margin: 0; font-size: 17px; font-weight: 800; color: #0f1729; }
-.dl-tag { margin: 2px 0 0; font-size: 13px; color: #5a6679; line-height: 1.4; }
+.dl-card h4 { margin: 0; font-size: 16px; font-weight: 700; color: #0f1729; }
+.dl-section .dl-tag { margin: 1px 0 0; font-size: 14px; color: #4a5568; line-height: 1.4; }
+.dl-section .dl-meta { margin: 3px 0 0; font-size: 13px; color: #667085; line-height: 1.45; font-variant-numeric: tabular-nums; }
 
-.dl-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 14px; }
-.dl-facts > div { padding: 9px 11px; border-radius: 11px; background: #f5f7fb; min-width: 0; }
-.dl-facts > .full { grid-column: 1 / -1; }
-.dl-facts dt { font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .07em; color: #8a94a6; }
-.dl-facts dd { margin: 2px 0 0; font-size: 13.5px; color: #1a2640; font-weight: 700; overflow-wrap: anywhere; }
-
-.dl-changelog { margin: 0 0 14px; }
-.dl-changelog summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--lp-primary); list-style: none; user-select: none; display: inline-flex; align-items: center; gap: 6px; border-radius: 6px; }
+.dl-changelog { grid-column: 2 / -1; margin-top: 8px; }
+.dl-changelog summary { cursor: pointer; width: fit-content; font-size: 13px; font-weight: 600; list-style: none; user-select: none; display: inline-flex; align-items: center; gap: 5px; }
 .dl-changelog summary::-webkit-details-marker { display: none; }
-.dl-changelog summary::after { content: '▾'; font-size: 11px; transition: transform .2s; }
-.dl-changelog[open] summary::after { transform: rotate(180deg); }
-.dl-changelog summary:focus-visible { outline: 2px solid var(--lp-primary); outline-offset: 2px; }
-.dl-changelog ul { margin: 8px 0 0; padding-left: 18px; }
-.dl-changelog li { font-size: 13px; color: #4a5568; line-height: 1.55; }
-.dl-changelog li.fix { color: #6b7280; }
+.dl-changelog summary::after { content: ''; width: 6px; height: 6px; margin-top: -3px; border: solid currentColor; border-width: 0 1.6px 1.6px 0; rotate: 45deg; }
+.dl-changelog[open] summary::after { rotate: 225deg; margin-top: 3px; }
+.dl-changelog p, .dl-changelog li { font-size: 13px; color: #4a5568; line-height: 1.55; }
+.dl-section .dl-changelog p { margin: 6px 0 0; font-size: 13px; }
+.dl-changelog ul { margin: 6px 0 0; padding-left: 18px; }
 
 /* ── Botão de download: sólido, cor da marca, animação discreta ──
    A cor vem da landing (--lv-brand); fora dela usa --lp-primary. */
 .dl-section, .dl-card { --dl-accent: var(--lv-brand, var(--lp-primary, #2430e8)); }
 .dl-g-kwanza { --dl-accent: #2f3dff; }
 .dl-btn {
-  margin-top: auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  min-height: 46px; padding: 0 18px; border-radius: 10px; border: 1px solid transparent;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 40px; padding: 0 16px; border-radius: 8px; border: 1px solid transparent;
   background-color: var(--dl-accent); color: #fff;
-  font-weight: 700; font-size: 14.5px; letter-spacing: .005em; text-decoration: none; cursor: pointer;
+  font-weight: 600; font-size: 14px; letter-spacing: .005em; text-decoration: none; cursor: pointer;
   box-shadow: 0 1px 2px rgba(16, 24, 40, .08);
   transition: background-color .18s ease, box-shadow .18s ease, translate .18s ease;
 }
@@ -67,11 +58,9 @@
 }
 .dl-btn:active { background-color: color-mix(in srgb, var(--dl-accent) 78%, #000); box-shadow: none; }
 .dl-btn:focus-visible { outline: 2px solid var(--dl-accent); outline-offset: 3px; }
-.dl-btn .dl-arrow { transition: translate .18s ease; }
 @media (prefers-reduced-motion: no-preference) {
   .dl-btn:hover { translate: 0 -1px; }
   .dl-btn:active { translate: 0; }
-  .dl-btn:hover .dl-arrow { translate: 3px 0; }
 }
 .dl-btn.disabled { background-color: #eef1f6; border-color: #d7deea; color: #344054; box-shadow: none; cursor: default; pointer-events: none; }
 /* A cor do texto acompanha o fundo do botão: branco sobre azul, escuro sobre claro.
@@ -84,8 +73,7 @@
 .dl-changelog summary { color: var(--dl-accent); }
 .dl-changelog summary:focus-visible { outline-color: var(--dl-accent); }
 
-.dl-hash { margin: 10px 0 0; font-size: 11px; color: #98a2b3; text-align: center; }
-.dl-hash code { font-family: ui-monospace, "SF Mono", Menlo, monospace; color: #667085; }
+.dl-hash code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; color: #667085; overflow-wrap: anywhere; }
 
 
 /* Botão "Baixar app" na barra de topo — distinto sem gritar. */
@@ -98,8 +86,9 @@
 .lp-nav .dl-nav-btn:hover { background: color-mix(in srgb, var(--lp-primary) 26%, transparent); }
 .lp-nav .dl-nav-btn svg { width: 15px; height: 15px; }
 
-@media (max-width: 1100px) { .dl-section .dl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 560px) {
-  .dl-section .dl-grid, .dl-g-kwanza .dl-grid { grid-template-columns: 1fr; max-width: 420px; margin-inline: auto; }
-  .dl-group-h { max-width: 420px; margin-inline: auto; }
+@media (max-width: 860px) { .dl-section .dl-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 420px) {
+  .dl-card { padding: 14px; column-gap: 12px; }
+  .dl-btn { padding: 0 12px; }
+  .dl-btn svg { display: none; }
 }

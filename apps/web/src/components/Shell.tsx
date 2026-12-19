@@ -22,6 +22,7 @@ import { NotificationCenter } from './NotificationCenter';
 import { useFullscreen } from '../fullscreen';
 import { AgtStatus, SubscriptionRing, TopActions, TopDivider, TopTitle, type QuickItem } from './TopStatus';
 import { takeDeepRef } from '../deeplink';
+import { formatInt } from '../format';
 
 /** Sino de notificações (Super Admin): conversas por responder + comentários
  *  novos do site — com badge e dropdown estilo rede social. */
@@ -83,7 +84,7 @@ function NotifyBell({ onGo }: { onGo(section: string): void }) {
   );
 }
 
-const fmtKz = (v: number) => `${Math.round(v).toLocaleString('pt-PT')} Kz`;
+const fmtKz = (v: number) => `${formatInt(v)} Kz`;
 
 /** Dados dos pedidos de ADIANTAMENTO SALARIAL pendentes (gestor/gerente): faz
  *  polling enquanto `enabled`, e expõe a lista + a ação de aprovar/rejeitar. O
@@ -352,6 +353,8 @@ function canChatCustomers(role?: string): boolean {
 export interface NavItem {
   key: string;
   label: string;
+  /** Título da página, quando o nome curto do menu não chega («Abrir», «Todos»…). */
+  title?: string;
   icon: React.ComponentType<{ size?: number }>;
   /** Sub-opções (menu agrupado). Se presente, o item abre/fecha um grupo. */
   children?: NavItem[];
@@ -777,7 +780,7 @@ export function Shell({
           </button>
           {/* Padrão do backoffice de referência: título da página à esquerda;
               subscrição, AGT, "+" e "?" e a conta à direita, separados por divisórias. */}
-          <TopTitle title={current?.label ?? (section === 'profile' ? 'Perfil' : brandName)} />
+          <TopTitle title={current?.title ?? current?.label ?? ({ profile: 'Perfil', units: 'Unidades', 'nc-reasons': 'Motivos das notas de crédito' } as Record<string, string>)[section] ?? brandName} />
           <span className="spacer" />
           <SubscriptionRing enabled={isTenant} onGo={has('subscription') ? () => setSection('subscription') : undefined} />
           <AgtStatus

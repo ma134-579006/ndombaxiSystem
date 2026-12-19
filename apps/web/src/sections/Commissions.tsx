@@ -93,7 +93,7 @@ export function Commissions() {
           : (rep?.rows.length ?? 0) === 0 ? <p className="muted">Sem vendas com vendedor no período.</p> : (
             <table className="ptable stack">
               <thead>
-                <tr><th>Vendedor</th><th>Vendas</th><th>Nº</th><th>% comissão</th><th>Comissão</th></tr>
+                <tr><th>Vendedor</th><th style={{ textAlign: 'right' }}>Vendas</th><th style={{ textAlign: 'right' }}>Nº</th><th style={{ textAlign: 'right' }}>% comissão</th><th style={{ textAlign: 'right' }}>Comissão</th></tr>
               </thead>
               <tbody>
                 {rep!.rows.map((r) => (

@@ -4,10 +4,10 @@ import { api, ApiError } from '../api/client';
 import type { ProfitAbcRow, ProfitPoint, ProfitProduct, ProfitSummary } from '../api/types';
 import { IconChart } from '../components/Icons';
 import { pollEvery, stopPoll } from '../poll';
-import { localIso } from '../format';
+import { localIso, formatKz } from '../format';
 
 function kz(n: number): string {
-  return (n ?? 0).toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' Kz';
+  return formatKz(n ?? 0);
 }
 function kzShort(n: number): string {
   if (Math.abs(n) >= 1_000_000) return (n / 1_000_000).toLocaleString('pt-PT', { maximumFractionDigits: 1 }) + 'M';
@@ -144,7 +144,7 @@ export function Profit() {
         {products.length === 0 ? <p className="muted">Sem dados.</p> : (
           <table className="ptable stack">
             <thead>
-              <tr><th>Produto</th><th>Qt</th><th>Vendas</th><th>Custo</th><th>Lucro</th><th>Margem</th></tr>
+              <tr><th>Produto</th><th style={{ textAlign: 'right' }}>Qt</th><th style={{ textAlign: 'right' }}>Vendas</th><th style={{ textAlign: 'right' }}>Custo</th><th style={{ textAlign: 'right' }}>Lucro</th><th style={{ textAlign: 'right' }}>Margem</th></tr>
             </thead>
             <tbody>
               {products.map((p) => (
@@ -168,7 +168,7 @@ export function Profit() {
         {abc.length === 0 ? <p className="muted">Sem dados.</p> : (
           <table className="ptable stack">
             <thead>
-              <tr><th>Produto</th><th>Vendas</th><th>%</th><th>% acum.</th><th>Classe</th></tr>
+              <tr><th>Produto</th><th style={{ textAlign: 'right' }}>Vendas</th><th style={{ textAlign: 'right' }}>%</th><th style={{ textAlign: 'right' }}>% acum.</th><th style={{ textAlign: 'right' }}>Classe</th></tr>
             </thead>
             <tbody>
               {abc.slice(0, 100).map((r) => (

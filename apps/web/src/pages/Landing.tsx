@@ -256,7 +256,9 @@ export function Landing({ onGoLogin, onGoRegister }: Props) {
   const WHY = [[t.why1T, t.why1], [t.why2T, t.why2], [t.why3T, t.why3], [t.why4T, t.why4]];
   const curLang = LANGS.find((l) => l.code === lang)!;
 
-  const Cta = ({ className = '', label = t.tryFree }: { className?: string; label?: string }) => (
+  // Função e não componente: definido aqui dentro, um componente era recriado a cada passagem do
+  // carrossel e perdia a classe de entrada, ficando invisível na faixa azul.
+  const cta = (className = '', label = t.tryFree) => (
     <button type="button" className={`lv-btn ${className}`} onClick={() => openRegister('BUSINESS')}>{label}</button>
   );
 
@@ -327,7 +329,7 @@ export function Landing({ onGoLogin, onGoRegister }: Props) {
             <h1><span className="lv-up d1">{t.heroA}</span><b className="lv-up d2">{t.heroB}</b></h1>
             <p className="lv-up d3">{t.heroSub}</p>
             <div className="lv-up d4">
-              <Cta className="white big" />
+              {cta('white big')}
               <small className="lv-trial">{fill(t.trialNote, { n: trialDays })}</small>
             </div>
           </div>
@@ -380,7 +382,7 @@ export function Landing({ onGoLogin, onGoRegister }: Props) {
           <div className="lv-stats-txt">
             <h2 className="lv-h2">{t.statsTitle}</h2>
             <p>{t.statsText}</p>
-            <Cta />
+            {cta()}
           </div>
           <div className="lv-stats-nums">
             <div><b><CountUp to={15} prefix="+" run={statsIn} /></b><span>{t.st1}</span></div>
@@ -402,7 +404,7 @@ export function Landing({ onGoLogin, onGoRegister }: Props) {
               <p className="lv-eyebrow">{t.whyEyebrow}</p>
               <h3>{WHY[why][0]}</h3>
               <p>{WHY[why][1]}</p>
-              <Cta />
+              {cta()}
             </div>
           </div>
           <div className="lv-dots" role="tablist" aria-label={t.whyEyebrow}>
@@ -543,7 +545,7 @@ export function Landing({ onGoLogin, onGoRegister }: Props) {
           <div className="lv-wrap center">
             <h2>{t.ctaTitle}</h2>
             <p>{fill(t.ctaSub, { n: trialDays })}</p>
-            <Cta className="white big" />
+            {cta('white big')}
           </div>
         </div>
       </section>

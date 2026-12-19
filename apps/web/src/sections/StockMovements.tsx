@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { FilterToggle } from '../components/FilterToggle';
 import { printSectionReport } from "../pdf/printDoc";
 import { api, ApiError } from '../api/client';
 import type { StockMovementRow, WarehouseRow } from '../api/types';
@@ -73,6 +74,7 @@ export function StockMovements() {
       <form className="vd-card vd-filters no-print" onSubmit={(e) => { e.preventDefault(); void search(); }}>
         <div className="vd-frow">
           <label className="vd-f grow"><span>Pesquisar</span><input className="vd-in" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nome, Referência ou Observações" /></label>
+          <FilterToggle />
           <label className="vd-f"><span>Lojas</span>
             <select className="vd-in" value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)}>
               <option value="">Todas</option>

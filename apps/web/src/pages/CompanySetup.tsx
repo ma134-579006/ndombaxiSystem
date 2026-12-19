@@ -7,6 +7,7 @@ import { IconCard, IconImage, IconLogout, IconCheck } from '../components/Icons'
 import { lookVars, useAuthPublic, useFitHeight } from './vendusAuth';
 import { ScreenKeyboard } from '../components/ScreenKeyboard';
 import { LOGO_WIDE } from '../brand';
+import { formatInt } from '../format';
 
 /** Cargos e objectivos do assistente (iguais aos do Vendus). */
 const ROLES: { id: string; label: string }[] = [
@@ -321,7 +322,7 @@ export function PayStep({ onNext, allowPlanChoice = false, auth = false }: { onN
             <label className="auth-label" style={{ marginTop: 0 }}>Escolha o plano para renovar</label>
             <select className="auth-input" value={chosenPlanId} onChange={(e) => setChosenPlanId(e.target.value)}>
               {plans.map((p) => (
-                <option key={p.id} value={p.id}>{p.name} — {p.priceKz > 0 ? `${p.priceKz.toLocaleString('pt-PT')} Kz` : 'sob consulta'}</option>
+                <option key={p.id} value={p.id}>{p.name} — {p.priceKz > 0 ? `${formatInt(p.priceKz)} Kz` : 'sob consulta'}</option>
               ))}
             </select>
           </div>
@@ -340,8 +341,8 @@ export function PayStep({ onNext, allowPlanChoice = false, auth = false }: { onN
           <>
             <p className="auth-hint neutral" style={{ margin: '0 0 12px', fontSize: 13 }}>
               {allowPlanChoice
-                ? (chosenPlan ? <>Plano <strong style={{ color: '#fff' }}>{chosenPlan.name}</strong>{dueKz > 0 ? ` — ${dueKz.toLocaleString('pt-PT')} Kz` : ''}. </> : null)
-                : (plan ? <>Plano <strong style={{ color: '#fff' }}>{plan.planName}</strong>{plan.priceKz > 0 ? ` — ${plan.priceKz.toLocaleString('pt-PT')} Kz` : ''}. </> : null)}
+                ? (chosenPlan ? <>Plano <strong style={{ color: '#fff' }}>{chosenPlan.name}</strong>{dueKz > 0 ? ` — ${formatInt(dueKz)} Kz` : ''}. </> : null)
+                : (plan ? <>Plano <strong style={{ color: '#fff' }}>{plan.planName}</strong>{plan.priceKz > 0 ? ` — ${formatInt(plan.priceKz)} Kz` : ''}. </> : null)}
               Faça a transferência para uma das contas e anexe o comprovativo.
             </p>
 
@@ -386,7 +387,7 @@ export function PayStep({ onNext, allowPlanChoice = false, auth = false }: { onN
           <select value={chosenPlanId} onChange={(e) => setChosenPlanId(e.target.value)}>
             {plans.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.name} — {p.priceKz > 0 ? `${p.priceKz.toLocaleString('pt-PT')} Kz` : 'sob consulta'}
+                {p.name} — {p.priceKz > 0 ? `${formatInt(p.priceKz)} Kz` : 'sob consulta'}
               </option>
             ))}
           </select>
@@ -405,8 +406,8 @@ export function PayStep({ onNext, allowPlanChoice = false, auth = false }: { onN
       ) : (<>
       <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>
         {allowPlanChoice
-          ? (chosenPlan ? <>Plano <strong>{chosenPlan.name}</strong>{dueKz > 0 ? <> — {dueKz.toLocaleString('pt-PT')} Kz</> : null}. </> : null)
-          : (plan ? <>Plano <strong>{plan.planName}</strong>{plan.priceKz > 0 ? <> — {plan.priceKz.toLocaleString('pt-PT')} Kz</> : null}. </> : null)}
+          ? (chosenPlan ? <>Plano <strong>{chosenPlan.name}</strong>{dueKz > 0 ? <> — {formatInt(dueKz)} Kz</> : null}. </> : null)
+          : (plan ? <>Plano <strong>{plan.planName}</strong>{plan.priceKz > 0 ? <> — {formatInt(plan.priceKz)} Kz</> : null}. </> : null)}
         Faça a transferência para uma das contas e anexe o comprovativo.
       </p>
       {banks.length > 0 ? (

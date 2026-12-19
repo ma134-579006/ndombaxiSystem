@@ -6,8 +6,9 @@ import { STORE_URL } from '../config';
 import { useAuth } from '../auth/AuthContext';
 import { AffiliatesCard, BannersCard, MembersCard } from './StoreMarketing';
 import { Complaints, FreezeDialog, ReturnPolicy, Reviews, StoreLocation, type KFreeze } from './KwanzaTrust';
+import { formatKz } from '../format';
 
-const kz = (n: number | string) => `${Number(n).toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Kz`;
+const kz = (n: number | string) => formatKz(n);
 const dt = (s: string | null) => (s ? new Date(s).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
 
 interface KProduct { id: string; stock: number; canPublish: boolean; sellNoStock?: boolean; code: string; name: string; imageUrl: string | null; published: boolean; percent: number | null; mode: 'OPEN' | 'RESTRICTED'; allowMarkup: boolean; maxMarkupPct: number | null; materials: string[] }

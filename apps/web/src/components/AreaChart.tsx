@@ -1,4 +1,4 @@
-import React, { useId, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 
 export interface AreaPoint { label: string; value: number; sub?: number; sub2?: number }
 
@@ -26,7 +26,17 @@ export function AreaChart({ points, height = 220, color = 'var(--primary)', subC
   const uid = useId().replace(/:/g, '');
   const [hover, setHover] = useState<number | null>(null);
 
-  const W = 760;          // largura do viewBox (escala por CSS)
+  // Largura REAL em píxeis: com uma largura fixa esticada por CSS os números do eixo
+  // ficavam deformados (largos no computador, espremidos no telemóvel).
+  const box = useRef<HTMLDivElement>(null);
+  const [W, setW] = useState(760);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => { const w = Math.round(el.clientWidth); if (w > 0) setW(w); });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [points.length === 0]); // eslint-disable-line react-hooks/exhaustive-deps
   const H = height;
   const padL = 8, padR = 8, padT = 16, padB = 26;
   const innerW = W - padL - padR;
@@ -41,35 +51,35 @@ export function AreaChart({ points, height = 220, color = 'var(--primary)', subC
   const x = (i: number) => padL + (n <= 1 ? innerW / 2 : (i / (n - 1)) * innerW);
   const y = (v: number) => padT + innerH - (v / max) * innerH;
 
-  const linePath = useMemo(() => points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${x(i).toFixed(1)} ${y(p.value).toFixed(1)}`).join(' '), [points, max]);
+  const linePath = useMemo(() => points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${x(i).toFixed(1)} ${y(p.value).toFixed(1)}`).join(' '), [points, max, W]);
   const areaPath = useMemo(() => {
     if (n === 0) return '';
     return `${linePath} L ${x(n - 1).toFixed(1)} ${(padT + innerH).toFixed(1)} L ${x(0).toFixed(1)} ${(padT + innerH).toFixed(1)} Z`;
-  }, [linePath, n, max]);
+  }, [linePath, n, max, W]);
   const subPath = useMemo(
     () => (subColor ? points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${x(i).toFixed(1)} ${y(p.sub ?? 0).toFixed(1)}`).join(' ') : ''),
-    [points, subColor, max],
+    [points, subColor, max, W],
   );
   const sub2Path = useMemo(
     () => (sub2Color ? points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${x(i).toFixed(1)} ${y(p.sub2 ?? 0).toFixed(1)}`).join(' ') : ''),
-    [points, sub2Color, max],
+    [points, sub2Color, max, W],
   );
 
   // Linhas de grelha (4 níveis).
   const grid = [0, 0.25, 0.5, 0.75, 1].map((f) => padT + innerH - f * innerH);
   // Rótulos X: mostra no máximo ~8 para não sobrecarregar.
-  const step = Math.max(1, Math.ceil(n / 8));
+  const step = Math.max(1, Math.ceil(n / Math.max(3, Math.min(8, Math.floor(W / 70)))));
 
   if (n === 0) return <p className="muted">Sem dados no período.</p>;
 
   return (
-    <div style={{ width: '100%' }}>
-      <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} preserveAspectRatio="none" className="chart-svg"
+    <div ref={box} style={{ width: '100%' }}>
+      <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} className="chart-svg"
         onMouseLeave={() => setHover(null)}
         style={{ display: 'block', overflow: 'visible' }}>
         <defs>
           <linearGradient id={`g-${uid}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={color} stopOpacity="0.35" />
+            <stop offset="0%" stopColor={color} stopOpacity="0.16" />
             <stop offset="100%" stopColor={color} stopOpacity="0.02" />
           </linearGradient>
         </defs>

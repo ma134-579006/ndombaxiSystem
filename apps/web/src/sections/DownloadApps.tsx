@@ -54,9 +54,6 @@ const DlIcon = () => (
 const KwanzaAppIcon = () => (
   <img src={`${import.meta.env.BASE_URL}app-icon-kwanza.png`} alt="" width={64} height={64} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
 );
-const Arrow = () => (
-  <svg className="dl-arrow" width="16" height="16" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M5 13h11.86l-3.63 4.36a1 1 0 0 0 1.54 1.28l5-6a1.19 1.19 0 0 0 .09-.15c0-.05.05-.08.07-.13A1 1 0 0 0 20 12a1 1 0 0 0-.07-.36c0-.05-.05-.08-.07-.13a1.19 1.19 0 0 0-.09-.15l-5-6A1 1 0 0 0 14 5a1 1 0 0 0-.64.23 1 1 0 0 0-.13 1.41L16.86 11H5a1 1 0 0 0 0 2z" /></svg>
-);
 
 interface Group { id: string; title: string; brand: React.ReactNode; apps: PlatformMeta[] }
 
@@ -131,36 +128,32 @@ export function DownloadApps() {
                 const size = rel ? fmtSize(rel.fileSize) : null;
                 return (
                   <article className={`dl-card dl-${p.id}`} key={p.id}>
-                    <div className="dl-head">
-                      <div className="dl-icon" aria-hidden="true">{p.icon}</div>
-                      <div className="dl-ht">
-                        <h4>{p.label}</h4>
-                        <p className="dl-tag">{p.tagline}</p>
-                      </div>
+                    <div className="dl-icon" aria-hidden="true">{p.icon}</div>
+                    <div className="dl-ht">
+                      <h4>{p.label}</h4>
+                      <p className="dl-tag">{p.tagline}</p>
+                      <p className="dl-meta">{[rel ? `v${rel.version}` : null, size, rel?.requirements || p.defaultReq].filter(Boolean).join(' · ')}</p>
                     </div>
-                    <dl className="dl-facts">
-                      <div><dt>Versão</dt><dd>{rel ? rel.version : '—'}</dd></div>
-                      <div><dt>Tamanho</dt><dd>{size || '—'}</dd></div>
-                      <div className="full"><dt>Requisitos</dt><dd>{rel?.requirements || p.defaultReq}</dd></div>
-                      {rel ? <div className="full"><dt>Atualizado</dt><dd>{fmtDate(rel.releasedAt)}</dd></div> : null}
-                    </dl>
-                    {rel && (rel.notes.length > 0 || rel.fixes.length > 0) ? (
-                      <details className="dl-changelog">
-                        <summary>Novidades</summary>
-                        <ul>
-                          {rel.notes.map((n, i) => <li key={`n${i}`}>{n}</li>)}
-                          {rel.fixes.map((f, i) => <li key={`f${i}`} className="fix">Correção: {f}</li>)}
-                        </ul>
-                      </details>
-                    ) : null}
                     {rel && href ? (
                       <a className="dl-btn" href={href} target="_blank" rel="noreferrer" aria-label={`Baixar ${g.title} para ${p.label}`}>
-                        <DlIcon /><span>Baixar</span><Arrow />
+                        <DlIcon /><span>Baixar</span>
                       </a>
                     ) : (
                       <span className="dl-btn disabled" aria-disabled="true">{loaded ? 'Em breve' : 'A carregar…'}</span>
                     )}
-                    {rel?.sha256 ? <p className="dl-hash" title="SHA-256">SHA-256 <code>{rel.sha256.slice(0, 16)}…</code></p> : null}
+                    {rel ? (
+                      <details className="dl-changelog">
+                        <summary>Detalhes</summary>
+                        <p>Publicada em {fmtDate(rel.releasedAt)}</p>
+                        {rel.notes.length > 0 || rel.fixes.length > 0 ? (
+                          <ul>
+                            {rel.notes.map((n, k) => <li key={`n${k}`}>{n}</li>)}
+                            {rel.fixes.map((f, k) => <li key={`f${k}`} className="fix">Correção: {f}</li>)}
+                          </ul>
+                        ) : null}
+                        {rel.sha256 ? <p className="dl-hash">SHA-256 <code>{rel.sha256}</code></p> : null}
+                      </details>
+                    ) : null}
                   </article>
                 );
               })}

@@ -3,9 +3,10 @@ import { api, ApiError } from '../api/client';
 import type { KwanzaRules, PayoutRow, PayoutsView } from '../api/types';
 import { confirmDialog, toast } from '../components/feedback';
 import { Modal } from '../components/ui';
+import { formatKz } from '../format';
 
 /** Super Admin → Saques LPS Kwanza: reclamações dos associados, aviso + 24 h, banir e reembolsar. */
-const kz = (n: number) => `${n.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Kz`;
+const kz = (n: number) => formatKz(n);
 const dt = (s: string | null) => (s ? new Date(s).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
 const left = (iso: string | null, now: number) => { if (!iso) return null; const s = Math.floor((new Date(iso).getTime() - now) / 1000); if (s <= 0) return null; const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return `${h} h ${String(m).padStart(2, '0')} min`; };
 type F = 'open' | 'overdue' | 'closed' | 'all';

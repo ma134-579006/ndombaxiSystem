@@ -4,9 +4,10 @@ import { LOGO_WIDE } from '../brand';
 import type { LandingConfig, PublicPlan } from '../api/types';
 import { Modal } from '../components/ui';
 import { IconCalendar, IconCheck, IconEdit, IconLedger, IconTag } from '../components/Icons';
+import { formatKzShort } from '../format';
 
 function kz(n: number): string {
-  return n.toLocaleString('pt-PT') + ' Kz';
+  return formatKzShort(n);
 }
 
 /** Rótulo de duração legível a partir de meses + dias. */

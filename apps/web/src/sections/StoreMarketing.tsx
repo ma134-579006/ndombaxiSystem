@@ -4,8 +4,9 @@ import type { AffiliateAssociateRow, AffiliateProductRow, AffiliateWithdrawalRow
 import { confirmDialog, readFileProgress } from '../components/feedback';
 import { Modal, Switch } from '../components/ui';
 import { IconPlus, IconTrash } from '../components/Icons';
+import { formatKz } from '../format';
 
-const kz = (n: number | string) => `${Number(n).toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Kz`;
+const kz = (n: number | string) => formatKz(n);
 const dt = (s: string | null) => (s ? new Date(s).toLocaleDateString('pt-PT') : '—');
 
 /** Cupões da loja online: código, desconto, mínimo, limites e validade. */

@@ -3,11 +3,12 @@ import { api, ApiError } from '../api/client';
 import type { KwanzaAssociateAdmin, KwanzaAssociateEdit } from '../api/types';
 import { confirmDialog, toast } from '../components/feedback';
 import './kwanzaIdentity.css';
+import { formatKz } from '../format';
 
 /** Super Admin → Associados LPS Kwanza: ver tudo, editar, bloquear, reativar, eliminar e associar pessoas. */
 const TABS = [['ALL', 'Todos'], ['ACTIVE', 'Ativos'], ['BLOCKED', 'Bloqueados'], ['DELETED', 'Eliminados']] as const;
 const ST: Record<string, [string, string]> = { ACTIVE: ['Ativo', 'match'], BLOCKED: ['Bloqueado', 'pending'], DELETED: ['Eliminado', 'mismatch'] };
-const kz = (n: number) => `${n.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Kz`;
+const kz = (n: number) => formatKz(n);
 const err = (e: unknown, m = 'Operação falhou.') => toast.error(e instanceof ApiError ? e.message : m);
 
 function Editor({ id, onClose, onChanged }: { id: string; onClose(): void; onChanged(): void }) {

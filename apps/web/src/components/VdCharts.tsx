@@ -1,11 +1,15 @@
-import React, { useId, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { formatInt } from '../format';
 
 /* Gráficos SVG no padrão visual do backoffice de referência (desenho próprio,
    sem bibliotecas): eixo Y com valores em Kz e grelha horizontal, curva
    suave com área em gradiente, barras com gradiente vertical, mini-linha e
    mini-barras para as linhas por loja, e donut com legenda. Cores do tema. */
 
-const fmtAxis = (n: number) => `${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Kz`;
+/** Eixo em português e curto: 12.500 Kz, 1,5 M Kz (cêntimos só quando o valor é pequeno). */
+const fmtAxis = (n: number) => (n >= 1_000_000
+  ? `${(n / 1_000_000).toLocaleString('pt-PT', { maximumFractionDigits: 2 })} M Kz`
+  : `${n > 0 && n < 10 ? n.toLocaleString('pt-PT', { maximumFractionDigits: 2 }) : formatInt(n)} Kz`);
 
 /** Máximo "redondo" do eixo e os seus 6 degraus (0 … max). */
 function niceScale(max: number, steps = 5): number[] {
@@ -31,11 +35,27 @@ function smoothPath(pts: [number, number][]): string {
 
 export interface VdPoint { label: string; value: number }
 
+/** Largura real do gráfico em píxeis: com um desenho fixo de 900 encolhido, no telemóvel
+ *  os números do eixo ficavam com 4 px. */
+function useWidth(initial: number) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [w, setW] = useState(initial);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => { const n = Math.round(el.clientWidth); if (n > 0) setW(n); });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, w] as const;
+}
+
 /** Área suave com eixo Y em Kz (gráfico principal do dashboard). */
 export function VdArea({ points, height = 190, format }: { points: VdPoint[]; height?: number; format: (n: number) => string }) {
   const uid = useId().replace(/:/g, '');
   const [hover, setHover] = useState<number | null>(null);
-  const W = 900, padL = 96, padR = 10, padT = 10, padB = 24, H = height;
+  const [box, W] = useWidth(900);
+  const padL = W < 520 ? 76 : 96, padR = 10, padT = 10, padB = 24, H = height;
   const iw = W - padL - padR, ih = H - padT - padB;
   const ticks = useMemo(() => niceScale(Math.max(0, ...points.map((p) => p.value))), [points]);
   const top = ticks[ticks.length - 1] || 1;
@@ -45,14 +65,14 @@ export function VdArea({ points, height = 190, format }: { points: VdPoint[]; he
   const pts = points.map((p, i) => [x(i), y(p.value)] as [number, number]);
   const line = smoothPath(pts);
   const area = n ? `${line} L${x(n - 1)},${padT + ih} L${x(0)},${padT + ih} Z` : '';
-  const every = Math.max(1, Math.ceil(n / 15));
+  const every = Math.max(1, Math.ceil(n / Math.max(4, Math.min(15, Math.floor(iw / 56)))));
   return (
-    <div className="vd-chart" onMouseLeave={() => setHover(null)}>
-      <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Faturação por dia">
+    <div ref={box} className="vd-chart" onMouseLeave={() => setHover(null)}>
+      <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} role="img" aria-label="Faturação por dia">
         <defs>
           <linearGradient id={`a${uid}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="var(--primary)" stopOpacity=".85" />
-            <stop offset="100%" stopColor="var(--primary)" stopOpacity=".06" />
+            <stop offset="0%" stopColor="var(--primary)" stopOpacity=".28" />
+            <stop offset="100%" stopColor="var(--primary)" stopOpacity=".02" />
           </linearGradient>
         </defs>
         {ticks.map((t) => (
@@ -72,6 +92,8 @@ export function VdArea({ points, height = 190, format }: { points: VdPoint[]; he
         {points.map((p, i) => (
           <rect key={`h${i}`} x={x(i) - iw / Math.max(1, n) / 2} y={padT} width={iw / Math.max(1, n)} height={ih} fill="transparent" onMouseEnter={() => setHover(i)} />
         ))}
+        {/* Um só dia não dá linha: marca-se o ponto, senão o gráfico parecia vazio. */}
+        {n === 1 ? <circle cx={x(0)} cy={y(points[0].value)} r="4.5" fill="var(--primary)" /> : null}
         {hover != null && points[hover] ? (
           <g pointerEvents="none">
             <line x1={x(hover)} x2={x(hover)} y1={padT} y2={padT + ih} className="vd-hoverline" />
@@ -101,8 +123,8 @@ export function VdBars({ points, height = 170, format }: { points: VdPoint[]; he
       <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Faturação mensal">
         <defs>
           <linearGradient id={`b${uid}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="var(--primary)" stopOpacity=".75" />
-            <stop offset="100%" stopColor="var(--primary)" stopOpacity=".18" />
+            <stop offset="0%" stopColor="var(--primary)" stopOpacity=".9" />
+            <stop offset="100%" stopColor="var(--primary)" stopOpacity=".9" />
           </linearGradient>
         </defs>
         {ticks.map((t) => (

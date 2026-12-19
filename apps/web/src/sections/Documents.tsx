@@ -6,6 +6,7 @@ import { invoicePdf, originalFiscalDoc } from '../components/InvoiceShare';
 import { PdfDialog } from '../components/PdfDialog';
 import { Modal } from '../components/ui';
 import { IconPlus, IconSearch } from '../components/Icons';
+import { FilterToggle } from '../components/FilterToggle';
 
 /**
  * Documentos (faturação) no modelo do backoffice de referência:
@@ -113,6 +114,7 @@ export function Documents({ onGo }: { onGo?: (section: string) => void } = {}) {
               <button type="submit" className="vd-btn doc-q-btn">Pesquisar</button>
             </form>
             <div className="vd-sum">
+              <FilterToggle active={[applied.storeId, applied.register, applied.docType, applied.status, applied.min, applied.max].filter(Boolean).length} />
               <span>Documentos <b>{list.length}</b></span>
               <span>Total <b>{formatKz(total)}</b></span>
               <span>Anulados <b className={list.some((d) => d.status === 'A') ? 'bad' : ''}>{list.filter((d) => d.status === 'A').length}</b></span>

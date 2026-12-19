@@ -3,8 +3,9 @@ import { readFileProgress } from '../components/feedback';
 import { api, ApiError } from '../api/client';
 import type { BankAccount, DeviceRow, ManagerStore, PublicPlan, SubMessage, Subscription as Sub, SubStatus } from '../api/types';
 import { IconCard, IconCheck, IconReceipt } from '../components/Icons';
+import { formatKzShort } from '../format';
 
-function kz(n: number): string { return n.toLocaleString('pt-PT') + ' Kz'; }
+function kz(n: number): string { return formatKzShort(n); }
 
 const STATUS_LABEL: Record<SubStatus, string> = {
   PENDING_PAYMENT: 'Aguarda pagamento', IN_REVIEW: 'Comprovativo em análise',
