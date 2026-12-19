@@ -2,14 +2,14 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import { aoPhone } from '../phone';
 
-type Info = { phone: string | null; email: string | null; codeChannels: { email: boolean; whatsapp: boolean }; required: boolean };
+type Info = { phone: string | null; email: string | null; codeChannels: { email: boolean; whatsapp: boolean }; waLink: boolean; required: boolean };
 type Chan = 'whatsapp' | 'email';
 /**
  * Só quando NENHUM canal conseguiu enviar o código: deixa passar nesta sessão (volta na próxima).
  * É só a interface: no servidor o número continua «não confirmado» (phone_verified_at NULL).
  */
 const SKIP_KEY = 'lps.phoneCodeSkip';
-/** «Mais tarde»: só enquanto a Meta não aprovar o modelo do WhatsApp (depois é obrigatório). */
+/** «Mais tarde»: sempre disponível (pedido do utilizador); o diálogo volta na sessão seguinte. */
 const LATER_KEY = 'lps.phoneLater';
 
 /**
@@ -21,7 +21,8 @@ const LATER_KEY = 'lps.phoneLater';
  */
 export function PhoneRequired({ enabled = true, onLogout }: { enabled?: boolean; onLogout(): void }) {
   const [info, setInfo] = useState<Info | null>(null);
-  const [step, setStep] = useState<'phone' | 'code' | 'ok'>('phone');
+  const [step, setStep] = useState<'phone' | 'code' | 'wa' | 'ok'>('phone');
+  const [wa, setWa] = useState<{ link: string; text: string } | null>(null);
   const [phone, setPhone] = useState('');
   const [secret, setSecret] = useState('');
   const [chan, setChan] = useState<Chan>('whatsapp');
@@ -37,18 +38,19 @@ export function PhoneRequired({ enabled = true, onLogout }: { enabled?: boolean;
   const check = useCallback(() => {
     if (!enabled) { setInfo(null); return; }
     api.preferences.notify().then((r) => {
-      const anyChan = r.codeChannels?.whatsapp || r.codeChannels?.email;
+      const anyChan = r.codeChannels?.whatsapp || r.codeChannels?.waLink || r.codeChannels?.email;
       const need = r.supported && (!aoPhone(r.phone ?? '') || (!r.phoneVerified && !!anyChan));
-      const required = r.phoneRequired !== false;
+      const required = false;
       try { if (sessionStorage.getItem(SKIP_KEY) === '1' || (!required && sessionStorage.getItem(LATER_KEY) === '1')) { setInfo(null); return; } } catch { /* */ }
       if (!need) { shown.current = false; setInfo(null); return; }
       if (!shown.current) {
         shown.current = true;
         setPhone(aoPhone(r.phone ?? '') ?? '');
-        setChan(r.codeChannels?.whatsapp ? 'whatsapp' : 'email');
+        setChan(r.codeChannels?.whatsapp || r.codeChannels?.waLink ? 'whatsapp' : 'email');
         setStep('phone');
       }
-      setInfo({ phone: r.phone, email: r.email, codeChannels: r.codeChannels ?? { email: false, whatsapp: false }, required });
+      const cc = r.codeChannels ?? { email: false, whatsapp: false };
+      setInfo({ phone: r.phone, email: r.email, codeChannels: { email: !!cc.email, whatsapp: !!cc.whatsapp || !!cc.waLink }, waLink: !!cc.waLink, required });
     }).catch(() => undefined);
   }, [enabled]);
   useEffect(() => {
@@ -95,6 +97,13 @@ export function PhoneRequired({ enabled = true, onLogout }: { enabled?: boolean;
         done();
         return;
       }
+      if (via === 'whatsapp' && info?.waLink) {
+        // A pessoa ENVIA o código pelo WhatsApp ao número da plataforma (não depende da Meta aprovar modelos).
+        const w = await api.preferences.startPhoneWa({ phone: typed, password: secret || undefined });
+        setWa(w); setTo(w.to); setChan('whatsapp'); setStep('wa');
+        window.open(w.link, '_blank', 'noopener');
+        return;
+      }
       const r = await api.preferences.sendPhoneCode({ phone: typed, channel: via, password: secret || undefined });
       setChan(r.sent); setTo(r.to); setCode(''); setWait(60); setStep('code');
     } catch (e) {
@@ -112,6 +121,18 @@ export function PhoneRequired({ enabled = true, onLogout }: { enabled?: boolean;
     catch (e) { msg(e, 'Não foi possível confirmar.'); }
     finally { setBusy(false); }
   };
+  // À espera da mensagem no WhatsApp: verifica de 3 em 3 s se o servidor já confirmou o número.
+  useEffect(() => {
+    if (step !== 'wa' || !typed) return;
+    let stop = false;
+    const t = window.setInterval(() => {
+      api.preferences.notify().then((r) => {
+        if (!stop && r.phoneVerified && aoPhone(r.phone ?? '') === typed) done();
+      }).catch(() => undefined);
+    }, 3000);
+    return () => { stop = true; window.clearInterval(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, typed]);
   const done = () => {
     setStep('ok');
     window.setTimeout(() => { shown.current = false; setInfo(null); setSecret(''); window.dispatchEvent(new Event('lps:phone-saved')); }, 1200);
@@ -138,7 +159,7 @@ export function PhoneRequired({ enabled = true, onLogout }: { enabled?: boolean;
       <div className="phone-req-ic" aria-hidden="true">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5" /><path d="M11 18h2" /></svg>
       </div>
-      <h2 id="phone-req-t">{step === 'code' ? 'Código de confirmação' : info && !info.required ? 'Adicione o seu telemóvel' : 'Telemóvel obrigatório'}</h2>
+      <h2 id="phone-req-t">{step === 'code' ? 'Código de confirmação' : step === 'wa' ? 'Confirmar pelo WhatsApp' : 'Adicione o seu telemóvel'}</h2>
       {step === 'ok' ? <div className="phone-req-ok" role="status">Telemóvel confirmado.</div> : null}
       {step !== 'ok' && err ? <div className="phone-req-err" role="alert">{err}</div> : null}
       {step === 'phone' && info ? (
@@ -155,7 +176,7 @@ export function PhoneRequired({ enabled = true, onLogout }: { enabled?: boolean;
           ) : null}
           {noCode ? null : (
             <fieldset className="phone-req-chan">
-              <legend>Receber o código por</legend>
+              <legend>Confirmar por</legend>
               <label className={info.codeChannels.whatsapp ? '' : 'off'}>
                 <input type="radio" name="phone-req-c" value="whatsapp" checked={chan === 'whatsapp'} disabled={!info.codeChannels.whatsapp} onChange={() => setChan('whatsapp')} />
                 <span>WhatsApp</span>
@@ -171,9 +192,25 @@ export function PhoneRequired({ enabled = true, onLogout }: { enabled?: boolean;
             {info && !info.required ? <button type="button" className="phone-req-later" onClick={later}>Mais tarde</button> : null}
             {allFailed && !noCode
               ? <button type="button" className="phone-req-save" disabled={busy} onClick={() => void saveNoCode()}>{busy ? 'A guardar…' : 'Guardar sem código'}</button>
-              : <button type="submit" className="phone-req-save" disabled={busy}>{busy ? 'A enviar…' : noCode ? 'Guardar' : 'Enviar código'}</button>}
+              : <button type="submit" className="phone-req-save" disabled={busy}>{busy ? 'A enviar…' : noCode ? 'Guardar' : chan === 'whatsapp' && info.waLink ? 'Abrir WhatsApp' : 'Enviar código'}</button>}
           </div>
         </form>
+      ) : null}
+      {step === 'wa' && wa ? (
+        <div className="phone-req-wa">
+          <p className="phone-req-to">WhatsApp · <b>{to}</b></p>
+          <div className="phone-req-wa-code" aria-label="Mensagem a enviar">{wa.text}</div>
+          <a className="phone-req-wa-open" href={wa.link} target="_blank" rel="noopener noreferrer">Abrir WhatsApp</a>
+          <p className="phone-req-wa-wait" role="status">A aguardar a mensagem…</p>
+          <div className="phone-req-links">
+            {info?.codeChannels.email ? <button type="button" disabled={busy} onClick={() => { setChan('email'); void send('email'); }}>Por e-mail</button> : null}
+            <button type="button" disabled={busy} onClick={() => { setErr(null); setStep('phone'); }}>Mudar número</button>
+          </div>
+          <div className="phone-req-actions opt">
+            <button type="button" className="phone-req-later" onClick={onLogout}>Terminar sessão</button>
+            <button type="button" className="phone-req-later" onClick={later}>Mais tarde</button>
+          </div>
+        </div>
       ) : null}
       {step === 'code' ? (
         <form onSubmit={(e) => { e.preventDefault(); void verify(); }}>

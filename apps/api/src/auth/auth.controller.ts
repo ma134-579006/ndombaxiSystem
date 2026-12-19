@@ -38,7 +38,7 @@ import {
   TenantLoginDto,
   UpdateThemeDto,
   UpdateMyNotifyDto,
-  SendPhoneCodeDto,
+  SendPhoneCodeDto, StartPhoneWaDto,
   VerifyPhoneCodeDto,
   UpdateMyProfileDto,
   VerifyPasswordDto,
@@ -253,6 +253,15 @@ export class AuthController {
   @ApiOperation({ summary: 'Grava o telemóvel e os canais de aviso do próprio utilizador' })
   setMyNotify(@CurrentUser() user: JwtPayload, @Body() dto: UpdateMyNotifyDto) {
     return this.auth.setMyNotify(user, dto);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Post('me/phone/wa')
+  @ApiOperation({ summary: 'Confirmar o telemóvel enviando uma mensagem pelo WhatsApp para o número da plataforma' })
+  startPhoneWa(@CurrentUser() user: JwtPayload, @Body() dto: StartPhoneWaDto) {
+    return this.auth.startPhoneWa(user, dto);
   }
 
   @UseGuards(JwtAuthGuard)

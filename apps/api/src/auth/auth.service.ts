@@ -221,9 +221,9 @@ export class AuthService {
   }
 
   /** Telemóvel e canais de aviso do próprio utilizador (só utilizadores de empresa). */
-  async getMyNotify(user: JwtPayload): Promise<{ supported: boolean; phone: string | null; phoneVerified: boolean; email: string | null; codeChannels: { email: boolean; whatsapp: boolean }; phoneRequired: boolean; notifyEmail: boolean; notifyWhatsapp: boolean; channels: { email: boolean; whatsapp: boolean } }> {
+  async getMyNotify(user: JwtPayload): Promise<{ supported: boolean; phone: string | null; phoneVerified: boolean; email: string | null; codeChannels: { email: boolean; whatsapp: boolean; waLink: boolean }; phoneRequired: boolean; notifyEmail: boolean; notifyWhatsapp: boolean; channels: { email: boolean; whatsapp: boolean } }> {
     const channels = await this.recoveryChannels();
-    if (user.subjectType === 'PLATFORM' || !user.tenantSchema) return { supported: false, phone: null, phoneVerified: true, email: null, codeChannels: { email: false, whatsapp: false }, phoneRequired: false, notifyEmail: false, notifyWhatsapp: false, channels };
+    if (user.subjectType === 'PLATFORM' || !user.tenantSchema) return { supported: false, phone: null, phoneVerified: true, email: null, codeChannels: { email: false, whatsapp: false, waLink: false }, phoneRequired: false, notifyEmail: false, notifyWhatsapp: false, channels };
     const rows = await this.prisma.runInTenant(user.tenantSchema, (tx) => tx.$queryRaw<{ phone: string | null; email: string | null; verified: boolean }[]>(Prisma.sql`
       SELECT phone, email, (phone_verified_at IS NOT NULL AND phone_verified_num = right(regexp_replace(coalesce(phone, ''), '\\D', '', 'g'), 9)) AS verified FROM users WHERE id = ${user.sub}::uuid`));
     const r = rows[0];
@@ -233,7 +233,10 @@ export class AuthService {
     // telemóvel fica OPCIONAL («Mais tarde»); quando a Meta aprovar passa sozinho a obrigatório.
     const tpl = channels.whatsapp ? await this.fanout?.whatsappTemplateState().catch(() => null) ?? null : false;
     const waOk = tpl === true;
-    const codeChannels = { email: channels.email && !!r?.email, whatsapp: waOk };
+    // Confirmar ENVIANDO uma mensagem ao número da plataforma: não precisa de modelo aprovado nem
+    // da verificação da empresa na Meta (a mensagem recebida prova que o WhatsApp é da pessoa).
+    const waLink = channels.whatsapp && !!(process.env.WHATSAPP_APP_SECRET ?? '').trim() && !!(await this.fanout?.waBusinessNumber().catch(() => null));
+    const codeChannels = { email: channels.email && !!r?.email, whatsapp: waOk, waLink };
     // «Não se sabe» (a Meta não respondeu) não abre o «Mais tarde»: só um «não aprovado» confirmado.
     const phoneRequired = tpl !== false;
     return { supported: true, phone: r?.phone ?? null, phoneVerified: !!(r?.phone && r.verified), email: maskEmail(r?.email ?? null), codeChannels, phoneRequired, notifyEmail: true, notifyWhatsapp: true, channels };
@@ -293,6 +296,56 @@ export class AuthService {
       UPDATE users SET phone_pending = ${t}, phone_code_hash = ${phoneCodeHash(user.sub, code)}, phone_code_exp = now() + interval '10 minutes',
         phone_code_sent_at = now(), updated_at = now() WHERE id = ${user.sub}::uuid`));
     return { sent: channel, to: channel === 'whatsapp' ? `+244 ${t.slice(0, 3)} *** ${t.slice(-3)}` : (maskEmail(cur.email) ?? '') };
+  }
+
+  private waCodesTable: Promise<unknown> | null = null;
+  private ensureWaCodes(): Promise<unknown> {
+    this.waCodesTable ??= this.prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS public.phone_wa_codes (
+        code_hash TEXT PRIMARY KEY,
+        schema_name TEXT NOT NULL,
+        user_id UUID NOT NULL,
+        phone TEXT NOT NULL,
+        expires_at TIMESTAMPTZ NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      )`).catch((e) => { this.waCodesTable = null; throw e; });
+    return this.waCodesTable;
+  }
+
+  /**
+   * CONFIRMAR PELO WHATSAPP (sem modelo da Meta): gera um código e devolve o link wa.me para a
+   * pessoa ENVIAR «LPS 123456» ao número da plataforma. O webhook recebe a mensagem e, se vier do
+   * número indicado, confirma-o (WaBridgeService.confirmPhoneByWa). Válido 10 minutos.
+   */
+  async startPhoneWa(user: JwtPayload, p: { phone: string; password?: string }): Promise<{ link: string; text: string; to: string }> {
+    if (user.subjectType === 'PLATFORM' || !user.tenantSchema) throw new BadRequestException('Só para utilizadores de empresa.');
+    const schema = user.tenantSchema;
+    const t = aoPhone(p.phone);
+    if (!t) throw new BadRequestException(PHONE_HELP);
+    const biz = await this.fanout?.waBusinessNumber().catch(() => null);
+    if (!biz || !(process.env.WHATSAPP_APP_SECRET ?? '').trim()) throw new BadRequestException('A confirmação pelo WhatsApp não está disponível. Escolha receber o código por e-mail.');
+    if (await this.tenantUsers.phoneTakenByOther(schema, t, user.sub)) throw new BadRequestException('Este telemóvel já está noutra conta desta empresa.');
+    const cur = (await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ phone: string | null; has_secret: boolean }[]>(Prisma.sql`
+      SELECT phone, (password_hash IS NOT NULL AND password_hash <> '') OR (pin_hash IS NOT NULL AND pin_hash <> '') AS has_secret
+      FROM users WHERE id = ${user.sub}::uuid`)))[0];
+    if (!cur) throw new BadRequestException('Conta não encontrada.');
+    // Mesma regra do envio do código: um número DIFERENTE do guardado pede a senha ou o PIN.
+    if (aoPhone(cur.phone ?? '') !== t && (cur.has_secret || /\d/.test(cur.phone ?? ''))) {
+      const secret = p.password ?? '';
+      const ok = (await this.verifyPassword(user, secret)).ok || (/^\d{4,8}$/.test(secret) && (await this.verifyPin(user, secret)).ok);
+      if (!ok) throw new ForbiddenException('Confirme com a sua senha atual (ou o PIN da caixa).');
+    }
+    await this.ensureWaCodes();
+    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    const hash = createHash('sha256').update(`wa-phone:${code}`).digest('hex');
+    // Um código ativo por pessoa (o anterior deixa de servir) e limpeza dos antigos.
+    await this.prisma.$executeRaw(Prisma.sql`DELETE FROM public.phone_wa_codes WHERE (schema_name = ${schema} AND user_id = ${user.sub}::uuid) OR expires_at < now() - interval '1 day'`);
+    await this.prisma.$executeRaw(Prisma.sql`
+      INSERT INTO public.phone_wa_codes (code_hash, schema_name, user_id, phone, expires_at)
+      VALUES (${hash}, ${schema}, ${user.sub}::uuid, ${t}, now() + interval '10 minutes')
+      ON CONFLICT (code_hash) DO UPDATE SET schema_name = EXCLUDED.schema_name, user_id = EXCLUDED.user_id, phone = EXCLUDED.phone, expires_at = EXCLUDED.expires_at, created_at = now()`);
+    const text = `LPS ${code}`;
+    return { link: `https://wa.me/${biz}?text=${encodeURIComponent(text)}`, text, to: `+244 ${t.slice(0, 3)} *** ${t.slice(-3)}` };
   }
 
   /** Confirma o código: o número fica guardado e confirmado. */

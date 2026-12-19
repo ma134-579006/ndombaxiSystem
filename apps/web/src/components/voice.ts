@@ -326,7 +326,8 @@ function browserSpeak(text: string): Promise<void> {
     // já ouve — eco e falsas interrupções).
     const guard = window.setTimeout(() => { try { ss.cancel(); } catch { /* */ } done(); }, Math.min(60_000, 4000 + text.length * 90));
     // Depois de um cancel() o Safari precisa de um instante antes do speak() (ex.: a fala muda de desbloqueio).
-    if (cancelled) window.setTimeout(() => { if (!over) ss.speak(u); }, 120);
+    const seq = playSeq;
+    if (cancelled) window.setTimeout(() => { if (over) return; if (seq !== playSeq) { done(); return; } ss.speak(u); }, 120);
     else ss.speak(u);
   });
 }
