@@ -532,14 +532,16 @@ export class OrdersService {
       const o = rows[0];
       const oldPos = o.geo_lat != null && o.geo_lng != null ? { lat: Number(o.geo_lat), lng: Number(o.geo_lng) } : null;
       // Precisão vinda do cliente: nunca abaixo de 3 m (um «0» não pode prender o ponto).
-      const src = input.source && ['GPS', 'NETWORK', 'MANUAL'].includes(input.source) ? input.source : null;
+      let src = input.source && ['GPS', 'NETWORK', 'MANUAL'].includes(input.source) ? input.source : null;
+      const hasRef = o.geo_ref_lat != null && o.geo_ref_lng != null;
+      // Ponto do mapa sem nenhuma posição medida para o verificar: entra como ponto não verificado.
+      if (src === 'MANUAL' && !hasRef && !oldPos) { src = null; input = { ...input, accuracy: 500 }; }
       // Ponto confirmado no mapa: a precisão é fixada AQUI (não se confia na que o cliente envia).
       const acc = src === 'MANUAL' ? MANUAL_ACCURACY : Number.isFinite(input.accuracy) ? Math.max(3, input.accuracy as number) : 150;
       const newPos = { lat: input.lat, lng: input.lng };
       const oldAcc = o.geo_accuracy == null ? null : Number(o.geo_accuracy);
       // Ponto do mapa: o salto mede-se contra a última posição MEDIDA (referência fixa — encadear
       // confirmações não arrasta o ponto para longe). Sem referência guardada, usa o ponto atual.
-      const hasRef = o.geo_ref_lat != null && o.geo_ref_lng != null;
       const ok = src === 'MANUAL'
         ? keepNewFix(acc, hasRef ? Number(o.geo_ref_acc ?? 150) : oldAcc, o.geo_updated_at, Date.now(), newPos,
             hasRef ? { lat: Number(o.geo_ref_lat), lng: Number(o.geo_ref_lng) } : oldPos, src, o.geo_source)

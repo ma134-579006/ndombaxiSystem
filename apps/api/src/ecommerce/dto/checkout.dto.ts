@@ -158,6 +158,11 @@ export class CheckoutDto {
   @IsIn(['GPS', 'NETWORK', 'MANUAL'])
   geoSource?: 'GPS' | 'NETWORK' | 'MANUAL';
 
+  /** Ponto MANUAL: a posição MEDIDA de onde o cliente partiu (o servidor limita o salto a partir dela). */
+  @IsOptional() @IsNumber() @Min(-90) @Max(90) geoRefLat?: number;
+  @IsOptional() @IsNumber() @Min(-180) @Max(180) geoRefLng?: number;
+  @IsOptional() @IsNumber() @Min(0) geoRefAccuracy?: number;
+
   /** O cliente autorizou a partilha da localização para entrega. */
   @IsOptional()
   geoConsent?: boolean;

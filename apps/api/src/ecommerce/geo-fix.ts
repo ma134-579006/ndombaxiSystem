@@ -37,7 +37,8 @@ export function keepNewFix(
   // O cliente confirmou o ponto no mapa: é a melhor informação que há — substitui, desde que não
   // salte para longe da última posição medida (rota pública: não se aceita um ponto qualquer).
   if (newSource === 'MANUAL') {
-    if (!newPos || !oldPos) return true;
+    // Sem posição medida de referência não há como verificar: não entra como ponto confirmado.
+    if (!newPos || !oldPos) return false;
     return metersBetween(newPos, oldPos) <= manualJumpLimit(oldAcc);
   }
   // Ponto confirmado pelo cliente: só um GPS bom (≤ 30 m) ou uma deslocação real com uma leitura

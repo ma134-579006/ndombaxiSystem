@@ -122,7 +122,7 @@ export const kw = {
   chat: (t: string, c: string) => request<KMsg[]>('GET', `/kwanza/me/chats/${e(c)}`, undefined, t),
   send: (t: string, c: string, body: string) => request<KMsg[]>('POST', `/kwanza/me/chats/${e(c)}`, { body }, t),
   listing: (c: string, p: string, a?: string) => request<Listing>('GET', `/kwanza/listing/${e(c)}/${e(p)}${a ? `?a=${e(a)}` : ''}`),
-  checkout: (b: { companyCode: string; associateCode?: string; lines: { productCode: string; quantity: number }[]; name: string; phone: string; address?: string; province?: string; municipality?: string; deliveryMethod: 'DELIVERY' | 'PICKUP'; paymentMethod?: string; notes?: string; geoLat: number; geoLng: number; geoAccuracy?: number; geoSource?: 'GPS' | 'NETWORK' | 'MANUAL'; geoConsent: true; device?: string }) =>
+  checkout: (b: { companyCode: string; associateCode?: string; lines: { productCode: string; quantity: number }[]; name: string; phone: string; address?: string; province?: string; municipality?: string; deliveryMethod: 'DELIVERY' | 'PICKUP'; paymentMethod?: string; notes?: string; geoLat: number; geoLng: number; geoAccuracy?: number; geoSource?: 'GPS' | 'NETWORK' | 'MANUAL'; geoRefLat?: number; geoRefLng?: number; geoRefAccuracy?: number; geoConsent: true; device?: string }) =>
     request<{ token: string; orderId: string; orderNumber: string; grossTotal: number; companyCode: string; companyName: string }>('POST', '/kwanza/checkout', b),
   orders: (tokens: string[]) => request<KOrder[]>('POST', '/kwanza/orders/list', { tokens }),
   findOrder: (phone: string, orderNumber: string) => request<KOrder>('POST', '/kwanza/orders/find', { phone, orderNumber }),

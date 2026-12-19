@@ -48,7 +48,7 @@ describe('keepNewFix (o ponto do cliente nunca piora)', () => {
     // Medição por antenas de ±2 km: pode ir até 5 km (teto), não mais.
     expect(keepNewFix(99, 2000, ago(10_000), now, { lat: -8.8023, lng: 13.2344 }, here, 'MANUAL', 'NETWORK')).toBe(true); // ~4 km
     expect(keepNewFix(99, 9000, ago(10_000), now, { lat: -8.7753, lng: 13.2344 }, here, 'MANUAL', 'NETWORK')).toBe(false); // ~7 km
-    // Sem posição anterior: aceite.
-    expect(keepNewFix(99, null, null, now, far5, null, 'MANUAL', null)).toBe(true);
+    // Sem posição medida de referência: não entra como ponto confirmado.
+    expect(keepNewFix(99, null, null, now, far5, null, 'MANUAL', null)).toBe(false);
   });
 });

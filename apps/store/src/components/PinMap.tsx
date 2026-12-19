@@ -48,8 +48,10 @@ function Tile({ z, x, y, left, top, layers }: { z: number; x: number; y: number;
   );
 }
 
-export function PinMap({ lat, lng, accuracy, onConfirm, onClose }: {
+export function PinMap({ lat, lng, accuracy, limitFrom, onConfirm, onClose }: {
   lat: number; lng: number; accuracy: number;
+  /** Posição MEDIDA a partir da qual se limita o salto (por omissão, o ponto mostrado). */
+  limitFrom?: { lat: number; lng: number; accuracy: number } | null;
   onConfirm(p: { lat: number; lng: number }): void;
   onClose(): void;
 }) {
@@ -137,7 +139,10 @@ export function PinMap({ lat, lng, accuracy, onConfirm, onClose }: {
   const rPx = Math.max(6, accuracy / metersPerPixel(lat, z));
   const moved = Math.round(Math.hypot(det.x - center.x, det.y - center.y) * metersPerPixel(c.lat, z));
   // Igual ao servidor (manualJumpLimit): o ponto não pode ir para longe da posição medida.
-  const far = moved > Math.min(5000, Math.max(3000, 3 * accuracy));
+  const ref = limitFrom ?? { lat, lng, accuracy };
+  const refPx = project(ref.lat, ref.lng, z);
+  const fromRef = Math.hypot(refPx.x - center.x, refPx.y - center.y) * metersPerPixel(c.lat, z);
+  const far = fromRef > Math.min(5000, Math.max(3000, 3 * ref.accuracy));
 
   return (
     <dialog ref={dlg} className="pm-dlg" aria-labelledby="pm-title">

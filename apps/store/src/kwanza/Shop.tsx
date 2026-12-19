@@ -63,10 +63,13 @@ function useGps(auto = true) {
   const [busy, setBusy] = useState(false);
   // Mapa para confirmar o ponto (posição aproximada: Wi-Fi/antenas).
   const [picking, setPicking] = useState(false);
+  // Última posição MEDIDA (GPS/rede): o servidor limita o ponto do mapa a partir dela.
+  const [measured, setMeasured] = useState<GeoFix | null>(null);
   const ask = useCallback(async () => {
     setBusy(true); setErr(null); setRough(null);
     try {
       const f = await getPreciseFix({ onProgress: setRough });
+      setMeasured(f);
       // Nunca troca um ponto confirmado no mapa por uma leitura pior.
       setFix((old) => (old?.source === 'MANUAL' && !worthSending(old, f, 0) ? old : f));
     }
@@ -77,13 +80,13 @@ function useGps(auto = true) {
   /** O cliente confirmou o sítio exato no mapa: ponto preciso (fonte MANUAL). */
   const confirm = useCallback((p: { lat: number; lng: number }) => { setFix({ lat: p.lat, lng: p.lng, accuracy: 15, source: 'MANUAL' }); setErr(null); }, []);
   const needsConfirm = !!fix && fix.source !== 'MANUAL' && fix.accuracy > CONFIRM_ACCURACY;
-  return { fix, rough, err, busy, ask, setFix, picking, pick: () => setPicking(true), unpick: () => setPicking(false), confirm, needsConfirm };
+  return { fix, rough, err, busy, ask, setFix, measured, picking, pick: () => setPicking(true), unpick: () => setPicking(false), confirm, needsConfirm };
 }
 
 function GpsBar({ g }: { g: ReturnType<typeof useGps> }) {
   const map = g.picking && (g.fix || g.rough) ? (
     <PinMap lat={(g.fix ?? g.rough)!.lat} lng={(g.fix ?? g.rough)!.lng} accuracy={g.fix?.source === 'MANUAL' ? 30 : (g.fix ?? g.rough)!.accuracy}
-      onConfirm={g.confirm} onClose={g.unpick} />
+      limitFrom={g.measured} onConfirm={g.confirm} onClose={g.unpick} />
   ) : null;
   if (g.fix) {
     const manual = g.fix.source === 'MANUAL';
@@ -187,7 +190,9 @@ export function Checkout({ go, flash }: { go(r: { n: 'orders' } | { n: 'home' })
           lines: lines.map((l) => ({ productCode: l.productCode, quantity: l.qty })),
           name: f.name.trim(), phone: f.phone.trim(), address: f.delivery === 'DELIVERY' ? f.address.trim() : undefined, province: f.province || undefined, municipality: f.municipality || undefined,
           deliveryMethod: f.delivery, paymentMethod: pay[lines[0].companyCode], notes: f.notes.trim() || undefined,
-          geoLat: fix!.lat, geoLng: fix!.lng, geoAccuracy: fix!.accuracy, geoSource: fix!.source, geoConsent: true, device: deviceId(),
+          geoLat: fix!.lat, geoLng: fix!.lng, geoAccuracy: fix!.accuracy, geoSource: fix!.source,
+          ...(fix!.source === 'MANUAL' && g.measured ? { geoRefLat: g.measured.lat, geoRefLng: g.measured.lng, geoRefAccuracy: g.measured.accuracy } : {}),
+          geoConsent: true, device: deviceId(),
         });
         myOrders.add(r.token);
         for (const x of lines) track('BUY', { companyCode: x.companyCode, productCode: x.productCode, category: null });
