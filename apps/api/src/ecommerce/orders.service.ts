@@ -549,11 +549,16 @@ export class OrdersService {
       if (!ok) return;
       // Uma leitura medida aceite passa a ser a nova referência; o ponto do mapa não mexe nela
       // (a não ser que ainda não haja nenhuma: aí fica ancorado nele).
-      const setRef = srcCol && (src !== 'MANUAL' || !hasRef);
+      // Referência = última posição MEDIDA. Uma leitura medida aceite passa a sê-la; o ponto do mapa
+      // nunca a substitui. Encomenda antiga sem referência: ancora na posição que lá estava (medida).
+      const refVal = !srcCol ? null
+        : src !== 'MANUAL' ? { lat: input.lat, lng: input.lng, acc }
+        : !hasRef && oldPos && o.geo_source !== 'MANUAL' ? { lat: oldPos.lat, lng: oldPos.lng, acc: oldAcc ?? 150 }
+        : null;
       await tx.$executeRaw(
         Prisma.sql`UPDATE web_orders
                    SET geo_lat = ${input.lat}, geo_lng = ${input.lng},
-                       geo_accuracy = ${acc}${srcCol ? Prisma.sql`, geo_source = ${src}` : Prisma.empty}${setRef ? Prisma.sql`, geo_ref_lat = ${input.lat}, geo_ref_lng = ${input.lng}, geo_ref_acc = ${acc}` : Prisma.empty},
+                       geo_accuracy = ${acc}${srcCol ? Prisma.sql`, geo_source = ${src}` : Prisma.empty}${refVal ? Prisma.sql`, geo_ref_lat = ${refVal.lat}, geo_ref_lng = ${refVal.lng}, geo_ref_acc = ${refVal.acc}` : Prisma.empty},
                        geo_consent = TRUE, geo_updated_at = now(), updated_at = now()
                    WHERE id = ${orderId}::uuid`,
       );
