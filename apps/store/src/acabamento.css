@@ -1,0 +1,110 @@
+/* ════════════════════════════════════════════════════════════
+   Acabamento da loja online — última folha a carregar (main.tsx).
+   Uma só cor de ação (a da marca da loja), superfícies lisas, sem
+   degradês, brilhos nem linhas decorativas.
+   ════════════════════════════════════════════════════════════ */
+
+/* Botões e blocos que usavam degradê */
+.btn { box-shadow: none; font-weight: 600; letter-spacing: 0; border-radius: 10px; }
+.btn:hover { box-shadow: none; filter: brightness(.94); }
+.btn:focus-visible, .sp-store:focus-visible, .sp-forget:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
+.btn.buy, .ax-add, .search::after, .sch-send, .xf-bar i, .mu-prog-bar, .splash-fill { background: var(--accent); background-image: none; }
+.ax-add { box-shadow: none; }
+.card { border-color: var(--border); box-shadow: var(--nx-shadow-1, 0 1px 2px rgba(11, 16, 32, .06)); }
+.card::before, .product::before { content: none; }
+.ax-hero { background: var(--accent); box-shadow: none; }
+.ax-store-ava, .sp-avatar { background: color-mix(in srgb, var(--accent) 12%, var(--surface)); color: var(--accent); font-weight: 700; }
+.ax-ribbon, .ax-pdp-deal { background: #d92d20; }
+.ax-flash { background: var(--surface); border-color: var(--border); }
+.store-chat-head { background: var(--accent); }
+.store-msg.mine .store-msg-b { background: var(--accent) !important; }
+[data-theme="neon"] body { background: var(--bg); }
+[data-theme="neon"] .btn { box-shadow: none; }
+
+/* Abertura da loja */
+.splash { background: var(--bg); }
+.splash-card { gap: 12px; animation: none; }
+.splash-logo { width: 56px; height: 56px; border-radius: 14px; background: var(--accent); box-shadow: none; }
+.splash-track { height: 3px; margin-top: 4px; }
+.splash-fill::after { content: none; }
+
+/* Entrada na loja */
+.sp { background: var(--bg); padding-top: max(40px, env(safe-area-inset-top)); }
+.sp-col { max-width: 420px; gap: 20px; }
+.sp-hero { padding-top: 0; }
+.sp-logo { width: 132px; height: auto; max-height: 76px; padding: 0; background: none; border-radius: 0; box-shadow: none; }
+.sp-hero h1 { font-size: 26px; font-weight: 600; margin: 20px 0 6px; }
+.sp-hero p { font-size: 15px; max-width: 38ch; }
+.sp-card { border-radius: 12px; box-shadow: none; padding: 24px; gap: 8px; }
+.sp-msg { margin-bottom: 8px; }
+.sp-field .field { margin: 0; }
+.sp-field input { height: 48px; border-radius: 10px; }
+.sp-field input[aria-invalid="true"] { border-color: var(--danger); }
+.sp-hint { font-size: 13px; line-height: 1.4; }
+.sp-card .btn.lg { min-height: 48px; border-radius: 10px; font-size: 15px; }
+.sp-card > .btn.lg { margin-top: 8px; }
+.sp-or { text-transform: none; letter-spacing: 0; font-size: 13px; }
+.sp-recent h2 { text-transform: none; letter-spacing: 0; font-weight: 600; font-size: 14px; color: var(--text); }
+.sp-recent ul { gap: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.sp-recent li + li { border-top: 1px solid var(--border); }
+.sp-store { border: 0; border-radius: 0; background: none; }
+.sp-store:hover { background: var(--surface-2); }
+.sp-store:active { transform: none; }
+.sp-store-tx .nm { font-weight: 600; }
+.sp-trust { gap: 10px; padding: 0 4px; }
+.sp-trust li { align-items: flex-start; gap: 10px; line-height: 1.45; }
+.sp-trust li svg { color: var(--muted); margin-top: 1px; }
+.sp .kbd-toggle { margin: 0; border-radius: 12px; background: var(--surface); color: var(--text); }
+.sp .kbd-toggle .ttl { font-weight: 600; font-size: 14px; }
+.sp .kbd-toggle .hint { font-size: 13px; }
+.sp .kbd-state { font-size: 13px; font-weight: 600; color: var(--muted); }
+.sp .kbd-toggle.on .kbd-state { color: var(--accent); }
+@media (max-width: 480px) { .sp-card { padding: 18px 16px; } .sp-hero h1 { font-size: 23px; } }
+/* Sem câmara não há botão de QR: o «ou» ficava sozinho. */
+.sp-or:last-child { display: none; }
+.sp-field { display: grid; align-items: center; }
+.sp-field > * { grid-area: 1 / 1; }
+.sp-field-ic { position: static; transform: none; justify-self: start; margin-left: 14px; display: grid; }
+
+/* Aviso «no carrinho»: numa só linha e, no telemóvel, acima da barra do carrinho */
+.ax-toast { width: max-content; max-width: calc(100vw - 32px); border-radius: 10px; box-shadow: 0 8px 24px -10px rgba(0, 0, 0, .45); font-weight: 500; }
+.ax-toast .v { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: inherit; }
+.ax-toast > span:not(.v) { flex: none; }
+@media (max-width: 760px) { .ax-toast { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); } }
+
+/* ── Tema escuro ──────────────────────────────────────────────
+   As variáveis da «Loja Enterprise v3» (:root, mais abaixo na theme.css)
+   anulavam o texto e o fundo deste tema: letras pretas sobre preto. Aqui
+   ficam todas, com `html` à frente para ganharem sempre. O azul da marca
+   não se lê como texto em fundo escuro: --accent-tx é a versão clara. */
+html[data-theme="neon"] {
+  color-scheme: dark;
+  --bg: #0f131b; --surface: #181d27; --surface-2: #212733;
+  --text: #e8ebf1; --muted: #a3adbd; --border: #2d3543;
+  --accent: #4557ee; --accent-tx: #a6b0ff; --price: #ff8a6b; --success: #22a45a; --danger: #f87171;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .4); --shadow-lg: 0 20px 48px rgba(0, 0, 0, .55);
+}
+html[data-theme="neon"] .header { background: var(--surface); }
+html[data-theme="neon"] :is(.accent-text, .btn.soft, .badge, .search svg, .theme-pop .ck, .acct-btn.in, .acct-head .avatar,
+  .ax-brand-ic, .ax-search-cam:hover, .ax-icon-btn.in, .ax-catchip:hover, .ax-cta .tx strong, .ax-cta .chev, .ax-cta .ic, .ax-link,
+  .ax-price, .ax-sort-chip.on, .ax-back:hover, .ax-pdp-price, .ax-stock-line .low, .link-btn, .sx-avatar, .sx-action .ic,
+  .ax-side button:hover, .ax-rv .ava, .ax-assure-row > span, .go-logo span, .go-menu button.on, .go-link, .go-name:hover,
+  .sp-avatar, .ax-store-ava, .banner.info, .status-pill.st-SHIPPED, .chip.active, .kbd-toggle.on .kbd-state) { color: var(--accent-tx); }
+html[data-theme="neon"] :is(.btn.soft, .badge, .banner.info, .status-pill.st-SHIPPED, .ax-sort-chip.on, .chip.active, .acct-head .avatar,
+  .sp-avatar, .ax-store-ava, .sx-avatar, .sx-action .ic, .ax-rv .ava, .go-co-gps) { background: rgba(120, 135, 255, .16); }
+html[data-theme="neon"] :is(.badge.out, .banner.danger, .status-pill.st-CANCELLED, .ax-cta.danger) { background: rgba(248, 113, 113, .15); border-color: transparent; color: #fca5a5; }
+html[data-theme="neon"] .ax-cta.danger .ic { background: rgba(248, 113, 113, .2); }
+html[data-theme="neon"] :is(.banner.success, .status-pill.st-PAID, .status-pill.st-DELIVERED, .ax-tag.ship, .success-head .ring) { background: rgba(52, 199, 120, .15); border-color: transparent; color: #7ee2a8; }
+html[data-theme="neon"] :is(.status-pill.st-PENDING, .ax-tag.low) { background: rgba(245, 166, 35, .15); border-color: transparent; color: #fbc66b; }
+html[data-theme="neon"] :is(.key:hover, .key.action) { background: #2a3140; }
+html[data-theme="neon"] :is(.go-img, .go-pdp-img) { background: var(--surface-2); color: #5d6879; }
+html[data-theme="neon"] .sp-hint.err { color: #fca5a5; }
+html[data-theme="neon"] .sp-logo { background: #fff; padding: 8px 12px; border-radius: 10px; }
+html[data-theme="neon"] .kv-terms { color: var(--text); }
+html[data-theme="neon"] .kv-terms .kv-terms-link { color: var(--accent-tx); }
+html[data-theme="neon"] .kv-terms.seen .kv-terms-link { color: #7ee2a8; }
+.sp-hint.err { color: #b42318; }
+
+/* Produto sem foto: iniciais discretas, sem quadrado colorido com sombra */
+.ax-card-img.mono { background: var(--surface-2) !important; }
+.ax-mono { background: none; box-shadow: none; color: var(--muted); }

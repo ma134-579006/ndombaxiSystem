@@ -1,13 +1,13 @@
 /**
  * Temas da montra. Por defeito usa o tema claro com a cor da marca de
- * cada loja; "Néon" aplica um visual escuro com brilhos (data-theme no <html>).
+ * cada loja; «Escuro» é o tema escuro (data-theme no <html>).
  * A escolha do visitante persiste no localStorage.
  */
 export interface ThemeDef { id: string; label: string; swatch: string }
 
 export const THEMES: ThemeDef[] = [
   { id: '', label: 'Padrão da loja', swatch: 'var(--accent)' },
-  { id: 'neon', label: 'Néon', swatch: 'linear-gradient(120deg, #22d3ee, #a855f7 55%, #ec4899)' },
+  { id: 'neon', label: 'Escuro', swatch: '#0f1128' },
 ];
 
 const LS_KEY = 'ndombaxi.store.theme';

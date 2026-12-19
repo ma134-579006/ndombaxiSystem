@@ -29,7 +29,11 @@ export function StorePicker({ onOpen, error }: { onOpen(code: string): void; err
 
   const submit = () => {
     const code = storeCodeFrom(input);
-    if (!code) { setMsg('Código inválido. Use só letras, números e hífen (ex.: minha-loja) ou cole o link da loja.'); return; }
+    if (!code) {
+      setMsg(!input.trim() ? 'Escreva o código da loja ou cole o link.' : 'Código inválido. Use só letras, números e hífen (ex.: minha-loja) ou cole o link da loja.');
+      document.getElementById('sp-code')?.focus();
+      return;
+    }
     setMsg(null);
     onOpen(code);
   };
@@ -38,26 +42,24 @@ export function StorePicker({ onOpen, error }: { onOpen(code: string): void; err
     <div className="sp">
       <div className="sp-col">
         <header className="sp-hero">
-          <img className="sp-logo" src={LOGO} alt="LPS Vendas" width={88} height={88} />
+          <img className="sp-logo" src={LOGO} alt="LPS Vendas" width={132} height={76} />
           <h1>{isNativeApp ? 'As suas lojas, num só lugar' : 'Abrir loja'}</h1>
           <p>Escreva o código da loja, cole o link que recebeu ou leia o QR da loja.</p>
         </header>
 
-        <section className="sp-card" aria-label="Entrar numa loja">
+        <form className="sp-card" aria-label="Entrar numa loja" noValidate onSubmit={(e) => { e.preventDefault(); submit(); }}>
           {error ? <div className="banner danger sp-msg">{error}</div> : null}
           <label className="sp-label" htmlFor="sp-code">Código ou link da loja</label>
           <div className="sp-field">
             <span className="sp-field-ic" aria-hidden><IconStore size={20} /></span>
-            <KeyboardInput value={input} onChange={(v) => { setInput(v); setMsg(null); }} placeholder="ex.: minha-loja" onSubmit={submit} autoFocus={!isNativeApp} />
+            <KeyboardInput inputId="sp-code" errorId={msg ? 'sp-erro' : undefined} identifier value={input} onChange={(v) => { setInput(v); setMsg(null); }} placeholder="ex.: minha-loja" onSubmit={submit} autoFocus={!isNativeApp} />
           </div>
-          {msg ? <div className="sp-hint err">{msg}</div> : null}
-          <button className="btn lg block" onClick={submit} disabled={!input.trim()}>
-            Entrar na loja <IconChevronRight size={18} />
-          </button>
+          {msg ? <div className="sp-hint err" id="sp-erro" role="alert">{msg}</div> : null}
+          <button type="submit" className="btn lg block">Entrar na loja</button>
           <div className="sp-or" role="separator"><span>ou</span></div>
           <BarcodeScanner mode="qr" label="Ler QR da loja"
             onDetected={(txt) => { const c = storeCodeFrom(txt); if (c) { onOpen(c); return true; } return false; }} />
-        </section>
+        </form>
 
         {recent.length ? (
           <section className="sp-recent" aria-label="Lojas recentes">
@@ -99,7 +101,7 @@ export function StorePicker({ onOpen, error }: { onOpen(code: string): void; err
                 <span className="hint">Para terminais táteis sem teclado físico.</span>
               </span>
             </span>
-            <span style={{ fontWeight: 800, color: kbd.enabled ? 'var(--accent)' : 'var(--muted)' }}>{kbd.enabled ? 'Ligado' : 'Desligado'}</span>
+            <span className="kbd-state">{kbd.enabled ? 'Ligado' : 'Desligado'}</span>
           </button>
         ) : null}
 
