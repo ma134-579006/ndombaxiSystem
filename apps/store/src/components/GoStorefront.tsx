@@ -139,7 +139,7 @@ export function GoStorefront(props: {
         {props.product ? (
           <section className="go-content go-pdp" id="go-grid">
             <div className="go-pdp-img">
-              {props.product.imageUrl ? <img src={props.product.imageUrl} alt={props.product.name} width={420} height={420} /> : <IconImage size={110} />}
+              {props.product.imageUrl ? <img src={props.product.imageUrl} alt={props.product.name} width={420} height={420} /> : <IconImage size={48} />}
             </div>
             <div className="go-pdp-info">
               <h2>{props.product.name}</h2>
@@ -174,15 +174,15 @@ export function GoStorefront(props: {
             <div className="empty"><IconImage size={46} /><p>Nenhum produto encontrado.</p></div>
           ) : (
             <div className="go-grid">
-              {view.map((p, i) => {
+              {view.map((p) => {
                 const promo = p.promo && p.listPrice && p.listPrice > p.grossPrice;
                 return (
-                  <article className="go-card" key={p.code} style={{ animationDelay: `${Math.min(i, 12) * 35}ms` }}>
-                    <button className="go-name" title={p.name} onClick={() => props.onOpen(p)}>{p.name}</button>
-                    <button className="go-img" onClick={() => props.onOpen(p)} aria-label={`Ver ${p.name}`}>
-                      {p.imageUrl ? <img src={p.imageUrl} alt={p.name} loading="lazy" width={220} height={160} /> : <IconImage size={64} />}
+                  <article className="go-card" key={p.code}>
+                    <button className="go-img" onClick={() => props.onOpen(p)} aria-label={`Ver ${p.name}`} tabIndex={-1}>
+                      {p.imageUrl ? <img src={p.imageUrl} alt={p.name} loading="lazy" width={220} height={160} /> : <IconImage size={30} />}
                       {promo ? <span className="go-off">-{p.promo!.percent}%</span> : null}
                     </button>
+                    <button className="go-name" title={p.name} onClick={() => props.onOpen(p)}>{p.name}</button>
                     <div className="go-price">
                       {canOrder(p) ? <>{promo ? <s>{formatKz(p.listPrice!)}</s> : null}<b>{formatKz(p.grossPrice)}</b></> : <b className="na">Indisponível</b>}
                     </div>
@@ -211,7 +211,7 @@ export function GoStorefront(props: {
       </div>
 
       {/* Telemóvel: o carrinho fica sempre à mão, numa barra fixa no fundo. */}
-      <div className="go-mbar" hidden={!count}>
+      <div className="go-mbar" hidden={!count || !!props.children}>
         <span className="go-cart-ic" key={`m${bump}`}><IconCart size={20} /><i>{count}</i></span>
         <strong>{formatKz(total)}</strong>
         <button className="go-btn" onClick={props.onCheckout}>Finalizar</button>

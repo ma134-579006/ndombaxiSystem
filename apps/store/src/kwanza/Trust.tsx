@@ -116,7 +116,7 @@ export function ProductSocial({ l, flash }: { l: Listing; flash(t: string): void
   if (!s) return null;
   return (
     <section className="kw-social" aria-label="Avaliações e garantias">
-      <div className="kw-social-top">
+      <div className={`kw-social-top${s.count ? '' : ' none'}`}>
         <div className="kw-rate">
           <b>{s.count ? s.rating.toLocaleString('pt-PT', { minimumFractionDigits: 1 }) : '—'}</b>
           <div><Stars value={s.rating} size={18} /><small>{s.count} avaliaç{s.count === 1 ? 'ão' : 'ões'}</small></div>

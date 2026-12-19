@@ -240,7 +240,7 @@ export function MembersApp() {
             <div className="kw-foot-pay">{(methods.length ? methods.map((m) => m.label) : ['Numerário']).map((l) => <span key={l}>{l}</span>)}</div>
           </div>
         </div>
-        <div className="kw-foot-copy">© {year} {BRAND} TODOS OS DIREITOS RESERVADOS</div>
+        <div className="kw-foot-copy">© {year} {BRAND}. Todos os direitos reservados.</div>
       </footer>
     </div>
   );

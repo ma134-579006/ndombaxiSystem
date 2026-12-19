@@ -1,0 +1,83 @@
+/* ════════════════════════════════════════════════════════════════════
+   ACABAMENTO DO LPS KWANZA — última folha a carregar (KwanzaApp.tsx).
+   Azul-marinho e ouro continuam a ser a marca. Sai o que distraía do produto:
+   brilhos, degradês nos botões, cartões a saltar, contornos escuros no botão
+   dourado e caixas vazias.
+   ════════════════════════════════════════════════════════════════════ */
+.kk { accent-color: var(--kk-p); }
+.kk .tabular, .kc-price, .kk-buybar-price, .kk-offer-b, .kv-deal-price { font-variant-numeric: tabular-nums; }
+
+/* ── Cartão de produto ── */
+.kk .kk-card { border-radius: 10px; border-color: #e6eaf1; box-shadow: none; transition: border-color .15s ease; }
+.kk .kk-card:hover, .kk .kk-card.kc:hover { transform: none; box-shadow: none; border-color: #b9c4d8; }
+.kk .kk-card:hover .kk-card-img img { transform: none; }
+.kk .kc-body { padding: 10px 12px 12px; gap: 4px; }
+.kk .kc-body h3 { font-weight: 500; }
+.kk .kc-price b { color: #14213d; }
+.kk .kc-price b.com { color: #0f8a4b; }
+.kk .kc-stats { justify-content: flex-start; gap: 12px; padding-top: 6px; margin-top: 2px; border-top: 0; color: #667085; }
+.kk .kw-pic-ph { background: #f3f5f9 !important; }
+.kk .kw-pic-ph svg { width: 34px; height: 34px; opacity: .45; }
+/* Nas prateleiras cada cartão tem a altura do que mostra: esticados ficavam com meio cartão em branco. */
+.kk .kk-shelf-track { align-items: start; }
+.kk .kk-shelf-track .kk-card.kc { content-visibility: visible; }
+.kk .kk-card.kc { contain-intrinsic-size: auto 270px; }
+.kk-dark .kk-card { border-color: #2b3655; }
+.kk-dark .kk-card:hover { border-color: #465680; }
+.kk-dark .kc-price b { color: #e7edfb; }
+.kk-dark .kc-stats { color: #a7b2c9; }
+.kk-dark .kw-pic-ph { background: #1c2748 !important; }
+
+/* ── Botões ── */
+.kk .kk-btn-add, .kk .kk-btn-buy { height: 46px; border-radius: 8px; box-shadow: none; font-weight: 600; letter-spacing: 0; transition: background-color .15s ease; }
+.kk .kk-btn-buy { background: var(--kk-p); }
+.kk .kk-btn-add { border: 1px solid var(--kk-p); }
+.kk .kk-btn-add::after, .kk .kk-btn-buy::after { display: none; }
+@media (hover: hover) {
+  .kk .kk-btn-add:hover, .kk .kk-btn-buy:hover { transform: none; box-shadow: none; filter: none; }
+  .kk .kk-btn-buy:hover { background: #131b9a; }
+  .kk .kk-btn-add:hover svg { animation: none; }
+}
+.kk button, .kk a { border-image: none; }
+.kk .kv-deal { border-radius: 12px; box-shadow: none; background: #0f2d5c; }
+.kk .kv-deal-tag { border-radius: 4px; text-transform: none; letter-spacing: 0; font-weight: 700; }
+.kk .kv-deal-go, .kk .kv-deal-more { border-radius: 8px; font-weight: 700; }
+.kk .kv-deal-clock span { border: 0; border-radius: 6px; }
+.kk .kv-deal:hover .kv-deal-img img { scale: none; }
+
+/* ── Página do produto ── */
+.kk .kk-gal-main { position: relative; background: #f7f8fb; }
+.kk .kk-gal-main > .kw-pic-ph { position: absolute; inset: 0; width: 100%; height: 100%; display: grid; place-items: center; }
+.kk .kk-gal-main > .kw-pic-ph svg { width: 56px; height: 56px; }
+.kk .kk-gal-main:has(> .kw-pic-ph) { max-height: 340px; }
+.kk-dark .kk-gal-main { background: #1c2748; }
+.kk .kk-info h1 { font-size: clamp(20px, 2.2vw, 26px); font-weight: 700; line-height: 1.25; text-wrap: balance; }
+.kk .kk-offer { border: 0; padding: 0; background: none; }
+.kk .kk-offer-b { padding: 4px 0; }
+.kk .kk-offer-b b { font-size: 30px; letter-spacing: -.02em; }
+.kk .kk-sold-by { background: none; padding: 0; border: 0; }
+.kk .kk-store { background: none; border: 1px solid var(--kk-line); border-radius: 8px; }
+.kk-dark .kk-store { border-color: #2b3655; }
+/* Computador: comprar ao lado da fotografia. Telemóvel: barra fixa, numa só linha. */
+@media (min-width: 900px) {
+  .kk .kk-buy-desk { display: block; margin: 14px 0; }
+  .kk .kk-buy-desk .kk-buybtns { margin: 0; }
+  .kk .kk-buybar { display: none; }
+}
+.kk .kk-buybar { box-shadow: none; border-top: 1px solid var(--kk-line); }
+.kk .kk-buybar-in { display: flex; flex-flow: row nowrap; align-items: center; justify-content: space-between; gap: 12px; min-height: 64px; padding-top: 8px; padding-bottom: 8px; }
+.kk .kk-buybar-price { flex: none; color: var(--kk-ink); }
+@media (max-width: 899px) { .kk .kk-btn-add, .kk .kk-btn-buy { font-size: 13.5px; } }
+
+/* Sem avaliações não há barras a zero nem um traço no lugar da nota. */
+.kw-social-top.none .kw-rate-bars, .kw-social-top.none .kw-rate > b { display: none; }
+
+/* ── Entrar, registar ── */
+.kk .kw-btn-primary { border-color: transparent !important; border-radius: 8px; }
+.kk .kw-btn-primary:hover:not(:disabled) { border-color: transparent; box-shadow: none; }
+
+/* ── Botões flutuantes: no telemóvel só a ajuda; os três empilhados tapavam os cartões ── */
+@media (max-width: 760px) {
+  .kk-fab { gap: 8px; right: 12px; bottom: 14px; }
+  .kv-tools { display: none; }
+}

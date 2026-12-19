@@ -175,3 +175,65 @@
   .go-fields label { flex-basis: 100%; max-width: 100%; }
 }
 .go-co-gps { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: #eef1ff; color: var(--text); font-size: 13px; line-height: 1.45; }
+
+/* ════════════════════════════════════════════════════════════════════════
+   ACABAMENTO — a fotografia primeiro, o resto alinhado à esquerda por baixo.
+   ════════════════════════════════════════════════════════════════════════ */
+.go-cover { height: 104px; }
+.go-cover-bg { background: var(--brand, var(--accent)); }
+.go-cover-bg::after { display: none; }
+.go-logo { width: 96px; height: 96px; margin-left: -48px; top: -62px; box-shadow: 0 2px 10px rgba(10,16,40,.14); animation: none; }
+.go-title { padding: 46px 16px 20px; }
+.go-title h1 { font-size: 23px; font-weight: 700; }
+.go-title p { font-size: 14.5px; }
+
+.go-card { align-items: stretch; text-align: left; padding: 0 0 14px; overflow: hidden; border-radius: 10px; animation: none; }
+.go-card:hover { box-shadow: none; border-color: var(--accent); -webkit-transform: none; transform: none; }
+.go-card:hover .go-img img { -webkit-transform: none; transform: none; }
+.go-img { height: auto; aspect-ratio: 4 / 3; margin: 0 0 12px; background: #f5f6f9; color: #b4bccb; }
+[data-theme="dark"] .go-img, .dark .go-img { background: var(--bg); }
+/* Fora do fluxo: uma fotografia alta esticava o cartão e os vizinhos ficavam com um vazio. */
+.go-img img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; max-width: none; max-height: none; object-fit: contain; }
+.go-off { z-index: 1; }
+.go-off { top: 8px; left: 8px; border-radius: 4px; font-weight: 700; }
+.go-name { min-height: 2.7em; padding: 0 14px; text-align: left; font-weight: 500; line-height: 1.35; overflow-wrap: anywhere; }
+.go-name:hover { color: var(--accent); }
+.go-price { padding: 0 14px; margin: 4px 0 10px; font-size: 16px; font-variant-numeric: tabular-nums; }
+.go-price b { font-weight: 700; }
+.go-buy { padding: 0 14px; margin-top: auto; justify-content: flex-start; }
+.go-buy .go-btn { flex: 1 1 auto; }
+.go-pdp-info .go-price, .go-pdp-info .go-buy { padding-left: 0; padding-right: 0; }
+.go-pdp-info .go-buy .go-btn { flex: 0 0 auto; min-width: 180px; }
+.go-price.lg { font-size: 24px; }
+.go-pdp-img { background: #f5f6f9; }
+
+.go-btn { text-transform: none; letter-spacing: 0; font-size: 14px; font-weight: 600; border-radius: 8px; }
+.go-btn:hover:not(:disabled) { box-shadow: none; -webkit-transform: none; transform: none; filter: brightness(.92); }
+.go-btn.ghost:hover:not(:disabled) { background: var(--bg); filter: none; }
+.go-btn:active:not(:disabled) { -webkit-transform: none; transform: none; }
+.go-btn:focus-visible, .go-name:focus-visible, .go-menu button:focus-visible, .go-chips button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.go-qty { border-radius: 8px; }
+.go-cart, .go-menu, .go-box { border-radius: 10px; box-shadow: none; animation: none; }
+.go-cart-empty { text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 13.5px; }
+.go-menu-h { font-weight: 650; background: none; }
+.go-menu button:hover { padding-left: 14px; }
+.go-menu button.on { font-weight: 650; box-shadow: none; background: rgba(36,48,232,.07); }
+.go-cart-ic { animation: none; }
+.go-pager button { border-radius: 8px; }
+.go-mbar { border-radius: 10px; box-shadow: 0 6px 20px rgba(10,16,40,.18); }
+@media (max-width: 760px) {
+  .go-cover { height: 84px; }
+  .go-logo { width: 80px; height: 80px; margin-left: -40px; top: -50px; }
+  .go-title { padding-top: 38px; }
+  .go-card { padding: 0 0 10px; }
+  .go-img { height: auto; margin-bottom: 8px; }
+  .go-img img { max-height: none; }
+  .go-name, .go-price, .go-buy { padding-left: 10px; padding-right: 10px; }
+  .go-name { font-size: 13.5px; }
+  .go-price { font-size: 15px; margin-bottom: 8px; }
+  .go-buy .go-btn { font-size: 13.5px; height: 38px; }
+  .go-qty { height: 38px; }
+}
+
+/* No computador o carrinho e os favoritos já estão no cabeçalho: ao lado fica só o «voltar ao topo». */
+@media (min-width: 761px) { .ax-side button:not(.top) { display: none; } }
