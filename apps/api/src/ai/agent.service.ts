@@ -118,6 +118,8 @@ export class AgentService {
       return Number.isFinite(s) && s <= 20 ? Math.ceil(s * 1000) + 300 : 0;
     };
     const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    // Orçamento TOTAL de espera por limite/minuto neste pedido (não soma esperas sem fim).
+    let waited = 0;
     const callTools = async (msgs: AgentMessage[], toolDefs: typeof defs): Promise<AgentReply> => {
       let lastErr: unknown = null;
       let allQuota = true;
@@ -132,7 +134,7 @@ export class AgentService {
             if (!isQuota(e)) allQuota = false;
             if (attempt < 2 && retrySame(e)) { await sleep(700 * (attempt + 1)); continue; }
             const w = attempt < 1 && isQuota(e) ? shortWait(e) : 0;
-            if (w) { await sleep(w); continue; }
+            if (w && waited + w <= 20_000) { waited += w; await sleep(w); continue; }
             break; // quota/token/esgotou tentativas → próximo provedor
           }
         }
@@ -181,7 +183,8 @@ export class AgentService {
         // Só quota/limite: outros erros (chave inválida, rede…) continuam a aparecer ao gestor.
         if (!done.length || !(isQuota(e) || /quota das chaves/i.test((e as Error)?.message ?? ''))) throw e;
         this.logger.warn(`Agente: resposta final falhou depois das ferramentas (${(e as Error).message?.slice(0, 120)})`);
-        const text = doneText();
+        // Pode ter faltado algum passo: diz o que ficou feito e que dá para continuar.
+        const text = `${doneText()} O limite da IA foi atingido antes de terminar tudo — se faltar algo, peça para continuar.`;
         if (!opts?.noMemory) await this.memory.append(schema, user.sub, 'assistant', text);
         emit({ type: 'text', text });
         emit({ type: 'done' });
