@@ -149,22 +149,64 @@ function blobToBase64(blob: Blob): Promise<string> {
   });
 }
 
-export async function startRecording(): Promise<Recorder> {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-  const mr = new MediaRecorder(stream);
+/** Porque é que o microfone não ligou (para dizer à pessoa o que fazer). */
+export type MicProblem = 'blocked' | 'missing' | 'busy' | 'failed';
+export function micProblem(e: unknown): MicProblem {
+  const n = (e as { name?: string } | null)?.name ?? '';
+  if (n === 'NotAllowedError' || n === 'SecurityError' || n === 'PermissionDeniedError') return 'blocked';
+  if (n === 'NotFoundError' || n === 'DevicesNotFoundError' || n === 'OverconstrainedError') return 'missing';
+  if (n === 'NotReadableError' || n === 'TrackStartError' || n === 'AbortError') return 'busy';
+  return 'failed';
+}
+
+/**
+ * Avisa quando o navegador está à espera que a pessoa autorize o microfone. O getUserMedia fica
+ * suspenso, sem erro, até alguém responder ao pedido (no Chrome pode ser só um ícone na barra do
+ * endereço): sem este aviso parecia que o botão não fazia nada.
+ */
+async function askMic(audio: MediaTrackConstraints | true, onWaiting?: () => void): Promise<MediaStream> {
+  const t = window.setTimeout(() => onWaiting?.(), 450);
+  try { return await navigator.mediaDevices.getUserMedia({ audio }); } finally { window.clearTimeout(t); }
+}
+
+/** `onLevel` recebe o nível do som (0..1) 10 vezes por segundo, para mostrar que está mesmo a ouvir. */
+export async function startRecording(o: { onWaiting?(): void; onLevel?(l: number): void } = {}): Promise<Recorder> {
+  const stream = await askMic(true, o.onWaiting);
+  let mr: MediaRecorder;
+  try { mr = new MediaRecorder(stream); } catch (e) { stream.getTracks().forEach((t) => t.stop()); throw e; }
+  let meter = 0;
+  let src: MediaStreamAudioSourceNode | null = null;
+  const ctx = o.onLevel ? audioCtx() : null;
+  if (ctx) {
+    try {
+      void ctx.resume();
+      src = ctx.createMediaStreamSource(stream);
+      const an = ctx.createAnalyser();
+      an.fftSize = 1024;
+      src.connect(an); // NÃO liga ao destino → sem eco
+      const buf = new Float32Array(an.fftSize);
+      meter = window.setInterval(() => {
+        an.getFloatTimeDomainData(buf);
+        let q = 0; for (let i = 0; i < buf.length; i++) q += buf[i] * buf[i];
+        o.onLevel?.(Math.min(1, Math.sqrt(q / buf.length) * 8));
+      }, 100);
+    } catch { /* sem medidor: grava na mesma */ }
+  }
   const chunks: BlobPart[] = [];
   mr.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
   mr.start();
-  const cleanup = () => stream.getTracks().forEach((t) => t.stop());
+  const cleanup = () => { window.clearInterval(meter); try { src?.disconnect(); } catch { /* */ } stream.getTracks().forEach((t) => t.stop()); };
   return {
     stop: () =>
-      new Promise((resolve) => {
-        mr.onstop = async () => {
+      new Promise((resolve, reject) => {
+        const finish = async () => {
           cleanup();
-          const blob = new Blob(chunks, { type: mr.mimeType || 'audio/webm' });
-          resolve(await toUpload(blob));
+          try { resolve(await toUpload(new Blob(chunks, { type: mr.mimeType || 'audio/webm' }))); } catch (e) { reject(e); }
         };
-        try { mr.stop(); } catch { cleanup(); }
+        // Microfone desligado a meio: a gravação já parou sozinha — usa o que foi gravado.
+        if (mr.state === 'inactive') { void finish(); return; }
+        mr.onstop = () => void finish();
+        try { mr.stop(); } catch (e) { cleanup(); reject(e); }
       }),
     cancel: () => { try { mr.stop(); } catch { /* ignore */ } cleanup(); },
   };
@@ -198,12 +240,12 @@ export interface VoiceCallHandlers {
   /** A pessoa começou a falar por cima do assistente (deve parar a voz dele). */
   onBargeIn?(): void;
   onError?(e: unknown): void;
+  /** O navegador está à espera que a pessoa autorize o microfone. */
+  onWaiting?(): void;
 }
 
 export async function startVoiceCall(h: VoiceCallHandlers): Promise<VoiceCall> {
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-  });
+  const stream = await askMic({ echoCancellation: true, noiseSuppression: true, autoGainControl: true }, h.onWaiting);
   const ctx = audioCtx();
   if (!ctx) { stream.getTracks().forEach((t) => t.stop()); throw new Error('audio'); }
   try { await ctx.resume(); } catch { /* já ativo */ }

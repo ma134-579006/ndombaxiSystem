@@ -1054,29 +1054,6 @@
 .cv-sheet.in-vw .cv-contact { border-radius: 0; border-bottom: 1px solid var(--border-soft); }
 .cv-sheet.in-vw .cv-msgs, .cv-sheet.in-vw .cv-body { min-height: 50vh; }
 
-/* ── Assistente IA com desenho de chat moderno (cores LPS) ──
-   Sem conversa: título "Em que posso ajudar?" e a caixa de escrita ao centro.
-   Com conversa: coluna de 768px, balões do utilizador à direita, respostas em
-   texto simples, caixa de escrita arredondada no fundo. O painel de atividade
-   só aparece quando o assistente está a trabalhar. */
-.agent.gpt { gap: 0; }
-.agent.gpt:not(.has-steps) .agent-activity:not(.open) { display: none; }
-.agent.gpt .agent-col { max-width: 768px; margin: 0 auto; width: 100%; }
-.agent-hero.gpt { min-height: 62vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 20px 12px; }
-.agent-hero.gpt h2 { font-size: 28px; font-weight: 500; letter-spacing: -.01em; margin: 0; color: var(--text); }
-.agent-hero.gpt .agent-composer-wrap { width: 100%; padding: 0; background: none; position: static; }
-.agent-hero.gpt .agent-sugs { justify-content: center; gap: 8px; }
-.agent.gpt .agent-sug { border-radius: 999px; border: 1px solid var(--border); background: var(--surface); padding: 8px 14px; font-size: 13.5px; color: var(--text); box-shadow: none; }
-.agent.gpt .agent-sug:hover { background: var(--surface-2); }
-.agent.gpt .agent-composer { max-width: 768px; border-radius: 28px; padding: 10px 12px 10px 20px; box-shadow: 0 1px 6px rgba(0,0,0,.08), 0 0 0 1px var(--border); border: 0; background: var(--surface); }
-.agent.gpt .agent-composer textarea { font-size: 16px; padding: 8px 0; background: none; border: 0; box-shadow: none; resize: none; }
-.agent.gpt .agent-sendbtn { width: 36px; height: 36px; border-radius: 50%; background: var(--primary); color: #fff; border: 0; display: grid; place-items: center; }
-.agent.gpt .agent-sendbtn:disabled { opacity: .35; }
-.agent.gpt .agent-iconbtn { border-radius: 50%; }
-.agent.gpt .agent-composer-wrap { padding: 10px 12px 14px; }
-.agent.gpt .agent-user-b { border-radius: 18px; background: var(--surface-2); border: 0; padding: 10px 16px; max-width: 70%; }
-.agent.gpt .agent-ai-av { display: none; }
-.agent.gpt .agent-ai-b { font-size: 16px; line-height: 1.7; }
 
 /* Perfil no topo SEM moldura (como no backoffice de referência): só avatar,
    nome, e-mail e seta — sem cápsula, sem contorno nem anel ao abrir/focar. */
@@ -1518,48 +1495,6 @@ html.touch-ui .admin.nav-rail .sidebar.vds { width: min(92vw, 300px) !important;
     .admin .sidebar.vds { height: 100dvh; }
     .admin .sidebar.vds .nav > * { --row: clamp(14px, calc((100dvh - var(--chrome)) / var(--nav-m, 13)), 52px); }
   }
-}
-/* ════════════════════════════════════════════════════════════════════
-   ASSISTENTE IA em todos os ecrãs (telemóvel → computador).
-   Estava partido: a margem de 96 px dos botões flutuantes (`.admin .content`
-   com !important) encolhia o chat e deixava um vazio por baixo; o título
-   exigia 62 % da altura; a grelha de sugestões ficava com a largura do seu
-   conteúdo (706 px num ecrã de 320) e criava scroll horizontal; o texto de
-   ajuda partia em 2 linhas numa caixa de 1; os botões flutuantes tapavam
-   a caixa de pergunta.
-   ════════════════════════════════════════════════════════════════════ */
-html.page-agent .admin .content { padding-bottom: 0 !important; overflow: hidden; }
-html.page-agent .content > .page-anim { display: flex; flex-direction: column; height: 100%; min-height: 0; box-sizing: border-box; }
-html.page-agent .agent.gpt { flex: 1 1 auto; height: auto; min-height: 0; width: 100%; max-width: 100%; overflow: hidden; }
-html.page-agent .agent-main, html.page-agent .agent-scroll { min-width: 0; max-width: 100%; }
-html.page-agent .agent-scroll { overflow-x: hidden; }
-html.page-agent .agent.gpt .agent-col { box-sizing: border-box; width: 100%; max-width: 768px; padding-left: 12px; padding-right: 12px; }
-html.page-agent .agent-hero.gpt { min-height: 0; flex: 1 1 auto; justify-content: center; align-items: stretch; gap: clamp(12px, 3vh, 24px); padding: clamp(8px, 3vh, 28px) 0; }
-html.page-agent .agent-hero.gpt h2 { text-align: center; font-size: clamp(20px, 5.4vw, 28px); line-height: 1.2; }
-/* Sugestões: esticam até à largura do ecrã e partem em colunas que cabem. */
-html.page-agent .agent-hero.gpt .agent-sugs { box-sizing: border-box; width: 100%; max-width: 720px; margin: 0 auto;
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 8px; }
-html.page-agent .agent.gpt .agent-sug { min-width: 0; white-space: normal; text-align: left; border-radius: 14px; padding: 10px 14px; line-height: 1.35; overflow-wrap: anywhere; }
-/* Caixa de pergunta: o texto de ajuda numa só linha, sem cortar a meio. */
-html.page-agent .agent.gpt .agent-composer { box-sizing: border-box; width: 100%; }
-html.page-agent .agent.gpt .agent-composer textarea { min-height: 26px; line-height: 1.4; }
-html.page-agent .agent.gpt .agent-composer textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-html.page-agent .agent.gpt .agent-composer-wrap { box-sizing: border-box; width: 100%; }
-/* Chat de suporte escondido aqui (o próprio assistente é a ajuda) e a gaveta de
-   atividade do agente sobe para o topo — nada tapa a caixa de pergunta. */
-html.page-agent .sc-fab { display: none !important; }
-@media (max-width: 900px) {
-  html.page-agent .content > .page-anim { padding-top: 34px !important; }
-  html.page-agent .agent-activity-fab { top: calc(66px + env(safe-area-inset-top, 0px)); bottom: auto; right: 10px; width: 38px; height: 38px; }
-  html.page-agent .agent.gpt .agent-sug { padding: 9px 12px; font-size: 13.5px; }
-  html.page-agent .agent.gpt .agent-composer { padding-left: 14px; border-radius: 22px; }
-  html.page-agent .agent.gpt .agent-composer textarea { font-size: 16px; }
-}
-@media (max-width: 599px) {
-  html.page-agent .agent-hero.gpt .agent-sugs { grid-template-columns: 1fr; }
-}
-@media (max-height: 640px) and (max-width: 900px) {
-  html.page-agent .agent-hero.gpt .agent-sugs > :nth-child(n+4) { display: none; }
 }
 /* ════════════════════════════════════════════════════════════════════
    NAVEGAÇÃO ESTILO VENDUS — comportamento e animações medidos no Vendus.

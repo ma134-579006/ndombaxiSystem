@@ -675,8 +675,8 @@
 .kv-stage { position: relative; margin: clamp(14px, 2.4vw, 26px) 0; border-radius: var(--kv-r); overflow: hidden; isolation: isolate;
   background: #0a1030; box-shadow: 0 22px 44px -30px rgba(2, 6, 23, .6), 0 0 0 1px rgba(15, 23, 42, .06); }
 .kv-stage-view { position: relative; height: clamp(300px, 36vw, 480px); display: flex; overflow-x: auto; overflow-y: hidden;
-  scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; touch-action: pan-x pan-y; }
-.kv-stage-view::-webkit-scrollbar { display: none; }
+  scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none !important; touch-action: pan-x pan-y; }
+.kv-stage-view::-webkit-scrollbar { display: none !important; height: 0 !important; }
 .kv-stage-view:focus-visible { outline: 3px solid var(--kv-gold); outline-offset: -3px; }
 @media (prefers-reduced-motion: no-preference) { .kv-stage-view { scroll-behavior: smooth; } }
 .kv-stage-it { position: relative; flex: 0 0 100%; height: 100%; scroll-snap-align: center; scroll-snap-stop: always; overflow: hidden; }
