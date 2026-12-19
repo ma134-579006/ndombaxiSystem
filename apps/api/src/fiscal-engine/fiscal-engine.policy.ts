@@ -110,6 +110,16 @@ export function daysUntil(until: Date | null, now = new Date()): number | null {
 }
 
 /**
+ * Certificado de Facturação Electrónica (DP 71/25, formato FE/nnn/AGT/aaaa). É o regime em vigor:
+ * a «Lista de Softwares Certificados» oficial da AGT não tem data de validade (só NIF, produtor,
+ * software, nº e versão). Com ele registado, o fim da validação ANTIGA do programa (DP 312/18,
+ * ex. 142/AGT/2019 até 16/12/2026) já não suspende a emissão.
+ */
+export function hasFeCertificate(s: Pick<SettingsLike, 'providerFeCertNo'>): boolean {
+  return /^FE\/\d+\/AGT\/\d{4}$/i.test(String(s.providerFeCertNo ?? '').trim());
+}
+
+/**
  * Validade da validação AGT do fornecedor. CONFIRMADO só com TODOS os dados
  * oficiais (produtor, software, nº, versão, validade), uma evidência (documento
  * carregado ou URL oficial), quem verificou e quando. A data nunca se assume.
@@ -121,17 +131,22 @@ export function providerValidity(s: SettingsLike, now = new Date()): { status: V
   if (!s.providerSoftware.trim()) missing.push('software');
   if (!s.providerValidationNo.trim()) missing.push('número de validação');
   if (!s.providerVersion.trim()) missing.push('versão');
-  if (!s.providerValidUntil) missing.push('data de validade');
+  const fe = hasFeCertificate(s);
+  // A data só é obrigatória sem certificado FE (a lista FE oficial não indica validade).
+  if (!s.providerValidUntil && !fe) missing.push('data de validade');
   if (!s.providerEvidenceId && !/^https:\/\//.test(s.providerEvidenceUrl.trim())) missing.push('evidência');
   if (!s.providerVerifiedAt) missing.push('data da verificação');
   if (!s.providerVerifiedBy.trim()) missing.push('responsável pela verificação');
   const daysLeft = daysUntil(s.providerValidUntil, now);
+  // Com certificado FE, a data antiga deixa de contar (nem expira, nem conta dias).
+  if (fe) return { status: missing.length ? 'PENDENTE' : 'CONFIRMADO', daysLeft: null, missing };
   if (daysLeft !== null && daysLeft < 0) return { status: 'EXPIRADO', daysLeft, missing };
   return { status: missing.length ? 'PENDENTE' : 'CONFIRMADO', daysLeft, missing };
 }
 
 /** Alertas de vencimento já devidos e ainda não registados (30/15/7/0 dias, configuráveis). */
 export function dueAlerts(s: SettingsLike, now = new Date()): { key: string; days: number }[] {
+  if (hasFeCertificate(s)) return []; // certificado FE sem data de fim: não há vencimento a avisar
   const left = daysUntil(s.providerValidUntil, now);
   const until = ymd(s.providerValidUntil);
   if (left === null || !until) return [];

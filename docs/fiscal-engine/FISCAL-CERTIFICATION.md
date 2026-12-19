@@ -55,3 +55,14 @@ prorrogada. Se a Cegid enviar documentação, carrega-se como nova evidência.
 **Atenção:** com 16/12/2026 a validade termina **25 dias** depois desta verificação.
 Os alertas de 30/15/7/0 dias disparam já, e a partir de 17/12/2026 a emissão pelo
 Vendus **bloqueia** até haver evidência de renovação.
+
+## 6. Regra em vigor desde 19-12-2026
+
+- O regime em vigor é o da Facturação Electrónica (DP 71/25). A «Lista de Softwares Certificados» da AGT
+  (verificada de novo a 19-12-2026, página 2) mantém **5401153236 · PRIMAVERA- BUSINESS SOFTWARE SOLUTIONS, LDA ·
+  VENDUS · FE/105/AGT/2025 · 1.0**. A lista **não tem coluna de validade** (só NIF, produtor, software, nº e versão).
+- Por isso, com um certificado FE registado (formato `FE/nnn/AGT/aaaa`) e a evidência oficial, o fim da validação
+  antiga do programa (142/AGT/2019, 16/12/2026) **já não suspende** o motor Vendus, e não há alertas de vencimento.
+  Sem certificado FE, a regra antiga continua: depois da data, a emissão suspende até haver evidência de renovação.
+- No backoffice do Vendus, «AGT Ativo» é o estado da comunicação das séries; os «dias que faltam» são da
+  **subscrição** do Vendus (Plano Pro), não da validação AGT.

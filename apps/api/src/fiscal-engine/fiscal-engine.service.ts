@@ -7,7 +7,7 @@ import { AuditService } from '../audit/audit.service';
 import { decryptSecret, encryptSecret, maskSecret } from '../common/crypto/secret-box';
 import type { Env } from '../config/env.validation';
 import { PrismaService } from '../prisma/prisma.service';
-import {
+import { hasFeCertificate,
   agtStateFromDetails,
   companyReadiness,
   dueAlerts,
@@ -354,7 +354,7 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
     const [l, s] = await Promise.all([this.link(co.id), this.settings()]);
     const nif = nifFor(l, co.nif);
     if (effectiveEngine(l, s, nif).engine !== 'VENDUS') return { vendus: false };
-    return { vendus: true, provider: 'Cegid Vendus', software: s.providerSoftware || 'Vendus', validationNo: s.providerValidationNo, feCertNo: s.providerFeCertNo, validUntil: ymd(s.providerValidUntil) };
+    return { vendus: true, provider: 'Cegid Vendus', software: s.providerSoftware || 'Vendus', validationNo: s.providerValidationNo, feCertNo: s.providerFeCertNo, validUntil: hasFeCertificate(s) ? null : ymd(s.providerValidUntil) };
   }
 
   /** Cache (1 h por empresa) da subscrição lida ao Vendus. */
@@ -1360,7 +1360,7 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
       const links = await this.prisma.fiscalEngineCompany.findMany({ where: { engine: 'VENDUS', activatedAt: { not: null } } });
       const nifs = new Map((await this.prisma.company.findMany({ where: { id: { in: links.map((l) => l.companyId) } }, select: { id: true, nif: true } })).map((c) => [c.id, c.nif]));
       const active = links.filter((l) => effectiveEngine(l, s, nifFor(l, nifs.get(l.companyId) ?? '')).engine === 'VENDUS').length;
-      if (active > 0) vendus = { name: 'Cegid Vendus', producer: s.providerProducer, validationNo: s.providerValidationNo, feCertNo: s.providerFeCertNo, version: s.providerVersion, validUntil: ymd(s.providerValidUntil) ?? '', url: 'https://www.vendus.co.ao/' };
+      if (active > 0) vendus = { name: 'Cegid Vendus', producer: s.providerProducer, validationNo: s.providerValidationNo, feCertNo: s.providerFeCertNo, version: s.providerVersion, validUntil: hasFeCertificate(s) ? '' : ymd(s.providerValidUntil) ?? '', url: 'https://www.vendus.co.ao/' };
     }
     return { vendus, lps: lps.ok ? { validationNo: s.lpsValidationNo, version: s.lpsValidationVersion } : null };
   }

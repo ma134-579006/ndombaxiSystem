@@ -53,11 +53,13 @@ function company(over: Partial<CompanyLike> = {}): CompanyLike {
 }
 
 describe('validade da validação AGT do fornecedor', () => {
+  // Regime antigo (sem certificado FE): a data da validação do programa manda.
+  const OLD = { providerFeCertNo: '' };
   it('confirmada com todos os dados e evidência', () => {
-    expect(providerValidity(settings(), NOW)).toEqual({ status: 'CONFIRMADO', daysLeft: 25, missing: [] });
+    expect(providerValidity(settings(OLD), NOW)).toEqual({ status: 'CONFIRMADO', daysLeft: 25, missing: [] });
   });
   it('sem data de validade → pendente (nunca assumida)', () => {
-    const v = providerValidity(settings({ providerValidUntil: null }), NOW);
+    const v = providerValidity(settings({ ...OLD, providerValidUntil: null }), NOW);
     expect(v.status).toBe('PENDENTE');
     expect(v.missing).toContain('data de validade');
   });
@@ -65,14 +67,26 @@ describe('validade da validação AGT do fornecedor', () => {
     expect(providerValidity(settings({ providerEvidenceUrl: '' }), NOW).status).toBe('PENDENTE');
   });
   it('no dia do vencimento ainda vale; no dia seguinte expira', () => {
-    expect(providerValidity(settings(), new Date('2026-12-16T12:00:00Z')).status).toBe('CONFIRMADO');
-    expect(providerValidity(settings(), new Date('2026-12-17T12:00:00Z')).status).toBe('EXPIRADO');
+    expect(providerValidity(settings(OLD), new Date('2026-12-16T12:00:00Z')).status).toBe('CONFIRMADO');
+    expect(providerValidity(settings(OLD), new Date('2026-12-17T12:00:00Z')).status).toBe('EXPIRADO');
+  });
+  it('com certificado FE (lista oficial sem validade): o fim da validação antiga não suspende', () => {
+    const after = new Date('2026-12-19T12:00:00Z');
+    expect(providerValidity(settings(), after)).toEqual({ status: 'CONFIRMADO', daysLeft: null, missing: [] });
+    // sem data também vale (a lista FE não a indica)
+    expect(providerValidity(settings({ providerValidUntil: null }), after).status).toBe('CONFIRMADO');
+    // mas continua a exigir evidência e verificação
+    expect(providerValidity(settings({ providerEvidenceUrl: '' }), after).status).toBe('PENDENTE');
+    expect(dueAlerts(settings(), after)).toEqual([]);
+  });
+  it('número FE mal formado não conta como certificado', () => {
+    expect(providerValidity(settings({ providerFeCertNo: 'FE105' }), new Date('2026-12-19T12:00:00Z')).status).toBe('EXPIRADO');
   });
   it('alertas 30/15/7/0: só o limiar mais próximo e uma vez', () => {
-    expect(dueAlerts(settings(), NOW)).toEqual([{ key: '2026-12-16:30', days: 30 }]);
-    expect(dueAlerts(settings({ alertsSent: { '2026-12-16:30': 'x' } }), NOW)).toEqual([]);
-    expect(dueAlerts(settings(), new Date('2026-12-10T10:00:00Z'))).toEqual([{ key: '2026-12-16:7', days: 7 }]);
-    expect(dueAlerts(settings(), new Date('2026-12-16T10:00:00Z'))).toEqual([{ key: '2026-12-16:0', days: 0 }]);
+    expect(dueAlerts(settings(OLD), NOW)).toEqual([{ key: '2026-12-16:30', days: 30 }]);
+    expect(dueAlerts(settings({ ...OLD, alertsSent: { '2026-12-16:30': 'x' } }), NOW)).toEqual([]);
+    expect(dueAlerts(settings(OLD), new Date('2026-12-10T10:00:00Z'))).toEqual([{ key: '2026-12-16:7', days: 7 }]);
+    expect(dueAlerts(settings(OLD), new Date('2026-12-16T10:00:00Z'))).toEqual([{ key: '2026-12-16:0', days: 0 }]);
   });
 });
 
@@ -81,8 +95,8 @@ describe('motor efectivo (sem passagem automática para o LPS)', () => {
   it('Vendus activo e tudo verificado → VENDUS', () => {
     expect(effectiveEngine(company(), settings(), nif, NOW).engine).toBe('VENDUS');
   });
-  it('validade expirada → SUSPENSO (nunca LPS), mesmo com o switch ligado', () => {
-    const e = effectiveEngine(company(), settings({ vendusEnabled: true }), nif, new Date('2026-12-20T10:00:00Z'));
+  it('validade expirada (sem certificado FE) → SUSPENSO (nunca LPS), mesmo com o switch ligado', () => {
+    const e = effectiveEngine(company(), settings({ providerFeCertNo: '', vendusEnabled: true }), nif, new Date('2026-12-20T10:00:00Z'));
     expect(e.engine).toBe('SUSPENSO');
     expect(e.reason).toMatch(/expirada/);
   });
@@ -129,7 +143,10 @@ describe('indicadores e activação', () => {
   it('tudo verificado → pronto; activo → motor activo; expirado depois de activo → suspensa', () => {
     expect(companyReadiness(company({ engine: 'LPS', activatedAt: null }), settings(), nif, NOW)).toMatchObject({ indicator: 'PRONTO_PARA_ACTIVACAO', canActivate: true });
     expect(companyReadiness(company(), settings(), nif, NOW).indicator).toBe('MOTOR_ACTIVO');
-    expect(companyReadiness(company(), settings(), nif, new Date('2026-12-20T10:00:00Z')).indicator).toBe('INTEGRACAO_SUSPENSA');
+    expect(companyReadiness(company(), settings({ providerFeCertNo: '' }), nif, new Date('2026-12-20T10:00:00Z')).indicator).toBe('INTEGRACAO_SUSPENSA');
+    // com o certificado FE (regime em vigor) continua activo depois de 16/12/2026
+    expect(companyReadiness(company(), settings(), nif, new Date('2026-12-20T10:00:00Z')).indicator).toBe('MOTOR_ACTIVO');
+    expect(effectiveEngine(company(), settings(), nif, new Date('2026-12-20T10:00:00Z')).engine).toBe('VENDUS');
   });
 });
 
