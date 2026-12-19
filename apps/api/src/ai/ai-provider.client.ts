@@ -320,8 +320,11 @@ export class AiProviderClient {
     }
     if (!res.ok) {
       const detail = await res.text().catch(() => '');
+      // O Gemini diz quanto esperar («Please retry in 17.2s» / retryDelay) no fim de uma mensagem longa:
+      // extrai-se aqui para não se perder no corte (quem chama espera e repete se for pouco tempo).
+      const retry = detail.match(/retry in (\d+(?:\.\d+)?)s/i)?.[1] ?? detail.match(/"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/)?.[1];
       throw new ServiceUnavailableException(
-        `Provedor de IA respondeu ${res.status}: ${detail.slice(0, 300)}`,
+        `Provedor de IA respondeu ${res.status}: ${detail.slice(0, 300)}${retry ? ` [retry in ${retry}s]` : ''}`,
       );
     }
     return res;

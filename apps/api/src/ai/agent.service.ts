@@ -112,6 +112,11 @@ export class AgentService {
         && !/\b429\b|quota|resource_exhausted|rate.?limit/i.test(m);
     };
     const isQuota = (e: unknown): boolean => /\b429\b|quota|resource_exhausted|rate.?limit/i.test((e as Error)?.message ?? '');
+    // Limite POR MINUTO (o provedor diz «retry in 17s»): vale a pena esperar um pouco e repetir.
+    const shortWait = (e: unknown): number => {
+      const s = Number((e as Error)?.message?.match(/retry in (\d+(?:\.\d+)?)s/i)?.[1] ?? NaN);
+      return Number.isFinite(s) && s <= 20 ? Math.ceil(s * 1000) + 300 : 0;
+    };
     const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
     const callTools = async (msgs: AgentMessage[], toolDefs: typeof defs): Promise<AgentReply> => {
       let lastErr: unknown = null;
@@ -125,6 +130,8 @@ export class AgentService {
             this.cfg.notePaused(providers[i].provider.id, e);
             if (!isQuota(e)) allQuota = false;
             if (attempt < 2 && retrySame(e)) { await sleep(700 * (attempt + 1)); continue; }
+            const w = attempt < 1 && isQuota(e) ? shortWait(e) : 0;
+            if (w) { await sleep(w); continue; }
             break; // quota/token/esgotou tentativas → próximo provedor
           }
         }
@@ -158,8 +165,26 @@ export class AgentService {
     // A última mensagem do utilizador vai para o portão das ações destrutivas (confirmação verificada no servidor).
     const actor = { id: user.sub, email: user.email, storeId: user.storeId ?? null, role: user.role, lastUserText: newUserMsg, seq: this.tools.nextTurn(user.sub), dryRun: opts?.dryRun === true };
 
+    // O que já foi feito neste pedido: se a resposta final falhar (quota), responde-se com isto em vez de um erro.
+    const done: { tool: string; file?: string }[] = [];
+    const doneText = () => {
+      const files = done.map((d) => d.file).filter(Boolean) as string[];
+      return files.length
+        ? (files.length > 1 ? `Os ficheiros ${files.join(', ')} estão prontos para descarregar.` : `O ficheiro ${files[0]} está pronto para descarregar.`)
+        : 'Concluí as consultas — os resultados estão no painel de atividade.';
+    };
     for (let round = 0; round < MAX_ROUNDS; round++) {
-      const r = await callTools(messages, defs);
+      let r: AgentReply;
+      try { r = await callTools(messages, defs); }
+      catch (e) {
+        if (!done.length) throw e;
+        this.logger.warn(`Agente: resposta final falhou depois das ferramentas (${(e as Error).message?.slice(0, 120)})`);
+        const text = doneText();
+        if (!opts?.noMemory) await this.memory.append(schema, user.sub, 'assistant', text);
+        emit({ type: 'text', text });
+        emit({ type: 'done' });
+        return;
+      }
 
       if (!r.toolCalls.length) {
         let text = (r.text ?? '').trim();
@@ -167,8 +192,8 @@ export class AgentService {
           // alguns modelos devolvem 2.º turno vazio após ferramentas →
           // força um fecho textual com base nos resultados já obtidos
           messages.push({ role: 'user', content: 'Com base nos resultados das ferramentas acima, dá agora a resposta final ao gestor (curta e clara, com os números obtidos).' });
-          const r2 = await callTools(messages, []);
-          text = (r2.text ?? '').trim() || 'Concluí a análise — os resultados estão no painel de atividade.';
+          const r2 = await callTools(messages, []).catch(() => null);
+          text = (r2?.text ?? '').trim() || doneText();
         }
         if (text && !opts?.noMemory) await this.memory.append(schema, user.sub, 'assistant', text);
         emit({ type: 'text', text });
@@ -194,6 +219,7 @@ export class AgentService {
           out = { result: `Erro na ferramenta: ${(e as Error).message?.slice(0, 200)}` };
         }
         emit({ type: 'step_done', tool: call.name, summary: out.result.slice(0, 400) });
+        done.push({ tool: call.name, file: out.file?.name });
         if (out.file || out.imageBase64 || out.guideUrl || out.waLink || out.navTo || out.videoUrl) {
           emit({ type: 'attachment', tool: call.name, file: out.file, imageBase64: out.imageBase64, guideUrl: out.guideUrl, waLink: out.waLink, navTo: out.navTo, navLabel: out.navLabel, videoUrl: out.videoUrl });
         }
