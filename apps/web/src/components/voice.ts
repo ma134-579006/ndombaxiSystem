@@ -60,6 +60,7 @@ function decode(ctx: AudioContext, ab: ArrayBuffer): Promise<AudioBuffer> {
 }
 
 let silentUri = '';
+let speechPrimed = false;
 /**
  * Chamar DENTRO do clique/toque (antes de qualquer `await`): desbloqueia o som no Safari/iOS
  * para o resto da conversa. Nos outros navegadores não faz mal nenhum.
@@ -82,7 +83,8 @@ export function unlockAudio(): void {
   } catch { /* */ }
   try {
     const ss = window.speechSynthesis;
-    if (ss && !ss.speaking && !ss.pending) {
+    if (ss && !speechPrimed && !ss.speaking && !ss.pending) {
+      speechPrimed = true;
       const u = new SpeechSynthesisUtterance(' ');
       u.volume = 0;
       ss.speak(u);
@@ -338,6 +340,7 @@ async function playViaContext(base64: string, my: number): Promise<boolean> {
   let buf: AudioBuffer;
   try { buf = await decode(ctx, base64ToBuffer(base64)); } catch { return false; }
   if (my !== playSeq) return true;
+  let started = false;
   await new Promise<void>((resolve) => {
     const src = ctx.createBufferSource();
     src.buffer = buf;
@@ -348,9 +351,10 @@ async function playViaContext(base64: string, my: number): Promise<boolean> {
     currentSrc = handle;
     const guard = window.setTimeout(fin, buf.duration * 1000 + 3000);
     src.onended = fin;
-    try { src.start(0); } catch { fin(); }
+    try { src.start(0); started = true; } catch { fin(); }
   });
-  return true;
+  // Não arrancou: segue para o <audio> / voz do navegador em vez de ficar mudo.
+  return started;
 }
 
 function playViaElement(audio: { base64: string; mimeType?: string | null }, text: string, my: number): Promise<void> {
