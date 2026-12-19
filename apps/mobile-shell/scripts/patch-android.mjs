@@ -107,12 +107,16 @@ public class MainActivity extends BridgeActivity {
 fs.writeFileSync(path.join(javaDir, 'MainActivity.java'), activity);
 process.stdout.write('  MainActivity: ecrã inteiro (imersivo) aplicado\n');
 
-// ── Manifesto: localização (GPS) + câmara (ler o pass: QR / código de barras) ──
+// ── Manifesto: localização (GPS) + câmara (ler o pass: QR / código de barras) + microfone (assistente IA) ──
 const manifestPath = path.join(shell, 'android', 'app', 'src', 'main', 'AndroidManifest.xml');
 let manifest = fs.readFileSync(manifestPath, 'utf-8');
 for (const p of [
   '<uses-permission android:name="android.permission.CAMERA" />',
   '<uses-feature android:name="android.hardware.camera" android:required="false" />',
+  // Sem estas duas o Android recusa o microfone sem perguntar (o Capacitor pede ambas no getUserMedia).
+  '<uses-permission android:name="android.permission.RECORD_AUDIO" />',
+  '<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />',
+  '<uses-feature android:name="android.hardware.microphone" android:required="false" />',
   '<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />',
   '<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />',
   '<uses-feature android:name="android.hardware.location.gps" android:required="false" />',
@@ -120,7 +124,7 @@ for (const p of [
   if (!manifest.includes(p)) manifest = manifest.replace('</manifest>', `    ${p}\n</manifest>`);
 }
 fs.writeFileSync(manifestPath, manifest);
-process.stdout.write('  Manifesto: permissões de localização (GPS) e câmara declaradas\n');
+process.stdout.write('  Manifesto: permissões de localização (GPS), câmara e microfone declaradas\n');
 
 // ── Atualização automática (barra 0–100 % e reabrir após instalar) ──────
 applyAndroidAutoUpdate(path.join(shell, 'android'));

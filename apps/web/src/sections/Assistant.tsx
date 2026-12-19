@@ -4,9 +4,10 @@ import { NeedsNetwork, useNetwork } from '../components/NeedsNetwork';
 import { api, ApiError } from '../api/client';
 import type { AgentEvent } from '../api/types';
 import { IconCpu } from '../components/Icons';
-import { micSupported, speakReply, startRecording, startVoiceCall, stopAudio, unlockAudio, type Recorder, type VoiceCall } from '../components/voice';
+import { micProblem, micSupported, speakReply, startRecording, startVoiceCall, stopAudio, unlockAudio, type MicProblem, type Recorder, type VoiceCall } from '../components/voice';
 import { UiIcon } from '../components/UiIcon';
 import { saveAiFile, type SavableFile } from '../components/saveFile';
+import './assistant.css';
 
 /** Ficheiro criado pela IA: guarda/abre em qualquer navegador e nas apps (ver saveAiFile). */
 function AiFile({ file, hint }: { file: SavableFile; hint: string }) {
@@ -23,8 +24,8 @@ function AiFile({ file, hint }: { file: SavableFile; hint: string }) {
 }
 
 /**
- * AGENTE IA do gestor — design estilo claude.ai, responsivo:
- *   • coluna central de conversa limpa (utilizador à direita, agente em texto);
+ * AGENTE IA do gestor, responsivo (estilos em assistant.css):
+ *   • cabeçalho com «Nova conversa» e coluna central (utilizador à direita, agente à esquerda);
  *   • PAINEL DE ATIVIDADE em tempo real (cada ferramenta que o agente executa
  *     aparece ao vivo, com estado e resultado) — lateral no desktop, gaveta
  *     no telemóvel;
@@ -40,12 +41,13 @@ const goTo = (key: string) => window.dispatchEvent(new CustomEvent('nx:go', { de
 interface Turn { role: 'user' | 'assistant'; content: string; attachments?: Attachment[]; error?: boolean }
 interface Step { tool: string; args?: Record<string, unknown>; summary?: string; done: boolean; atts?: Attachment[] }
 
-const SUGGESTIONS = [
-  'Como estão as vendas desta semana?',
-  'Verifica se há indícios de roubo ou quebras este mês',
-  'Quem é o funcionário com melhor desempenho?',
-  'Cria uma planilha com o top 10 de produtos do mês',
-  'Há erros de cálculo ou diferenças nos fechos de caixa?',
+const SUGGESTIONS: [string, string][] = [
+  ['chart', 'Como estão as vendas desta semana?'],
+  ['shield', 'Verifica se há indícios de roubo ou quebras este mês'],
+  ['users', 'Quem é o funcionário com melhor desempenho?'],
+  ['doc', 'Cria uma planilha com o top 10 de produtos do mês'],
+  ['calculator', 'Há erros de cálculo ou diferenças nos fechos de caixa?'],
+  ['box', 'Que produtos estão a acabar no stock?'],
 ];
 
 const TOOL_LABEL: Record<string, string> = {
@@ -70,12 +72,45 @@ const IconPhone = ({ size = 18 }: { size?: number }) => (
     <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.6a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.5-1.2a2 2 0 0 1 2.1-.5c.8.3 1.7.6 2.6.7a2 2 0 0 1 1.7 2Z" />
   </svg>
 );
-const IconStop = ({ size = 20 }: { size?: number }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2" /></svg>
-);
 const IconSend = ({ size = 18 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 14-7-4 14-3.5-5.5L5 12Z" /></svg>
 );
+
+/** Marca do assistente: duas estrelas cheias. */
+const IconSpark = ({ size = 20 }: { size?: number }) => (
+  <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="currentColor"><path d="M10 3.5c.9 4.6 2.9 6.6 7.5 7.5-4.6.9-6.6 2.9-7.5 7.5C9.1 13.9 7.1 11.9 2.5 11c4.6-.9 6.6-2.9 7.5-7.5zM18.5 14.5c.4 2.1 1.4 3.1 3.5 3.5-2.1.4-3.1 1.4-3.5 3.5-.4-2.1-1.4-3.1-3.5-3.5 2.1-.4 3.1-1.4 3.5-3.5z" /></svg>
+);
+const IconX = ({ size = 20 }: { size?: number }) => (
+  <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+);
+const IconNew = ({ size = 18 }: { size?: number }) => (
+  <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6M18.4 3.6a2 2 0 0 1 2.9 2.9L12.5 15.3 9 16l.7-3.5z" /></svg>
+);
+
+/** Na app do telemóvel a autorização é do Android, não do navegador. */
+const inApp = (): boolean => !!(window as unknown as { Capacitor?: { isNativePlatform?(): boolean } }).Capacitor?.isNativePlatform?.();
+interface MicNote { wait: boolean; title: string; text: string }
+const micWait = (): MicNote => ({
+  wait: true, title: 'Autoriza o microfone',
+  text: inApp() ? 'Carrega em «Permitir» na pergunta que apareceu no ecrã.'
+    : 'O navegador está à espera da tua resposta: carrega em «Permitir». Se não vires a pergunta, clica no ícone à esquerda do endereço, no cimo da página, e liga o Microfone.',
+});
+/** O que dizer (e fazer) quando o microfone não liga. */
+const micFail = (p: MicProblem): MicNote => ({
+  wait: false,
+  ...(p === 'blocked' ? { title: 'O microfone está bloqueado', text: inApp()
+    ? 'Abre as Definições do telemóvel › Aplicações › LPS Vendas › Permissões, permite o Microfone e tenta de novo.'
+    : /Electron/i.test(navigator.userAgent)
+      ? 'Abre as Definições do Windows › Privacidade › Microfone, permite que as aplicações o usem e tenta de novo.'
+      : 'Clica no ícone à esquerda do endereço, no cimo da página, põe o Microfone em «Permitir» e tenta de novo.' }
+    : p === 'missing' ? { title: 'Nenhum microfone encontrado', text: 'Liga um microfone ou uns auriculares a este aparelho e tenta de novo.' }
+      : p === 'busy' ? { title: 'O microfone está ocupado', text: 'Outro programa está a usá-lo. Fecha chamadas ou gravações abertas e tenta de novo.' }
+        : { title: 'O microfone não ligou', text: 'Tenta de novo. Se continuar, atualiza a página.' }),
+});
+
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+/** Gravação máxima: ao fim deste tempo pára e envia sozinha. */
+const MAX_REC_S = 120;
 
 function stripForSpeech(text: string): string {
   return text.replace(/```[\s\S]*?```/g, '').replace(/\*\*/g, '').trim();
@@ -94,7 +129,15 @@ export function Assistant() {
   const [recording, setRecording] = useState(false);
   const [callOpen, setCallOpen] = useState(false);
   const [actOpen, setActOpen] = useState(false); // gaveta de atividade (mobile)
+  const [micMsg, setMicMsg] = useState<MicNote | null>(null);
+  const [secs, setSecs] = useState(0);
+  const [wave, setWave] = useState<number[]>([]);
+  const [atEnd, setAtEnd] = useState(true);
   const recRef = useRef<Recorder | null>(null);
+  /** Cada pedido de microfone tem o seu número: cancelar (ou sair da página) descarta o que chegar tarde. */
+  const micSeq = useRef(0);
+  const loaded = useRef(false);
+  const box = useRef<HTMLTextAreaElement | null>(null);
   const scroller = useRef<HTMLDivElement | null>(null);
 
   // Marca a página: o assistente ocupa o ecrã inteiro (sem a margem de 96 px dos
@@ -121,18 +164,32 @@ export function Assistant() {
     setTurns([]); setSteps([]);
   };
 
+  // A conversa guardada abre logo no fim; as mensagens novas deslizam.
   useEffect(() => {
-    scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: 'smooth' });
+    const el = scroller.current; if (!el) return;
+    const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    el.scrollTo({ top: el.scrollHeight, behavior: loaded.current && !calm ? 'smooth' : 'auto' });
+    if (turns.length) loaded.current = true;
   }, [turns, steps, busy]);
 
-  const send = async (text: string) => {
+  // Sem `field-sizing` (navegadores antigos) a caixa cresce com o texto por aqui.
+  useEffect(() => {
+    const t = box.current; if (!t || window.CSS?.supports?.('field-sizing', 'content')) return;
+    t.style.height = 'auto'; t.style.height = `${Math.min(168, t.scrollHeight)}px`;
+  }, [input, recording]);
+
+  // Sair da página desliga o microfone.
+  useEffect(() => () => { micSeq.current++; recRef.current?.cancel(); recRef.current = null; }, []);
+
+  /** `base`: conversa a que a pergunta se junta (o «Tentar de novo» tira a pergunta e o erro anteriores). */
+  const send = async (text: string, base: Turn[] = turns) => {
     const content = text.trim();
     if (!content || busy) return;
     const history = [
-      ...turns.filter((t) => !t.error).map((t) => ({ role: t.role, content: t.content })),
+      ...base.filter((t) => !t.error).map((t) => ({ role: t.role, content: t.content })),
       { role: 'user' as const, content },
     ];
-    setTurns((p) => [...p, { role: 'user', content }]);
+    setTurns([...base, { role: 'user', content }]);
     setInput('');
     setBusy(true);
     setSteps([]);
@@ -170,27 +227,52 @@ export function Assistant() {
     } finally { setBusy(false); }
   };
 
-  const toggleMic = async () => {
-    if (busy) return;
-    if (recording) {
-      const rec = recRef.current; recRef.current = null; setRecording(false);
-      if (!rec) return;
-      setBusy(true);
-      try {
-        const { base64, mimeType } = await rec.stop();
-        const r = await api.assistant.stt(base64, mimeType);
-        setBusy(false);
-        if (r.text.trim()) await send(r.text.trim());
-      } catch (e) {
-        setBusy(false);
-        setTurns((p) => [...p, { role: 'assistant', content: voiceError(e), error: true }]);
-      }
-    } else {
-      stopAudio();
-      try { recRef.current = await startRecording(); setRecording(true); }
-      catch { setTurns((p) => [...p, { role: 'assistant', content: 'Permite o acesso ao microfone no navegador.', error: true }]); }
+  const startMic = async () => {
+    if (busy || recRef.current) return;
+    stopAudio();
+    const my = ++micSeq.current;
+    setMicMsg(null);
+    try {
+      const rec = await startRecording({
+        onWaiting: () => { if (my === micSeq.current) setMicMsg(micWait()); },
+        onLevel: (l) => { if (my === micSeq.current) setWave((w) => [...w.slice(-119), l]); },
+      });
+      if (my !== micSeq.current) { rec.cancel(); return; }
+      recRef.current = rec; setMicMsg(null); setSecs(0); setWave([]); setRecording(true);
+    } catch (e) {
+      if (my === micSeq.current) setMicMsg(micFail(micProblem(e)));
     }
   };
+  const cancelMic = () => {
+    micSeq.current++; recRef.current?.cancel(); recRef.current = null; setRecording(false); setMicMsg(null);
+  };
+  const finishMic = async () => {
+    const rec = recRef.current; recRef.current = null; micSeq.current++; setRecording(false);
+    if (!rec) return;
+    setBusy(true);
+    try {
+      const { base64, mimeType } = await rec.stop();
+      const r = await api.assistant.stt(base64, mimeType);
+      setBusy(false);
+      if (r.text.trim()) await send(r.text.trim());
+      else setMicMsg({ wait: false, title: 'Não ouvi nada', text: 'Fala mais perto do microfone e tenta de novo.' });
+    } catch (e) {
+      setBusy(false);
+      setTurns((p) => [...p, { role: 'assistant', content: voiceError(e), error: true }]);
+    }
+  };
+  const finishRef = useRef(finishMic);
+  finishRef.current = finishMic;
+  useEffect(() => {
+    if (!recording) return undefined;
+    const t0 = Date.now();
+    const t = window.setInterval(() => {
+      const s = Math.floor((Date.now() - t0) / 1000);
+      setSecs(s);
+      if (s >= MAX_REC_S) { window.clearInterval(t); void finishRef.current(); }
+    }, 250);
+    return () => window.clearInterval(t);
+  }, [recording]);
 
   const voiceOk = micSupported();
   const empty = turns.length === 0;
@@ -201,59 +283,102 @@ export function Assistant() {
       <div className="card" style={{ display: 'flex' }}><NeedsNetwork what="O assistente de IA" /></div>
     </>
   );
-  // Caixa de escrita (desenho de chat moderno): ao centro sem conversa, no fundo com conversa.
+  // Caixa de escrita: ao centro sem conversa, no fundo com conversa. A gravar, dá lugar ao som ao vivo.
   const composer = (
-    <div className="agent-composer-wrap">
-            <div className="agent-composer">
-              <textarea
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(input); } }}
-                placeholder={recording ? 'A ouvir… toca no quadrado para enviar' : `Pergunta ao ${name} ou pede uma ação…`}
-                rows={1}
-              />
-              <div className="agent-composer-row">
-                <span className="spacer" />
-                {voiceOk ? (
-                  <button className={`agent-iconbtn${recording ? ' rec' : ''}`} onClick={() => { unlockAudio(); void toggleMic(); }} disabled={busy} title={recording ? 'Enviar' : 'Falar'}>
-                    {recording ? <IconStop size={16} /> : <IconMic size={17} />}
-                  </button>
-                ) : null}
-                {voiceOk ? (
-                  <button className="agent-iconbtn" onClick={() => { unlockAudio(); setCallOpen(true); }} title="Chamada de voz"><IconPhone size={16} /></button>
-                ) : null}
-                <button className="agent-sendbtn" onClick={() => void send(input)} disabled={busy || !input.trim()} title="Enviar"><IconSend /></button>
-              </div>
-            </div>
-          </div>
+    <>
+      {micMsg ? (
+        <div className={`nxa-mic ${micMsg.wait ? 'wait' : 'bad'}`} role={micMsg.wait ? 'status' : 'alert'}>
+          <span><IconMic size={19} /></span>
+          <div><strong>{micMsg.title}</strong>{micMsg.text}</div>
+          {micMsg.wait
+            ? <button type="button" className="nxa-mic-x" onClick={cancelMic}>Cancelar</button>
+            : <button type="button" className="nxa-mic-x" onClick={() => { unlockAudio(); void startMic(); }}>Tentar de novo</button>}
+        </div>
+      ) : null}
+      {recording ? (
+        <div className="nxa-box nxa-rec" role="group" aria-label="A gravar a tua voz">
+          <button type="button" className="nxa-ic" onClick={cancelMic} aria-label="Cancelar gravação" title="Cancelar"><IconX /></button>
+          <span className="nxa-rec-t">{clock(secs)}</span>
+          <span className="nxa-wave" aria-hidden="true">{wave.map((l, i) => <i key={i} style={{ transform: `scaleY(${Math.max(0.1, l)})` }} />)}</span>
+          <button type="button" className="nxa-ic send" onClick={() => void finishMic()} aria-label="Enviar o que disse" title="Enviar" autoFocus><IconSend /></button>
+        </div>
+      ) : (
+        <form className="nxa-box" onSubmit={(e) => { e.preventDefault(); void send(input); }}>
+          <textarea
+            ref={box}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing || e.keyCode === 229) return;
+              e.preventDefault(); void send(input);
+            }}
+            aria-label={`Mensagem para ${name}`}
+            placeholder="Escreve ou fala…"
+            rows={1}
+          />
+          {voiceOk ? (
+            <>
+              <button type="button" className="nxa-ic" onClick={() => { unlockAudio(); void startMic(); }} disabled={busy} aria-label="Falar em vez de escrever" title="Falar"><IconMic size={20} /></button>
+              <button type="button" className="nxa-ic" onClick={() => { cancelMic(); unlockAudio(); setCallOpen(true); }} aria-label="Chamada de voz" title="Chamada de voz"><IconPhone size={19} /></button>
+            </>
+          ) : null}
+          <button type="submit" className="nxa-ic send" disabled={busy || !input.trim()} aria-label="Enviar" title="Enviar"><IconSend /></button>
+        </form>
+      )}
+    </>
   );
+  // Última resposta com erro: repete a pergunta sem a duplicar na conversa.
+  const last = turns.length - 1;
+  const asked = turns[last]?.error && turns[last - 1]?.role === 'user' ? turns[last - 1].content : null;
+  const retry = asked && !busy ? () => void send(asked, turns.slice(0, last - 1)) : undefined;
 
   return (
-    <div className={`agent gpt${steps.length ? ' has-steps' : ''}`}>
-      {/* coluna principal (estilo claude.ai) */}
+    <div className={`agent nxa${steps.length ? ' has-steps' : ''}`}>
       <div className="agent-main">
-        <div ref={scroller} className="agent-scroll">
-          <div className="agent-col">
-            {!empty ? (
-              <div className="row" style={{ justifyContent: 'flex-end', position: 'sticky', top: 0, zIndex: 2, paddingBottom: 4 }}>
-                <button className="btn sm ghost" onClick={() => void clearConversation()} title="Apagar a memória e começar uma conversa nova">Nova conversa</button>
-              </div>
-            ) : null}
-            {empty ? (
-              <div className="agent-hero gpt">
-                <h2>Em que posso ajudar?</h2>
-                {composer}
-                <div className="agent-sugs">
-                  {SUGGESTIONS.map((s) => <button key={s} className="agent-sug" onClick={() => void send(s)}>{s}</button>)}
-                </div>
-              </div>
-            ) : null}
-            {turns.map((t, i) => <AgentTurn key={i} turn={t} />)}
-            {busy ? <LiveSteps steps={steps} /> : null}
+        <header className="nxa-head">
+          <span className="nxa-av"><IconSpark size={21} /></span>
+          <div className="nxa-id">
+            <strong>{name}</strong>
+            <span className={busy ? 'busy' : undefined}>{busy ? 'A trabalhar…' : 'Pronto a ajudar'}</span>
           </div>
+          {steps.length ? (
+            <button type="button" className="nxa-hbtn only-mobile" onClick={() => setActOpen(true)} title="Atividade do assistente">
+              <IconCpu size={18} /><em>Atividade</em><b>{steps.length}</b>
+            </button>
+          ) : null}
+          {!empty ? (
+            <button type="button" className="nxa-hbtn" onClick={() => void clearConversation()} disabled={busy} title="Apagar a memória e começar uma conversa nova"><IconNew /><em>Nova conversa</em></button>
+          ) : null}
+        </header>
+
+        <div className="nxa-view">
+          <div ref={scroller} className="nxa-scroll" onScroll={(e) => { const x = e.currentTarget; setAtEnd(x.scrollHeight - x.scrollTop - x.clientHeight < 160); }}>
+            <div className="nxa-col">
+              {empty ? (
+                <div className="nxa-hero">
+                  <div className="nxa-hero-t">
+                    <span className="nxa-av"><IconSpark size={29} /></span>
+                    <h2>Em que posso ajudar?</h2>
+                    <p>Pergunta pelas vendas, stock, caixa ou funcionários. Também crio ficheiros e faço alterações por ti.</p>
+                  </div>
+                  <div>{composer}</div>
+                  <div className="nxa-sugs">
+                    {SUGGESTIONS.map(([ic, s]) => <button key={s} type="button" className="nxa-sug" onClick={() => void send(s)}><span><UiIcon e={ic} size={19} /></span><span>{s}</span></button>)}
+                  </div>
+                </div>
+              ) : null}
+              {turns.map((t, i) => <AgentTurn key={i} turn={t} onRetry={i === last ? retry : undefined} />)}
+              {busy ? <LiveSteps steps={steps} /> : null}
+            </div>
+          </div>
+          {!empty && !atEnd ? (
+            <button type="button" className="nxa-down" aria-label="Ir para a última mensagem" title="Última mensagem" onClick={() => scroller.current?.scrollTo({ top: scroller.current.scrollHeight })}>
+              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14M6 13l6 6 6-6" /></svg>
+            </button>
+          ) : null}
         </div>
 
-        {empty ? null : composer}
+        {empty ? null : <div className="nxa-foot">{composer}</div>}
       </div>
 
       {/* CANVAS ao vivo: tudo o que o agente faz, em tempo real (desktop fixo · mobile gaveta) */}
@@ -263,7 +388,7 @@ export function Assistant() {
           {busy ? 'A trabalhar ao vivo' : 'Atividade do agente'}
           {steps.length ? <span className="agent-activity-count">{steps.filter((s) => s.done).length}/{steps.length}</span> : null}
           <span className="spacer" />
-          <button className="agent-iconbtn only-mobile" onClick={() => setActOpen(false)} aria-label="Fechar">✕</button>
+          <button type="button" className="nxa-ic only-mobile" onClick={() => setActOpen(false)} aria-label="Fechar"><IconX /></button>
         </div>
         <div className="agent-activity-body">
           {steps.length === 0 ? (
@@ -275,12 +400,6 @@ export function Assistant() {
           {steps.map((s, i) => <ActivityCard key={i} step={s} running={busy && i === steps.length - 1 && !s.done} />)}
         </div>
       </aside>
-      {!actOpen ? (
-        <button className={`agent-activity-fab only-mobile${steps.length && busy ? ' busy' : ''}`} onClick={() => setActOpen(true)} title="Atividade do agente">
-          <IconCpu size={18} />{steps.length ? <span className="noti-badge">{steps.length}</span> : null}
-        </button>
-      ) : null}
-
       {callOpen ? <CallOverlay onClose={() => setCallOpen(false)} /> : null}
     </div>
   );
@@ -290,9 +409,10 @@ export function Assistant() {
 function LiveSteps({ steps }: { steps: Step[] }) {
   const cur = steps[steps.length - 1];
   return (
-    <div className="agent-live">
-      <span className="agent-spin" />
-      {cur ? <span>{TOOL_LABEL[cur.tool] ?? cur.tool}{cur.done ? ' ✓' : '…'}</span> : <span>a pensar…</span>}
+    <div className="nxa-live" role="status">
+      <span className="nxa-av sm"><IconSpark size={16} /></span>
+      <span className="nxa-dots" aria-hidden="true"><i /><i /><i /></span>
+      <span>{cur ? `${TOOL_LABEL[cur.tool] ?? cur.tool}${cur.done ? ' ✓' : '…'}` : 'A pensar…'}</span>
     </div>
   );
 }
@@ -352,16 +472,17 @@ function ActivityCard({ step, running }: { step: Step; running: boolean }) {
   );
 }
 
-function AgentTurn({ turn }: { turn: Turn }) {
+function AgentTurn({ turn, onRetry }: { turn: Turn; onRetry?(): void }) {
   const [zoom, setZoom] = useState<string | null>(null);
   if (turn.role === 'user') {
-    return <div className="agent-user"><div className="agent-user-b">{turn.content}</div></div>;
+    return <div className="nxa-user">{turn.content}</div>;
   }
   return (
-    <div className={`agent-ai${turn.error ? ' err' : ''}`}>
-      <div className="agent-ai-av"><IconCpu size={15} /></div>
-      <div className="agent-ai-b">
+    <div className={`nxa-ai${turn.error ? ' err' : ''}`}>
+      <span className="nxa-av sm">{turn.error ? <UiIcon e="alert" size={16} /> : <IconSpark size={17} />}</span>
+      <div className="nxa-ai-b">
         {renderRich(turn.content)}
+        {onRetry ? <div><button type="button" className="nxa-retry" onClick={onRetry}>Tentar de novo</button></div> : null}
         {turn.attachments?.map((a, i) => (
           <div key={i} className="agent-attach">
             {a.file ? <AiFile file={a.file} hint="Descarregar" /> : null}
@@ -477,9 +598,15 @@ function CallOverlay({ onClose }: { onClose(): void }) {
             onState: (st) => { if (alive) setHearing(st === 'recording'); },
             onLevel: (l) => { if (alive) setLevel(l); },
             onError: () => { /* silencioso */ },
+            onWaiting: () => { if (alive) setErr(micWait().text); },
           });
-        } catch {
-          setErr('Permite o acesso ao microfone no navegador para a chamada.'); setStatus('error'); return;
+          // Desligou enquanto o navegador pedia a autorização: não deixa o microfone ligado.
+          if (!alive) { engineRef.current.stop(); engineRef.current = null; return; }
+          setErr(null);
+        } catch (e) {
+          if (!alive) return;
+          const m = micFail(micProblem(e));
+          setErr(`${m.title}. ${m.text}`); setStatus('error'); return;
         }
         if (s.greeting) {
           busyRef.current = true;
@@ -498,6 +625,14 @@ function CallOverlay({ onClose }: { onClose(): void }) {
 
   useEffect(() => { tr.current?.scrollTo({ top: tr.current.scrollHeight }); }, [transcript, status]);
 
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') closeRef.current(); };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, []);
+
   const toggleMute = () => {
     const m = !muted; setMuted(m); mutedRef.current = m;
     if (m) engineRef.current?.setPaused(true);
@@ -512,68 +647,30 @@ function CallOverlay({ onClose }: { onClose(): void }) {
     : hearing ? 'A ouvir…'
     : 'À escuta — pode falar';
 
-  // cor do "orb" por estado
-  const glow = status === 'speaking' ? 'var(--accent, var(--primary))'
-    : status === 'thinking' ? 'var(--warning)'
-    : status === 'error' ? 'var(--danger)'
-    : 'var(--success)';
-  const scale = 1 + (status === 'listening' && !muted ? Math.min(0.28, level * 0.28) : status === 'speaking' ? 0.12 : 0);
+  const scale = 1 + (status === 'listening' && !muted ? Math.min(0.22, level * 0.22) : status === 'speaking' ? 0.08 : 0);
 
   return (
-    <div className="modal-bg" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 440, textAlign: 'center' }}>
-        <div className="mb" style={{ padding: '28px 24px' }}>
-          <h3 style={{ margin: '0 0 2px' }}>{displayName}</h3>
-          <div className="muted" style={{ fontSize: 13, marginBottom: 20 }}>{label}</div>
-
-          {/* Orb ao vivo (reage ao nível de voz) */}
-          <div style={{ position: 'relative', width: 168, height: 168, margin: '0 auto 22px', display: 'grid', placeItems: 'center' }}>
-            <div style={{ position: 'absolute', inset: 0, borderRadius: 999, background: `radial-gradient(circle at 50% 40%, ${glow}, transparent 70%)`, opacity: .35,
-              transform: `scale(${1 + (status === 'speaking' ? 0.25 : level * 0.5)})`, transition: 'transform .12s ease', filter: 'blur(6px)' }} />
-            <button type="button" onClick={() => interruptRef.current()} disabled={status !== 'speaking'}
-              aria-label={status === 'speaking' ? 'Interromper' : undefined} aria-hidden={status === 'speaking' ? undefined : true} tabIndex={status === 'speaking' ? 0 : -1}
-              title={status === 'speaking' ? 'Interromper' : undefined} style={{
-              width: 132, height: 132, borderRadius: 999, display: 'grid', placeItems: 'center', color: '#fff', border: 'none', padding: 0,
-              cursor: status === 'speaking' ? 'pointer' : 'default', opacity: 1,
-              background: 'var(--grad-primary, var(--primary))',
-              boxShadow: `0 0 0 1px color-mix(in srgb, ${glow} 50%, transparent), 0 0 46px -6px ${glow}`,
-              transform: `scale(${scale})`, transition: 'transform .1s ease',
-              animation: status === 'thinking' ? 'live-pulse 1.2s infinite' : undefined,
-            }}>
-              <IconCpu size={46} />
-            </button>
-          </div>
-
-          {err ? <div className="banner danger" style={{ marginBottom: 14, textAlign: 'left' }}>{err}</div> : null}
-
-          <div ref={tr} style={{ maxHeight: 180, overflowY: 'auto', textAlign: 'left', display: 'flex', flexDirection: 'column', gap: 8, margin: '0 0 18px' }}>
-            {transcript.map((t, i) => (
-              <div key={i} style={{ alignSelf: t.who === 'you' ? 'flex-end' : 'flex-start', maxWidth: '85%', background: t.who === 'you' ? 'var(--primary)' : 'var(--surface-2)', color: t.who === 'you' ? '#fff' : 'var(--text)', padding: '8px 12px', borderRadius: 12, fontSize: 14 }}>
-                {t.text}
-              </div>
-            ))}
-          </div>
-
-          <div style={{ display: 'flex', gap: 14, justifyContent: 'center', alignItems: 'center' }}>
-            <button
-              onClick={toggleMute}
-              disabled={status === 'connecting' || status === 'error'}
-              title={muted ? 'Ligar microfone' : 'Desligar microfone'}
-              style={{ width: 60, height: 60, borderRadius: 999, display: 'grid', placeItems: 'center', cursor: 'pointer',
-                background: muted ? 'var(--danger)' : 'var(--surface-2)', color: muted ? '#fff' : 'var(--text)', border: '1px solid var(--border)' }}
-            >
-              <IconMic size={24} />
-            </button>
-            <button
-              onClick={onClose}
-              title="Terminar chamada"
-              style={{ width: 66, height: 66, borderRadius: 999, display: 'grid', placeItems: 'center', cursor: 'pointer',
-                background: 'var(--danger)', color: '#fff', border: 'none', boxShadow: '0 10px 26px -10px var(--danger)', transform: 'rotate(135deg)' }}
-            >
-              <IconPhone size={26} />
-            </button>
-          </div>
-        </div>
+    <div className={`nxc ${status}`} role="dialog" aria-modal="true" aria-label={`Chamada com ${displayName}`}>
+      <div>
+        <h3>{displayName}</h3>
+        <div className="nxc-st" role="status">{label}</div>
+      </div>
+      {/* Reage ao nível da voz; enquanto a IA fala, um toque interrompe-a. */}
+      <div className="nxc-orb">
+        <button type="button" onClick={() => interruptRef.current()} disabled={status !== 'speaking'} style={{ transform: `scale(${scale})` }}
+          aria-label={status === 'speaking' ? 'Interromper' : undefined} aria-hidden={status === 'speaking' ? undefined : true} title={status === 'speaking' ? 'Interromper' : undefined}>
+          <IconSpark size={58} />
+        </button>
+      </div>
+      {err ? <div className="nxc-err" role="alert">{err}</div> : null}
+      <div ref={tr} className="nxc-log">
+        {transcript.map((t, i) => <div key={i} className={t.who}>{t.text}</div>)}
+      </div>
+      <div className="nxc-btns">
+        <button type="button" className={muted ? 'off' : undefined} onClick={toggleMute} disabled={status === 'connecting' || status === 'error'}>
+          <span><IconMic size={25} /></span><span>{muted ? 'Ligar microfone' : 'Silenciar'}</span>
+        </button>
+        <button type="button" className="end" onClick={onClose} autoFocus><span><IconPhone size={26} /></span><span>Desligar</span></button>
       </div>
     </div>
   );
