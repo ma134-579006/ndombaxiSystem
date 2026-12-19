@@ -127,6 +127,7 @@ export class AgentService {
           try { const r = await this.cfg.withModelFallback(providers[i].provider, providers[i].apiKey, (p, k) => this.client.chatTools(p, k, msgs, system, toolDefs)); pi = i; this.cfg.noteOk(providers[i].provider.id); return r; }
           catch (e) {
             lastErr = e;
+            this.logger.warn(`Agente: ${providers[i].provider.name} (${providers[i].provider.model ?? '?'}) falhou: ${(e as Error)?.message?.slice(0, 160)}`);
             this.cfg.notePaused(providers[i].provider.id, e);
             if (!isQuota(e)) allQuota = false;
             if (attempt < 2 && retrySame(e)) { await sleep(700 * (attempt + 1)); continue; }
