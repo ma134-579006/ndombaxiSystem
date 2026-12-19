@@ -9,6 +9,7 @@ import type { Env } from '../config/env.validation';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   agtStateFromDetails,
+  hasFeCertificate,
   companyReadiness,
   dueAlerts,
   effectiveEngine,
@@ -187,6 +188,8 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
       providerSoftware: s.providerSoftware,
       providerValidationNo: s.providerValidationNo,
       providerFeCertNo: s.providerFeCertNo,
+      // Regra única (API): com certificado FE a data antiga não conta — o painel usa este campo.
+      providerFeCertified: hasFeCertificate(s),
       providerVersion: s.providerVersion,
       providerValidFrom: ymd(s.providerValidFrom),
       providerValidUntil: ymd(s.providerValidUntil),
@@ -247,10 +250,12 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
     // nova evidência (documento carregado ou URL diferente) e nova verificação.
     const untilChanged = data.providerValidUntil !== undefined && ymd(data.providerValidUntil as Date | null) !== ymd(s.providerValidUntil);
     const noChanged = data.providerValidationNo !== undefined && data.providerValidationNo !== s.providerValidationNo;
-    if (untilChanged || noChanged) {
+    // O certificado FE dispensa a data de validade: mudá-lo exige a mesma evidência e verificação.
+    const feChanged = data.providerFeCertNo !== undefined && String(data.providerFeCertNo).trim() !== (s.providerFeCertNo ?? '').trim();
+    if (untilChanged || noChanged || feChanged) {
       const newEvidence = (data.providerEvidenceId !== undefined && data.providerEvidenceId !== s.providerEvidenceId)
         || (data.providerEvidenceUrl !== undefined && data.providerEvidenceUrl !== s.providerEvidenceUrl);
-      if (!newEvidence) throw new BadRequestException('Nova validade ou novo número exigem nova evidência documental');
+      if (!newEvidence) throw new BadRequestException('Nova validade, novo número ou novo certificado FE exigem nova evidência documental');
       if (!String(dto.providerVerifiedBy ?? '').trim()) throw new BadRequestException('Indique o responsável pela verificação');
       data.providerVerifiedAt = new Date();
     } else if (dto.verifyNow === true) {
@@ -354,7 +359,7 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
     const [l, s] = await Promise.all([this.link(co.id), this.settings()]);
     const nif = nifFor(l, co.nif);
     if (effectiveEngine(l, s, nif).engine !== 'VENDUS') return { vendus: false };
-    return { vendus: true, provider: 'Cegid Vendus', software: s.providerSoftware || 'Vendus', validationNo: s.providerValidationNo, feCertNo: s.providerFeCertNo, validUntil: ymd(s.providerValidUntil) };
+    return { vendus: true, provider: 'Cegid Vendus', software: s.providerSoftware || 'Vendus', validationNo: s.providerValidationNo, feCertNo: s.providerFeCertNo, validUntil: hasFeCertificate(s) ? null : ymd(s.providerValidUntil) };
   }
 
   /** Cache (1 h por empresa) da subscrição lida ao Vendus. */
@@ -1360,7 +1365,7 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
       const links = await this.prisma.fiscalEngineCompany.findMany({ where: { engine: 'VENDUS', activatedAt: { not: null } } });
       const nifs = new Map((await this.prisma.company.findMany({ where: { id: { in: links.map((l) => l.companyId) } }, select: { id: true, nif: true } })).map((c) => [c.id, c.nif]));
       const active = links.filter((l) => effectiveEngine(l, s, nifFor(l, nifs.get(l.companyId) ?? '')).engine === 'VENDUS').length;
-      if (active > 0) vendus = { name: 'Cegid Vendus', producer: s.providerProducer, validationNo: s.providerValidationNo, feCertNo: s.providerFeCertNo, version: s.providerVersion, validUntil: ymd(s.providerValidUntil) ?? '', url: 'https://www.vendus.co.ao/' };
+      if (active > 0) vendus = { name: 'Cegid Vendus', producer: s.providerProducer, validationNo: s.providerValidationNo, feCertNo: s.providerFeCertNo, version: s.providerVersion, validUntil: hasFeCertificate(s) ? '' : ymd(s.providerValidUntil) ?? '', url: 'https://www.vendus.co.ao/' };
     }
     return { vendus, lps: lps.ok ? { validationNo: s.lpsValidationNo, version: s.lpsValidationVersion } : null };
   }
