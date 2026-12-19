@@ -61,7 +61,7 @@
 
 /* ── Camadas de vídeo (faixa e ecrã do cliente) ── */
 /* Fundo desfocado: imagem 32×18 ampliada (suave por si); sem filtros CSS — eram eles que faziam o vídeo perder quadros. */
-.adr-amb { position: absolute; inset: -6%; width: 112%; height: 112%; z-index: 0; image-rendering: auto; transition: opacity .6s ease; }
+.adr-amb { position: absolute; inset: -6%; width: 112%; max-width: none; height: 112%; z-index: 0; image-rendering: auto; transition: opacity .6s ease; }
 .adr-v {
   position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1;
   opacity: 0; transition: opacity .9s cubic-bezier(.2, .7, .2, 1);
@@ -112,7 +112,7 @@ html.ecra-cliente, html.ecra-cliente body { margin: 0; background: #05070f; over
 .cd-pre { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 /* Imagem: inteira (sem cortes) sobre uma versão desfocada e escura dela própria; desfoque estático (não custa nada). */
 .cd-poster { position: absolute; inset: 0; margin: 0; overflow: hidden; background: #05070f; }
-.cd-poster-bg { position: absolute; inset: -6%; width: 112%; height: 112%; object-fit: cover; filter: blur(36px) brightness(.5) saturate(1.2); }
+.cd-poster-bg { position: absolute; inset: -6%; width: 112%; max-width: none; height: 112%; object-fit: cover; filter: blur(36px) brightness(.5) saturate(1.2); }
 .cd-poster-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; animation: cd-kb 9s ease-out both; }
 @keyframes cd-kb { from { transform: scale(1.04); } }
 .cd-poster figcaption { position: absolute; left: 4%; right: 4%; bottom: 5vh; max-width: 900px; display: grid; gap: 6px; }

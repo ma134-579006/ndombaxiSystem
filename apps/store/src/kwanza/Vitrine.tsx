@@ -545,7 +545,6 @@ export function PassField({ value, onChange, autoComplete }: { value: string; on
 /* ───────────── guardados (neste aparelho) ───────────── */
 /** Topo da Kwanza: só comércio e produtos, nunca fotografias de cidades. */
 export const PHOTOS: HeroSlide[] = [
-  { id: 'galeria', image: '/kwanza-fotos/galeria.webp', caption: 'Galeria comercial · Andre Carrotflower, CC BY-SA 3.0', href: 'https://commons.wikimedia.org/wiki/File:MarketArcadeInterior.JPG' },
   { id: 'calcado', image: '/kwanza-fotos/calcado.webp', caption: 'Calçado · Tomascastelazo, CC BY-SA 4.0', href: 'https://commons.wikimedia.org/wiki/File:Shoes_in_a_spanish_shoe_store.jpg' },
   { id: 'frescos', image: '/kwanza-fotos/frescos.webp', caption: 'Frescos · Bdx, CC0', href: 'https://commons.wikimedia.org/wiki/File:Rimi_supermarket_at_Kaunas_Mega_mall,_2025,_produce_section.jpg' },
 ];
