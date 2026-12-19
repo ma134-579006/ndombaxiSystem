@@ -388,7 +388,8 @@ export class StorefrontService {
         const r = Number.isFinite(dto.geoRefLat) && Number.isFinite(dto.geoRefLng)
           ? { lat: dto.geoRefLat as number, lng: dto.geoRefLng as number, acc: Number.isFinite(dto.geoRefAccuracy) ? Math.max(3, dto.geoRefAccuracy as number) : 150 }
           : null;
-        if (r && metersBetween(r, { lat: dto.geoLat as number, lng: dto.geoLng as number }) <= manualJumpLimit(r.acc)) {
+        // Referência vinda do cliente: só se aceita uma medição plausível (≤ 2 km de margem).
+        if (r && (r.acc ?? 150) <= 2000 && metersBetween(r, { lat: dto.geoLat as number, lng: dto.geoLng as number }) <= manualJumpLimit(r.acc)) {
           geoAcc = MANUAL_ACCURACY; geoRef = r;
         } else {
           geoSrc = null; geoAcc = 500; geoRef = null;

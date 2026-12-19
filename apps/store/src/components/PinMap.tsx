@@ -91,7 +91,10 @@ export function PinMap({ lat, lng, accuracy, limitFrom, onConfirm, onClose }: {
   }, [z]);
   const zoom = (d: number) => setZ((v) => Math.max(MIN_Z, Math.min(MAX_Z, v + d)));
 
+  // Os botões (zoom, satélite, centrar) ficam fora do gesto: capturar o ponteiro engolia o clique.
+  const onTool = (e: React.PointerEvent) => !!(e.target as HTMLElement).closest('.pm-tools');
   const down = (e: React.PointerEvent) => {
+    if (onTool(e)) return;
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
     ptrs.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (ptrs.current.size === 2) { const [a, b] = [...ptrs.current.values()]; pinch.current = { d: Math.hypot(a.x - b.x, a.y - b.y) }; }
