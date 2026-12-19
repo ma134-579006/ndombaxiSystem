@@ -406,5 +406,6 @@ export function stopAudio(): void {
   if (currentSrc) { const s = currentSrc; currentSrc = null; s.stop(); }
   if (current) { const a = current; current = null; try { a.pause(); } catch { /* ignore */ } }
   if (currentFinish) { const f = currentFinish; currentFinish = null; f(); }
-  try { window.speechSynthesis?.cancel(); } catch { /* sem voz do navegador */ }
+  // Safari: cancel() logo seguido de speak() perde a fala — só cancela quando há fala.
+  try { const ss = window.speechSynthesis; if (ss && (ss.speaking || ss.pending)) ss.cancel(); } catch { /* sem voz do navegador */ }
 }
