@@ -168,7 +168,10 @@ export class AiConfigService {
     if (capability === 'CHAT') {
       const keys = new Set(out.map((r) => r.apiKey).filter(Boolean));
       for (const provider of all) {
-        if (!provider.isActive || !provider.baseUrl.includes('googleapis') || provider.capabilities.includes('CHAT')) continue;
+        // Só a API Gemini (generativelanguage); outros serviços Google ficam de fora.
+        let host = '';
+        try { host = new URL(provider.baseUrl).host; } catch { /* URL inválido */ }
+        if (!provider.isActive || host !== 'generativelanguage.googleapis.com' || provider.capabilities.includes('CHAT')) continue;
         let key: string | null = null;
         try { key = this.readKey(provider); } catch { continue; }
         if (!key || keys.has(key)) continue;
@@ -205,9 +208,9 @@ export class AiConfigService {
     return /respondeu (429|402)\b|resource.?exhausted|exceeded your current quota|quota (exceeded|esgotad)|free.?limit|rate.?limit(ed| exceeded| reached)/i.test(m);
   }
 
-  /** Modelos Gemini de reserva (cada modelo tem a sua quota na mesma chave). */
   /** Endpoint do Gemini compatível com OpenAI (/chat/completions). */
   static readonly GEMINI_OPENAI = 'https://generativelanguage.googleapis.com/v1beta/openai';
+  /** Modelos Gemini de reserva (cada modelo tem a sua quota na mesma chave). */
   private static readonly GEMINI_RESERVE = ['gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
   /** Variantes do provedor com outros modelos (só Gemini): a tentar quando a quota do modelo acaba. */
   modelFallbacks(p: AiProvider): AiProvider[] {

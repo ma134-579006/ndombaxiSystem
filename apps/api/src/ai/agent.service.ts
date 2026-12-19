@@ -178,7 +178,8 @@ export class AgentService {
       let r: AgentReply;
       try { r = await callTools(messages, defs); }
       catch (e) {
-        if (!done.length) throw e;
+        // Só quota/limite: outros erros (chave inválida, rede…) continuam a aparecer ao gestor.
+        if (!done.length || !(isQuota(e) || /quota das chaves/i.test((e as Error)?.message ?? ''))) throw e;
         this.logger.warn(`Agente: resposta final falhou depois das ferramentas (${(e as Error).message?.slice(0, 120)})`);
         const text = doneText();
         if (!opts?.noMemory) await this.memory.append(schema, user.sub, 'assistant', text);
@@ -209,6 +210,7 @@ export class AgentService {
         try { args = JSON.parse(call.argsJson || '{}'); } catch { /* args malformados → {} */ }
         emit({ type: 'step_start', tool: call.name, args });
         let out: ToolOutcome;
+        let ok = defs.some((d) => d.name === call.name);
         try {
           // Só executa o que foi oferecido nesta conversa (papel e canal): um nome fora da lista é recusado.
           out = !defs.some((d) => d.name === call.name)
@@ -217,10 +219,12 @@ export class AgentService {
             ? await this.specialist(String(args.area ?? ''), String(args.pergunta ?? ''), user, actor, callTools, emit)
             : await this.tools.execute(schema, actor, call.name, args);
         } catch (e) {
+          ok = false;
           out = { result: `Erro na ferramenta: ${(e as Error).message?.slice(0, 200)}` };
         }
         emit({ type: 'step_done', tool: call.name, summary: out.result.slice(0, 400) });
-        done.push({ tool: call.name, file: out.file?.name });
+        // Só conta como feito o que correu mesmo (sem erro).
+        if (ok && !/^(Erro|Error)\b/i.test(out.result)) done.push({ tool: call.name, file: out.file?.name });
         if (out.file || out.imageBase64 || out.guideUrl || out.waLink || out.navTo || out.videoUrl) {
           emit({ type: 'attachment', tool: call.name, file: out.file, imageBase64: out.imageBase64, guideUrl: out.guideUrl, waLink: out.waLink, navTo: out.navTo, navLabel: out.navLabel, videoUrl: out.videoUrl });
         }
