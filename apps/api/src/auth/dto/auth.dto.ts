@@ -199,6 +199,14 @@ export class UpdateMyNotifyDto {
   notifyWhatsapp?: boolean;
 }
 
+export class StartPhoneWaDto {
+  @IsString() @Length(9, 30)
+  phone!: string;
+  /** Senha ou PIN — só para trocar um número já confirmado por outro. */
+  @IsOptional() @IsString() @Length(0, 200)
+  password?: string;
+}
+
 export class SendPhoneCodeDto {
   @IsString() @Length(9, 30)
   phone!: string;

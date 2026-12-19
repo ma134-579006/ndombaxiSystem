@@ -1,6 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { randomBytes } from 'crypto';
+import { createHash, randomBytes } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { MailService } from '../common/mail/mail.service';
 import { NotifyFanoutService, samePhone, waNumber } from '../common/notify/notify-fanout.service';
@@ -206,11 +206,53 @@ export class WaBridgeService implements OnModuleInit {
     }
   }
 
+  /**
+   * Confirmação do telemóvel pela mensagem RECEBIDA: o código vem num WhatsApp enviado pela própria
+   * pessoa, por isso prova que o número é dela (sem modelo da Meta nem verificação da empresa).
+   * Só confirma se a mensagem vier do número que a pessoa indicou na aplicação.
+   */
+  /** Tentativas por número (10 em 10 min): ninguém fica a adivinhar códigos pelo WhatsApp. */
+  private phoneTries = new Map<string, { n: number; at: number }>();
+  private async confirmPhoneByWa(from: string, text: string): Promise<boolean> {
+    const m = /^\s*LPS\W{0,3}(\d{6})\s*$/i.exec(text);
+    if (!m) return false;
+    const reply = (t: string) => this.fanout.waPlain(from, t).catch(() => null);
+    const now = Date.now();
+    const tr = this.phoneTries.get(from);
+    const cur = tr && tr.at > now - 600_000 ? tr : { n: 0, at: now };
+    if (cur.n >= 10) return true; // demasiadas tentativas: ignora em silêncio
+    cur.n++; this.phoneTries.set(from, cur);
+    if (this.phoneTries.size > 5000) for (const [k, v] of this.phoneTries) if (v.at < now - 600_000) this.phoneTries.delete(k);
+    // O hash inclui o número de onde veio a mensagem: um código só serve vindo do número para que foi pedido.
+    const phone = from.slice(-9);
+    const hash = createHash('sha256').update(`wa-phone:${phone}:${m[1]}`).digest('hex');
+    const row = (await this.prisma.$queryRaw<{ schema_name: string; user_id: string; phone: string; valid: boolean }[]>(Prisma.sql`
+      SELECT schema_name, user_id::text AS user_id, phone, expires_at > now() AS valid FROM public.phone_wa_codes WHERE code_hash = ${hash}`).catch(() => []))[0];
+    if (!row || !row.valid || row.phone !== phone || !/^[a-z0-9_]+$/i.test(row.schema_name)) {
+      await reply('Código inválido ou expirado. Peça um novo na aplicação LPS Vendas e envie-o a partir do número que indicou.');
+      return true;
+    }
+    const n = await this.prisma.runInTenant(row.schema_name, (tx) => tx.$executeRaw(Prisma.sql`
+      UPDATE users u SET phone = ${row.phone}, phone_verified_at = now(), phone_verified_num = ${row.phone}, phone_pending = NULL, phone_code_hash = NULL, phone_code_exp = NULL,
+        phone_code_tries = 0, notify_email = TRUE, notify_whatsapp = TRUE, updated_at = now()
+      WHERE u.id = ${row.user_id}::uuid AND u.is_active = TRUE
+        AND NOT EXISTS (SELECT 1 FROM users o WHERE o.id <> u.id AND o.is_active = TRUE
+          AND right(regexp_replace(coalesce(o.phone, ''), '\\D', '', 'g'), 9) = ${row.phone})`)).catch(() => null);
+    // Falha da base de dados: o código continua válido para tentar outra vez.
+    if (n === null) { await reply('Falha temporária. Envie a mesma mensagem daqui a um minuto.'); return true; }
+    await this.prisma.$executeRaw(Prisma.sql`DELETE FROM public.phone_wa_codes WHERE code_hash = ${hash}`).catch(() => undefined);
+    this.phoneTries.delete(from);
+    await reply(n ? '✅ Número confirmado na LPS Vendas. Já pode voltar à aplicação.' : 'Não foi possível confirmar: este número já está noutra conta da empresa.');
+    return true;
+  }
+
   private async handle(m: { from: string; text: string; wamid: string; contextId?: string | null; profileName?: string | null }): Promise<void> {
     const from = waNumber(m.from);
     const text = m.text.trim().slice(0, 3000);
     if (!from || !text) return;
     void this.fanout.waMarkRead(m.wamid);
+    // «LPS 123456» = confirmação do telemóvel de um utilizador (não abre conversa de suporte).
+    if (await this.confirmPhoneByWa(from, text)) return;
     const admins = await this.fanout.waAdminNumbers();
     const isAdmin = admins.includes(from);
     // Cada mensagem recebida abre a janela de 24 h da Meta para este número (contacto do cliente).

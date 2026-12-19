@@ -781,6 +781,7 @@ export const api = {
     notify: () => request<MyNotify>('GET', '/auth/me/notify'),
     setNotify: (dto: { phone?: string; password?: string; notifyEmail?: boolean; notifyWhatsapp?: boolean }) => request<MyNotify>('PATCH', '/auth/me/notify', dto),
     sendPhoneCode: (dto: { phone: string; channel: 'whatsapp' | 'email'; password?: string }) => request<{ sent: 'whatsapp' | 'email'; to: string }>('POST', '/auth/me/phone/send', dto),
+    startPhoneWa: (dto: { phone: string; password?: string }) => request<{ link: string; text: string; to: string }>('POST', '/auth/me/phone/wa', dto),
     verifyPhoneCode: (code: string) => request<{ phone: string | null; phoneVerified: boolean }>('POST', '/auth/me/phone/verify', { code }),
   },
 
@@ -1825,7 +1826,7 @@ export const api = {
 setSyncRefresh((rt) => request<TokenPair>('POST', '/auth/refresh', { refreshToken: rt }, { auth: false, silent: true }));
 
 /** Telemóvel e canais de aviso do utilizador autenticado. */
-export interface MyNotify { supported: boolean; phone: string | null; phoneVerified: boolean; email: string | null; codeChannels: { email: boolean; whatsapp: boolean }; phoneRequired?: boolean; notifyEmail: boolean; notifyWhatsapp: boolean; channels: { email: boolean; whatsapp: boolean } }
+export interface MyNotify { supported: boolean; phone: string | null; phoneVerified: boolean; email: string | null; codeChannels: { email: boolean; whatsapp: boolean; waLink?: boolean }; phoneRequired?: boolean; notifyEmail: boolean; notifyWhatsapp: boolean; channels: { email: boolean; whatsapp: boolean } }
 
 /** Serviço de infraestrutura (Aiven, Railway, Render, Cloudflare) com estado ao vivo. */
 export interface InfraProviderView {

@@ -146,3 +146,8 @@
 .phone-req-actions .phone-req-later + .phone-req-later { padding: 0 12px; }
 .phone-req-actions.opt .phone-req-later:first-child { margin-right: 0; padding: 0 12px; }
 .phone-req-actions .phone-req-save { margin-left: auto; padding: 0 16px; }
+.phone-req-wa { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.phone-req-wa-code { padding: 12px; border: 1px dashed var(--nx-border, #cbd5e1); border-radius: 10px; text-align: center; font-size: 24px; font-weight: 700; letter-spacing: .12em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; user-select: all; }
+.phone-req-wa-open { display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border-radius: 10px; background: #075e54; color: #fff; font-weight: 700; text-decoration: none; text-align: center; }
+.phone-req-wa-open:focus-visible { outline: 3px solid #128c7e; outline-offset: 2px; }
+.phone-req-wa-wait { margin: 0; font-size: 13px; color: #475569; text-align: center; }
