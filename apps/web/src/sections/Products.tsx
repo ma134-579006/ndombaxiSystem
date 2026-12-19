@@ -99,7 +99,7 @@ function monoColor(name: string): string {
 
 /** Rótulo do formulário de produto (fora do componente: estável entre renders). */
 function L({ children, hint }: { children: React.ReactNode; hint?: string }) {
-  return <div className="vd-lbl">{children}{hint ? <span className="q" title={hint} aria-label={hint}>?</span> : null} :</div>;
+  return <div className="vd-lbl">{children}{hint ? <span className="q" title={hint} aria-label={hint}>?</span> : null}</div>;
 }
 
 export function Products() {

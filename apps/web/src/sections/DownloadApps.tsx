@@ -144,7 +144,7 @@ export function DownloadApps() {
                     {rel ? (
                       <details className="dl-changelog">
                         <summary>Detalhes</summary>
-                        <p>Publicada em {fmtDate(rel.releasedAt)}</p>
+                        <p>{`Publicada em ${fmtDate(rel.releasedAt)}`}</p>
                         {rel.notes.length > 0 || rel.fixes.length > 0 ? (
                           <ul>
                             {rel.notes.map((n, k) => <li key={`n${k}`}>{n}</li>)}

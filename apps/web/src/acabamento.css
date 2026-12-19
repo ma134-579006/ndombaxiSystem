@@ -206,3 +206,100 @@
   .admin .content .vd-head > .vd-btn, .admin .content .vd-head .vd-split { flex: 0 1 auto; }
   .admin .content .vd-kpi-ic { width: 36px; height: 36px; }
 }
+
+/* ── Ficha de produto: rótulo por cima do campo, em duas colunas que cabem.
+      Antes os campos ficavam com 88 px e o texto cortado («-- Sem», «Produt»). ── */
+.admin .content .vd-form:has(> .vd-row) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 24px; padding: 20px; align-items: start; }
+.admin .content .vd-card > .vd-form:has(> .vd-row) { padding: 0; }
+.admin .content .vd-form > .vd-sect { grid-column: 1 / -1; margin: 0; padding: 0; font-size: 16px; font-weight: 650; }
+.admin .content .vd-form > .vd-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; align-items: start; margin: 0; padding: 0; border: 0; }
+.admin .content .vd-form > .vd-row > :first-child:empty { display: none; }
+.admin .content .vd-form > .vd-row.two { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto auto; grid-auto-flow: column; column-gap: 16px; }
+.admin .content .vd-form .vd-row > :not(.vd-ctl) { display: flex; align-items: center; gap: 6px; justify-content: flex-start; margin: 0; padding: 0; text-align: left; font-size: 13px; font-weight: 600; min-height: 0; }
+.admin .content .vd-form .vd-row > :not(.vd-ctl)::after { content: none !important; }
+.admin .content .vd-form .vd-ctl { max-width: none !important; min-width: 0; width: 100%; margin: 0; padding-right: 0; padding-left: 0; }
+.admin .content .vd-form .vd-ctl > * + * { margin-top: 8px; }
+.admin .content .vd-form .vd-ctl .vd-seg { width: fit-content; }
+.admin .content .vd-form .vd-ctl :is(input:not([type=checkbox], [type=radio], [type=file]), select, textarea) { width: 100%; min-height: var(--ac-field); }
+.admin .content .vd-form .vd-ctl :is(input, select, textarea):disabled { background-color: var(--surface-2); color: var(--muted); opacity: 1; }
+.admin .content .vd-form .vd-ctl textarea { min-height: 76px; }
+.admin .content .vd-form .vd-inline { display: flex; gap: 8px; align-items: center; }
+.admin .content .vd-form .vd-inline > input { flex: 1 1 auto; min-width: 0; }
+.admin .content .vd-form .vd-kv { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.admin .content .vd-form .vd-check { min-height: 28px; }
+.admin .content .vd-card:has(> .vd-form > .vd-sect) { padding: 20px; }
+.admin .content .vd-card > .vd-form + .vd-actions { margin: 20px -20px -20px; padding: 14px 20px; }
+@media (max-width: 760px) {
+  .admin .content .vd-form:has(> .vd-row) { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 14px; }
+  .admin .content .vd-card:has(> .vd-form > .vd-sect) { padding: 14px; }
+  .admin .content .vd-card > .vd-form + .vd-actions { margin: 16px -14px -14px; padding: 12px 14px; flex-wrap: wrap; }
+}
+
+/* ── Formulários em página (.modal.vf): campos brancos e o botão alinhado com eles ── */
+.modal.vf > .mb, .modal.vf > .mt, .modal.vf > .mf { border-left: 1px solid var(--border); border-right: 1px solid var(--border); }
+.modal.vf > .mb { border-top: 1px solid var(--border); border-radius: var(--ac-r) var(--ac-r) 0 0; padding-top: 22px; }
+.modal.vf > .mb:last-child { border-bottom: 1px solid var(--border); border-radius: var(--ac-r); padding-bottom: 22px; }
+.modal.vf > .mf { border-bottom: 1px solid var(--border) !important; border-radius: 0 0 var(--ac-r) var(--ac-r); flex-direction: row; justify-content: flex-start; }
+.modal.vf .field, .modal.vf .switch-row, .modal.vf .vd-f { border-bottom: 0; padding-bottom: 0; margin-bottom: 14px; }
+.modal.vf .field > label, .modal.vf .switch-row > span:first-child, .modal.vf .vd-f > span { font-size: 13.5px; font-weight: 600; }
+.modal.vf .field > label::after { content: none; }
+.modal.vf .field :is(input:not([type=checkbox], [type=radio], [type=file], [type=color], [type=range]), select, textarea), .modal.vf .vd-f :is(input, select, textarea) {
+  height: auto; min-height: var(--ac-field); padding: 7px 12px; background-color: var(--surface) !important; border: 1px solid var(--border); border-radius: var(--ac-r); box-shadow: none !important; color: var(--text);
+}
+.modal.vf :is(input, select, textarea):focus-visible { border-color: var(--primary); outline: 2px solid color-mix(in srgb, var(--primary) 30%, transparent); outline-offset: 0; }
+.modal.vf .btn, .modal.vf .vd-btn, .modal.vf > .mf > .btn, .modal.vf > .mf > button { min-height: 38px; height: auto; padding: 7px 18px; border-radius: var(--ac-r); font-size: 14px; font-weight: 600; background-image: none; box-shadow: none; }
+.modal.vf .btn:not(.ghost):not(.danger):not(.success):not(.secondary) { background-color: var(--primary); }
+.modal.vf .btn.block { width: auto; }
+.modal.vf .btn.sm, .modal.vf .vd-btn.sm { min-height: 30px; padding: 4px 11px; font-size: 13px; }
+.vf-x { width: 36px; height: 36px; border-radius: 8px; }
+.vf-load { height: 2px; box-shadow: none; }
+@media (max-width: 760px) { .modal.vf > .mf > .btn, .modal.vf > .mf > button { width: 100% !important; justify-content: center; min-height: 44px; } }
+
+/* Confirmação: mais pequena, sem o salto nem o ícone gigante; apagar confirma-se a vermelho. */
+.fb-confirm { max-width: 420px !important; padding: 24px !important; border-radius: 10px !important; text-align: left; animation: none !important; box-shadow: 0 20px 50px -16px rgba(15, 23, 42, .4) !important; }
+.fb-confirm-ic { display: none !important; }
+.fb-confirm h4 { font-size: 18px !important; font-weight: 650 !important; text-wrap: balance; }
+.fb-confirm p { font-size: 14.5px !important; line-height: 1.5; margin-bottom: 20px !important; }
+.fb-confirm-row { justify-content: flex-start !important; gap: 8px !important; }
+.fb-confirm-row .btn { min-height: 38px; padding: 7px 18px !important; font-size: 14px !important; font-weight: 600 !important; border-radius: var(--ac-r) !important; }
+.fb-confirm-row .btn.ghost { background: var(--surface) !important; color: var(--text) !important; border: 1px solid var(--border) !important; }
+.fb-confirm-row .btn.danger { background: var(--danger) !important; border-color: var(--danger) !important; color: #fff !important; }
+
+/* Escolher de uma lista (loja a inventariar…) */
+.pick-list { display: grid; max-width: 560px; border: 1px solid var(--border); border-radius: var(--ac-r); overflow: hidden; }
+.pick-list button { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 46px; padding: 10px 14px; border: 0; border-bottom: 1px solid var(--border); background: var(--surface); color: var(--text); font: 500 14.5px/1.35 var(--font); text-align: left; cursor: pointer; }
+.pick-list button:last-child { border-bottom: 0; }
+.pick-list button:hover, .pick-list button:focus-visible { background: var(--primary-soft); color: var(--primary); }
+.pick-list small { font-size: 12.5px; color: var(--muted); font-weight: 400; }
+
+/* Ajuda do campo: discreta; laranja parecia um aviso em cada linha. */
+.vd-lbl .q { margin-left: 0; background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); font-weight: 700; }
+.emp-sec { text-transform: none !important; letter-spacing: 0 !important; font-size: 15px !important; font-weight: 650 !important; color: var(--text) !important; }
+.emp-req { text-transform: none !important; letter-spacing: 0 !important; }
+.admin .content :is(dt, small, .l), .modal.vf small { text-transform: none !important; letter-spacing: 0; }
+.modal.vf .doc-tot b { white-space: nowrap; }
+.modal.vf .vd-actions { flex-wrap: wrap; }
+@media (max-width: 760px) {
+  .modal.vf .doc-tot { flex-wrap: wrap; gap: 6px 16px; }
+  .modal.vf .mb > div:has(> .vd-btn):not(.vd-inline) { flex-wrap: wrap; }
+}
+
+/* ── Cores fixas que falhavam nos temas escuros ──
+   O botão do documento não herdava a cor do tema: o número ficava preto sobre preto. */
+.doc-item { color: var(--text); }
+.admin .content .sub-vd-card { background: var(--surface); color: var(--text); border-color: var(--border); border-radius: var(--ac-r); box-shadow: none; font-family: var(--font); }
+.admin .content :is(.sub-vd-h, .sub-vd-f) { border-color: var(--border); }
+.admin .content .sub-vd-h .t { color: var(--text); font-size: 20px; font-weight: 650; }
+.admin .content .sub-vd-h .s, .admin .content .sub-vd-plan b { color: var(--text); }
+.admin .content .sub-vd-plan { background: var(--surface-2); }
+.admin .content .sub-vd-track { height: 10px; padding: 0; overflow: hidden; background: var(--border); box-shadow: none; }
+.admin .content .sub-vd-track > span { height: 10px; border-radius: 6px; background: var(--primary); }
+.admin .content .sub-vd .sub-vd-link { color: var(--muted); font-family: var(--font); }
+.admin .content .sub-vd .sub-vd-link.blue { color: var(--primary); }
+.cd-drop { background: var(--surface); border-color: var(--border); }
+.cd-drop button { color: var(--text); }
+.cd-drop button:hover, .cd-drop button:focus-visible { background: var(--primary-soft); }
+.cd-drop small, .cd-chip small, .cd-lines small, .cd-lines label { color: var(--muted); }
+.cd-chip { background: var(--surface-2); border-color: var(--border); }
+.cd-lines li { border-color: var(--border); }
+.cd-big { color: var(--text); }

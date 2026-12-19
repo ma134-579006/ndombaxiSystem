@@ -433,7 +433,7 @@ function KCard({ p, onOpen, hot, aff }: { p: MP; onOpen(): void; hot?: boolean; 
         </>}
         <span className="kc-stats">
           {/* Só o que já aconteceu: uma fila de zeros em cada cartão só dizia que ninguém comprou. */}
-          {l.sold ? <span>{l.sold} vendido{l.sold === 1 ? '' : 's'}</span> : null}
+          {l.sold ? <span>{l.sold === 1 ? '1 vendido' : `${l.sold} vendidos`}</span> : null}
           {l.views ? <span title="Visualizações"><I d={P.eye} size={13} />{l.views}</span> : null}
           {(l.associates ?? 0) > 1 ? <span title="Associados"><I d={P.user} size={13} />{l.associates}</span> : null}
         </span>

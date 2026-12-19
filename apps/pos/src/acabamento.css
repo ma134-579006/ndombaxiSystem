@@ -11,6 +11,8 @@
   --vp-total: #1c2233;
   accent-color: var(--primary);
 }
+/* Windows 7/8 (Chrome 108) e tablets antigos não têm color-mix(): sem isto os botões ficavam transparentes. */
+@supports not (color: color-mix(in srgb, red, blue)) { .pos { --vp-a2: var(--primary); } }
 [data-theme="claro"] .pos, [data-theme="profissional"] .pos,
 [data-theme="claro"] .app-bg:has(.pos), [data-theme="profissional"] .app-bg:has(.pos) { background: #f1f3f7 !important; }
 

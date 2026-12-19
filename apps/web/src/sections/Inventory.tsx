@@ -166,11 +166,14 @@ export function Inventory() {
       {creating ? (
         <Modal title="Nova contagem de inventário" onClose={() => setCreating(false)}>
           <p className="muted" style={{ marginTop: 0 }}>Escolha a loja a inventariar:</p>
-          {warehouses.map((w) => (
-            <button key={w.id} className="btn ghost block" style={{ marginBottom: 8 }} onClick={() => create(w.id)}>
-              {w.name} {w.is_default ? '(principal)' : ''}
-            </button>
-          ))}
+          {/* Num bloco: soltos, o Modal levava o último botão para o rodapé e a última loja parecia outra coisa. */}
+          <div className="pick-list">
+            {warehouses.map((w) => (
+              <button key={w.id} type="button" onClick={() => create(w.id)}>
+                {w.name}{w.is_default ? <small>Principal</small> : null}
+              </button>
+            ))}
+          </div>
         </Modal>
       ) : null}
 

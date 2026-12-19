@@ -19,3 +19,8 @@
   .dlp .lp-nav { padding-left: 12px; padding-right: 12px; gap: 8px; }
   .dlp .lp-nav .logo { height: 44px; }
 }
+
+/* Barra clara, como a da página inicial: o cinzento com botão em degradê não era de lado nenhum. */
+.dlp .lp-nav, .dlp .lp-nav.scrolled { background: #fff; border-bottom: 1px solid #e4e9f2; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.dlp .lp-nav .lp-btn, .dlp .lp-nav a[class*="btn"], .dlp .lp-nav button { background: #fff; background-image: none; color: #1b2340; border: 1px solid #cfd6e4; border-radius: 8px; box-shadow: none; font-weight: 600; }
+.dlp .lp-nav .lp-btn:hover, .dlp .lp-nav a[class*="btn"]:hover, .dlp .lp-nav button:hover { background: #f4f6fb; filter: none; transform: none; }
