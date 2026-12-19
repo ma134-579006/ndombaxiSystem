@@ -79,6 +79,11 @@ describe('validade da validação AGT do fornecedor', () => {
     expect(providerValidity(settings({ providerEvidenceUrl: '' }), after).status).toBe('PENDENTE');
     expect(dueAlerts(settings(), after)).toEqual([]);
   });
+  it('com FE, a lista volta a ser verificada de 6 em 6 meses', () => {
+    const v = providerValidity(settings({ providerVerifiedAt: new Date('2026-05-01T10:00:00Z') }), new Date('2026-12-19T12:00:00Z'));
+    expect(v.status).toBe('PENDENTE');
+    expect(v.missing.join()).toMatch(/6 meses/);
+  });
   it('número FE mal formado não conta como certificado', () => {
     expect(providerValidity(settings({ providerFeCertNo: 'FE105' }), new Date('2026-12-19T12:00:00Z')).status).toBe('EXPIRADO');
   });

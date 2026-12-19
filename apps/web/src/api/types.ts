@@ -1566,7 +1566,7 @@ export interface FiscalEngineEffective { engine: FiscalEngineCode; reason: strin
 export interface FiscalEngineValidity { status: 'CONFIRMADO' | 'PENDENTE' | 'EXPIRADO'; daysLeft: number | null; missing: string[] }
 export interface FiscalEngineSettingsView {
   vendusEnabled: boolean; vendusBaseUrl: string; vendusApiVersion: string;
-  providerProducer: string; providerSoftware: string; providerValidationNo: string; providerFeCertNo: string; providerVersion: string;
+  providerProducer: string; providerSoftware: string; providerValidationNo: string; providerFeCertNo: string; providerFeCertified?: boolean; providerVersion: string;
   providerValidFrom: string | null; providerValidUntil: string | null; providerEvidenceUrl: string; providerEvidenceId: string | null;
   providerVerifiedAt: string | null; providerVerifiedBy: string; alertDays: number[];
   lpsValidationNo: string; lpsValidationVersion: string; lpsEvidenceId: string | null; lpsTestsApprovedAt: string | null; lpsConfirmedAt: string | null; lpsConfirmedBy: string;

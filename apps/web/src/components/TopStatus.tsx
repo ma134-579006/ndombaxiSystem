@@ -126,7 +126,7 @@ export function AgtStatus({ mode, onGo }: { mode: 'tenant' | 'badge' | 'platform
       const sealP: Promise<VendusSeal | null> = mode === 'platform'
         ? api.fiscalEngine.overview().then((o) => (o.settings.vendusEnabled && o.validity.status === 'CONFIRMADO'
           // Com certificado FE (lista oficial sem validade) não se mostra a data da validação antiga.
-          ? { validationNo: o.settings.providerValidationNo, feCertNo: o.settings.providerFeCertNo, validUntil: /^FE\/\d+\/AGT\/\d{4}$/i.test((o.settings.providerFeCertNo ?? '').trim()) ? null : o.settings.providerValidUntil }
+          ? { validationNo: o.settings.providerValidationNo, feCertNo: o.settings.providerFeCertNo, validUntil: o.settings.providerFeCertified ? null : o.settings.providerValidUntil }
           : null))
         : api.fiscalEngine.badge().then((b) => (b.vendus ? { validationNo: b.validationNo, feCertNo: b.feCertNo, validUntil: b.validUntil } : null));
       sealP.catch(() => null).then((v) => {

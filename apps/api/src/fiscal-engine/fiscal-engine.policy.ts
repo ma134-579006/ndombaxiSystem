@@ -115,6 +115,9 @@ export function daysUntil(until: Date | null, now = new Date()): number | null {
  * software, nº e versão). Com ele registado, o fim da validação ANTIGA do programa (DP 312/18,
  * ex. 142/AGT/2019 até 16/12/2026) já não suspende a emissão.
  */
+/** Com certificado FE, a lista oficial volta a ser verificada pelo menos a cada 180 dias. */
+export const FE_REVERIFY_DAYS = 180;
+
 export function hasFeCertificate(s: Pick<SettingsLike, 'providerFeCertNo'>): boolean {
   return /^FE\/\d+\/AGT\/\d{4}$/i.test(String(s.providerFeCertNo ?? '').trim());
 }
@@ -138,7 +141,12 @@ export function providerValidity(s: SettingsLike, now = new Date()): { status: V
   if (!s.providerVerifiedAt) missing.push('data da verificação');
   if (!s.providerVerifiedBy.trim()) missing.push('responsável pela verificação');
   const daysLeft = daysUntil(s.providerValidUntil, now);
-  // Com certificado FE, a data antiga deixa de contar (nem expira, nem conta dias).
+  // Com certificado FE, a data antiga deixa de contar (nem expira, nem conta dias). Como a lista
+  // não tem validade, exige-se nova verificação da lista oficial pelo menos de 6 em 6 meses
+  // (um certificado revogado pela AGT deixa de passar).
+  if (fe && s.providerVerifiedAt && now.getTime() - s.providerVerifiedAt.getTime() > FE_REVERIFY_DAYS * DAY) {
+    missing.push('nova verificação da lista FE (mais de 6 meses)');
+  }
   if (fe) return { status: missing.length ? 'PENDENTE' : 'CONFIRMADO', daysLeft: null, missing };
   if (daysLeft !== null && daysLeft < 0) return { status: 'EXPIRADO', daysLeft, missing };
   return { status: missing.length ? 'PENDENTE' : 'CONFIRMADO', daysLeft, missing };

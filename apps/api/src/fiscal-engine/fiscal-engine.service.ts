@@ -188,6 +188,8 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
       providerSoftware: s.providerSoftware,
       providerValidationNo: s.providerValidationNo,
       providerFeCertNo: s.providerFeCertNo,
+      // Regra única (API): com certificado FE a data antiga não conta — o painel usa este campo.
+      providerFeCertified: hasFeCertificate(s),
       providerVersion: s.providerVersion,
       providerValidFrom: ymd(s.providerValidFrom),
       providerValidUntil: ymd(s.providerValidUntil),
@@ -249,7 +251,7 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
     const untilChanged = data.providerValidUntil !== undefined && ymd(data.providerValidUntil as Date | null) !== ymd(s.providerValidUntil);
     const noChanged = data.providerValidationNo !== undefined && data.providerValidationNo !== s.providerValidationNo;
     // O certificado FE dispensa a data de validade: mudá-lo exige a mesma evidência e verificação.
-    const feChanged = data.providerFeCertNo !== undefined && data.providerFeCertNo !== (s.providerFeCertNo ?? '');
+    const feChanged = data.providerFeCertNo !== undefined && String(data.providerFeCertNo).trim() !== (s.providerFeCertNo ?? '').trim();
     if (untilChanged || noChanged || feChanged) {
       const newEvidence = (data.providerEvidenceId !== undefined && data.providerEvidenceId !== s.providerEvidenceId)
         || (data.providerEvidenceUrl !== undefined && data.providerEvidenceUrl !== s.providerEvidenceUrl);
