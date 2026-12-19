@@ -61,7 +61,9 @@ type SavedPin = { pin: GeoFix; ref: GeoFix | null; at: number };
 function loadPin(): SavedPin | null {
   try {
     const v = JSON.parse(sessionStorage.getItem(PIN_KEY) ?? 'null') as SavedPin | null;
-    return v && Date.now() - v.at < 30 * 60_000 && v.pin?.source === 'MANUAL' ? v : null;
+    const ok = (g: GeoFix | null | undefined) => !!g && Number.isFinite(g.lat) && Number.isFinite(g.lng) && Number.isFinite(g.accuracy);
+    if (!v || Date.now() - v.at >= 30 * 60_000 || v.pin?.source !== 'MANUAL' || !ok(v.pin)) return null;
+    return { ...v, ref: ok(v.ref) ? v.ref : null };
   } catch { return null; }
 }
 
@@ -89,8 +91,10 @@ function useGps(auto = true) {
       const keep = old?.source === 'MANUAL'
         && distanceM(old, f) <= Math.min(5000, Math.max(3000, 3 * f.accuracy))
         && !worthSending(old, f, 0);
-      if (!keep) {
-        setFixTracked(f);
+      if (!keep) setFixTracked(f);
+      else {
+        // Ponto mantido: a referência guardada passa a ser esta medição (a mais recente).
+        try { const v = loadPin(); if (v) sessionStorage.setItem(PIN_KEY, JSON.stringify({ ...v, ref: f })); } catch { /* ignora */ }
       }
     }
     catch (e) { setErr(e instanceof GeoError ? e.message : 'É obrigatório partilhar a localização GPS.'); }
