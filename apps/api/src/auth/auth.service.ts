@@ -337,7 +337,8 @@ export class AuthService {
     }
     await this.ensureWaCodes();
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-    const hash = createHash('sha256').update(`wa-phone:${code}`).digest('hex');
+    // O hash liga o código ao NÚMERO: só uma mensagem vinda desse número o encontra.
+    const hash = createHash('sha256').update(`wa-phone:${t}:${code}`).digest('hex');
     // Um código ativo por pessoa (o anterior deixa de servir) e limpeza dos antigos.
     await this.prisma.$executeRaw(Prisma.sql`DELETE FROM public.phone_wa_codes WHERE (schema_name = ${schema} AND user_id = ${user.sub}::uuid) OR expires_at < now() - interval '1 day'`);
     await this.prisma.$executeRaw(Prisma.sql`
