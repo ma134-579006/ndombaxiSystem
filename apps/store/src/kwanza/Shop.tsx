@@ -4,7 +4,7 @@ import type { OrderMessage, PaymentMethod } from '../api/types';
 import { notifyOnRise } from '../pushClient';
 import '../kwanza/chatheads.css';
 import { formatDateTime } from '../format';
-import { CONFIRM_ACCURACY, MANUAL_ACCURACY, GeoError, GOOD_ACCURACY, getPreciseFix, watchHighAccuracy, worthSending, type GeoFix } from '../store/geo';
+import { CONFIRM_ACCURACY, distanceM, MANUAL_ACCURACY, GeoError, GOOD_ACCURACY, getPreciseFix, watchHighAccuracy, worthSending, type GeoFix } from '../store/geo';
 import { PinMap } from '../components/PinMap';
 import { readFileProgress } from '../transfer';
 import { I, KLoader, P, kz } from '../members/parts';
@@ -54,9 +54,20 @@ export function useCart(): CartItem[] {
   return items;
 }
 
+/** Ponto confirmado no mapa, guardado na sessão do navegador (30 min): o checkout e «Meus Pedidos»
+ *  usam o mesmo — o cliente não tem de o confirmar outra vez logo a seguir à compra. */
+const PIN_KEY = 'kw.pin';
+type SavedPin = { pin: GeoFix; ref: GeoFix | null; at: number };
+function loadPin(): SavedPin | null {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(PIN_KEY) ?? 'null') as SavedPin | null;
+    return v && Date.now() - v.at < 30 * 60_000 && v.pin?.source === 'MANUAL' ? v : null;
+  } catch { return null; }
+}
+
 /** GPS ligado automaticamente ao abrir o ecrã; sem localização não se continua. */
 function useGps(auto = true) {
-  const [fix, setFix] = useState<GeoFix | null>(null);
+  const [fix, setFix] = useState<GeoFix | null>(() => loadPin()?.pin ?? null);
   // Leitura provisória enquanto o GPS afina (mostra a precisão a melhorar).
   const [rough, setRough] = useState<GeoFix | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -64,21 +75,33 @@ function useGps(auto = true) {
   // Mapa para confirmar o ponto (posição aproximada: Wi-Fi/antenas).
   const [picking, setPicking] = useState(false);
   // Última posição MEDIDA (GPS/rede): o servidor limita o ponto do mapa a partir dela.
-  const [measured, setMeasured] = useState<GeoFix | null>(null);
+  const [measured, setMeasured] = useState<GeoFix | null>(() => loadPin()?.ref ?? null);
   const ask = useCallback(async () => {
     setBusy(true); setErr(null); setRough(null);
     try {
       const f = await getPreciseFix({ onProgress: setRough });
       setMeasured(f);
-      // Nunca troca um ponto confirmado no mapa por uma leitura pior.
-      setFix((old) => (old?.source === 'MANUAL' && !worthSending(old, f, 0) ? old : f));
+      // Nunca troca um ponto confirmado no mapa por uma leitura pior — a não ser que a medição
+      // nova esteja longe dele (o cliente está noutro sítio): aí o ponto guardado deixa de valer.
+      setFix((old) => {
+        if (old?.source !== 'MANUAL') return f;
+        if (distanceM(old, f) > Math.min(5000, Math.max(3000, 3 * f.accuracy))) {
+          try { sessionStorage.removeItem(PIN_KEY); } catch { /* ignora */ }
+          return f;
+        }
+        return worthSending(old, f, 0) ? f : old;
+      });
     }
     catch (e) { setErr(e instanceof GeoError ? e.message : 'É obrigatório partilhar a localização GPS.'); }
     finally { setBusy(false); }
   }, []);
   useEffect(() => { if (auto) void ask(); }, [auto, ask]);
   /** O cliente confirmou o sítio exato no mapa: ponto preciso (fonte MANUAL). */
-  const confirm = useCallback((p: { lat: number; lng: number }) => { setFix({ lat: p.lat, lng: p.lng, accuracy: MANUAL_ACCURACY, source: 'MANUAL' }); setErr(null); }, []);
+  const confirm = useCallback((p: { lat: number; lng: number }) => {
+    const pin: GeoFix = { lat: p.lat, lng: p.lng, accuracy: MANUAL_ACCURACY, source: 'MANUAL' };
+    setFix(pin); setErr(null);
+    try { sessionStorage.setItem(PIN_KEY, JSON.stringify({ pin, ref: measured, at: Date.now() } satisfies SavedPin)); } catch { /* sem armazenamento: só nesta página */ }
+  }, [measured]);
   const needsConfirm = !!fix && fix.source !== 'MANUAL' && fix.accuracy > CONFIRM_ACCURACY;
   return { fix, rough, err, busy, ask, setFix, measured, picking, pick: () => setPicking(true), unpick: () => setPicking(false), confirm, needsConfirm };
 }
