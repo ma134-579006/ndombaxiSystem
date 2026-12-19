@@ -4,7 +4,7 @@ import type { OrderMessage, PaymentMethod } from '../api/types';
 import { notifyOnRise } from '../pushClient';
 import '../kwanza/chatheads.css';
 import { formatDateTime } from '../format';
-import { CONFIRM_ACCURACY, MANUAL_ACCURACY, GeoError, GOOD_ACCURACY, getPreciseFix, watchHighAccuracy, worthSending, type GeoFix } from '../store/geo';
+import { CONFIRM_ACCURACY, distanceM, MANUAL_ACCURACY, GeoError, GOOD_ACCURACY, getPreciseFix, watchHighAccuracy, worthSending, type GeoFix } from '../store/geo';
 import { PinMap } from '../components/PinMap';
 import { readFileProgress } from '../transfer';
 import { I, KLoader, P, kz } from '../members/parts';
@@ -54,9 +54,24 @@ export function useCart(): CartItem[] {
   return items;
 }
 
+/** Ponto confirmado no mapa, guardado na sessão do navegador (30 min): o checkout e «Meus Pedidos»
+ *  usam o mesmo — o cliente não tem de o confirmar outra vez logo a seguir à compra. */
+const PIN_KEY = 'kw.pin';
+type SavedPin = { pin: GeoFix; ref: GeoFix | null; at: number };
+function loadPin(): SavedPin | null {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(PIN_KEY) ?? 'null') as SavedPin | null;
+    const ok = (g: GeoFix | null | undefined) => !!g && Number.isFinite(g.lat) && Number.isFinite(g.lng) && Number.isFinite(g.accuracy);
+    if (!v || Date.now() - v.at >= 30 * 60_000 || v.pin?.source !== 'MANUAL' || !ok(v.pin)) return null;
+    return { ...v, ref: ok(v.ref) ? v.ref : null };
+  } catch { return null; }
+}
+
 /** GPS ligado automaticamente ao abrir o ecrã; sem localização não se continua. */
 function useGps(auto = true) {
-  const [fix, setFix] = useState<GeoFix | null>(null);
+  const [fix, setFix] = useState<GeoFix | null>(() => loadPin()?.pin ?? null);
+  const fixRef = useRef(fix);
+  useEffect(() => { fixRef.current = fix; }, [fix]);
   // Leitura provisória enquanto o GPS afina (mostra a precisão a melhorar).
   const [rough, setRough] = useState<GeoFix | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -64,23 +79,43 @@ function useGps(auto = true) {
   // Mapa para confirmar o ponto (posição aproximada: Wi-Fi/antenas).
   const [picking, setPicking] = useState(false);
   // Última posição MEDIDA (GPS/rede): o servidor limita o ponto do mapa a partir dela.
-  const [measured, setMeasured] = useState<GeoFix | null>(null);
+  const [measured, setMeasured] = useState<GeoFix | null>(() => loadPin()?.ref ?? null);
   const ask = useCallback(async () => {
     setBusy(true); setErr(null); setRough(null);
     try {
       const f = await getPreciseFix({ onProgress: setRough });
       setMeasured(f);
-      // Nunca troca um ponto confirmado no mapa por uma leitura pior.
-      setFix((old) => (old?.source === 'MANUAL' && !worthSending(old, f, 0) ? old : f));
+      // Nunca troca um ponto confirmado no mapa por uma leitura pior — a não ser que a medição
+      // nova seja boa (worthSending) ou esteja longe dele (o cliente está noutro sítio).
+      const old = fixRef.current;
+      const keep = old?.source === 'MANUAL'
+        && distanceM(old, f) <= Math.min(5000, Math.max(3000, 3 * f.accuracy))
+        && !worthSending(old, f, 0);
+      if (!keep) setFixTracked(f);
+      else {
+        // Ponto mantido: a referência guardada passa a ser esta medição (a mais recente).
+        try { const v = loadPin(); if (v) sessionStorage.setItem(PIN_KEY, JSON.stringify({ ...v, ref: f })); } catch { /* ignora */ }
+      }
     }
     catch (e) { setErr(e instanceof GeoError ? e.message : 'É obrigatório partilhar a localização GPS.'); }
     finally { setBusy(false); }
   }, []);
   useEffect(() => { if (auto) void ask(); }, [auto, ask]);
   /** O cliente confirmou o sítio exato no mapa: ponto preciso (fonte MANUAL). */
-  const confirm = useCallback((p: { lat: number; lng: number }) => { setFix({ lat: p.lat, lng: p.lng, accuracy: MANUAL_ACCURACY, source: 'MANUAL' }); setErr(null); }, []);
+  const confirm = useCallback((p: { lat: number; lng: number }) => {
+    const pin: GeoFix = { lat: p.lat, lng: p.lng, accuracy: MANUAL_ACCURACY, source: 'MANUAL' };
+    setFix(pin); setErr(null);
+    try { sessionStorage.setItem(PIN_KEY, JSON.stringify({ pin, ref: measured, at: Date.now() } satisfies SavedPin)); } catch { /* sem armazenamento: só nesta página */ }
+  }, [measured]);
   const needsConfirm = !!fix && fix.source !== 'MANUAL' && fix.accuracy > CONFIRM_ACCURACY;
-  return { fix, rough, err, busy, ask, setFix, measured, picking, pick: () => setPicking(true), unpick: () => setPicking(false), confirm, needsConfirm };
+  // Quem substituir o ponto por uma medição (ex.: acompanhamento em «Meus Pedidos») apaga também
+  // o ponto guardado na sessão — senão voltava ao reabrir a página.
+  const setFixTracked = useCallback((f: GeoFix | null) => {
+    if (f?.source !== 'MANUAL') { try { sessionStorage.removeItem(PIN_KEY); } catch { /* ignora */ } }
+    fixRef.current = f;
+    setFix(f);
+  }, []);
+  return { fix, rough, err, busy, ask, setFix: setFixTracked, measured, picking, pick: () => setPicking(true), unpick: () => setPicking(false), confirm, needsConfirm };
 }
 
 function GpsBar({ g }: { g: ReturnType<typeof useGps> }) {
