@@ -68,6 +68,8 @@ function loadPin(): SavedPin | null {
 /** GPS ligado automaticamente ao abrir o ecrã; sem localização não se continua. */
 function useGps(auto = true) {
   const [fix, setFix] = useState<GeoFix | null>(() => loadPin()?.pin ?? null);
+  const fixRef = useRef(fix);
+  fixRef.current = fix;
   // Leitura provisória enquanto o GPS afina (mostra a precisão a melhorar).
   const [rough, setRough] = useState<GeoFix | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -82,15 +84,15 @@ function useGps(auto = true) {
       const f = await getPreciseFix({ onProgress: setRough });
       setMeasured(f);
       // Nunca troca um ponto confirmado no mapa por uma leitura pior — a não ser que a medição
-      // nova esteja longe dele (o cliente está noutro sítio): aí o ponto guardado deixa de valer.
-      setFix((old) => {
-        if (old?.source !== 'MANUAL') return f;
-        if (distanceM(old, f) > Math.min(5000, Math.max(3000, 3 * f.accuracy))) {
-          try { sessionStorage.removeItem(PIN_KEY); } catch { /* ignora */ }
-          return f;
-        }
-        return worthSending(old, f, 0) ? f : old;
-      });
+      // nova seja boa (worthSending) ou esteja longe dele (o cliente está noutro sítio).
+      const old = fixRef.current;
+      const keep = old?.source === 'MANUAL'
+        && distanceM(old, f) <= Math.min(5000, Math.max(3000, 3 * f.accuracy))
+        && !worthSending(old, f, 0);
+      if (!keep) {
+        if (old?.source === 'MANUAL') { try { sessionStorage.removeItem(PIN_KEY); } catch { /* ignora */ } }
+        setFix(f);
+      }
     }
     catch (e) { setErr(e instanceof GeoError ? e.message : 'É obrigatório partilhar a localização GPS.'); }
     finally { setBusy(false); }
