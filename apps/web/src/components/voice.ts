@@ -310,7 +310,8 @@ function browserSpeak(text: string): Promise<void> {
     const ss = typeof window !== 'undefined' ? window.speechSynthesis : undefined;
     if (!ss || !text.trim()) { resolve(); return; }
     // Safari: cancel() seguido de speak() no mesmo instante perde a fala — só cancela se houver algo.
-    try { if (ss.speaking || ss.pending) ss.cancel(); } catch { /* */ }
+    let cancelled = false;
+    try { if (ss.speaking || ss.pending) { ss.cancel(); cancelled = true; } } catch { /* */ }
     const u = new SpeechSynthesisUtterance(text);
     const vs = ss.getVoices();
     u.voice = vs.find((v) => /^pt-(PT|AO)/i.test(v.lang)) ?? vs.find((v) => /^pt/i.test(v.lang)) ?? null;
@@ -322,7 +323,9 @@ function browserSpeak(text: string): Promise<void> {
     // Nunca fica preso: ao fim do tempo máximo CALA a voz (senão continuava a falar enquanto a app
     // já ouve — eco e falsas interrupções).
     const guard = window.setTimeout(() => { try { ss.cancel(); } catch { /* */ } done(); }, Math.min(60_000, 4000 + text.length * 90));
-    ss.speak(u);
+    // Depois de um cancel() o Safari precisa de um instante antes do speak() (ex.: a fala muda de desbloqueio).
+    if (cancelled) window.setTimeout(() => { if (!over) ss.speak(u); }, 120);
+    else ss.speak(u);
   });
 }
 
