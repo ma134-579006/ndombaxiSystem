@@ -67,6 +67,14 @@ jobs:
           prompt: ${{ env.REVIEW_PROMPT }}
           claude_args: ${{ env.REVIEW_TOOLS }}
 
+      # O motivo (chave expirada, limite de uso…) fica escondido no registo da ação: mostra-se só a frase do erro.
+      - name: Porque falhou a conta 1
+        if: always() && steps.conta1.outcome == 'failure'
+        run: |
+          f="$RUNNER_TEMP/claude-execution-output.json"
+          m=$(jq -r '[.. | objects | select(.type? == "result") | (.result // (.errors // [] | join("; ")))] | last // "sem detalhe"' "$f" 2>/dev/null | tr '\n' ' ' | cut -c1-300)
+          echo "::warning title=Conta 1 do Claude::${m:-sem detalhe}"
+
       - name: Revisão do Claude (conta 2, reserva)
         id: conta2
         if: env.HAS_TOKEN_2 == 'true' && (env.HAS_TOKEN != 'true' || steps.conta1.outcome == 'failure')
@@ -76,6 +84,14 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           prompt: ${{ env.REVIEW_PROMPT }}
           claude_args: ${{ env.REVIEW_TOOLS }}
+
+      # O motivo (chave expirada, limite de uso…) fica escondido no registo da ação: mostra-se só a frase do erro.
+      - name: Porque falhou a conta 2
+        if: always() && steps.conta2.outcome == 'failure'
+        run: |
+          f="$RUNNER_TEMP/claude-execution-output.json"
+          m=$(jq -r '[.. | objects | select(.type? == "result") | (.result // (.errors // [] | join("; ")))] | last // "sem detalhe"' "$f" 2>/dev/null | tr '\n' ' ' | cut -c1-300)
+          echo "::warning title=Conta 2 do Claude::${m:-sem detalhe}"
 
       - name: Nenhuma conta conseguiu rever
         if: steps.conta1.outcome == 'failure' && env.HAS_TOKEN_2 != 'true'

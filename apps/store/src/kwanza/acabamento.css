@@ -96,3 +96,25 @@
 @media print { .kk-backbar { display: none; } }
 /* Modo escuro: o preço da página do produto estava a preto sobre azul-escuro. */
 .kk-dark .kk-offer-b b { color: var(--kk-ink); }
+
+/* ── Modo escuro: avaliações, garantias e botões de compra da página do produto ── */
+.kk-dark .kw-social, .kk-dark .kw-sheet { --kw-ink: #e8edf8; --kw-mut: #a7b2c9; --kw-p: #93a4ff; --kw-soft: #1c2748; --kw-green: #4cc98a; --kw-red: #ff9a86; --kw-line: #2b3655; color: var(--kk-ink); }
+.kk-dark .kw-social { background: #141d38; border-color: var(--kk-line); }
+.kk-dark .kw-social-top, .kk-dark .kw-guar, .kk-dark .kw-rev { border-color: var(--kk-line); }
+.kk-dark .kw-guar { background: #101830; }
+.kk-dark .kw-guar-i p, .kk-dark .kw-rev p { color: var(--kk-ink2); }
+.kk-dark .kw-rate-bars i { background: #2b3655; }
+.kk-dark .kw-react-b { background: #1c2748; border-color: #40507c; color: var(--kk-ink); }
+.kk-dark .kw-react-b.down.on { background: #3a1f24; }
+.kk-dark .kw-social .kw-btn-outline { background: transparent; border-color: #93a4ff; color: #c9d4f5; }
+.kk-dark .kw-social .kw-f > span { color: var(--kk-ink2); }
+.kk-dark .kw-social .kw-f input, .kk-dark .kw-social .kw-f select, .kk-dark .kw-social .kw-f textarea { background: #101830; border-color: #40507c; color: var(--kk-ink); }
+.kk-dark .kw-social .kw-f ::placeholder { color: #a7b2c9; opacity: 1; }
+.kk.kk-dark .kk-btn-add { background: transparent; border-color: #93a4ff; color: #c9d4f5; }
+.kk.kk-dark .kk-btn-buy, .kk.kk-dark .kw-btn-primary { background: #3346e0; color: #fff; }
+.kk.kk-dark .kk-chip.kk-stock { color: #6fd9a3 !important; }
+.kk.kk-dark .kk-chip.kk-stock.out { color: #ff9a86 !important; }
+.kk-dark .kw-rate-login, .kk-dark .kk-box-n { color: #a7b2c9; }
+.kk-dark .kw-rate-login a { color: #93a4ff; }
+.kk-dark .kv-opt { background: #1c2748; color: #a7b2c9; }
+.kk.kk-dark .kk-head .kk-search input { background: transparent; color-scheme: light; }
