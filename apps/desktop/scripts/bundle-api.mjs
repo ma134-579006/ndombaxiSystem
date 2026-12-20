@@ -161,7 +161,20 @@ export async function empacotarApi(apiDir, log = (m) => process.stdout.write(`  
     }
     if (e.startsWith('@') && fs.existsSync(p) && fs.readdirSync(p).length === 0) fs.rmSync(p, { recursive: true });
   }
+  // 2c. Os pacotes @nexus já estão DENTRO do dist/main.js. O pnpm deixa atalhos para eles (um é a
+  //     própria API): o arquivo, ao seguir atalhos, levava a API inteira outra vez — 64 dos 140 MB.
+  fs.rmSync(path.join(loja, 'node_modules', '@nexus'), { recursive: true, force: true });
   limparAtalhosPartidos(nm);
+  // 2d. Tipos, mapas de código e documentação: nunca se carregam a correr.
+  const semUso = (d) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isSymbolicLink()) continue;
+      if (e.isDirectory()) semUso(p);
+      else if (/\.(d\.[cm]?ts|map|md|markdown)$/i.test(e.name)) fs.rmSync(p, { force: true });
+    }
+  };
+  semUso(nm);
 
   // 3. Garantias: o que fica fora do pacote tem de se encontrar a partir de dist/.
   const deDist = path.join(apiDir, 'dist');

@@ -1,0 +1,88 @@
+# Prova num Windows real antes de publicar: mede a instalação da versão publicada e da nova,
+# atualiza por cima, abre a app e confirma que o servidor local vem completo.
+name: Windows — testar instalação
+
+on:
+  workflow_dispatch: {}
+  pull_request:
+    paths:
+      - 'apps/desktop/electron-builder*.yml'
+      - 'apps/desktop/installer/**'
+      - 'apps/desktop/scripts/**'
+      - 'scripts/ci-windows-teste.ps1'
+      - '.github/workflows/windows-teste.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  testar:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { app: vendas, nome: LPS Vendas, url: windows-latest/LPSVendas-Setup-x64.exe, saida: release }
+          - { app: kwanza, nome: LPS Kwanza, url: windows-kwanza-latest/LPSKwanza-Setup-x64.exe, saida: release-kwanza }
+    env:
+      NDOMBAXI_API_URL: https://ndombaxi-api-bwwr.onrender.com
+      PG_URL: https://get.enterprisedb.com/postgresql/postgresql-16.4-1-windows-x64-binaries.zip
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Clone completo: a versão da build é o nº de commits (scripts/ci-version.mjs).
+          fetch-depth: 0
+      # REGRA PERMANENTE: cada build publicada tem versão maior → bloqueia as anteriores.
+      - name: Versão automática desta build
+        shell: bash
+        run: node scripts/ci-version.mjs
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - name: Instalar dependências
+        run: pnpm install --frozen-lockfile
+      - name: better-sqlite3 para o ABI do Electron
+        if: matrix.app == 'vendas'
+        shell: bash
+        working-directory: apps/desktop
+        run: |
+          cd "$(node -p "require('path').dirname(require.resolve('better-sqlite3/package.json'))")"
+          npx --yes prebuild-install@7 --runtime=electron --target=33.4.11 --arch=x64 --force
+      - name: PostgreSQL portátil (só bin, lib, share)
+        if: matrix.app == 'vendas'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest $env:PG_URL -OutFile pg.zip
+          Expand-Archive pg.zip -DestinationPath pg-tmp
+          $dest = 'apps/desktop/resources/pgsql'
+          New-Item -ItemType Directory -Force $dest | Out-Null
+          foreach ($p in 'bin','lib','share') { Move-Item "pg-tmp/pgsql/$p" "$dest/$p" }
+          if (-not (Test-Path "$dest/bin/postgres.exe")) { throw 'postgres.exe em falta' }
+      - name: Compilar pacotes partilhados
+        if: matrix.app == 'vendas'
+        run: |
+          pnpm --filter @nexus/types build
+          pnpm --filter @nexus/update-core build
+          pnpm --filter @nexus/shop-link build
+          pnpm --filter @nexus/replication build
+          pnpm --filter @nexus/local-server build
+      - name: Compilar app (frontends, API local, ícones)
+        if: matrix.app == 'vendas'
+        run: pnpm --filter @nexus/desktop build
+      - name: Gerar instalador
+        if: matrix.app == 'vendas'
+        working-directory: apps/desktop
+        run: node scripts/patch-nsis.mjs && pnpm exec electron-builder --win --x64 --publish never
+
+      - name: Gerar instalador do Kwanza
+        if: matrix.app == 'kwanza'
+        shell: bash
+        run: |
+          ICON_SRC=apps/store-shell/kwanza/icon-1024.png ICON_OUT=apps/desktop/kwanza/icon.ico node apps/desktop/scripts/gen-win-icon.mjs
+          cd apps/desktop && node scripts/patch-nsis.mjs && pnpm exec electron-builder --config electron-builder-kwanza.yml --win --x64 --publish never
+      - name: Instalar, atualizar e abrir
+        shell: pwsh
+        run: ./scripts/ci-windows-teste.ps1 -Nome "${{ matrix.nome }}" -Nova (Get-ChildItem "apps/desktop/${{ matrix.saida }}/*Setup*.exe")[0].FullName -Url "https://github.com/ma134-579006/ndombaxiSystem/releases/download/${{ matrix.url }}"
