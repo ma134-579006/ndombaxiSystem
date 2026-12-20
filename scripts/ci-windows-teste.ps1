@@ -53,12 +53,13 @@ if (Test-Path $zip) {
   $t = [Diagnostics.Stopwatch]::StartNew(); & "$env:SystemRoot\System32\tar.exe" -xf $zip -C $x; $t.Stop()
   "api.zip: $([math]::Round((Get-Item $zip).Length/1MB)) MB, $((Get-ChildItem $x -Recurse -File).Count) ficheiros, extraído em $([math]::Round($t.Elapsed.TotalSeconds,1)) s"
   # Base de dados a sério com o PostgreSQL do próprio instalador: esquema + arranque da API.
-  $pg = "$dir\resources\pgsql\bin"; $d = "$env:RUNNER_TEMP\pg"
-  & "$pg\initdb.exe" -D $d -U postgres -A trust -E UTF8 | Out-Null
-  Start-Process "$pg\pg_ctl.exe" -ArgumentList "-D `"$d`" -o `"-p 55999`" -l `"$d.log`" start" -NoNewWindow; Start-Sleep 8
+  $pg = "$dir\resources\pgsql\bin"; $d = "$env:LOCALAPPDATA\lps-pg"
+  & "$pg\initdb.exe" -D $d -U postgres -A trust -E UTF8 --locale=C 2>&1 | Select-Object -Last 6; "initdb: $LASTEXITCODE"
+  if (-not (Test-Path "$d\PG_VERSION")) { throw "initdb nao criou a base" }
+  Start-Process "$pg\pg_ctl.exe" -ArgumentList "-D `"$d`" -o `"-p 55999`" -l `"$d.log`" -w start" -NoNewWindow; Start-Sleep 8
   & "$pg\psql.exe" -p 55999 -U postgres -h 127.0.0.1 -c 'create database lps' 2>&1
   $env:DATABASE_URL = 'postgresql://postgres@127.0.0.1:55999/lps'; $env:DIRECT_URL = $env:DATABASE_URL
-  $env:JWT_SECRET = 'x' * 48; $env:JWT_REFRESH_SECRET = 'y' * 48; $env:JWT_ACCESS_SECRET = 'z' * 48; $env:PORT = '39555'; $env:NODE_ENV = 'production'; $env:RELEASE_SYNC = 'off'
+  $env:JWT_SECRET = 'x' * 48; $env:JWT_REFRESH_SECRET = 'y' * 48; $env:JWT_ACCESS_SECRET = 'z' * 48; $env:API_PREFIX = ''; $env:CONFIG_ENCRYPTION_KEY = 'c' * 64; $env:DEVICE_SERIES = 'LTST'; $env:PORT = '39555'; $env:NODE_ENV = 'production'; $env:NDOMBAXI_MODE = 'local'; $env:HOST = '127.0.0.1'; $env:RELEASE_SYNC = 'off'
   $env:ELECTRON_RUN_AS_NODE = '1'; $exe = "$dir\$Nome.exe"
   Push-Location "$x\api"
   $o = Start-Process $exe -ArgumentList 'node_modules\prisma\build\index.js', 'db', 'push', '--skip-generate', '--accept-data-loss' -PassThru -Wait -NoNewWindow -RedirectStandardOutput "$x\p.txt" -RedirectStandardError "$x\pe.txt"
