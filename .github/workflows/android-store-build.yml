@@ -51,6 +51,9 @@ jobs:
       - name: Compilar APK (release, assinatura de sempre)
         working-directory: apps/store-shell/android
         run: ./gradlew assembleRelease --no-daemon
+      # Nunca publicar com outra chave: os telemóveis recusariam a atualização.
+      - name: Conferir a assinatura
+        run: bash scripts/ci-android-assinatura.sh apps/store-shell/android/app/build/outputs/apk/release/*.apk
       - uses: actions/upload-artifact@v4
         with:
           name: lps-loja-android-debug

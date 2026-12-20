@@ -67,7 +67,7 @@ export function MandatoryUpdate() {
         // app NUNCA pedia a atualização.
         const ctrl = new AbortController();
         const to = window.setTimeout(() => ctrl.abort(), 10_000);
-        const res = await fetch(`${API_URL}/downloads/latest?platform=${PLATFORM}`, { cache: 'no-store', signal: ctrl.signal }).finally(() => window.clearTimeout(to));
+        const res = await fetch(`${API_URL}/downloads/latest?chave=1&platform=${PLATFORM}`, { cache: 'no-store', signal: ctrl.signal }).finally(() => window.clearTimeout(to));
         if (!res.ok) return; // servidor sem resposta útil → não bloqueia
         const raw = await res.json().catch(() => null);
         const b = mustBlock(INSTALLED, raw);

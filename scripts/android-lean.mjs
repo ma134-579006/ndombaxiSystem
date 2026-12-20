@@ -42,7 +42,10 @@ export function applyAndroidRelease(androidDir, log = say) {
 android {
     signingConfigs {
         lps {
-            storeFile file(System.getProperty('user.home') + '/.android/debug.keystore')
+            // Caminho DIRETO à chave do repositório. Copiá-la para ~/.android não chegava: nos servidores do
+            // GitHub o Android procura noutra pasta (~/.config/.android), criava uma chave nova em cada build
+            // e os telemóveis recusavam todas as atualizações por cima da versão instalada.
+            storeFile file("\${rootDir}/../../mobile-shell/keystore/debug.keystore")
             storePassword 'android'
             keyAlias 'androiddebugkey'
             keyPassword 'android'

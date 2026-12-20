@@ -3,7 +3,7 @@
 set -u
 cd prova
 ms() { date +%s%3N; }
-mediana() { sort -n | sed -n 2p; }
+mediana() { sort -n | sed -n 3p; }
 instalar() { # ficheiro → ms do «pm install» (só a instalação, sem a cópia pelo cabo)
   adb shell pm uninstall "$PKG" >/dev/null 2>&1
   adb push "$1" /data/local/tmp/a.apk >/dev/null
@@ -14,18 +14,20 @@ instalar() { # ficheiro → ms do «pm install» (só a instalação, sem a cóp
 abrir() { adb shell am force-stop "$PKG"; sleep 2; adb shell am start -W -n "$PKG/.MainActivity" | awk -F': ' '/TotalTime/{print $2}' | tr -d '\r'; }
 
 adb wait-for-device; adb shell settings put global package_verifier_enable 0; sleep 10
+rm -f i.* a.*
+instalar antiga.apk >/dev/null; instalar nova.apk >/dev/null # aquecimento
+for i in 1 2 3 4 5; do for v in antiga nova; do instalar $v.apk >> i.$v; abrir >> a.$v; done; done
 for v in antiga nova; do
-  eval "I_$v=\$(for i in 1 2 3; do instalar $v.apk; done | mediana)"
-  eval "A_$v=\$(for i in 1 2 3; do abrir; done | mediana)"
-  eval "T_$v=\$(stat -c %s $v.apk)"
+  eval "I_$v=\$(mediana < i.$v)"; eval "A_$v=\$(mediana < a.$v)"; eval "T_$v=\$(stat -c %s $v.apk)"
 done
 { echo "### $PKG"; echo "| | Publicada | Nova |"; echo "|---|---|---|"
   echo "| Tamanho (MB) | $((T_antiga/1000000)) | $((T_nova/1000000)) |"
   echo "| Instalar (ms) | $I_antiga | $I_nova |"; echo "| Abrir (ms) | $A_antiga | $A_nova |"; } | tee medidas.md | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 
-# Atualizar por cima da publicada (mesma assinatura) e ver a app a funcionar.
+# Atualizar por cima (da publicada; se ela ainda tiver uma chave antiga, por cima da própria) e ver a app a funcionar.
+base=nova.apk; [ -f mesma-chave ] && base=antiga.apk; echo "a atualizar por cima de $base"
 adb shell pm uninstall "$PKG" >/dev/null 2>&1
-adb install antiga.apk; adb shell am start -W -n "$PKG/.MainActivity" >/dev/null; sleep 15; adb shell am force-stop "$PKG"
+adb install $base; adb shell am start -W -n "$PKG/.MainActivity" >/dev/null; sleep 15; adb shell am force-stop "$PKG"
 adb install -r nova.apk || { echo "FALHOU: não instala por cima da versão publicada"; exit 1; }
 for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION CAMERA RECORD_AUDIO; do adb shell pm grant "$PKG" android.permission.$p 2>/dev/null; done
 adb logcat -c; adb shell am start -W -n "$PKG/.MainActivity"
