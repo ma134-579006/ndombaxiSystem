@@ -32,7 +32,7 @@ function Desinstalar {
 function Mediana($v) { ($v | Sort-Object)[[int][math]::Floor($v.Count / 2)] }
 
 $r = @{ antiga = @(); nova = @() }
-foreach ($i in 1..5) { foreach ($v in 'antiga', 'nova') { Desinstalar; $r[$v] += Instalar $(if ($v -eq 'nova') { $Nova } else { $antiga }) } }
+foreach ($i in 1..8) { foreach ($v in 'antiga', 'nova') { Desinstalar; $r[$v] += Instalar $(if ($v -eq 'nova') { $Nova } else { $antiga }) } }
 # Atualizar: publicada → nova, e nova → nova.
 Desinstalar; Instalar $antiga | Out-Null; $atualizar = Instalar $Nova; $seguinte = Instalar $Nova
 $fic = (Get-ChildItem $dir -Recurse -File | Measure-Object Length -Sum)
@@ -45,6 +45,8 @@ $txt = @"
 Atualizar da publicada para a nova: $atualizar s; da nova para a seguinte: $seguinte s.
 Instalada: $($fic.Count) ficheiros, $([math]::Round($fic.Sum/1MB)) MB
 "@
+# Muitos arranques seguidos: o instalador publicado fechava-se sozinho de vez em quando.
+foreach ($i in 1..12) { Instalar $Nova | Out-Null }
 $txt; $txt >> $env:GITHUB_STEP_SUMMARY
 
 # Abre e fica aberta?
@@ -64,6 +66,8 @@ if (Test-Path $zip) {
   "api.zip: $([math]::Round((Get-Item $zip).Length/1MB)) MB, $((Get-ChildItem $x -Recurse -File).Count) ficheiros, extraído em $([math]::Round($t.Elapsed.TotalSeconds,1)) s"
   # Base de dados a sério com o PostgreSQL do próprio instalador: esquema + arranque da API.
   $pg = "$dir\resources\pgsql\bin"; $d = "$env:LOCALAPPDATA\lps-pg"
+  # O runner é administrador e o PostgreSQL recusa-se a correr assim: conta normal, como num posto.
+  icacls $dir /grant '*S-1-5-32-545:(OI)(CI)RX' /T /C /Q | Out-Null; New-Item -ItemType Directory $d -Force | Out-Null; icacls $d /grant '*S-1-5-32-545:(OI)(CI)F' /Q | Out-Null
   & "$pg\initdb.exe" -D $d -U postgres -A trust -E UTF8 --locale=C 2>&1 | Select-Object -Last 6; "initdb: $LASTEXITCODE"
   if (-not (Test-Path "$d\PG_VERSION")) { throw "initdb nao criou a base" }
   Start-Process "$pg\pg_ctl.exe" -ArgumentList "-D `"$d`" -o `"-p 55999`" -l `"$d.log`" -w start" -NoNewWindow; Start-Sleep 8

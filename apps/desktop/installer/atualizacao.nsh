@@ -29,12 +29,19 @@
 ; Mesmo sítio que o electron-builder reserva para uma página antes da instalação:
 ; aqui só se liga uma função ao MOSTRAR a página da barra (MUI_PAGE_INSTFILES).
 !macro customPageAfterChangeDir
+  ; O System::Call vai no PRE: no SHOW a instalação já corre noutra linha de execução e o
+  ; System.dll não aceita duas chamadas ao mesmo tempo.
+  !define MUI_PAGE_CUSTOMFUNCTION_PRE lpsJanelaNaFrente
   !define MUI_PAGE_CUSTOMFUNCTION_SHOW lpsBarraDeInstalacao
-  Function lpsBarraDeInstalacao
+  Function lpsJanelaNaFrente
     ${if} ${isUpdated}
       ; Por cima de tudo: lançado em segundo plano, o Windows deixava-a ATRÁS das
       ; outras janelas e parecia que nada acontecia.
       System::Call 'user32::SetWindowPos(p $HWNDPARENT, p -1, i 0, i 0, i 0, i 0, i 0x0043)'
+    ${endif}
+  FunctionEnd
+  Function lpsBarraDeInstalacao
+    ${if} ${isUpdated}
       BringToFront
       ; Só a barra e a linha de estado — escrever cada ficheiro na lista duplicava o tempo.
       SetDetailsPrint textonly
