@@ -26,6 +26,7 @@
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { empacotarApi } from './bundle-api.mjs';
@@ -300,24 +301,28 @@ function arquivarApi(destino) {
   const tar = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
   const zip = path.join(resources, 'api.zip');
   let esperado = contarReais(destino);
-  // Documentação sem código (não é usada a correr): se o tar.exe a recusar, pode sair do pacote.
-  const soDoc = (r) => /(^|\/)((CHANGELOG|HISTORY|LICEN[CS]E|README|AUTHORS|NOTICE)(\.(md|markdown|txt))?|[^/]+\.(md|markdown))$/i.test(r);
+  // Documentação e tipos TypeScript (.d.ts), sem código que corra: se o tar.exe a recusar, pode sair do pacote.
+  const soDoc = (r) => /(^|\/)((CHANGELOG|HISTORY|LICEN[CS]E|README|AUTHORS|NOTICE)(\.(md|markdown|txt))?|[^/]+\.(md|markdown|d\.[cm]?ts))$/i.test(r);
   // O tar.exe do runner falha raramente um ficheiro (1 em ~15 700, sem dar erro): arquiva
   // de novo até 3 vezes antes de desistir — o instalador nunca sai com a API incompleta.
   let obtido = -1;
   let limite = 3;
+  // O tar.exe salta um ficheiro («Can't add archive to itself») quando o número dele coincide com o do
+  // próprio zip no mesmo disco: escreve-se na pasta temporária (no CI é outro disco) e traz-se no fim.
+  const pastaTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lps-api-'));
+  const zipTmp = path.join(pastaTmp, 'api.zip');
   let docRetirada = false;
   for (let tentativa = 1; tentativa <= limite; tentativa++) {
-    fs.rmSync(zip, { force: true });
-    execSync(`"${tar}" -a -c -L -f "${zip}" -C "${resources}" api`, { stdio: 'inherit' });
+    fs.rmSync(zipTmp, { force: true });
+    execSync(`"${tar}" -a -c -L -f "${zipTmp}" -C "${resources}" api`, { stdio: 'inherit' });
     // PROVA pela LISTA do arquivo (`tar -t`), não extraindo: extrair para uma pasta de
     // prova punha os caminhos mais compridos que os originais e 1–3 ficheiros fundos de
     // node_modules passavam o limite de 260 caracteres do Windows — falhava a prova com
     // o zip completo (build do Windows a falhar ao acaso com «api.zip incompleto»).
-    const lista = execSync(`"${tar}" -t -f "${zip}"`, { maxBuffer: 256 * 1024 * 1024 }).toString('utf8')
+    const lista = execSync(`"${tar}" -t -f "${zipTmp}"`, { maxBuffer: 256 * 1024 * 1024 }).toString('utf8')
       .split(/\r?\n/).map((l) => l.trim().replace(/\\/g, '/')).filter((l) => l && !l.endsWith('/'));
     obtido = new Set(lista).size;
-    if (obtido === esperado && fs.existsSync(zip)) break;
+    if (obtido === esperado && fs.existsSync(zipTmp)) break;
     const noZip = new Set(lista.map((l) => l.replace(/^api\//, '')));
     const todasEmFalta = listarReais(destino).filter((r) => !noZip.has(r));
     const faltam = todasEmFalta.slice(0, 10);
@@ -337,9 +342,12 @@ function arquivarApi(destino) {
       log(`api.zip: documentação retirada do pacote (${todasEmFalta.length}): ${todasEmFalta.join(', ')}; ${esperado} ficheiros esperados.`);
     }
   }
-  if (obtido !== esperado || !fs.existsSync(zip)) {
+  if (obtido !== esperado || !fs.existsSync(zipTmp)) {
+    fs.rmSync(pastaTmp, { recursive: true, force: true });
     throw new Error(`api.zip incompleto: ${obtido} de ${esperado} ficheiros.`);
   }
+  fs.copyFileSync(zipTmp, zip);
+  fs.rmSync(pastaTmp, { recursive: true, force: true });
   log(`api.zip pronto: ${esperado} ficheiros num só arquivo (${Math.round(fs.statSync(zip).size / 1048576)} MB)`);
 }
 
