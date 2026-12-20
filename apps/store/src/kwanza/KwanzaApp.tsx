@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ResendCode } from '../components/ResendCode';
 import '../members/members.css';
 import './kikolo.css';
@@ -7,7 +7,7 @@ import { API_URL, PUBLIC_ORIGIN } from '../config';
 import type { CatalogProduct } from '../api/types';
 import { formatDateTime } from '../format';
 import { readFileProgress } from '../transfer';
-import { BRAND, I, KLoader, Mark, P, Pic, kz, useInfinite, useReveal } from '../members/parts';
+import { BRAND, I, KLoader, Mark, P, Pic, kz, listResume, useInfinite, useReveal } from '../members/parts';
 import { Search, type SearchState } from '../members/Search';
 import { distanceOf, otherOffers, rankFeed, setNearMe, track, useNearMe, useRankCtx } from './ranking';
 import { ShareDialog, type ShareItem } from './Share';
@@ -95,6 +95,9 @@ const adSrc = (u: string) => (/^https:\/\//.test(u) ? u : `${API_URL}${u}`);
 const CAN_HOVER = typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 const bannerSrc = (b: KBanner) => (b.image ? `${API_URL}${b.image}` : null);
 
+/** Posição no ecrã dos cartões de um produto. */
+const cardTops = (code: string): number[] => Array.from(document.querySelectorAll<HTMLElement>('.kk-card[data-code]')).filter((e) => e.dataset.code === code).map((e) => e.getBoundingClientRect().top);
+
 export function KwanzaApp() {
   const [route, setRoute] = useState<Route>(() => parse(location.hash));
   const [sess, setSess] = useState(() => session.get());
@@ -109,7 +112,47 @@ export function KwanzaApp() {
   const [drawer, setDrawer] = useState(false);
   const [theme, setTheme] = useTheme();
   useKwanzaManifest();
-  useEffect(() => { const on = () => setRoute(parse(location.hash)); window.addEventListener('hashchange', on); return () => window.removeEventListener('hashchange', on); }, []);
+  // Voltar ao sítio exato da lista: guarda-se a posição de cada página ao sair dela e repõe-se ao voltar.
+  const places = useRef(new Map<string, { y: number; code?: string; top: number }>());
+  const forward = useRef(false);
+  const restore = useRef<{ y: number; code?: string; top: number } | null>(null);
+  /** Abre uma página nova e marca-a no histórico como aberta a partir do LPS Kwanza. */
+  const push = useCallback((h: string, code?: string) => {
+    // O cartão em que se clicou (o mesmo produto pode aparecer em mais do que uma secção: conta o que está à vista).
+    const top = code ? cardTops(code).find((t) => t > -200 && t < window.innerHeight) : undefined;
+    places.current.set(location.hash || '#/', { y: window.scrollY, code: top === undefined ? undefined : code, top: top ?? 0 });
+    forward.current = true;
+    location.hash = h;
+    history.replaceState({ ...(history.state as object | null), kwIn: true }, '');
+    window.scrollTo({ top: 0 });
+  }, []);
+  useEffect(() => {
+    const on = () => {
+      restore.current = forward.current ? null : places.current.get(location.hash || '#/') ?? null;
+      listResume.on = restore.current !== null;
+      forward.current = false;
+      setRoute(parse(location.hash));
+    };
+    window.addEventListener('hashchange', on); return () => window.removeEventListener('hashchange', on);
+  }, []);
+  useLayoutEffect(() => {
+    const to = restore.current; restore.current = null; listResume.on = false;
+    if (!to) return undefined;
+    // A página ainda se ajusta (imagens, anúncios, nova ordem das recomendações): acerta-se durante um
+    // instante pelo produto em que se clicou, e pára logo que a pessoa mexa na página.
+    const start = Date.now(); let raf = 0;
+    const stop = () => { cancelAnimationFrame(raf); for (const e of ['wheel', 'touchstart', 'keydown', 'pointerdown']) window.removeEventListener(e, stop); };
+    const step = () => {
+      const near = to.code ? cardTops(to.code).map((t) => t - to.top).sort((m, n) => Math.abs(m) - Math.abs(n))[0] : undefined;
+      const first = Date.now() === start || Math.abs(window.scrollY - to.y) > window.innerHeight * 4;
+      const y = first || near === undefined || Math.abs(near) > window.innerHeight * 4 ? to.y : window.scrollY + near;
+      if (Math.abs(window.scrollY - y) > 1) window.scrollTo(0, y);
+      if (Date.now() - start < 1500) raf = requestAnimationFrame(step); else stop();
+    };
+    for (const e of ['wheel', 'touchstart', 'keydown', 'pointerdown']) window.addEventListener(e, stop, { passive: true });
+    step();
+    return stop;
+  }, [route]);
   useEffect(() => { const on = () => setSess(session.get()); window.addEventListener('kwanza:session', on); return () => window.removeEventListener('kwanza:session', on); }, []);
   // Altura real do cabeçalho: o anúncio do início sobe por baixo dele (como no Kikolo).
   useEffect(() => {
@@ -160,15 +203,17 @@ export function KwanzaApp() {
     const l = route.n === 'product' ? list?.find((x) => x.companyCode === route.c && x.productCode === route.p && (!route.a || x.associate?.code === route.a)) : null;
     document.title = l ? `${l.name} — LPS Kwanza` : 'LPS Kwanza — Marketplace de associados';
   }, [route, list]);
-  const go = useCallback((r: Route) => { const h = hashOf(r); setDrawer(false); if (location.hash === h) setRoute(r); else location.hash = h; window.scrollTo({ top: 0 }); }, []);
+  const go = useCallback((r: Route, code?: string) => { const h = hashOf(r); setDrawer(false); if (location.hash === h) { setRoute(r); window.scrollTo({ top: 0 }); } else push(h, code); }, [push]);
+  /** Página anterior; quem chegou por uma ligação partilhada (sem página anterior no LPS Kwanza) vai para o início. */
+  const back = useCallback(() => { if ((history.state as { kwIn?: boolean } | null)?.kwIn) history.back(); else go({ n: 'home' }); }, [go]);
   // Pesquisa automática: os resultados aparecem enquanto se escreve (sem botão). Na página de pesquisa a
   // ligação é substituída (não enche o histórico a cada letra) e a página não volta a montar.
   const typed = useRef(false);
   const live = useCallback((s: SearchState) => {
     const r: Route = { n: 'search', s }; const h = hashOf(r);
     if (location.hash.startsWith('#/busca')) { history.replaceState(history.state, '', h); setRoute(r); }
-    else { location.hash = h; window.scrollTo({ top: 0 }); }
-  }, []);
+    else push(h);
+  }, [push]);
   const type = useCallback((v: string) => { typed.current = true; setQ(v); }, []);
   useEffect(() => {
     if (!typed.current) return undefined;
@@ -200,7 +245,7 @@ export function KwanzaApp() {
   const ranked = useMemo(() => rankFeed(products, rctx), [products, rctx]);
   const cats = useMemo(() => { const m = new Map<string, { n: number; img: MP }>(); for (const p of products) if (p.category) { const c = m.get(p.category); if (c) c.n++; else m.set(p.category, { n: 1, img: p }); } return [...m.entries()].sort((a, b) => b[1].n - a[1].n); }, [products]);
   const catNames = useMemo(() => cats.map(([n]) => n), [cats]);
-  const open = useCallback((p: CatalogProduct) => { const [c, pc, a] = p.code.split('::'); go({ n: 'product', c, p: pc, a }); }, [go]);
+  const open = useCallback((p: CatalogProduct) => { const [c, pc, a] = p.code.split('::'); go({ n: 'product', c, p: pc, a }, p.code); }, [go]);
   const [saved] = useSaved();
   const card = (p: CatalogProduct, hot?: boolean) => <KCard p={p as MP} hot={hot} onOpen={() => open(p)} />;
   const adGo = useCallback((b: KBanner) => {
@@ -255,6 +300,7 @@ export function KwanzaApp() {
   return (
     <div className={`kw-root kk${dark ? ' kk-dark' : ''}${route.n === 'home' ? ' kk-home' : ''}`}>
       <Header sess={sess} go={go} q={q} setQ={type} lens={<LensButton cats={catNames} onResult={onLens} onError={flash} paste />} route={route.n === 'search' ? (route.s.promo ? 'promo' : 'search') : route.n} cats={cats} showCats={route.n !== 'home'} onCart={() => setDrawer(true)} unread={unread} theme={canDark ? <ThemeButton theme={theme} onChange={setTheme} /> : null} />
+      {route.n === 'product' ? <BackBar onBack={back} title={list?.find((x) => x.companyCode === route.c && x.productCode === route.p)?.name} /> : null}
       <main className="kk-main" key={route.n === 'search' ? 'search' : hashOf(route)}>{body}</main>
       {toast ? <div key={toast.id} className="kw-toast" role="status"><span className="kw-toast-ic"><I d={P.check} size={16} /></span>{toast.t}<i className="kw-toast-bar" /></div> : null}
       {drawer ? <CartDrawer onClose={() => setDrawer(false)} onCart={() => go({ n: 'cart' })} /> : null}
@@ -263,6 +309,18 @@ export function KwanzaApp() {
       <AppsHost />
       {route.n === 'home' || route.n === 'search' ? <PageTools onCopied={() => flash('Ligação copiada')} /> : null}
       <Footer go={go} sess={!!sess} />
+    </div>
+  );
+}
+
+/** Barra «Voltar» da página do produto: fica presa por baixo do cabeçalho enquanto se desce a página. */
+function BackBar({ onBack, title }: { onBack(): void; title?: string }) {
+  return (
+    <div className="kk-backbar">
+      <div className="kk-wrap">
+        <button type="button" className="kk-back" onClick={onBack}><I d={P.back} size={18} /> Voltar</button>
+        {title ? <span className="kk-backbar-t" aria-hidden="true">{title}</span> : null}
+      </div>
     </div>
   );
 }
@@ -408,7 +466,7 @@ function KCard({ p, onOpen, hot, aff }: { p: MP; onOpen(): void; hot?: boolean; 
   const pics = [...new Set([p.imageUrl, ...(p.gallery ?? [])].filter((x): x is string => !!x))];
   const seller = l.associate?.name ?? l.companyName;
   return (
-    <article className={`kk-card kc${aff ? ' aff' : ''}`}>
+    <article className={`kk-card kc${aff ? ' aff' : ''}`} data-code={p.code}>
       <SaveButton code={p.code} name={p.name} />
       <button className="kk-card-img kc-img" onClick={onOpen} aria-label={p.name} tabIndex={-1}>
         <Pic p={p} />

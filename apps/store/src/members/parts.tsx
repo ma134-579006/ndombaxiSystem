@@ -251,10 +251,15 @@ export function useReveal(dep: unknown) {
 }
 
 /* ───────────── carregamento infinito ───────────── */
+/** Quantos cartões cada página já mostrava; ao voltar atrás (`resume`) a lista abre logo com esse tamanho. */
+const listSizes = new Map<string, number>();
+export const listResume = { on: false };
 export function useInfinite(total: number, step = 20, reset: unknown = null): [number, React.RefObject<HTMLDivElement>] {
-  const [n, setN] = useState(step);
+  const [n, setN] = useState(() => (listResume.on && listSizes.get(location.hash || '#/')) || step);
   const sentinel = useRef<HTMLDivElement>(null);
-  useEffect(() => { setN(step); }, [reset, step]);
+  const last = useRef(reset);
+  useEffect(() => { if (last.current !== reset) { last.current = reset; setN(step); } }, [reset, step]);
+  useEffect(() => { listSizes.set(location.hash || '#/', n); }, [n, reset]);
   useEffect(() => {
     const el = sentinel.current;
     if (!el || n >= total) return;

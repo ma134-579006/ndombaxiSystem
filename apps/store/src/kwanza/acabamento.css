@@ -81,3 +81,18 @@
   .kk-fab { gap: 8px; right: 12px; bottom: 14px; }
   .kv-tools { display: none; }
 }
+
+/* ── Voltar (página do produto): presa por baixo do cabeçalho, sem tapar o conteúdo ── */
+.kk-backbar { position: -webkit-sticky; position: sticky; top: var(--kk-head, 118px); z-index: 54; background: #fff; border-bottom: 1px solid var(--kk-line); }
+.kk-backbar .kk-wrap { display: flex; align-items: center; gap: 12px; min-height: 56px; }
+.kk .kk-back { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px 0 10px; border: 1px solid var(--kk-line); border-radius: 8px; background: transparent; color: var(--kk-ink); font-size: 14px; font-weight: 700; transition: background .15s ease, border-color .15s ease; }
+.kk .kk-back:hover { background: var(--kk-soft); border-color: var(--kk-p); }
+.kk .kk-back:active { background: var(--kk-line); }
+.kk .kk-back:focus-visible { outline: 2px solid var(--kk-p); outline-offset: 2px; }
+.kk-backbar-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--kk-ink2); font-size: 14px; }
+.kk-dark .kk-backbar { background: #131b34; }
+/* Telemóvel deitado: o cabeçalho sobe com a página, a barra fica no topo. */
+@media (max-width: 1023px) and (orientation: landscape) and (max-height: 500px) { .kk-backbar { top: env(safe-area-inset-top, 0px); } .kk-backbar .kk-wrap { min-height: 48px; } }
+@media print { .kk-backbar { display: none; } }
+/* Modo escuro: o preço da página do produto estava a preto sobre azul-escuro. */
+.kk-dark .kk-offer-b b { color: var(--kk-ink); }
