@@ -4,12 +4,22 @@ $antiga = "$env:RUNNER_TEMP\antiga.exe"; $ProgressPreference = 'SilentlyContinue
 Invoke-WebRequest $Url -OutFile $antiga
 $dir = "$env:LOCALAPPDATA\Programs\$Nome"
 
+$script:rebentou = @{}; $script:falhou = $false
 function Instalar($exe) {
   $t = [Diagnostics.Stopwatch]::StartNew()
   # Como a própria app faz ao atualizar-se: janela com a barra, sem perguntas.
   $p = Start-Process $exe -ArgumentList '/currentuser', '--updated' -PassThru
   if (-not $p.WaitForExit(240000)) { $p.Kill(); throw "O instalador ficou parado: $exe" }
-  $t.Stop(); if ($p.ExitCode -ne 0) { throw "O instalador saiu com $($p.ExitCode): $exe" }
+  $t.Stop()
+  if ($p.ExitCode -ne 0) {
+    # Rebentou: qual foi o módulo e em que ponto ficou a instalação?
+    Start-Sleep 4
+    Write-Host "  !! $(Split-Path $exe -Leaf) saiu com $($p.ExitCode); ficheiros: $((Get-ChildItem $dir -Recurse -File -ErrorAction SilentlyContinue).Count); app: $(Test-Path "$dir\$Nome.exe"); registada: $(@(Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall -ErrorAction SilentlyContinue).Count)"
+    Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error' } -MaxEvents 1 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_.Message }
+    $script:rebentou[(Split-Path $exe -Leaf)] += 1
+    if ($exe -eq $Nova -and $script:rebentou[(Split-Path $exe -Leaf)] -gt 0) { $script:falhou = $true }
+    return 999
+  }
   Write-Host "  $([math]::Round($t.Elapsed.TotalSeconds, 1)) s  $(Split-Path $exe -Leaf)"
   if (-not (Test-Path "$dir\$Nome.exe")) { throw "Sem $Nome.exe depois de instalar" }
   [math]::Round($t.Elapsed.TotalSeconds, 1)
@@ -22,7 +32,7 @@ function Desinstalar {
 function Mediana($v) { ($v | Sort-Object)[[int][math]::Floor($v.Count / 2)] }
 
 $r = @{ antiga = @(); nova = @() }
-foreach ($i in 1..3) { foreach ($v in 'antiga', 'nova') { Desinstalar; $r[$v] += Instalar $(if ($v -eq 'nova') { $Nova } else { $antiga }) } }
+foreach ($i in 1..5) { foreach ($v in 'antiga', 'nova') { Desinstalar; $r[$v] += Instalar $(if ($v -eq 'nova') { $Nova } else { $antiga }) } }
 # Atualizar: publicada → nova, e nova → nova.
 Desinstalar; Instalar $antiga | Out-Null; $atualizar = Instalar $Nova; $seguinte = Instalar $Nova
 $fic = (Get-ChildItem $dir -Recurse -File | Measure-Object Length -Sum)
@@ -74,5 +84,7 @@ if (Test-Path $zip) {
   Stop-Process $a -Force -ErrorAction SilentlyContinue; & "$pg\pg_ctl.exe" -D $d stop -m immediate | Out-Null
   Pop-Location
 }
+"rebentou: $($script:rebentou | ConvertTo-Json -Compress)"
+if ($script:falhou) { throw 'O instalador novo rebentou pelo menos uma vez' }
 'OK'
 exit 0
