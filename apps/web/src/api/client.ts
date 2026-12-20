@@ -678,7 +678,7 @@ export const api = {
   /** Estado de entrega da mensagem de recuperação por WhatsApp. */
   forgotStatus: (track: string) => request<{ status: string; error: string | null }>('GET', `/auth/forgot-password/status?t=${encodeURIComponent(track)}`, undefined, { auth: false }),
   /** Canais de recuperação ligados (e-mail, WhatsApp). */
-  recoveryChannels: () => request<{ email: boolean; whatsapp: boolean }>('GET', '/auth/recovery-channels', undefined, { auth: false }),
+  recoveryChannels: () => request<{ email: boolean; whatsapp: boolean; sms?: boolean }>('GET', '/auth/recovery-channels', undefined, { auth: false }),
   /** Define a nova senha a partir do token recebido por e-mail. */
   resetPassword: (token: string, secret: string, twoFaCode?: string, twoFaResend?: boolean) =>
     request<{ ok: boolean; kind: string }>('POST', '/auth/reset-password', { token, secret, twoFaCode, twoFaResend }, { auth: false }),

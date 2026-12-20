@@ -122,6 +122,7 @@ export class KwanzaCheckoutService {
       kind: 'ORDER', title: `Nova encomenda ${r.orderNumber} (LPS Kwanza)`,
       body: `${d.name.trim()} · ${num(r.grossTotal).toLocaleString('pt-PT')} Kz · GPS${assoc ? ` · associado ${assoc}` : ''}`, section: 'orders', ref: r.id,
     }).catch(() => undefined);
+    void this.fanout.smsTo(phone, `${c.name}: recebemos a sua encomenda ${r.orderNumber}. Total ${num(r.grossTotal).toLocaleString('pt-PT')} Kz. Avisamos por aqui quando avancar.`, 'order');
     return { token, orderId: r.id, orderNumber: r.orderNumber, grossTotal: num(r.grossTotal), companyCode: c.code, companyName: c.name };
   }
 

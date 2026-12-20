@@ -275,7 +275,7 @@ function ForgotView({ initialEmail }: { initialEmail: string }) {
   const [done, setDone] = useState(false);
   const [warn, setWarn] = useState<string | null>(null);
   const [via, setVia] = useState<'EMAIL' | 'WHATSAPP'>('EMAIL');
-  const [chans, setChans] = useState<{ email: boolean; whatsapp: boolean } | null>(null);
+  const [chans, setChans] = useState<{ email: boolean; whatsapp: boolean; sms?: boolean } | null>(null);
   const [delivery, setDelivery] = useState<ResetDelivery | null>(null);
   useEffect(() => {
     let live = true;
@@ -382,7 +382,7 @@ function WaGlyph() {
 }
 
 /** Escolha do canal de recuperação (só ativa os que o Super Admin configurou). */
-function ViaPicker({ via, setVia, chans }: { via: 'EMAIL' | 'WHATSAPP'; setVia: (v: 'EMAIL' | 'WHATSAPP') => void; chans: { email: boolean; whatsapp: boolean } | null }) {
+function ViaPicker({ via, setVia, chans }: { via: 'EMAIL' | 'WHATSAPP'; setVia: (v: 'EMAIL' | 'WHATSAPP') => void; chans: { email: boolean; whatsapp: boolean; sms?: boolean } | null }) {
   const opt = (v: 'EMAIL' | 'WHATSAPP', label: string, on: boolean) => (
     <label>
       <input type="radio" name="va-via" value={v} checked={via === v} disabled={!on} onChange={() => setVia(v)} />
@@ -393,7 +393,7 @@ function ViaPicker({ via, setVia, chans }: { via: 'EMAIL' | 'WHATSAPP'; setVia: 
     <fieldset className="va-via">
       <legend>Receber o link por:</legend>
       {opt('EMAIL', 'E-mail', chans?.email ?? true)}
-      {opt('WHATSAPP', 'WhatsApp', chans?.whatsapp ?? true)}
+      {opt('WHATSAPP', chans?.sms ? 'SMS e WhatsApp' : 'WhatsApp', chans?.whatsapp ?? true)}
     </fieldset>
   );
 }

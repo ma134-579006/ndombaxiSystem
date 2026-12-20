@@ -318,8 +318,10 @@ export class KwanzaService implements OnModuleInit {
     else if (emailOk) await this.mail.send(a.email!, 'LPS Kwanza — código para recuperar a senha', `O seu código é: ${code}\n\nVálido durante 15 minutos. Se não pediu, ignore este email.`)
       .catch((e) => { this.log.error(`Recuperação Kwanza: falha ao enviar o e-mail (${maskEmail(a.email!)}): ${(e as Error).message}`); throw new BadRequestException('Não foi possível enviar o email agora. Tente de novo dentro de 1 minuto.'); });
     else await this.twoFactor.sendRaw('EMAIL', a.email!, code, 'RESET');
+    // Código por e-mail: segue também por SMS para o telefone da conta (no WhatsApp já sai pelos dois).
+    const sms = useWa ? await this.fanout.smsReady() : await this.fanout.smsTo(a.phone, `O seu codigo LPS Kwanza e ${code}. Vale 15 minutos. Nao o partilhe.`, 'code');
     const twoFa = await this.twoFactor.isEnabled(TwoFactorService.kwanza(a.id));
-    return { sent: true as const, viaEmail: !useWa, via: useWa ? 'WHATSAPP' : 'EMAIL', to: useWa ? maskPhone(a.phone) : maskEmail(a.email!), twoFa, track };
+    return { sent: true as const, viaEmail: !useWa, via: useWa ? 'WHATSAPP' : 'EMAIL', to: useWa ? maskPhone(a.phone) : maskEmail(a.email!), twoFa, track, sms };
   }
 
   async recoverConfirm(login: string, code: string, password: string, twoFaCode?: string, twoFaResend = false) {
@@ -433,7 +435,7 @@ export class KwanzaService implements OnModuleInit {
       JOIN ${T('kwanza_listings')} l ON l."companyId" = f."companyId" AND l."productCode" = f."productCode" AND l.active = TRUE
       WHERE ${filter}
         AND EXISTS (SELECT 1 FROM nexus_public.companies c WHERE c.id = l."companyId" AND c.status = 'ACTIVE')
-      ORDER BY f."publishedAt" DESC NULLS LAST LIMIT 3000`);
+      ORDER BY f."publishedAt" DESC NULLS LAST LIMIT 20000`);
     return rows.map((r) => {
       const base = num(r.grossPrice);
       const mk = r.allowMarkup && r.markupPct != null ? Math.min(num(r.markupPct), r.maxMarkupPct == null ? 100 : num(r.maxMarkupPct)) : 0;
@@ -631,10 +633,13 @@ export class KwanzaService implements OnModuleInit {
 
   /* ═══════════════ painel do associado (todas as empresas) ═══════════════ */
   async dashboard(a: AssociateRow) {
+    // Os saldos somam TODAS as vendas e TODOS os saques. Com limite, a partir de 1000 vendas o saldo
+    // encolhia e a partir de 300 saques os mais antigos voltavam a contar como dinheiro por levantar.
+    // Só a lista devolvida ao ecrã é cortada.
     const cs = await this.prisma.$queryRaw<Record<string, unknown>[]>(Prisma.sql`
       SELECT k."companyId", k."companyCode", c.name AS "companyName", c."schemaName", k."orderId", k."orderNumber", k."productName", k.quantity, k.amount, k."createdAt"
       FROM ${T('kwanza_commissions')} k JOIN nexus_public.companies c ON c.id = k."companyId"
-      WHERE k."associateId" = ${a.id}::uuid ORDER BY k."createdAt" DESC LIMIT 1000`);
+      WHERE k."associateId" = ${a.id}::uuid ORDER BY k."createdAt" DESC`);
     // Estado de cada encomenda lido na loja da empresa (fonte de verdade).
     const bySchema = new Map<string, string[]>();
     for (const c of cs) { const s = String(c.schemaName); bySchema.set(s, [...(bySchema.get(s) ?? []), String(c.orderId)]); }
@@ -647,7 +652,7 @@ export class KwanzaService implements OnModuleInit {
     const wd = await this.prisma.$queryRaw<Record<string, unknown>[]>(Prisma.sql`
       SELECT w.id, w."companyId", c.code AS "companyCode", c.name AS "companyName", w.amount, w.method, w.details, w.status, w.note, w."proofUrl", w."createdAt",
              w."dueAt", w.escalation, w."extendedUntil", w."complainedAt", w."refundRef", w."decidedAt", w."postponedAt"
-      FROM ${T('kwanza_withdrawals')} w JOIN nexus_public.companies c ON c.id = w."companyId" WHERE w."associateId" = ${a.id}::uuid ORDER BY w."createdAt" DESC LIMIT 300`);
+      FROM ${T('kwanza_withdrawals')} w JOIN nexus_public.companies c ON c.id = w."companyId" WHERE w."associateId" = ${a.id}::uuid ORDER BY w."createdAt" DESC`);
     const perCompany = new Map<string, { companyId: string; companyCode: string; companyName: string; pending: number; available: number; withdrawn: number; requested: number; balance: number }>();
     const company = (id: string, code: string, name: string) => {
       if (!perCompany.has(id)) perCompany.set(id, { companyId: id, companyCode: code, companyName: name, pending: 0, available: 0, withdrawn: 0, requested: 0, balance: 0 });
@@ -678,8 +683,8 @@ export class KwanzaService implements OnModuleInit {
     const tot = (k: 'pending' | 'available' | 'withdrawn' | 'requested' | 'balance') => r2(companies.reduce((s, p) => s + p[k], 0));
     return {
       code: a.code, pending: tot('pending'), available: tot('available'), withdrawn: tot('withdrawn'), requested: tot('requested'), balance: tot('balance'),
-      companies, sales, frozen,
-      withdrawals: wd.map((w) => ({
+      companies, sales: sales.slice(0, 1000), frozen,
+      withdrawals: wd.slice(0, 300).map((w) => ({
         id: w.id, companyCode: w.companyCode, companyName: w.companyName, amount: num(w.amount), method: w.method, details: w.details, status: w.status, note: w.note, proofUrl: w.proofUrl,
         date: (w.createdAt as Date).toISOString(), dueAt: ((w.dueAt as Date | null) ?? withdrawalDue(w.createdAt as Date)).toISOString(), escalation: (w.escalation as string | null) ?? null,
         extendedUntil: w.extendedUntil ? (w.extendedUntil as Date).toISOString() : null, complainedAt: w.complainedAt ? (w.complainedAt as Date).toISOString() : null,
@@ -721,14 +726,23 @@ export class KwanzaService implements OnModuleInit {
     // mesmo saldo e eram todos aceites (pedia-se 3× o saldo). O lock é da transação e
     // só se solta depois de o pedido ficar gravado; um segundo pedido em paralelo não
     // espera (não prende ligações do pool) — é recusado e o associado tenta de novo.
+    // O saldo é lido ANTES de abrir a transação: lá dentro ocupava uma ligação à espera de outra e,
+    // com o servidor cheio, o pedido ficava 20 s parado e falhava. Dentro da transação, já com o
+    // lock, confirma-se que nenhum saque entrou ou mudou entretanto.
+    const snapshot = Prisma.sql`SELECT count(*)::int AS n, coalesce(sum(amount), 0)::float8 AS v, coalesce(string_agg(status, ',' ORDER BY id), '') AS s
+      FROM ${T('kwanza_withdrawals')} WHERE "associateId" = ${a.id}::uuid`;
+    type Snap = { n: number; v: number; s: string };
+    const before = (await this.prisma.$queryRaw<Snap[]>(snapshot))[0];
+    const d = await this.dashboard(a);
+    const acc = (await this.accounts(a)).find((x) => x.id === accountId);
     const res = await this.prisma.$transaction(async (tx) => {
       const lock = await tx.$queryRaw<{ ok: boolean }[]>(Prisma.sql`SELECT pg_try_advisory_xact_lock(hashtext(${`kwanza_wd:${a.id}`})) AS ok`);
       if (!lock[0]?.ok) throw new BadRequestException('Já há um pedido de saque a ser processado. Tente de novo dentro de instantes.');
-      const d = await this.dashboard(a);
+      const now = (await tx.$queryRaw<Snap[]>(snapshot))[0];
+      if (now.n !== before.n || now.v !== before.v || now.s !== before.s) throw new BadRequestException('O seu saldo mudou agora mesmo. Confirme o valor e tente de novo.');
       const pc = d.companies.find((c) => c.companyCode === companyCode);
       if (d.frozen[companyCode] !== undefined) throw new BadRequestException(`O seu saldo nesta empresa está congelado: ${d.frozen[companyCode]}`);
       if (!pc || v > pc.balance) throw new BadRequestException('O valor é maior do que o saldo disponível nesta empresa.');
-      const acc = (await this.accounts(a)).find((x) => x.id === accountId);
       if (!acc) throw new BadRequestException('Escolha uma conta para receber.');
       const label = acc.method === 'Multicaixa Express' ? String(acc.method) : `${acc.method}${acc.bank ? ` · ${acc.bank}` : ''}`;
       await tx.$executeRaw(Prisma.sql`
@@ -749,7 +763,7 @@ export class KwanzaService implements OnModuleInit {
       SELECT p.id::text AS id, code, name, image_url, kwanza_published AS pub, affiliate_percent AS pct, affiliate_mode AS mode, allow_markup AS mk, max_markup_pct AS maxmk, affiliate_materials AS mats,
              ${STOCK}::float8 AS stock, (${await this.madeToOrder(tx)} OR ${await sellWithoutStock(tx)}) AS mto, ${await sellWithoutStock(tx)} AS nos
       FROM products p WHERE is_active = TRUE AND (lower(name) LIKE ${term} OR lower(code) LIKE ${term})
-      ORDER BY kwanza_published DESC, name LIMIT 500`));
+      ORDER BY kwanza_published DESC, name LIMIT 20000`)); // com 500, «Selecionar todos» deixava o resto por publicar, sem aviso
     return rows.map((r) => ({ id: r.id, stock: num(r.stock), canPublish: num(r.stock) > 0 || !!r.mto, sellNoStock: !!r.nos, code: r.code, name: r.name, imageUrl: r.image_url, published: !!r.pub, percent: r.pct == null ? null : num(r.pct), mode: r.mode ?? 'OPEN', allowMarkup: !!r.mk, maxMarkupPct: r.maxmk == null ? null : num(r.maxmk), materials: Array.isArray(r.mats) ? r.mats : [] }));
   }
 
@@ -836,8 +850,11 @@ export class KwanzaService implements OnModuleInit {
     }
     const pubs = await this.prisma.runInTenant(c.schemaName, (tx) => tx.$queryRaw<Record<string, unknown>[]>(Prisma.sql`
       SELECT code, affiliate_percent AS pct, affiliate_mode AS mode, allow_markup AS mk, max_markup_pct AS maxmk, affiliate_materials AS mats
-      FROM products WHERE kwanza_published = TRUE AND is_active = TRUE`)).catch(() => []);
-    const catalog = pubs.length ? await this.storefront.catalog(c.schemaName).catch(() => []) : [];
+      FROM products WHERE kwanza_published = TRUE AND is_active = TRUE`)).catch((e) => { this.log.warn(`marketplace: ${c.code} não lido (${(e as Error).message})`); return null; });
+    const catalog = pubs?.length ? await this.storefront.catalog(c.schemaName).catch((e) => { this.log.warn(`marketplace: catálogo de ${c.code} não lido (${(e as Error).message})`); return null; }) : [];
+    // Falha de leitura NÃO é «sem produtos»: antes, um erro momentâneo da base tirava do marketplace
+    // todos os produtos da empresa. Fica como está e a sincronização seguinte corrige.
+    if (!pubs || !catalog) return;
     const byCode = new Map(catalog.map((p) => [p.code, p]));
     // TODOS os produtos numa só escrita (antes, uma por produto: 2000 produtos = 2000 pedidos à BD).
     const live: string[] = [];
@@ -1026,7 +1043,7 @@ export class KwanzaService implements OnModuleInit {
       WHERE a."addedByCompanyId" = ${companyId}::uuid
          OR EXISTS (SELECT 1 FROM ${T('kwanza_affiliations')} f WHERE f."associateId" = a.id AND f."companyId" = ${companyId}::uuid AND f.status = 'APPROVED')`);
     for (const e of extra) if (!map.has(e.id)) map.set(e.id, { id: e.id, name: e.name, phone: e.phone, code: e.code, photoUrl: e.photoUrl ?? null, orders: new Set(), pending: 0, available: 0, paid: 0, requested: 0 });
-    for (const w of wds) { const m = map.get(w.a); if (!m) continue; if (w.s === 'PAID') m.paid += num(w.v); if (w.s === 'REQUESTED') m.requested += num(w.v); }
+    for (const w of wds) { const m = map.get(w.a); if (!m) continue; if (w.s === 'PAID' || w.s === 'REFUNDED') m.paid += num(w.v); if (w.s === 'REQUESTED') m.requested += num(w.v); }
     return [...map.values()].map((m) => ({ id: m.id, name: m.name, phone: m.phone, code: m.code, photoUrl: m.photoUrl, sales: m.orders.size, pending: r2(m.pending), available: r2(m.available), paid: r2(m.paid), requested: r2(m.requested), balance: r2(Math.max(0, m.available - m.paid - m.requested)) }));
   }
 
@@ -1084,7 +1101,7 @@ export class KwanzaService implements OnModuleInit {
       JOIN ${T('kwanza_associates')} a ON a.id = f."associateId"
       JOIN ${T('kwanza_listings')} l ON l."companyId" = f."companyId" AND l."productCode" = f."productCode"
       WHERE f."companyId" = ${companyId}::uuid AND f.status = 'APPROVED' ${only}
-      ORDER BY f.published DESC, f."publishedAt" DESC NULLS LAST, f."updatedAt" DESC LIMIT 1000`);
+      ORDER BY f.published DESC, f."publishedAt" DESC NULLS LAST, f."updatedAt" DESC LIMIT 20000`);
     return rows.map((r) => {
       const base = num(r.grossPrice);
       const pct = r.ownPct == null ? num(r.basePct) : num(r.ownPct);
@@ -1164,11 +1181,16 @@ export class KwanzaService implements OnModuleInit {
     return { document: a[0].documentUrl };
   }
 
-  async companySales(companyId: string) {
+  async companySales(companyId: string, schema: string) {
     const rows = await this.prisma.$queryRaw<Record<string, unknown>[]>(Prisma.sql`
-      SELECT k."orderNumber", k."productName", k.quantity, k.amount, k."createdAt", a.name AS associate, a.code
-      FROM ${T('kwanza_commissions')} k JOIN ${T('kwanza_associates')} a ON a.id = k."associateId" WHERE k."companyId" = ${companyId}::uuid ORDER BY k."createdAt" DESC LIMIT 500`);
-    return rows.map((r) => ({ orderNumber: r.orderNumber, product: r.productName, quantity: num(r.quantity), amount: num(r.amount), associate: r.associate, code: r.code, date: (r.createdAt as Date).toISOString() }));
+      SELECT k."orderId"::text AS "orderId", k."orderNumber", k."productName", k.quantity, k.amount, k."createdAt", a.name AS associate, a.code
+      FROM ${T('kwanza_commissions')} k JOIN ${T('kwanza_associates')} a ON a.id = k."associateId" WHERE k."companyId" = ${companyId}::uuid ORDER BY k."createdAt" DESC LIMIT 5000`);
+    // Estado de cada encomenda: as canceladas não pagam comissão (o total somava-as).
+    const ids = [...new Set(rows.map((r) => String(r.orderId)))];
+    const os = ids.length ? await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ id: string; status: string }[]>(Prisma.sql`SELECT id::text, status FROM web_orders WHERE id = ANY(${ids}::uuid[])`)) : [];
+    const st = new Map(os.map((o) => [o.id, o.status]));
+    const state = (id: string) => { const s = st.get(id) ?? 'PENDING'; return SOLD_STATUSES.includes(s) ? 'AVAILABLE' : s === 'CANCELLED' ? 'CANCELLED' : 'PENDING'; };
+    return rows.map((r) => ({ state: state(String(r.orderId)), orderNumber: r.orderNumber, product: r.productName, quantity: num(r.quantity), amount: num(r.amount), associate: r.associate, code: r.code, date: (r.createdAt as Date).toISOString() }));
   }
 
   async companyWithdrawals(companyId: string) {
@@ -1266,6 +1288,7 @@ export class KwanzaService implements OnModuleInit {
       dedupeKey: `kw|${n.kind}|${n.title}|${n.body ?? ''}${chatWith ? `|${Date.now()}` : ''}`,
       reply: chatWith ? { kind: 'KW_AS', schema: null, target: `${associateId}|${chatWith}` } : null,
       push: n.kind === 'MESSAGE' ? 'message' : 'notification',
+      smsAlways: n.kind === 'SALE' || n.kind.startsWith('WITHDRAWAL_'),
       exceptPhone,
     });
   }

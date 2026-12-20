@@ -71,38 +71,57 @@ function pastaDoPacote(nome, deDir) {
   }
 }
 
-/** Todas as pastas reais necessárias para os pacotes externos (fecho das dependências). */
-function fechoDeDependencias(apiDir) {
-  const visto = new Set();
-  const fila = EXTERNOS_NO_DISCO.map((n) => [n, apiDir, true]);
-  while (fila.length) {
-    const [nome, deDir, obrigatorio] = fila.shift();
-    const dir = pastaDoPacote(nome, deDir);
-    if (!dir) {
+/**
+ * node_modules SEM ATALHOS, só com os pacotes externos e as suas dependências.
+ *
+ * O pnpm liga cada pacote às suas dependências por atalhos dentro de `.pnpm`. O zip do instalador
+ * troca os atalhos por cópias soltas e o pacote deixa de as encontrar: no posto, o `argon2` morria
+ * com «Cannot find module '@phc/format'» e o servidor local nem arrancava. Aqui monta-se uma árvore
+ * normal, como a do npm: cada dependência no topo; se o topo já tem outra versão, dentro de quem a pede.
+ * Devolve [pasta, dependência, origem] de cada ligação, para as provas do fim.
+ */
+export function montarNodeModules(apiDir, alvo) {
+  const ligacoes = [];
+  // cadeia: do topo até ao pacote que pede; cada nível sabe o que já tem no seu node_modules.
+  const instalar = (nome, deDir, cadeia, obrigatorio) => {
+    const real = pastaDoPacote(nome, deDir);
+    if (!real) {
       if (obrigatorio) throw new Error(`Dependência em falta para o servidor local: ${nome}`);
-      continue; // opcional/de plataforma que não veio — igual ao que o Node faria
+      return; // opcional/de plataforma que não veio — igual ao que o Node faria
     }
-    if (visto.has(dir)) continue;
-    visto.add(dir);
-    const pj = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
-    for (const d of Object.keys(pj.dependencies ?? {})) fila.push([d, dir, true]);
-    for (const d of Object.keys(pj.optionalDependencies ?? {})) fila.push([d, dir, false]);
+    ligacoes.push([cadeia.at(-1).pasta, nome, real]);
+    let nivel = 0;
+    for (let i = cadeia.length - 1; i >= 0; i--) {
+      const ja = cadeia[i].tem.get(nome);
+      if (ja === real) return;
+      if (ja) { nivel = i + 1; break; }
+    }
+    if (nivel >= cadeia.length) throw new Error(`Versões incompatíveis de ${nome} no servidor local.`);
+    const pasta = path.join(cadeia[nivel].nm, nome);
+    cadeia[nivel].tem.set(nome, real);
+    fs.cpSync(real, pasta, { recursive: true, dereference: true, filter: (o) => path.relative(real, o).split(path.sep)[0] !== 'node_modules' });
+    const pj = JSON.parse(fs.readFileSync(path.join(real, 'package.json'), 'utf8'));
+    const aqui = [...cadeia.slice(0, nivel + 1), { pasta, nm: path.join(pasta, 'node_modules'), tem: new Map() }];
+    for (const d of Object.keys(pj.dependencies ?? {})) instalar(d, real, aqui, !(d in (pj.optionalDependencies ?? {})));
+    for (const d of Object.keys(pj.optionalDependencies ?? {})) instalar(d, real, aqui, false);
     // Pares (peers): ficam se o pnpm os instalou; se não, não são precisos aqui.
-    for (const d of Object.keys(pj.peerDependencies ?? {})) fila.push([d, dir, false]);
-  }
-  return visto;
-}
-
-/** Remove atalhos (symlinks) cujo destino deixou de existir. */
-function limparAtalhosPartidos(dir) {
-  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-    const p = path.join(dir, e.name);
-    if (e.isSymbolicLink()) {
-      if (!fs.existsSync(p)) fs.rmSync(p, { force: true });
-    } else if (e.isDirectory()) {
-      limparAtalhosPartidos(p);
+    for (const d of Object.keys(pj.peerDependencies ?? {})) instalar(d, real, aqui, false);
+  };
+  const topo = [{ pasta: path.dirname(alvo), nm: alvo, tem: new Map() }];
+  for (const n of EXTERNOS_NO_DISCO) instalar(n, apiDir, topo, true);
+  // PROVA: cada pacote encontra, na árvore nova, a mesma versão de cada dependência.
+  const versao = (d) => JSON.parse(fs.readFileSync(path.join(d, 'package.json'), 'utf8')).version;
+  for (const [pasta, nome, real] of ligacoes) {
+    let d = pasta; let achado = null;
+    for (;;) {
+      const cand = path.join(d, 'node_modules', nome);
+      if (fs.existsSync(path.join(cand, 'package.json'))) { achado = cand; break; }
+      if (d === path.dirname(alvo)) break;
+      d = path.dirname(d);
     }
+    if (!achado || versao(achado) !== versao(real)) throw new Error(`${path.basename(pasta)} não encontra ${nome}@${versao(real)} no servidor local.`);
   }
+  return ligacoes.length;
 }
 
 export async function empacotarApi(apiDir, log = (m) => process.stdout.write(`  ${m}\n`)) {
@@ -111,7 +130,13 @@ export async function empacotarApi(apiDir, log = (m) => process.stdout.write(`  
   if (!fs.existsSync(entrada)) throw new Error('Falta dist/main.js para empacotar.');
 
   // Primeiro o que tem de ficar no disco: se faltar algo, falha ANTES de mexer em dist/.
-  const manter = fechoDeDependencias(apiDir);
+  const nm = path.join(apiDir, 'node_modules');
+  const gerado = path.join(nm, '.prisma');
+  if (!fs.existsSync(path.join(gerado, 'client', 'index.js'))) throw new Error('Falta o cliente Prisma gerado (.prisma/client).');
+  const novo = path.join(apiDir, 'nm-novo', 'node_modules');
+  fs.rmSync(path.dirname(novo), { recursive: true, force: true });
+  montarNodeModules(apiDir, novo);
+  fs.cpSync(gerado, path.join(novo, '.prisma'), { recursive: true, dereference: true });
 
   // 1. Um só ficheiro com a API e as dependências puras-JS.
   const { build } = await import('esbuild');
@@ -133,39 +158,11 @@ export async function empacotarApi(apiDir, log = (m) => process.stdout.write(`  
   fs.rmSync(path.join(apiDir, 'dist'), { recursive: true, force: true });
   fs.renameSync(path.dirname(saidaTmp), path.join(apiDir, 'dist'));
 
-  // 2. node_modules só com o fecho dos pacotes externos.
-  const nm = path.join(apiDir, 'node_modules');
-  const dentroDe = (p) => [...manter].some((m) => m === p || m.startsWith(p + path.sep) || p.startsWith(m + path.sep));
-
-  // 2a. Armazém do pnpm: apaga as entradas `.pnpm/<pacote@versão>` sem nada a manter.
-  const loja = path.join(nm, '.pnpm');
-  if (fs.existsSync(loja)) {
-    for (const e of fs.readdirSync(loja)) {
-      if (e === 'node_modules') continue; // atalhos içados — tratados no fim
-      const p = fs.realpathSync(path.join(loja, e));
-      if (!dentroDe(p)) fs.rmSync(p, { recursive: true, force: true });
-    }
-  }
-  // 2b. Pacotes de topo (cópias reais ou atalhos) que já não são precisos.
-  //     `.prisma` é o cliente gerado — tem de ficar.
-  for (const e of fs.readdirSync(nm)) {
-    if (e === '.pnpm' || e === '.prisma') continue;
-    const p = path.join(nm, e);
-    if (e === '.bin' || e === '.modules.yaml') { fs.rmSync(p, { recursive: true, force: true }); continue; }
-    const nomes = e.startsWith('@') ? fs.readdirSync(p).map((s) => path.join(e, s)) : [e];
-    for (const n of nomes) {
-      const q = path.join(nm, n);
-      let real = null;
-      try { real = fs.realpathSync(q); } catch { /* atalho partido */ }
-      if (!real || !dentroDe(real)) fs.rmSync(q, { recursive: true, force: true });
-    }
-    if (e.startsWith('@') && fs.existsSync(p) && fs.readdirSync(p).length === 0) fs.rmSync(p, { recursive: true });
-  }
-  // 2c. Os pacotes @nexus já estão DENTRO do dist/main.js. O pnpm deixa atalhos para eles (um é a
-  //     própria API): o arquivo, ao seguir atalhos, levava a API inteira outra vez — 64 dos 140 MB.
-  fs.rmSync(path.join(loja, 'node_modules', '@nexus'), { recursive: true, force: true });
-  limparAtalhosPartidos(nm);
-  // 2d. Tipos, mapas de código e documentação: nunca se carregam a correr.
+  // 2. Troca o node_modules do pnpm pela árvore montada acima (sem atalhos nem repetições).
+  fs.rmSync(nm, { recursive: true, force: true });
+  fs.renameSync(novo, nm);
+  fs.rmSync(path.dirname(novo), { recursive: true, force: true });
+  // Tipos, mapas de código e documentação: nunca se carregam a correr.
   const semUso = (d) => {
     for (const e of fs.readdirSync(d, { withFileTypes: true })) {
       const p = path.join(d, e.name);

@@ -82,7 +82,7 @@ export const kw = {
   googleLink: (t: string, credential: string) => request<{ ok: true }>('POST', '/kwanza/me/google', { credential }, t),
   pushKey: () => request<{ key: string }>('GET', '/kwanza/push/key'),
   pushSubscribe: (t: string, sub: PushSubscriptionJSON) => request<{ ok: true }>('POST', '/kwanza/me/push', sub, t),
-  recover: (login: string, via?: 'EMAIL' | 'WHATSAPP') => request<{ sent: true; viaEmail: boolean; via: 'EMAIL' | 'WHATSAPP' | null; to: string | null; twoFa: boolean; track?: string | null }>('POST', '/kwanza/auth/recover', { login, via }),
+  recover: (login: string, via?: 'EMAIL' | 'WHATSAPP') => request<{ sent: true; viaEmail: boolean; via: 'EMAIL' | 'WHATSAPP' | null; to: string | null; twoFa: boolean; track?: string | null; sms?: boolean }>('POST', '/kwanza/auth/recover', { login, via }),
   /** Estado de entrega da mensagem por WhatsApp (enviada → entregue → lida, ou falhou). */
   deliveryStatus: (track: string) => request<{ status: string; error: string | null }>('GET', `/auth/forgot-password/status?t=${encodeURIComponent(track)}`),
   recoverConfirm: (b: { login: string; code: string; password: string; twoFaCode?: string; twoFaResend?: boolean }) => request<{ ok: true }>('POST', '/kwanza/auth/recover/confirm', b),

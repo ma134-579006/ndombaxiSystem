@@ -42,7 +42,11 @@ const toMP = (l: Listing): MP => ({
   promo: l.listPrice && l.listPrice > l.grossPrice ? { name: 'Promoção', percent: Math.round((1 - l.grossPrice / l.listPrice) * 100), endsAt: null } : undefined,
   sold: l.sold, views: l.views, listing: l,
 });
-const com = (l: Listing, pct?: number) => Math.round(l.grossPrice * (pct ?? l.commissionPct)) / 100;
+/** Comissão: sempre sobre o preço da EMPRESA (o acréscimo do associado é dele por inteiro, à parte) — igual ao servidor. */
+const com = (l: Listing, pct?: number) => Math.round((l.basePrice ?? l.grossPrice) * (pct ?? l.commissionPct)) / 100;
+/** Produtos diferentes: o mesmo produto publicado por dois associados conta uma vez. */
+const oneEach = (ps: MP[]) => [...new Map(ps.map((p) => [`${p.listing.companyCode}::${p.listing.productCode}`, p] as const)).values()];
+const distinct = (ps: MP[]) => oneEach(ps).length;
 const off = (l: Listing) => (l.listPrice && l.listPrice > l.grossPrice ? Math.round((1 - l.grossPrice / l.listPrice) * 100) : 0);
 
 type Route =
@@ -243,7 +247,7 @@ export function KwanzaApp() {
   // Ordenação estilo Facebook (sinais globais + histórico/GPS só no aparelho); a pesquisa por texto reordena por cima.
   const rctx = useRankCtx(useLikes());
   const ranked = useMemo(() => rankFeed(products, rctx), [products, rctx]);
-  const cats = useMemo(() => { const m = new Map<string, { n: number; img: MP }>(); for (const p of products) if (p.category) { const c = m.get(p.category); if (c) c.n++; else m.set(p.category, { n: 1, img: p }); } return [...m.entries()].sort((a, b) => b[1].n - a[1].n); }, [products]);
+  const cats = useMemo(() => { const m = new Map<string, { n: number; img: MP }>(); for (const p of oneEach(products)) if (p.category) { const c = m.get(p.category); if (c) c.n++; else m.set(p.category, { n: 1, img: p }); } return [...m.entries()].sort((a, b) => b[1].n - a[1].n); }, [products]);
   const catNames = useMemo(() => cats.map(([n]) => n), [cats]);
   const open = useCallback((p: CatalogProduct) => { const [c, pc, a] = p.code.split('::'); go({ n: 'product', c, p: pc, a }, p.code); }, [go]);
   const [saved] = useSaved();
@@ -597,7 +601,7 @@ function Home({ products, cats, own, ads, adGo, go, card, buyer, onType, lens }:
   const geo = useNearMe();
   // Perto de si: lojas com localização até 30 km, da mais perto para a mais longe.
   const near = useMemo(() => (ctx.pos ? ranked.map((p) => ({ p, d: distanceOf(p.listing, ctx) })).filter((x): x is { p: MP; d: number } => x.d !== null && x.d <= 30).sort((a, b) => a.d - b.d).map((x) => x.p).slice(0, 18) : []), [ranked, ctx]);
-  const companies = useMemo(() => { const m = new Map<string, { name: string; n: number; img: MP }>(); for (const p of list) { const c = m.get(p.listing.companyCode); if (c) c.n++; else m.set(p.listing.companyCode, { name: p.listing.companyName, n: 1, img: p }); } return [...m.entries()].map(([code, c]) => ({ code, ...c })).sort((a, b) => b.n - a.n); }, [list]);
+  const companies = useMemo(() => { const m = new Map<string, { name: string; n: number; img: MP }>(); for (const p of oneEach(list)) { const c = m.get(p.listing.companyCode); if (c) c.n++; else m.set(p.listing.companyCode, { name: p.listing.companyName, n: 1, img: p }); } return [...m.entries()].map(([code, c]) => ({ code, ...c })).sort((a, b) => b.n - a.n); }, [list]);
   const [shown, sentinel] = useInfinite(list.length, 24, list.length);
   useReveal(`${list.length}-${shown}`);
   const dayItems = useMemo(() => { const d = dayShuffle(list); return [...d.filter((p) => !!p.imageUrl), ...d.filter((p) => !p.imageUrl)].slice(0, 18); }, [list]);
@@ -657,7 +661,7 @@ function Home({ products, cats, own, ads, adGo, go, card, buyer, onType, lens }:
           {forYou.length >= 2 ? <section className="kv-sec kw-reveal"><SecHead icon={P.heart} title="Para si" sub={likes.slice(0, 3).join(' · ')} more={() => go({ n: 'search', s: { q: '', cat: forYou[0].category ?? undefined } })} /><KShelf items={forYou} render={(p) => card(p)} /></section> : null}
           <section className="kv-sec kw-reveal"><SecHead icon={P.star} title="Em destaque" sub="Mais procurados" more={all} /><KShelf items={top} render={(p) => card(p, true)} /></section>
           <section className="kv-sec kw-reveal kv-near-sec">
-            <header className="kv-sec-h"><div><h2><I d={P.pin} size={17} />Perto de si</h2>{geo.on && ctx.pos ? <small>{near.length ? `${near.length} produtos até 30 km` : 'Sem lojas até 30 km'}</small> : null}</div>
+            <header className="kv-sec-h"><div><h2><I d={P.pin} size={17} />Perto de si</h2>{geo.on && ctx.pos ? <small>{near.length ? `${distinct(near)} produtos até 30 km` : 'Sem lojas até 30 km'}</small> : null}</div>
               <button type="button" className={`kv-near${geo.on ? ' on' : ''}`} aria-pressed={geo.on} aria-label={geo.on ? 'Desligar a localização' : 'Usar a minha localização'} disabled={geo.busy} onClick={() => setNearMe(!geo.on)}><I d={P.pin} size={15} />{geo.busy ? 'A localizar…' : geo.on ? 'Ligada' : geo.denied ? 'Bloqueada' : 'Ativar'}</button>
             </header>
             {near.length ? <KShelf items={near} render={(p) => card(p)} /> : null}
@@ -815,7 +819,7 @@ function Product({ listing: l, loading, refCode, qty, sess, go, flash, card, pro
           {(l.description?.length ?? 0) > 280 || pics.length > 1 ? <div className="kk-desc-more"><button onClick={() => setMore((m) => !m)}>{more ? 'Ver menos' : 'Ver mais'}</button></div> : null}
         </section> : null}
         <section className="kk-box"><header className="kk-box-h"><h2>Loja</h2></header>
-          <div className="kk-store"><CompanyLogo code={l.companyCode} /><div><b>{l.companyName}</b><small>{products.filter((p) => p.listing.companyCode === l.companyCode).length} produtos no LPS Kwanza</small></div>
+          <div className="kk-store"><CompanyLogo code={l.companyCode} /><div><b>{l.companyName}</b><small>{distinct(products.filter((p) => p.listing.companyCode === l.companyCode))} produtos no LPS Kwanza</small></div>
             <button className="kk-more" onClick={() => go({ n: 'shop', c: l.companyCode })}>Ver todos desta loja <I d={P.next} size={14} /></button></div>
         </section>
         <ProductSocial l={l} flash={flash} />
@@ -1148,7 +1152,7 @@ function Register({ onDone, go, cats }: { onDone(): void; go(r: Route): void; ca
 }
 function Recover({ go, flash }: { go(r: Route): void; flash(t: string): void }) {
   const [login, setLogin] = useState(''); const [code, setCode] = useState(''); const [pw, setPw] = useState(''); const [step, setStep] = useState<1 | 2>(1); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
-  const [via, setVia] = useState<{ via: string | null; to: string | null; track?: string | null } | null>(null);
+  const [via, setVia] = useState<{ via: string | null; to: string | null; track?: string | null; sms?: boolean } | null>(null);
   const [ask, setAsk] = useState<CodeAsk | null>(null); const [tf, setTf] = useState('');
   // Estado real da mensagem por WhatsApp (webhook da Meta): enviada → entregue → lida, ou falhou.
   const [wa, setWa] = useState<{ status: string; error: string | null } | null>(null);
@@ -1182,7 +1186,7 @@ function Recover({ go, flash }: { go(r: Route): void; flash(t: string): void }) 
     e.preventDefault();
     if (step === 2) { await confirm(); return; }
     setErr(null); setBusy(true);
-    try { const r = await kw.recover(login, chan); setVia({ via: r.via, to: r.to, track: r.track }); setStep(2); }
+    try { const r = await kw.recover(login, chan); setVia({ via: r.via, to: r.to, track: r.track, sms: r.sms }); setStep(2); }
     catch (er) { setErr(er instanceof ApiError ? er.message : 'Não foi possível.'); } finally { setBusy(false); }
   };
   return (
@@ -1197,17 +1201,17 @@ function Recover({ go, flash }: { go(r: Route): void; flash(t: string): void }) 
         ) : null}
         {step === 2 ? (
           <>
-            {wa?.status === 'FAILED'
+            {wa?.status === 'FAILED' && !via?.sms
               ? <div className="kw-err" role="alert"><b>Mensagem não entregue no WhatsApp.</b> {wa.error ?? ''}</div>
               : <div className="kw-ok" role="status" aria-live="polite">{via?.via === 'WHATSAPP'
                 ? `${wa?.status === 'READ' ? '✓✓ Código lido' : wa?.status === 'DELIVERED' ? '✓✓ Código entregue' : '✓ Código enviado'} por WhatsApp${via.to ? ` para ${via.to}` : ''}.${wa && ['DELIVERED', 'READ'].includes(wa.status) ? '' : waWait ? ' A Meta ainda não confirmou a entrega.' : via.track ? ' A confirmar a entrega…' : ''}`
-                : `✓ Código enviado para o email ${via?.to ?? ''}. Veja também a pasta Spam/Promoções.`}</div>}
+                : `✓ Código enviado para o email ${via?.to ?? ''}. Veja também a pasta Spam/Promoções.`}{via?.sms ? ' Enviámos também por SMS para o telefone da conta.' : ''}</div>}
             <label className="kw-f"><span>{via?.via === 'WHATSAPP' ? 'Código recebido por WhatsApp' : 'Código recebido'}</span><input value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="000000" /></label>
             <label className="kw-f"><span>Nova senha</span><input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" /></label>
             {ask ? <CodeBox ask={ask} code={tf} setCode={setTf} busy={busy} onResend={() => void confirm(true)} onEnter={() => void confirm()} /> : null}
           </>
         ) : null}
-        {step === 2 && !ask ? <ResendCode onResend={async () => { setErr(null); try { const r = await kw.recover(login, chan); setVia({ via: r.via, to: r.to, track: r.track }); } catch (er) { setErr(er instanceof ApiError ? er.message : 'Não foi possível reenviar.'); } }} /> : null}
+        {step === 2 && !ask ? <ResendCode onResend={async () => { setErr(null); try { const r = await kw.recover(login, chan); setVia({ via: r.via, to: r.to, track: r.track, sms: r.sms }); } catch (er) { setErr(er instanceof ApiError ? er.message : 'Não foi possível reenviar.'); } }} /> : null}
         {err ? <div className="kw-err" role="alert">{err}</div> : null}
         <button className="kw-btn kw-btn-primary kw-block" disabled={busy}>{busy ? 'Um momento…' : step === 1 ? 'Enviar código' : 'Guardar nova senha'}</button>
         <div className="kw-auth-links"><button type="button" className="kw-link" onClick={() => go({ n: 'login' })}>Voltar a entrar</button></div>
@@ -1999,7 +2003,8 @@ function ShopRoute({ code, products, card, go, flash }: { code: string; products
   const [st, setSt] = useState<SearchState>({ q: '' });
   const name = mine[0]?.listing.companyName ?? code;
   const cats = useMemo(() => new Set(mine.map((p) => p.category).filter(Boolean)).size, [mine]);
-  const off = useMemo(() => mine.filter((p) => (p.listPrice ?? 0) > p.grossPrice).length, [mine]);
+  const off = useMemo(() => distinct(mine.filter((p) => (p.listPrice ?? 0) > p.grossPrice)), [mine]);
+  const total = useMemo(() => distinct(mine), [mine]);
   const assoc = useMemo(() => new Set(mine.map((p) => p.listing.associate?.code).filter(Boolean)).size, [mine]);
   useEffect(() => { document.title = `${name} — LPS Kwanza`; }, [name]);
   const share = () => { const url = `${location.origin}${location.pathname}#/loja/${encodeURIComponent(code)}`; void navigator.clipboard?.writeText(url).then(() => flash('Ligação da loja copiada'), () => undefined); };
@@ -2008,7 +2013,7 @@ function ShopRoute({ code, products, card, go, flash }: { code: string; products
       <section className="kv-shop-hero">
         <CompanyLogo code={code} />
         <div className="kv-shop-id"><h1>{name}</h1><p>Empresa no LPS Kwanza</p>
-          <ul className="kv-shop-stats"><li><b>{mine.length}</b> {mine.length === 1 ? 'produto' : 'produtos'}</li><li><b>{cats}</b> {cats === 1 ? 'categoria' : 'categorias'}</li>{off ? <li><b>{off}</b> com desconto</li> : null}{assoc ? <li><b>{assoc}</b> {assoc === 1 ? 'associado' : 'associados'}</li> : null}</ul>
+          <ul className="kv-shop-stats"><li><b>{total}</b> {total === 1 ? 'produto' : 'produtos'}</li><li><b>{cats}</b> {cats === 1 ? 'categoria' : 'categorias'}</li>{off ? <li><b>{off}</b> com desconto</li> : null}{assoc ? <li><b>{assoc}</b> {assoc === 1 ? 'associado' : 'associados'}</li> : null}</ul>
         </div>
         <div className="kv-shop-act">
           <label className="kv-shop-q"><I d={P.search} size={16} /><input type="search" value={st.q} onChange={(e) => setSt({ ...st, q: e.target.value, any: undefined })} placeholder={`Pesquisar em ${name}`} aria-label="Pesquisar nesta loja" onKeyDown={(e) => { if (e.key === 'Escape' && st.q) { e.preventDefault(); setSt({ q: '' }); } }} />{st.q ? <button type="button" className="kv-q-clear" onClick={() => setSt({ q: '' })} aria-label="Limpar pesquisa"><I d={P.close} size={16} /></button> : null}</label>

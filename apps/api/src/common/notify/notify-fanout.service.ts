@@ -7,6 +7,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
 import { IntegrationsService } from '../../integrations/integrations.service';
+import { SmsService, type SmsKind } from '../../integrations/sms.service';
 import { ROLE_LEVEL, Role } from '../../rbac/roles.enum';
 
 /** Endereço do painel nas mensagens (o link leva o utilizador à página certa depois de entrar). */
@@ -44,6 +45,8 @@ export interface FanoutMessage {
   reply?: WaReplyTarget | null;
   /** Notificação do telemóvel/computador: «mensagem» (chat) ou «notificação» (o resto). */
   push?: 'message' | 'notification';
+  /** Avisos importantes (vendas, saques): vão sempre também por SMS, como as encomendas. */
+  smsAlways?: boolean;
   /** Telefone de quem escreveu: nunca recebe de volta a própria mensagem (equipa que também é cliente/associado). */
   exceptPhone?: string | null;
 }
@@ -144,7 +147,13 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
   private readonly hourly = new Map<string, { at: number; n: number }>();
   private readonly companyName = new Map<string, string>();
 
-  constructor(private readonly prisma: PrismaService, private readonly mail: MailService, private readonly integrations: IntegrationsService) {}
+  constructor(private readonly prisma: PrismaService, private readonly mail: MailService, private readonly integrations: IntegrationsService, private readonly sms: SmsService) {}
+
+  /** SMS direto para o número, pelo chip da empresa (melhor esforço: nunca rebenta quem chama). */
+  smsReady(): Promise<boolean> { return this.sms.ready().catch(() => false); }
+  smsTo(phone: string | null | undefined, text: string, kind: SmsKind, waSent = false): Promise<boolean> {
+    return this.sms.send(phone, text, kind, waSent).catch((e) => { this.log.warn(`SMS: ${(e as Error).message}`); return false; });
+  }
 
   // ── Lembrete «adicione o seu telemóvel» (obrigatório) ──
   // O SERVIDOR envia (não depende de ninguém ter o painel aberto): de 6 em 6 horas procura
@@ -291,6 +300,7 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
     }
     if (!r.phone || !r.notify_whatsapp) return;
     const id = await this.waConverse(r.phone, empresa, `Mensagem de ${sender.name}\n\n${text.slice(0, 1500)}\n\nResponda aqui para responder a ${sender.name.split(' ')[0]}, ou abra o chat:`, link);
+    if (!id) void this.smsTo(r.phone, `${empresa}: mensagem de ${sender.name}: ${text.slice(0, 160)}`, 'other');
     const to = waNumber(r.phone);
     if (id && id !== 'ok' && to) {
       await this.prisma.$executeRaw(Prisma.sql`
@@ -344,7 +354,8 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
   async converse(phone: string | null | undefined, empresa: string, text: string, link: string, reply: WaReplyTarget & { userId?: string | null; uncited?: boolean }): Promise<boolean> {
     const id = await this.waConverse(phone, empresa, `${text}\n\n${WA_REPLY_HINT}`, link);
     await this.waLink(id, phone, reply);
-    return !!id;
+    if (!id) return this.smsTo(phone, `${empresa}: ${text.slice(0, 180)}${link ? `\n${link}` : ''}`, 'other');
+    return true;
   }
 
   /** Conversa com a equipa (supervisor para cima, por omissão) — cada um pode responder no WhatsApp. */
@@ -981,6 +992,18 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
           this.mark(wk);
           if (m.reply) await this.waLink(sent.id, to, { ...m.reply, schema: m.reply.schema ?? schema, userId: r.id });
         }
+      }
+      // SMS direto para o número: encomendas, vendas e saques sempre; o resto quando o WhatsApp não saiu.
+      const sk = `${r.id}|sms|${m.dedupeKey ?? `${m.title}|${body}`}`;
+      if (!noWa && r.phone && this.allow(sk)) {
+        const total = m.rich?.totals?.at(-1);
+        const items = m.rich?.items?.length ? `\n${m.rich.items.slice(0, 3).map((i) => `${i.qty}x ${i.name.slice(0, 32)}`).join(', ')}${m.rich.items.length > 3 ? ` +${m.rich.items.length - 3}` : ''}` : '';
+        const tel = m.rich?.details?.find(([k]) => k === 'Telefone')?.[1];
+        const who = m.rich?.details?.find(([k]) => k === 'Cliente')?.[1];
+        const sms = m.rich
+          ? `${empresa}: ${m.title}${who ? `\n${who}${tel ? ` ${tel}` : ''}` : ''}${items}${total ? `\nTotal ${total[1]}` : ''}`
+          : `${empresa}: ${m.title}${body ? `\n${body.slice(0, 160)}` : ''}`;
+        if (await this.smsTo(r.phone, sms, m.rich || m.smsAlways ? 'order' : 'other', this.recent.has(wk))) this.mark(sk);
       }
     }
   }

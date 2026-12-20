@@ -182,7 +182,7 @@ class ListingDto {
   @IsOptional() @IsArray() @IsString({ each: true }) materials?: string[];
 }
 class BulkListingDto {
-  @IsOptional() @IsArray() @ArrayMaxSize(5000) @IsString({ each: true }) codes?: string[];
+  @IsOptional() @IsArray() @ArrayMaxSize(20000) @IsString({ each: true }) codes?: string[];
   @IsOptional() @IsBoolean() all?: boolean;
   @IsOptional() @IsString() @MaxLength(120) q?: string;
   @IsOptional() @IsBoolean() published?: boolean;
@@ -251,7 +251,7 @@ export class KwanzaAdminController {
   @Patch('posts/:id') @Roles(Role.STORE_MANAGER) @ApiOperation({ summary: 'Tira/repõe a publicação no marketplace ou junta imagens' })
   async updatePost(@Param('id') id: string, @Body() d: CompanyPostDto) { return this.k.companyUpdatePost((await this.tenant()).companyId, id, d); }
   @Get('sales') @Roles(Role.STORE_MANAGER) @ApiOperation({ summary: 'Vendas feitas por associados' })
-  async sales() { return this.k.companySales((await this.tenant()).companyId); }
+  async sales() { const t = await this.tenant(); return this.k.companySales(t.companyId, t.schema); }
   @Get('chats') @Roles(Role.SHIFT_SUPERVISOR) @ApiOperation({ summary: 'Conversas com associados' })
   async chats() { return this.k.companyChats((await this.tenant()).companyId); }
   @Get('chats/:associateId') @Roles(Role.SHIFT_SUPERVISOR) @ApiOperation({ summary: 'Conversa com um associado' })
