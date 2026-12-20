@@ -1,0 +1,91 @@
+# Prova num Android real (emulador) antes de publicar: instala por cima da versão publicada,
+# mede a instalação e o arranque das duas, e falha se a app nova rebentar.
+name: Android — testar instalação
+
+on:
+  workflow_dispatch: {}
+  pull_request:
+    paths:
+      - 'scripts/android-*.mjs'
+      - 'scripts/ci-android-teste.sh'
+      - 'apps/mobile-shell/**'
+      - 'apps/store-shell/**'
+      - '.github/workflows/android-*.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  testar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { app: vendas, shell: mobile-shell, pkg: com.ndombaxi.system, tag: android-latest, apk: LPSVendas-Android.apk }
+          - { app: loja, shell: store-shell, pkg: com.lpsvendas.loja, tag: android-loja-latest, apk: LPSLoja-Android.apk }
+          - { app: kwanza, shell: store-shell, pkg: com.lpsvendas.kwanza, tag: android-kwanza-latest, apk: LPSKwanza-Android.apk }
+    env:
+      NDOMBAXI_API_URL: https://ndombaxi-api-bwwr.onrender.com
+      LPS_APP: ${{ matrix.app == 'kwanza' && 'kwanza' || '' }}
+      PKG: ${{ matrix.pkg }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: node scripts/ci-version.mjs
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: pnpm install --frozen-lockfile
+      - name: Preparar (Vendas)
+        if: matrix.app == 'vendas'
+        run: |
+          pnpm --filter @nexus/types build && pnpm --filter @nexus/update-core build && pnpm --filter @nexus/shop-link build
+          node apps/mobile-shell/scripts/prepare-web.mjs
+          pnpm --filter @nexus/mobile-shell exec cap add android || true
+          node apps/mobile-shell/scripts/sync-android-version.mjs
+          pnpm --filter @nexus/mobile-shell exec cap sync android
+          node apps/mobile-shell/scripts/gen-android-icons.mjs
+          node apps/mobile-shell/scripts/patch-android.mjs
+      - name: Preparar (Loja e Kwanza)
+        if: matrix.app != 'vendas'
+        run: |
+          node apps/store-shell/scripts/prepare-web.mjs
+          pnpm --filter @nexus/store-shell exec cap add android || true
+          pnpm --filter @nexus/store-shell exec cap sync android
+          node apps/store-shell/scripts/patch-android.mjs
+          node apps/store-shell/scripts/gen-icons${{ matrix.app == 'kwanza' && '-kwanza' || '' }}.mjs
+      - name: Compilar
+        run: |
+          mkdir -p ~/.android && cp apps/mobile-shell/keystore/debug.keystore ~/.android/debug.keystore
+          cd apps/${{ matrix.shell }}/android && ./gradlew assembleRelease --no-daemon
+          mkdir -p "$GITHUB_WORKSPACE/prova" && cp app/build/outputs/apk/release/*.apk "$GITHUB_WORKSPACE/prova/nova.apk"
+          curl -fsSL -o "$GITHUB_WORKSPACE/prova/antiga.apk" "https://github.com/ma134-579006/ndombaxiSystem/releases/download/${{ matrix.tag }}/${{ matrix.apk }}"
+          ls -l "$GITHUB_WORKSPACE/prova"
+      - name: Acelerar o emulador (KVM)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Instalar e abrir no Android
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          # O Android 11 x86_64 corre também as bibliotecas ARM — as mesmas que vão para os telemóveis.
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          ram-size: 3072M
+          disable-animations: true
+          script: bash scripts/ci-android-teste.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: prova-${{ matrix.app }}
+          path: prova

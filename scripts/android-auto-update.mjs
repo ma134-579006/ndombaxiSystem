@@ -57,10 +57,10 @@ import org.json.JSONObject;
 @CapacitorPlugin(name = "LpsUpdater")
 public class LpsUpdater extends Plugin {
     private static final String OFFICIAL = "${OFFICIAL_RELEASES}";
-    /** API oficial (Railway primeiro; o Render está suspenso). */
+    /** API oficial: Render primeiro (principal); o Railway é a reserva. */
     private static final String[] APIS = {
-        "https://api-production-eb240263.up.railway.app",
-        "https://ndombaxi-api-bwwr.onrender.com"
+        "https://ndombaxi-api-bwwr.onrender.com",
+        "https://api-production-eb240263.up.railway.app"
     };
 
     /** Plataforma desta app, deduzida do PACOTE (nunca da página). */
