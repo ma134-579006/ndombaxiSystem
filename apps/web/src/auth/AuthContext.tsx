@@ -321,6 +321,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [applyTokens, clearSession]);
 
+  // Ecrã de entrada à vista: quem entrar agora acabou de provar quem é — o sinal «abrir bloqueada
+  // depois da atualização» já não se aplica (antes, o bloqueio aparecia logo a seguir ao login).
+  useEffect(() => {
+    if (status === 'guest') { try { localStorage.removeItem('lps.lockAfterUpdate'); } catch { /* sem armazenamento */ } }
+  }, [status]);
+
   // Tema POR PERFIL: ao autenticar, aplica o tema guardado na conta (no
   // servidor). Outra conta neste dispositivo recebe o tema dela (ou o padrão).
   useEffect(() => {

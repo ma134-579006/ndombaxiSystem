@@ -3,7 +3,6 @@ import { api, ApiError } from '../api/client';
 import { UserAvatar, displayName } from './UserAvatar';
 import { LOGO_SRC, SYSTEM_NAME } from '../brand';
 import { useAuth } from '../auth/AuthContext';
-import { isNativeApp } from '../config';
 import { verifyOffline } from '../offline/session';
 import { PassButton, PassScanDialog } from '../pass/PassScanDialog';
 import { usePassWedge } from '../pass/usePassWedge';
@@ -21,13 +20,13 @@ const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'jul
  */
 export function IdleLock({ photo, name, role }: { photo: string | null; name: string; role: string }) {
   const { logout, loginPin, companyCode, user } = useAuth();
-  // Acabou de se atualizar (a app fechou e reabriu): abre no ecrã de bloqueio,
+  // Atualizou-se sozinha e reabriu com a sessão lembrada (ninguém fez login): abre bloqueada,
   // pede o PIN e continua exatamente onde estava (carrinho e ecrã guardados).
   const [locked, setLocked] = useState(() => {
     try {
       const t = Number(localStorage.getItem('lps.lockAfterUpdate') || 0);
       if (!t) return false;
-      return Date.now() - t < 24 * 60 * 60 * 1000; // apagado só ao desbloquear
+      return Date.now() - t < 15 * 60 * 1000; // apagado ao desbloquear ou ao mostrar o login
     } catch { return false; }
   });
   const [now, setNow] = useState(() => new Date());
@@ -52,7 +51,11 @@ export function IdleLock({ photo, name, role }: { photo: string | null; name: st
   // Avisa o resto do ecrã (ex.: o diálogo do telemóvel sai enquanto está bloqueado).
   useEffect(() => { window.dispatchEvent(new Event('lps:lock-change')); }, [locked]);
 
+  // Hora da última interação: com a app minimizada ou o computador suspenso o temporizador para —
+  // ao voltar confere-se a hora real.
+  const lastActivity = useRef(Date.now());
   const arm = useCallback(() => {
+    lastActivity.current = Date.now();
     if (timer.current) window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setLocked(true), IDLE_MS);
   }, []);
@@ -64,7 +67,14 @@ export function IdleLock({ photo, name, role }: { photo: string | null; name: st
     const reset = () => arm();
     const evs: (keyof WindowEventMap)[] = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll', 'wheel'];
     evs.forEach((e) => window.addEventListener(e, reset, { passive: true }));
+    const check = () => { if (!document.hidden && Date.now() - lastActivity.current >= IDLE_MS) setLocked(true); };
+    const iv = window.setInterval(check, 15_000);
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('focus', check);
     return () => {
+      window.clearInterval(iv);
+      document.removeEventListener('visibilitychange', check);
+      window.removeEventListener('focus', check);
       if (timer.current) window.clearTimeout(timer.current);
       evs.forEach((e) => window.removeEventListener(e, reset));
     };
@@ -77,16 +87,7 @@ export function IdleLock({ photo, name, role }: { photo: string | null; name: st
     return () => window.removeEventListener('ndx-lock', lockNow);
   }, []);
 
-  // Bloqueia ao MINIMIZAR a app (nunca faz logout; a venda em curso fica em
-  // memória e é preservada). Só na APP instalada — no navegador, trocar de
-  // separador não deve bloquear a Caixa. Ao voltar, pede o PIN (que funciona
-  // offline, ver unlock).
-  useEffect(() => {
-    if (!isNativeApp()) return;
-    const onHide = () => { if (document.hidden) setLocked(true); };
-    document.addEventListener('visibilitychange', onHide);
-    return () => document.removeEventListener('visibilitychange', onHide);
-  }, []);
+  // Minimizar ou trocar de janela NÃO bloqueia: só a inatividade (ver `check`, acima).
 
   // Relógio em tempo real (só corre enquanto bloqueado).
   useEffect(() => {

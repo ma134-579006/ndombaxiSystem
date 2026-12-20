@@ -110,7 +110,10 @@ export function shareLoginVideos(www, log = say) {
     const t = s.replace(/(?<!gestao\/)media\/login-/g, () => { n++; return '../gestao/media/login-'; });
     if (t !== s) fs.writeFileSync(f, t);
   }
-  if (!n) { log('vídeos de entrada: caminho não encontrado na Caixa — ficam as duas cópias'); return; }
+  if (!n) {
+    const usa = walk(path.join(www, 'caixa')).some((x) => /\.(js|css|html)$/.test(x) && /login-(tech|bg)/.test(fs.readFileSync(x, 'utf-8')));
+    if (usa) { log('vídeos de entrada: caminho desconhecido na Caixa — ficam as duas cópias'); return; }
+  }
   fs.rmSync(media, { recursive: true });
   log(`vídeos de entrada: uma só cópia para a Gestão e a Caixa (${n} ligações)`);
 }

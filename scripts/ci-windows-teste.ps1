@@ -6,8 +6,11 @@ $dir = "$env:LOCALAPPDATA\Programs\$Nome"
 
 function Instalar($exe) {
   $t = [Diagnostics.Stopwatch]::StartNew()
-  $p = Start-Process $exe -ArgumentList '/S', '/currentuser' -PassThru -Wait
-  $t.Stop(); if ($p.ExitCode -ne 0) { throw "O instalador saiu com $($p.ExitCode)" }
+  # Como a própria app faz ao atualizar-se: janela com a barra, sem perguntas.
+  $p = Start-Process $exe -ArgumentList '/currentuser', '--updated' -PassThru
+  if (-not $p.WaitForExit(240000)) { $p.Kill(); throw "O instalador ficou parado: $exe" }
+  $t.Stop(); if ($p.ExitCode -ne 0) { throw "O instalador saiu com $($p.ExitCode): $exe" }
+  Write-Host "  $([math]::Round($t.Elapsed.TotalSeconds, 1)) s  $(Split-Path $exe -Leaf)"
   if (-not (Test-Path "$dir\$Nome.exe")) { throw "Sem $Nome.exe depois de instalar" }
   [math]::Round($t.Elapsed.TotalSeconds, 1)
 }
