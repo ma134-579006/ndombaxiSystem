@@ -57,6 +57,12 @@ corrigir(path.join('include', 'extractAppPackage.nsh'), 'LpsMover', (trocar, tud
   StrCmp $R4 "0" DoneExtract7za
 
 ${marca}`);
+  // Atualização: lançado em segundo plano, o Windows deixava a janela ATRÁS das outras e parecia que nada acontecia.
+  trocar('!macro extractUsing7za FILE\n', `!macro extractUsing7za FILE
+  \${if} \${isUpdated}
+    System::Call 'user32::SetWindowPos(p $HWNDPARENT, p -1, i 0, i 0, i 0, i 0, i 0x0043)'
+  \${endif}
+`);
   trocar('  DoneExtract7za:\n', '  DoneExtract7za:\n  RMDir /r "$INSTDIR\\.lps-novo"\n');
 });
 
