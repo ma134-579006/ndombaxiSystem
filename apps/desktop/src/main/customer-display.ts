@@ -25,6 +25,7 @@
 import { app, BrowserWindow, dialog, screen, shell, type Display, type WebContents } from 'electron';
 import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { readSettings, writeSettings } from './settings';
 
@@ -115,6 +116,12 @@ function waitForSecond(ms: number): Promise<boolean> {
   });
 }
 
+/**
+ * Do Windows 11 24H2 em diante o DisplaySwitch ignora «/clone» e «/extend»: abre o menu «Projetar» por
+ * cima da caixa e fica com o teclado. Aí não se usa.
+ */
+const oldDisplaySwitch = () => Number(os.release().split('.')[2] ?? 0) < 26100;
+
 /** Windows em «Duplicar» com 2 monitores ligados → «Expandir». Devolve true se ficou com 2 ecrãs. */
 async function extendIfMirrored(mirrored?: boolean): Promise<boolean> {
   if (process.platform !== 'win32' || screen.getAllDisplays().length > 1) return screen.getAllDisplays().length > 1;
@@ -123,7 +130,7 @@ async function extendIfMirrored(mirrored?: boolean): Promise<boolean> {
   // 0x84 = aplicar a disposição «Expandir» guardada pelo Windows.
   await powershell(`${DC} [Lps.Dc]::SetDisplayConfig(0, [IntPtr]::Zero, 0, [IntPtr]::Zero, 0x84)`, 15_000);
   if (await waitForSecond(two ? 4000 : 2500)) return true;
-  await run(path.join(sys32(), 'DisplaySwitch.exe'), ['/extend'], 8000);
+  if (oldDisplaySwitch()) await run(path.join(sys32(), 'DisplaySwitch.exe'), ['/extend'], 8000);
   return waitForSecond(two ? 8000 : 2500);
 }
 
@@ -211,7 +218,7 @@ function helperCommand(call: string): string {
 /** Este PC trabalhava com os dois ecrãs iguais? (Quem já usou «Trocar ecrãs» antes desta regra também.) */
 const isMirrorPc = () => { const s = readSettings(); return s.mirrorScreens ?? !!s.cashierDisplay; };
 /** Duplicar; se o Windows recusar, pela mesma ferramenta do Windows + P. */
-const MIRROR = `$r=[LpsEcras]::Topology(0x82); if ($r -ne 0) { Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\\DisplaySwitch.exe') -ArgumentList '/clone' }; $r`;
+const MIRROR = `$r=[LpsEcras]::Topology(0x82); if ($r -ne 0) { Start-Sleep 1; $r=[LpsEcras]::Topology(0x82) }; if ($r -ne 0 -and [Environment]::OSVersion.Version.Build -lt 26100) { Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\\DisplaySwitch.exe') -ArgumentList '/clone' }; $r`;
 
 /** Separar e juntar os ecrãs, sempre um de cada vez (ligar e desligar depressa não se atropela). */
 let layout: Promise<unknown> = Promise.resolve();

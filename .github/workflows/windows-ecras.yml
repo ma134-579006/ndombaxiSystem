@@ -18,6 +18,12 @@ jobs:
   ecras:
     runs-on: windows-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix: { duplicar: ['', '1'] }
+    # «Duplicar» depende da placa virtual da máquina: informa, não trava.
+    continue-on-error: ${{ matrix.duplicar == '1' }}
+    env: { DUPLICAR: '${{ matrix.duplicar }}' }
     steps:
       - uses: actions/checkout@v4
         with:
@@ -46,4 +52,4 @@ jobs:
           exit $p.ExitCode
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: ecras, path: '${{ runner.temp }}/t/out/*.*' }
+        with: { name: 'ecras${{ matrix.duplicar }}', path: '${{ runner.temp }}/t/out/*.*' }
