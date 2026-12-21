@@ -499,8 +499,11 @@ export function PageTools({ onCopied }: { onCopied(): void }) {
   useEffect(() => { const on = () => setDown(window.scrollY > 500); on(); window.addEventListener('scroll', on, { passive: true }); return () => window.removeEventListener('scroll', on); }, []);
   const share = async () => {
     try {
-      if (navigator.share) { await navigator.share({ title: document.title, url: location.href }); return; }
-      await navigator.clipboard.writeText(location.href); onCopied();
+      // Página de um produto: partilha a ligação com a FOTO do produto (o «#/p/…» mostrava o logótipo nas redes).
+      const m = /^#\/p\/([^/?]+)\/([^/?]+)(?:\/([A-Za-z0-9_-]{1,40}))?/.exec(location.hash);
+      const url = m ? `${location.origin}/kwanza/v/${m[1]}/${m[2]}/${m[3] || '-'}` : location.href;
+      if (navigator.share) { await navigator.share({ title: document.title, url }); return; }
+      await navigator.clipboard.writeText(url); onCopied();
     } catch { /* cancelado */ }
   };
   return (

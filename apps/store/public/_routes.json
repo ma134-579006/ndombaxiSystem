@@ -2,7 +2,8 @@
   "version": 1,
   "include": [
     "/papi/*",
-    "/kwanza/s/*"
+    "/kwanza/s/*",
+    "/kwanza/v/*"
   ],
   "exclude": []
 }

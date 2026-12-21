@@ -20,9 +20,11 @@ const HOP_BY_HOP = ['host', 'connection', 'keep-alive', 'transfer-encoding', 'up
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    // Ligações partilhadas do LPS Kwanza (/kwanza/s/<id>): a API devolve a página com a imagem do produto
-    // para as redes sociais (Open Graph) e reencaminha para o produto; `x-lps-origin` diz-lhe o domínio.
-    const share = /^\/kwanza\/s\/[A-Za-z0-9_-]{6,16}(\/img)?$/.test(url.pathname);
+    // Ligações partilhadas do LPS Kwanza (/kwanza/s/<id>) e de UM produto (/kwanza/v/<empresa>/<produto>/<associado>):
+    // a API devolve a página com a FOTO DO PRODUTO para as redes sociais (Open Graph) e reencaminha para o
+    // produto; `x-lps-origin` diz-lhe o domínio. (Com «#/p/…» as redes só viam o logótipo.)
+    const share = /^\/kwanza\/s\/[A-Za-z0-9_-]{6,16}(\/img)?$/.test(url.pathname)
+      || /^\/kwanza\/v\/[^/]{1,160}\/[^/]{1,200}\/[A-Za-z0-9_-]{1,40}(\/img)?$/.test(url.pathname);
     if (!share && url.pathname !== '/papi' && !url.pathname.startsWith('/papi/')) return env.ASSETS.fetch(request);
     const path = share ? url.pathname : url.pathname.slice('/papi'.length) || '/';
     const method = request.method.toUpperCase();

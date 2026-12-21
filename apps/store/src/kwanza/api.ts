@@ -153,7 +153,13 @@ export const kw = {
 /** Ligação curta de uma partilha (pré-visualização com a imagem dos produtos nas redes sociais). */
 export const shortShareLink = (path: string) => `${PUBLIC_ORIGIN}${path}`;
 
+/** Ligação do associado para UM produto. Passa pela página com a FOTO DO PRODUTO para as redes
+ *  (WhatsApp, Facebook…) — com «#/p/…» os robôs ignoravam o que vem depois do # e mostravam o logótipo —
+ *  e segue logo para o produto no LPS Kwanza com o código do associado. */
 export const shareLink = (companyCode: string, productCode: string, ref: string) =>
+  `${PUBLIC_ORIGIN}/kwanza/v/${e(companyCode)}/${e(productCode)}/${e(ref || '-')}`;
+/** Ligação direta (dentro da app, sem passar pela página das redes). */
+export const directLink = (companyCode: string, productCode: string, ref: string) =>
   `${PUBLIC_ORIGIN}/kwanza#/p/${e(companyCode)}/${e(productCode)}/${ref}`;
 
 /** Anúncio de uma empresa no marketplace (gerido no painel da empresa). */

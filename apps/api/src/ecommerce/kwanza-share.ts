@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Headers, HttpCode, HttpStatus, Injectable, NotFoundException, Param, Post, Res } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Headers, HttpCode, HttpStatus, Injectable, NotFoundException, Param, Post, Query, Res } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { Type } from 'class-transformer';
@@ -25,9 +25,32 @@ const DATA = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/;
 const DEFAULT_ORIGIN = 'https://loja.lpsvendas.com.de';
 /** Só origens nossas (enviadas pela ponte do Cloudflare em `x-lps-origin`). */
 const OWN_ORIGIN = /^https:\/\/([a-z0-9-]+\.)*(lpsvendas\.com\.de|pages\.dev)$/i;
+const IMG_DATA = /^data:(image\/(?:png|jpe?g|webp|gif));base64,([A-Za-z0-9+/=\s]+)$/;
+const R2 = /^https:\/\/ficheiros\.lpsvendas\.com\.de\/ficheiros\/[a-f0-9]{16,64}\.(?:jpe?g|png|webp|gif)$/i;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 /** 1500 → «1.500 Kz» (o pt-PT não separa os milhares em números de 4 dígitos). */
 const kz = (v: number) => `${String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, '.')} Kz`;
+
+/** Página Open Graph (WhatsApp, Facebook, Telegram, X…) que reencaminha logo para o LPS Kwanza. */
+function ogPage(o: { title: string; desc: string; url: string; target: string; img: string | null; size: boolean }) {
+  const { title, desc, url, target, img } = o;
+  const image = img ? `<meta property="og:image" content="${esc(img)}"><meta property="og:image:secure_url" content="${esc(img)}">
+${o.size ? '<meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">' : ''}
+<meta property="og:image:alt" content="${esc(title)}"><meta name="twitter:image" content="${esc(img)}">` : '';
+  return `<!doctype html><html lang="pt"><head><meta charset="utf-8">
+<title>${esc(title)}</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta property="og:type" content="product"><meta property="og:site_name" content="LPS Kwanza">
+<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}">
+<meta property="og:url" content="${esc(url)}">${image}<meta property="og:locale" content="pt_PT">
+<meta name="twitter:card" content="${img ? 'summary_large_image' : 'summary'}"><meta name="twitter:title" content="${esc(title)}"><meta name="twitter:description" content="${esc(desc)}">
+<meta http-equiv="refresh" content="0;url=${esc(target)}">
+<link rel="canonical" href="${esc(url)}">
+</head><body style="font-family:system-ui,sans-serif;text-align:center;padding:40px">
+<p><a href="${esc(target)}">${esc(title)}</a></p>
+<script>location.replace(${JSON.stringify(target).replace(/</g, '\\u003c')});</script>
+</body></html>`;
+}
 
 class ShareItem {
   @IsString() @MaxLength(60) companyCode!: string;
@@ -105,21 +128,7 @@ export class KwanzaShareService {
       : rows.slice(0, 4).map((r) => `${r.name} (${kz(num(r.grossPrice))})`).join(' · ').slice(0, 280);
     const img = `${origin}/kwanza/s/${encodeURIComponent(s.id)}/img`;
     const url = `${origin}/kwanza/s/${encodeURIComponent(s.id)}`;
-    return `<!doctype html><html lang="pt"><head><meta charset="utf-8">
-<title>${esc(title)}</title>
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta property="og:type" content="product"><meta property="og:site_name" content="LPS Kwanza">
-<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}">
-<meta property="og:url" content="${esc(url)}"><meta property="og:image" content="${esc(img)}"><meta property="og:image:secure_url" content="${esc(img)}">
-<meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="${esc(title)}"><meta property="og:locale" content="pt_PT">
-<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${esc(title)}"><meta name="twitter:description" content="${esc(desc)}"><meta name="twitter:image" content="${esc(img)}">
-<meta http-equiv="refresh" content="0;url=${esc(target)}">
-<link rel="canonical" href="${esc(url)}">
-</head><body style="font-family:system-ui,sans-serif;text-align:center;padding:40px">
-<p><a href="${esc(target)}">${esc(title)}</a></p>
-<script>location.replace(${JSON.stringify(target).replace(/</g, '\\u003c')});</script>
-</body></html>`;
+    return ogPage({ title, desc, url, target, img, size: !!s.image });
   }
 
   /** Imagem da pré-visualização: a montagem guardada ou a foto do 1.º produto. */
@@ -127,14 +136,83 @@ export class KwanzaShareService {
     const s = await this.get(id);
     const own = s.image ? DATA.exec(s.image) : null;
     if (own) return { mime: own[1], data: Buffer.from(own[2], 'base64') };
-    const rows = await this.listings(s.items);
-    const src = rows.find((r) => !!r.imageUrl)?.imageUrl ?? null;
-    if (!src) return { redirect: `${DEFAULT_ORIGIN}/kwanza-icon-512.png` };
-    const m = /^data:(image\/(?:png|jpe?g|webp|gif));base64,([A-Za-z0-9+/=\s]+)$/.exec(src);
-    if (m) return { mime: m[1], data: Buffer.from(m[2], 'base64') };
-    if (/^https:\/\//.test(src)) return { redirect: src };
+    for (const i of s.items.slice(0, 8)) {
+      const src = (await this.pics(i.c, i.p, s.associateCode))[0];
+      if (src) return this.serve(src);
+    }
     throw new NotFoundException();
   }
+
+  /**
+   * Fotografias de um produto pela ordem certa para a partilha: as que o ASSOCIADO pôs na publicação
+   * dele, as que a empresa lhe deu, depois as do produto. Nunca o logótipo do LPS Kwanza/LPS Vendas.
+   */
+  async pics(company: string, product: string, ref?: string | null): Promise<string[]> {
+    const code = ref && /^[A-Za-z0-9_-]{1,40}$/.test(ref) ? ref.toUpperCase() : '';
+    const rows = await this.prisma.$queryRaw<{ name: string; grossPrice: unknown; companyName: string; imageUrl: string | null; gallery: unknown; postImages: unknown; companyImages: unknown }[]>(Prisma.sql`
+      SELECT l.name, l."grossPrice", l."companyName", l."imageUrl", l.gallery, f."postImages", f."companyImages"
+      FROM ${T('kwanza_listings')} l
+      LEFT JOIN ${T('kwanza_associates')} a ON a.code = ${code}
+      LEFT JOIN ${T('kwanza_affiliations')} f ON f."companyId" = l."companyId" AND f."productCode" = l."productCode" AND f."associateId" = a.id AND f.status = 'APPROVED'
+      WHERE l."companyCode" = ${company} AND l."productCode" = ${product} AND l.active = TRUE LIMIT 1`);
+    const r = rows[0];
+    if (!r) return [];
+    const arr = (v: unknown) => (Array.isArray(v) ? v : []);
+    return [...new Set([...arr(r.postImages), ...arr(r.companyImages), r.imageUrl, ...arr(r.gallery)]
+      .filter((x): x is string => typeof x === 'string' && (IMG_DATA.test(x) || /^https:\/\//.test(x))))];
+  }
+
+  /** Bytes de uma imagem (base64 guardada, ou fotografia do R2 descarregada) ou reencaminhamento. */
+  private async serve(src: string): Promise<{ mime: string; data: Buffer } | { redirect: string }> {
+    const m = IMG_DATA.exec(src);
+    if (m) return { mime: m[1].replace('jpg', 'jpeg'), data: Buffer.from(m[2], 'base64') };
+    // Fotografias do R2: servidas daqui (o WhatsApp nem sempre segue reencaminhamentos para outro domínio).
+    if (R2.test(src)) {
+      const r = await fetch(src, { signal: AbortSignal.timeout(15_000), redirect: 'error' }).catch(() => null);
+      const mime = r?.headers.get('content-type') ?? '';
+      if (r?.ok && /^image\/(jpeg|png|webp|gif)$/.test(mime)) {
+        const data = Buffer.from(await r.arrayBuffer());
+        if (data.length <= 12_000_000) return { mime, data };
+      }
+    }
+    return { redirect: src };
+  }
+
+  /** Página de UM produto para as redes (imagem do produto) que segue para o produto no LPS Kwanza. */
+  async productPage(company: string, product: string, ref: string, q: string | undefined, originHeader?: string) {
+    const origin = originHeader && OWN_ORIGIN.test(originHeader) ? originHeader : DEFAULT_ORIGIN;
+    const refOk = /^[A-Za-z0-9_-]{1,40}$/.test(ref) ? ref : '';
+    const rows = await this.prisma.$queryRaw<{ name: string; grossPrice: unknown; companyName: string }[]>(Prisma.sql`
+      SELECT name, "grossPrice", "companyName" FROM ${T('kwanza_listings')} WHERE "companyCode" = ${company} AND "productCode" = ${product} AND active = TRUE LIMIT 1`);
+    const l = rows[0];
+    if (!l) throw new NotFoundException('Produto indisponível.');
+    const qty = q && /^\d{1,2}$/.test(q) && Number(q) > 1 ? `?q=${q}` : '';
+    const seg = `${encodeURIComponent(company)}/${encodeURIComponent(product)}`;
+    const target = `${origin}/kwanza#/p/${seg}${refOk ? `/${encodeURIComponent(refOk)}` : ''}${qty}`;
+    const url = `${origin}/kwanza/v/${seg}/${encodeURIComponent(refOk || '-')}${qty}`;
+    const hasImg = (await this.pics(company, product, refOk)).length > 0;
+    const img = hasImg ? `${origin}/kwanza/v/${seg}/${encodeURIComponent(refOk || '-')}/img` : null;
+    const title = `${l.name} — ${kz(num(l.grossPrice))}`;
+    const desc = `${l.companyName} · Compre no LPS Kwanza com entrega e pagamento seguro.`;
+    return ogPage({ title, desc, url, target, img, size: false });
+  }
+
+  async productImage(company: string, product: string, ref: string) {
+    const src = (await this.pics(company, product, ref === '-' ? '' : ref))[0];
+    if (!src) throw new NotFoundException();
+    return this.serve(src);
+  }
+}
+
+/** Envia a imagem; sem foto → 404 (a rede não mostra imagem), NUNCA o logótipo do LPS Kwanza. */
+function sendImage(res: Response, r: { mime: string; data: Buffer } | { redirect: string } | null, cache: string) {
+  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+  if (!r) { res.status(404).end(); return; }
+  if ('redirect' in r) { res.setHeader('Cache-Control', 'public, max-age=3600'); res.redirect(302, r.redirect); return; }
+  res.setHeader('Content-Type', r.mime);
+  res.setHeader('Cache-Control', cache);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.end(r.data);
 }
 
 @ApiTags('kwanza')
@@ -162,12 +240,24 @@ export class KwanzaShareController {
 
   @Public() @Get('s/:id/img') @ApiOperation({ summary: 'Imagem da pré-visualização da partilha' })
   async img(@Param('id') id: string, @Res() res: Response) {
-    const r = await this.s.image(id).catch(() => ({ redirect: `${DEFAULT_ORIGIN}/kwanza-icon-512.png` }));
-    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
-    if ('redirect' in r) { res.setHeader('Cache-Control', 'public, max-age=3600'); res.redirect(302, r.redirect); return; }
-    res.setHeader('Content-Type', r.mime);
-    res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.end(r.data);
+    sendImage(res, await this.s.image(id).catch(() => null), 'public, max-age=604800, immutable');
+  }
+
+  /** Ligação de UM produto (Gerar link / Copiar): as redes mostram a foto do produto, não o logótipo. */
+  @Public() @Get('v/:c/:p/:ref') @ApiOperation({ summary: 'Ligação de produto do associado: Open Graph com a foto do produto e reencaminhamento' })
+  async product(@Param('c') c: string, @Param('p') p: string, @Param('ref') ref: string, @Query('q') q: string | undefined, @Headers('x-lps-origin') origin: string | undefined, @Res() res: Response) {
+    let html: string;
+    try { html = await this.s.productPage(c, p, ref === '-' ? '' : ref, q, origin); }
+    catch { res.redirect(302, `${origin && OWN_ORIGIN.test(origin) ? origin : DEFAULT_ORIGIN}/kwanza#/p/${encodeURIComponent(c)}/${encodeURIComponent(p)}`); return; }
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src https: data:");
+    res.end(html);
+  }
+
+  @Public() @Get('v/:c/:p/:ref/img') @ApiOperation({ summary: 'Foto do produto para a pré-visualização nas redes' })
+  async productImg(@Param('c') c: string, @Param('p') p: string, @Param('ref') ref: string, @Res() res: Response) {
+    // Cache curto: a empresa ou o associado podem trocar a foto.
+    sendImage(res, await this.s.productImage(c, p, ref).catch(() => null), 'public, max-age=3600');
   }
 }
