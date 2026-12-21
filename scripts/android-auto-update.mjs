@@ -9,8 +9,8 @@
  *     (bytes recebidos / total → a barra 0–100 % da app) e abre o instalador do
  *     sistema. Só aceita APKs das releases oficiais do GitHub (https);
  *   • `LpsUpdateReceiver`: quando o Android acaba de instalar a versão nova
- *     (MY_PACKAGE_REPLACED), tenta voltar a ABRIR a app (até ao Android 9; do
- *     10 em diante o sistema não deixa — a app mostra «toque em Abrir»);
+ *     (MY_PACKAGE_REPLACED), volta a ABRIR a app (até ao Android 9; do 10 em
+ *     diante o sistema não deixa: fica um aviso «Atualização instalada — toque para abrir»);
  *   • manifesto: REQUEST_INSTALL_PACKAGES, o recetor e o FileProvider com a
  *     pasta de cache (onde fica o APK descarregado).
  *
@@ -108,6 +108,15 @@ public class LpsUpdater extends Plugin {
         throw last == null ? new Exception("Sem resposta do servidor") : last;
     }
     private volatile boolean busy = false;
+
+    /** A app abriu: o aviso «Atualização instalada» já não faz falta. */
+    @Override
+    public void load() {
+        try {
+            android.app.NotificationManager nm = (android.app.NotificationManager) getContext().getSystemService(android.content.Context.NOTIFICATION_SERVICE);
+            if (nm != null) nm.cancel(LpsUpdateReceiver.AVISO);
+        } catch (Exception ignored) { }
+    }
 
     /** O APK descarregado está assinado com a mesma chave da app instalada? (na dúvida, deixa o Android decidir) */
     @SuppressWarnings("deprecation")
@@ -359,7 +368,26 @@ public class LpsUpdateReceiver extends BroadcastReceiver {
         Intent launch = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
         if (launch == null) return;
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        try { context.startActivity(launch); } catch (Exception ignored) { /* o sistema mostra «Abrir» */ }
+        try { context.startActivity(launch); } catch (Exception ignored) { /* fica o aviso */ }
+        // Android 10+: uma app em segundo plano não pode abrir-se sozinha (e o sistema não dá erro). Sem
+        // este aviso a app fechava para atualizar e a pessoa não sabia que já podia voltar.
+        if (android.os.Build.VERSION.SDK_INT >= 29) avisar(context, launch);
+    }
+
+    static final int AVISO = 7301;
+    private static void avisar(Context context, Intent launch) {
+        try {
+            android.app.NotificationManager nm = (android.app.NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            nm.createNotificationChannel(new android.app.NotificationChannel("lps_atualizacao", "Atualizações", android.app.NotificationManager.IMPORTANCE_HIGH));
+            android.app.PendingIntent abrir = android.app.PendingIntent.getActivity(context, AVISO, launch,
+                android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_IMMUTABLE);
+            CharSequence nome = context.getApplicationInfo().loadLabel(context.getPackageManager());
+            nm.notify(AVISO, new android.app.Notification.Builder(context, "lps_atualizacao")
+                .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setContentTitle(nome + " atualizado").setContentText("Toque para abrir a versão nova.")
+                .setContentIntent(abrir).setAutoCancel(true).build());
+        } catch (Exception ignored) { /* sem autorização de avisos */ }
     }
 }
 `;

@@ -122,8 +122,15 @@ function androidUpdater(): Updater | null {
 }
 const mb = (b: number) => { const v = Math.max(0, b) / 1048576; return `${v.toFixed(v >= 100 ? 0 : 1).replace('.', ',')} MB`; };
 
+/**
+ * LPS Kwanza para Windows até à 3.5.637: a app descarregava tudo e falhava antes
+ * de instalar (erro no processo principal, que o site não consegue corrigir).
+ * Nessas, uma última vez à mão; da versão seguinte em diante é automático.
+ */
+const KWANZA_WIN_SEM_INSTALAR = KWANZA_APP?.os === 'windows' && compareVersions(INSTALLED, '3.5.637') <= 0;
+
 function AutoInstall({ block }: { block: Official }) {
-  const desk = deskHost();
+  const desk = KWANZA_WIN_SEM_INSTALAR ? null : deskHost();
   const plugin = block.downloadUrl && /\.apk$/i.test(block.downloadUrl) ? androidUpdater() : null;
   // Falha FECHADA: sem instalador oficial com SHA-256 publicado → botão manual.
   const suportado = (!!desk || !!plugin) && !!block.sha256 && !!block.downloadUrl;
@@ -210,6 +217,14 @@ function AutoInstall({ block }: { block: Official }) {
     return () => { window.removeEventListener('online', online); document.removeEventListener('visibilitychange', tenta); };
   }, [iniciar, suportado, desk, chave]);
 
+  if (KWANZA_WIN_SEM_INSTALAR && block.downloadUrl) {
+    return (
+      <>
+        <a className="mu-btn" href={block.downloadUrl} target="_blank" rel="noreferrer">Descarregar a versão nova</a>
+        <p>No fim, abra o ficheiro descarregado e siga os passos. É só desta vez: depois a app atualiza-se sozinha.</p>
+      </>
+    );
+  }
   if (!suportado) {
     return <a className="mu-btn" href={block.downloadPageUrl} target="_blank" rel="noreferrer">Atualizar Agora</a>;
   }
