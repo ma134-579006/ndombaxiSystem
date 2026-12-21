@@ -285,12 +285,12 @@ const TOUCH = `(() => {
     if (jump) { down = true; say('s', e.clientX, e.clientY); }
   }, true);
   addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') return; n = 0; last = [e.clientX, e.clientY]; if (down) { flush(); down = false; say('e', e.clientX, e.clientY); } }, true);
+  document.documentElement.addEventListener('pointerleave', () => { if (!down) { n = 0; jump = false; last = [-999, -999]; } });
   addEventListener('contextmenu', stop, o);
 })();`;
 
 /** Passa à caixa um toque recebido na janela da publicidade, no mesmo ponto do ecrã. */
 const TYPES = { s: 'touchStart', m: 'touchMove', e: 'touchEnd', c: 'touchCancel' } as const;
-let queue: Promise<unknown> = Promise.resolve();
 function forward(message: string): void {
   const m = /^__lps_toque__:([smec]),(-?[\d.]+),(-?[\d.]+)$/.exec(message);
   const h = deps?.host();
@@ -298,11 +298,13 @@ function forward(message: string): void {
   const wc = h.webContents;
   const clamp = (v: string) => Math.min(0.9999, Math.max(0, Number(v) || 0));
   const kind = m[1] as keyof typeof TYPES;
+  // O protocolo conta em píxeis da página: com a caixa ampliada (Ctrl +) são menos do que os da janela.
+  const zoom = wc.getZoomFactor() || 1;
   const { width, height } = h.getContentBounds();
-  const touchPoints = kind === 'e' || kind === 'c' ? [] : [{ x: Math.round(clamp(m[2]) * width), y: Math.round(clamp(m[3]) * height), id: 1 }];
+  const touchPoints = kind === 'e' || kind === 'c' ? [] : [{ x: Math.round(clamp(m[2]) * width / zoom), y: Math.round(clamp(m[3]) * height / zoom), id: 1 }];
   if (kind === 's' && !h.isFocused()) { h.focus(); wc.focus(); }
-  // Um a um e por ordem: o fim do toque nunca pode passar à frente do início.
-  queue = queue.then(() => attach(wc) ? wc.debugger.sendCommand('Input.dispatchTouchEvent', { type: TYPES[kind], touchPoints }) : undefined).catch(() => undefined);
+  // Seguem por ordem, sem esperar resposta: a caixa ocupada pode não responder, e um toque preso prendia os seguintes.
+  try { if (attach(wc)) wc.debugger.sendCommand('Input.dispatchTouchEvent', { type: TYPES[kind], touchPoints }).catch(() => undefined); } catch { /* o próximo toque volta a ligar */ }
 }
 /** O Electron só entrega toques completos (premir, arrastar, largar) pelo protocolo de depuração. */
 function attach(wc: WebContents): boolean {

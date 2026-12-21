@@ -73,7 +73,7 @@ app.whenReady().then(async () => {
   const ok = (c: boolean, t: string) => { if (!c) erros++; log(`${c ? 'OK  ' : 'ERRO'} ${t}  [caixa=${onde(host)} publicidade=${onde(pub())} principal=${screen.getPrimaryDisplay().id}]`); };
   /** Teclas REAIS do Windows: vão para onde está o teclado, não para onde o teste quer. */
   const digitar = async (txt: string) => {
-    await host.webContents.executeJavaScript(`document.getElementById('i').value=''`);
+    await host.webContents.executeJavaScript(`document.getElementById('i').value='';document.getElementById('i').focus()`);
     ps(`${WIN} [Windows.Forms.SendKeys]::SendWait('${txt}')`); await wait(500);
     return host.webContents.executeJavaScript(`document.getElementById('i').value`) as Promise<string>;
   };
@@ -100,10 +100,10 @@ app.whenReady().then(async () => {
     ok(await ler('n') === 1, `${t}: toque entregue à publicidade carrega no botão da caixa (${await ler('n')}x) ${e1}`);
     dedo(`Touch(${ponto(P2(), 0.7, 0.7)}, ${ponto(P2(), 0.7, 0.7)})`); await wait(600);
     ok(await ler('n') === 2, `${t}: segundo toque no mesmo sítio também conta`);
-    dedo(`Touch(${ponto(P2(), 0.2, 0.85)}, ${ponto(P2(), 0.2, 0.45)})`); await wait(900);
+    dedo(`Touch(${ponto(P2(), 0.2, 0.85)}, ${ponto(P2(), 0.2, 0.45)})`); await wait(2500); // a lista para de deslizar (o toque que a faz parar não carrega em nada)
     const y = await ler('r.scrollTop'); ok(y > 100, `${t}: arrastar o dedo desliza a lista da caixa (${Math.round(y)} px)`);
     dedo(`Touch(${ponto(H(), 0.7, 0.7)}, ${ponto(H(), 0.7, 0.7)})`); await wait(600);
-    ok(await ler('n') === 3, `${t}: toque entregue à própria caixa conta uma só vez`);
+    ok(await ler('n') === 3, `${t}: toque entregue à própria caixa conta uma só vez (${await ler('n') - 2}x)`);
     await ler('document.activeElement.blur();0');
     dedo(`Touch(${ponto(P2(), 0.3, 0.14)}, ${ponto(P2(), 0.3, 0.14)})`); await wait(500);
     ok(await ler('document.activeElement.id === "i" ? 1 : 0') === 1, `${t}: tocar no campo de escrever põe lá o cursor`);
@@ -123,9 +123,9 @@ app.whenReady().then(async () => {
   await ler('n=0;0');
   dedo(`Rato(${ponto(onScreen(pub()!), 0.7, 0.7)}, $true)`); await wait(500);
   ok(await ler('n') === 0, '2. rato verdadeiro em cima da publicidade não carrega na caixa');
-  dedo(`Rato(${ponto(onScreen(host), 0.1, 0.1)}, $true)`); await wait(300);
+  dedo(`Rato(${ponto(onScreen(host), 0.1, 0.1)}, $true)`); await wait(300); await ler('n=0;0');
   dedo(`Rato(${ponto(onScreen(pub()!), 0.7, 0.7)}, $false)`); await wait(500);
-  ok(await ler('n') === 1, '2. painel que se apresenta como rato carrega na caixa');
+  ok(await ler('n') === 1, `2. painel que se apresenta como rato carrega na caixa (${await ler('n')}x)`);
   host.webContents.setZoomFactor(1.25); await wait(500); await ler('n=0;0');
   dedo(`Touch(${ponto(onScreen(pub()!), 0.7, 0.7)}, ${ponto(onScreen(pub()!), 0.7, 0.7)})`); await wait(600);
   ok(await ler('n') === 1, '2. caixa ampliada a 125%: o toque acerta no mesmo sítio');
