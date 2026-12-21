@@ -107,6 +107,10 @@ const api = {
     open: (): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('ndombaxi:customer-display', 'open'),
     /** Só abre se os dois ecrãs estiverem a mostrar a mesma imagem («Duplicar»). */
     auto: (): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('ndombaxi:customer-display', 'auto'),
+    /** Troca o ecrã da caixa com o da publicidade (fica memorizado neste PC). */
+    swap: (): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('ndombaxi:customer-display', 'swap'),
+    /** Abre o assistente do Windows que acerta o toque com o monitor. */
+    touch: (): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('ndombaxi:customer-display', 'touch'),
     close: (): Promise<void> => ipcRenderer.invoke('ndombaxi:customer-display', 'close'),
   },
   update: {
