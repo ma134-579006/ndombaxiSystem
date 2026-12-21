@@ -32,7 +32,7 @@ const barra = () => ps(`${F} Add-Type -Namespace L -Name T -MemberDefinition '[D
 /** Página da app, pelo protocolo de depuração. */
 async function pagina(filtro, seg = 90) {
   for (let i = 0; i < seg; i++) {
-    const l = await fetch('http://127.0.0.1:9222/json').then((r) => r.json()).catch(() => []);
+    const l = await fetch('http://127.0.0.1:9222/json', { signal: AbortSignal.timeout(3000) }).then((r) => r.json()).catch(() => []);
     const t = l.find((x) => x.type === 'page' && filtro(x.url));
     if (t) {
       const ws = new WebSocket(t.webSocketDebuggerUrl);
@@ -67,8 +67,8 @@ try {
     let fechou = false, instalada = false;
     while (Date.now() - t0 < 6 * 60_000) {
       await wait(3000);
-      if (!fechou && Date.now() - t0 > 20_000 && !(await fetch('http://127.0.0.1:9222/json').catch(() => null))) { fechou = true; foto('0-a-instalar'); }
-      if (versao() === NOVA) instalada = true;
+      if (!fechou && Date.now() - t0 > 20_000 && !(await fetch('http://127.0.0.1:9222/json', { signal: AbortSignal.timeout(3000) }).catch(() => null))) { fechou = true; log(`     fechou para instalar aos ${Math.round((Date.now() - t0) / 1000)} s`); foto('0-a-instalar'); }
+      if (versao() === NOVA && !instalada) { instalada = true; log(`     instalada aos ${Math.round((Date.now() - t0) / 1000)} s`); }
       if (instalada && janela()) break;
     }
     ok(versao() === NOVA, `atualizou-se sozinha para a ${NOVA} (${versao()}) em ${Math.round((Date.now() - t0) / 1000)} s`);
@@ -102,11 +102,12 @@ try {
     ok(b === 'sem barra' || b === c.n, `${t}: barra de tarefas do lado da caixa (${b})`);
     // Toque entregue ao ecrã da publicidade.
     await caixa('__t.length=0;0');
-    const X = Math.round(p.x + p.w * 0.5), Y = Math.round(p.y + p.h * 0.93);
+    // Fundo do ecrã de entrada, à esquerda do cartão: não carrega em nenhum botão.
+    const X = Math.round(p.x + p.w * 0.1), Y = Math.round(p.y + p.h * 0.7);
     const e = dedo(`Touch(${X}, ${Y}, ${X}, ${Y})`);
     await wait(900);
     const l = await caixa('__t');
-    ok(l.length === 1 && Math.abs(l[0][0] - 0.5) < 0.01 && Math.abs(l[0][1] - 0.93) < 0.01, `${t}: o toque entra na caixa, no mesmo ponto (${JSON.stringify(l)}) ${e}`);
+    ok(l.length === 1 && Math.abs(l[0][0] - 0.1) < 0.01 && Math.abs(l[0][1] - 0.7) < 0.01, `${t}: o toque entra na caixa, no mesmo ponto (${JSON.stringify(l)}) ${e}`);
     // Um campo a sério do ecrã de entrada: tocar e escrever.
     const alvo = await caixa(`(()=>{document.activeElement?.blur();const i=[...document.querySelectorAll('input')].find(e=>e.offsetParent&&['text','email','search','tel',''].includes(e.getAttribute('type')||''));if(!i)return null;i.dataset.alvo=1;const r=i.getBoundingClientRect();return [(r.x+r.width/2)/innerWidth,(r.y+r.height/2)/innerHeight]})()`);
     if (!alvo) { ok(false, `${t}: não há campo de texto no ecrã da caixa`); foto(n); return; }

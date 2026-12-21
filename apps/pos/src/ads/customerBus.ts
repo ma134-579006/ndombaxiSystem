@@ -21,6 +21,34 @@ const channel = () => {
   return bc;
 };
 
+/**
+ * Empresa com sessão ABERTA nesta caixa (null = ninguém entrou). É ela que decide a publicidade: o
+ * código guardado do último login não serve, porque outra empresa pode entrar no mesmo computador.
+ */
+const COMPANY_KEY = 'lps.ecra-cliente.empresa';
+export function publishCompany(code: string | null) {
+  const msg = JSON.stringify({ empresa: code ?? '' });
+  try { if (localStorage.getItem(COMPANY_KEY) === msg) return; localStorage.setItem(COMPANY_KEY, msg); } catch { /* sem armazenamento */ }
+  channel()?.postMessage(msg);
+  // A venda à vista era da sessão anterior.
+  if (!code) publishCustomerState({ kind: 'idle' });
+}
+const companyOf = (raw: unknown): string | null | undefined => {
+  try { const v = typeof raw === 'string' ? JSON.parse(raw) as { empresa?: string } : null; return typeof v?.empresa === 'string' ? v.empresa || null : undefined; } catch { return undefined; }
+};
+export function readCompany(): string | null {
+  try { return companyOf(localStorage.getItem(COMPANY_KEY)) ?? null; } catch { return null; }
+}
+/** Ouve a entrada e a saída de sessão da caixa. */
+export function onCompany(cb: (code: string | null) => void): () => void {
+  const c = channel();
+  const onMsg = (e: MessageEvent) => { const v = companyOf(e.data); if (v !== undefined) cb(v); };
+  const onStore = (e: StorageEvent) => { if (e.key === COMPANY_KEY) cb(companyOf(e.newValue) ?? null); };
+  c?.addEventListener('message', onMsg);
+  window.addEventListener('storage', onStore);
+  return () => { c?.removeEventListener('message', onMsg); window.removeEventListener('storage', onStore); };
+}
+
 let last = '';
 /** Publica o estado (ignora repetições iguais). */
 export function publishCustomerState(s: CustomerState) {
@@ -46,7 +74,7 @@ export function readCustomerState(): CustomerState | null {
 
 /** Ouve a caixa. Devolve a função para deixar de ouvir. */
 export function onCustomerState(cb: (s: CustomerState) => void): () => void {
-  const parse = (raw: unknown) => { try { if (typeof raw === 'string') cb(JSON.parse(raw) as CustomerState); } catch { /* ignora */ } };
+  const parse = (raw: unknown) => { try { const v = typeof raw === 'string' ? JSON.parse(raw) as CustomerState : null; if (v?.kind) cb(v); } catch { /* ignora */ } };
   const c = channel();
   const onMsg = (e: MessageEvent) => parse(e.data);
   const onStore = (e: StorageEvent) => { if (e.key === KEY) parse(e.newValue); };

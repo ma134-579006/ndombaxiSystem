@@ -1,3 +1,4 @@
+import { KeyboardToggle } from '../keyboard/AutoKeyboard';
 import { aoPhone } from '../phone';
 import { ResetDeliveryNote, type ResetDelivery } from '../components/ResetDeliveryNote';
 import { ResendCode } from '../components/ResendCode';
@@ -134,6 +135,7 @@ export function LoginPage() {
                   inputMode="numeric" maxLength={8} autoComplete="off" onEnter={() => void submit()} />
 
                 <label className="va-remember"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Lembrar-me</label>
+                <KeyboardToggle />
 
                 <button className="va-btn" onClick={() => void submit()} disabled={loading}>
                   {loading ? 'A entrar…' : 'Iniciar Sessão'}
@@ -232,6 +234,7 @@ function OpenCashHandoff({ email, name }: { email: string; name: string }) {
       <label className="auth-label">PIN da caixa</label>
       <PasswordField value={pin} onChange={setPin} placeholder="••••" digitsOnly
         inputMode="numeric" maxLength={8} autoComplete="off" onEnter={() => void submit()} />
+      <KeyboardToggle />
 
       <button className="va-btn" onClick={() => void submit()} disabled={loading}>
         {loading ? 'A entrar…' : 'Entrar na caixa'}
@@ -288,6 +291,7 @@ function ForgotPinView({ defaultEmail }: { defaultEmail?: string }) {
           <input id="va-forgot-pin" className="va-input" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="E-mail ou telemóvel" type="text" autoComplete="username"
             onKeyDown={(e) => { if (e.key === 'Enter') void submit(); }} />
           <ViaPicker via={via} setVia={setVia} chans={chans} />
+          <KeyboardToggle />
           <button className="va-btn" onClick={() => void submit()} disabled={busy}>{busy ? 'A enviar…' : 'Recuperar PIN'}</button>
         </>
       )}
@@ -328,6 +332,7 @@ function PinResetView({ token }: { token: string }) {
       <PasswordField value={pin} onChange={setPin} digitsOnly inputMode="numeric" maxLength={6} placeholder="••••••" />
       <label className="auth-label">Confirmar PIN</label>
       <PasswordField value={confirm} onChange={setConfirm} digitsOnly inputMode="numeric" maxLength={6} placeholder="••••••" />
+      <KeyboardToggle />
       <button className="auth-btn" onClick={() => void submit()} disabled={busy}>{busy ? 'A guardar…' : 'Definir PIN'}</button>
     </>
   );

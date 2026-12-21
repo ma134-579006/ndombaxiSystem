@@ -310,15 +310,21 @@ const TOUCH = `(() => {
   addEventListener('touchmove', (e) => { stop(e); const t = find(e.changedTouches); if (!t) return; if (!move) requestAnimationFrame(flush); move = [t.clientX, t.clientY]; }, o);
   const end = (k) => (e) => { stop(e); const t = find(e.changedTouches); if (!t) return; flush(); id = null; say(k, t.clientX, t.clientY); };
   addEventListener('touchend', end('e'), o); addEventListener('touchcancel', end('c'), o);
-  let n = 0, last = [-999, -999], jump = false, down = false;
+  let n = 0, last = [-999, -999], jump = false, down = false, seen = false;
   addEventListener('pointermove', (e) => { if (e.pointerType !== 'mouse') return; n++; if (down) { if (!move) requestAnimationFrame(flush); move = [e.clientX, e.clientY]; } }, true);
   addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    seen = true;
     const far = Math.hypot(e.clientX - last[0], e.clientY - last[1]) > 40;
     jump = n <= 3 && (far || jump); n = 0; last = [e.clientX, e.clientY];
     if (jump) { down = true; say('s', e.clientX, e.clientY); }
   }, true);
-  addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') return; n = 0; last = [e.clientX, e.clientY]; if (down) { flush(); down = false; say('e', e.clientX, e.clientY); } }, true);
+  addEventListener('pointerup', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    // A janela sem foco às vezes só recebe o fim do toque: conta como toque inteiro.
+    if (!seen && n <= 3 && Math.hypot(e.clientX - last[0], e.clientY - last[1]) > 40) { say('s', e.clientX, e.clientY); say('e', e.clientX, e.clientY); }
+    seen = false; n = 0; last = [e.clientX, e.clientY]; if (down) { flush(); down = false; say('e', e.clientX, e.clientY); }
+  }, true);
   document.documentElement.addEventListener('pointerleave', () => { if (!down) { n = 0; jump = false; last = [-999, -999]; } });
   addEventListener('contextmenu', stop, o);
 })();`;

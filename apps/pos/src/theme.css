@@ -384,7 +384,8 @@ html.kbd-open .login-card .footer-credit { display: none; }
    ============================================================ */
 /* Teclado no ecrã ACIMA de tudo (modais incluidos) — senao aparecia por baixo
    da janela/modal onde se escreve e nao deixava escrever. */
-.kbd-overlay { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1200; pointer-events: none; }
+/* z-index: acima do ecrã de bloqueio e das janelas; abaixo da atualização obrigatória. */
+.kbd-overlay { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2147481000; pointer-events: none; }
 .kbd {
   pointer-events: auto; background: var(--surface-2); border-top: 1px solid var(--border);
   padding: 8px clamp(4px, 1.4vw, 8px) max(12px, env(safe-area-inset-bottom));

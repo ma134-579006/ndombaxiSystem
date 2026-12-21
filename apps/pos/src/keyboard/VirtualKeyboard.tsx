@@ -21,7 +21,7 @@ const LETTER_ROWS = [
 const SYMBOL_ROWS = [
   ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'],
   ['@', '#', '€', '_', '&', '-', '+', '(', ')', '/'],
-  ['*', '"', "'", ':', ';', '!', '?'],
+  ['$', '%', '=', '*', '"', "'", ':', ';', '!', '?'],
 ];
 const NUMERIC_ROWS = [
   ['1', '2', '3'],
@@ -44,6 +44,8 @@ export function VirtualKeyboard({
   onHide,
 }: Props) {
   const [mode, setMode] = useState<'letters' | 'symbols'>('letters');
+  // Campo de números que também aceita letras (ex.: NIF com o número do BI).
+  const [abc, setAbc] = useState(false);
   const [shift, setShift] = useState(false);
 
   const press = (fn: () => void) => (e: React.MouseEvent) => {
@@ -65,7 +67,7 @@ export function VirtualKeyboard({
     </div>
   );
 
-  if (layout === 'numeric') {
+  if (layout === 'numeric' && !abc) {
     return (
       <div className="kbd">
         {Bar}
@@ -90,6 +92,7 @@ export function VirtualKeyboard({
           </button>
         </div>
         <div className="kbd-row">
+          <button type="button" className="key action" onMouseDown={press(() => setAbc(true))}>ABC</button>
           <button type="button" className="key accent" onMouseDown={press(onSubmit)}>
             {submitLabel}
           </button>
@@ -104,6 +107,13 @@ export function VirtualKeyboard({
   return (
     <div className="kbd">
       {Bar}
+      {mode === 'letters' ? (
+        <div className="kbd-row">
+          {SYMBOL_ROWS[0].map((ch) => (
+            <button type="button" className="key" key={ch} onMouseDown={press(() => onInsert(ch))}>{ch}</button>
+          ))}
+        </div>
+      ) : null}
       <div className="kbd-row">
         {rows[0].map((ch) => (
           <button type="button" className="key" key={ch} onMouseDown={press(() => onInsert(disp(ch)))}>
@@ -128,7 +138,7 @@ export function VirtualKeyboard({
             <IconShift size={20} />
           </button>
         ) : (
-          <span className="key wide-15" style={{ visibility: 'hidden' }} />
+          null
         )}
         {rows[2].map((ch) => (
           <button type="button" className="key" key={ch} onMouseDown={press(() => onInsert(disp(ch)))}>
@@ -150,6 +160,7 @@ export function VirtualKeyboard({
         <button type="button" className="key" onMouseDown={press(() => onInsert(','))}>
           ,
         </button>
+        <button type="button" className="key" onMouseDown={press(() => onInsert('@'))}>@</button>
         <button type="button" className="key wide-4" onMouseDown={press(() => onInsert(' '))}>
           espaço
         </button>
