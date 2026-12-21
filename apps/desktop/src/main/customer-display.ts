@@ -19,7 +19,7 @@
  *  • O 2.º ecrã desligado: a janela da publicidade esconde-se (não cai em cima da caixa) e volta
  *    sozinha quando o ecrã for ligado de novo.
  */
-import { app, BrowserWindow, dialog, screen, type Display, type WebContents } from 'electron';
+import { app, BrowserWindow, dialog, screen, shell, type Display, type WebContents } from 'electron';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -138,6 +138,9 @@ public static class LpsEcras {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettingsExW(string d, int m, ref Dm x, uint f);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int ChangeDisplaySettingsExW(string d, ref Dm x, IntPtr h, uint f, IntPtr p);
   [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "ChangeDisplaySettingsExW")] static extern int Apply(string d, IntPtr x, IntPtr h, uint f, IntPtr p);
+  [DllImport("user32.dll")] static extern int GetDisplayConfigBufferSizes(uint f, out uint p, out uint m);
+  [DllImport("user32.dll")] static extern int QueryDisplayConfig(uint f, ref uint p, IntPtr pa, ref uint m, IntPtr ma, IntPtr t);
+  [DllImport("user32.dll")] static extern int SetDisplayConfig(uint p, IntPtr pa, uint m, IntPtr ma, uint f);
   static void Aware() { try { SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch (Exception) { } }
   public static string Touch() {
     Aware(); uint n = 0; var r = new List<string>();
@@ -160,6 +163,22 @@ public static class LpsEcras {
     var n = new List<string>(); var m = Modes(n); int k = -1;
     for (int i = 0; i < m.Count; i++) if (Math.Abs(m[i].x - x) <= 4 && Math.Abs(m[i].y - y) <= 4) k = i;
     if (k < 0) return "nao encontrado";
+    string a = Classic(n, m, k); if (a == "ok" && AtZero(n[k])) return "ok";
+    string b = Modern(m[k].x, m[k].y); if (b == "ok" && AtZero(n[k])) return "ok";
+    return AtZero(n[k]) ? "ok" : a + "; " + b;
+  }
+  static bool AtZero(string dev) { var m = new Dm(); m.size = (ushort)Marshal.SizeOf(typeof(Dm)); return EnumDisplaySettingsExW(dev, -1, ref m, 0) && m.x == 0 && m.y == 0; }
+  // Segundo caminho (o do painel de definicoes do Windows): muda so as posicoes da disposicao atual.
+  public static string Modern(int x, int y) {
+    Aware(); uint np, nm; int e = GetDisplayConfigBufferSizes(2, out np, out nm); if (e != 0) return "erro c" + e;
+    IntPtr p = Marshal.AllocHGlobal((int)np * 72), m = Marshal.AllocHGlobal((int)nm * 64);
+    try {
+      e = QueryDisplayConfig(2, ref np, p, ref nm, m, IntPtr.Zero); if (e != 0) return "erro q" + e;
+      for (int i = 0; i < nm; i++) { IntPtr o = new IntPtr(m.ToInt64() + i * 64); if (Marshal.ReadInt32(o) != 1) continue; Marshal.WriteInt32(o, 28, Marshal.ReadInt32(o, 28) - x); Marshal.WriteInt32(o, 32, Marshal.ReadInt32(o, 32) - y); }
+      e = SetDisplayConfig(np, p, nm, m, 0x6A0); return e == 0 ? "ok" : "erro s" + e;
+    } finally { Marshal.FreeHGlobal(p); Marshal.FreeHGlobal(m); }
+  }
+  static string Classic(List<string> n, List<Dm> m, int k) {
     int dx = m[k].x, dy = m[k].y;
     for (int j = 0; j < m.Count; j++) { int i = j == 0 ? k : (j <= k ? j - 1 : j); var d = m[i]; d.x -= dx; d.y -= dy; d.fields = 0x20; int e = ChangeDisplaySettingsExW(n[i], ref d, IntPtr.Zero, 0x10000001u | (i == k ? 0x10u : 0u), IntPtr.Zero); if (e != 0) return "erro " + e; }
     int z = Apply(null, IntPtr.Zero, IntPtr.Zero, 0, IntPtr.Zero); return z == 0 ? "ok" : "erro " + z;
@@ -173,7 +192,7 @@ public static class LpsEcras {
 async function helper(call: string): Promise<string> {
   if (process.platform !== 'win32') return '';
   const dir = path.join(app.getPath('userData'), 'ecras');
-  const src = path.join(dir, 'ecras-1.cs'), dll = path.join(dir, 'ecras-1.dll');
+  const src = path.join(dir, 'ecras-2.cs'), dll = path.join(dir, 'ecras-2.dll');
   try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(src, HELPER); } catch { return ''; }
   const e = (p: string) => `'${p.replace(/'/g, "''")}'`;
   return (await powershell(`if (-not (Test-Path ${e(dll)})) { Add-Type -Path ${e(src)} -OutputAssembly ${e(dll)} -ErrorAction SilentlyContinue }; `
@@ -195,7 +214,7 @@ async function makePrimary(d: Display): Promise<void> {
   } finally {
     settingPrimary = false;
     // Os ecrãs mudaram de coordenadas: volta a arrumar as duas janelas e devolve o teclado à caixa.
-    setTimeout(() => { place(); focusHost(); }, 700);
+    setTimeout(() => { if (wanted) place(); focusHost(); }, 700);
     setTimeout(focusHost, 2000);
   }
 }
@@ -258,12 +277,36 @@ export async function swapDisplays(): Promise<{ ok: boolean; error?: string }> {
   if (turn !== swapTurn) return { ok: true }; // houve outra troca entretanto: é essa que conta
   if (!done()) {
     await new Promise((r) => setTimeout(r, 1500));
-    if (!done()) return { ok: false, error: `A caixa trocou, mas o Windows não aceitou mudar o ecrã principal (${primaryAnswer || 'sem resposta'}).` };
+    if (!done()) { void primaryRefused(); return { ok: false, error: `A caixa trocou, mas o Windows não aceitou mudar o ecrã principal (${primaryAnswer || 'sem resposta'}).` }; }
   }
   void offerTouchSetup();
   return { ok: true };
 }
 let swapTurn = 0;
+
+/** O Windows recusou: abre o sítio certo das definições, com os passos à vista. */
+async function primaryRefused(): Promise<void> {
+  const h = deps?.host();
+  if (!h || h.isDestroyed()) return;
+  const r = await dialog.showMessageBox(h, {
+    type: 'warning', noLink: true, buttons: ['Abrir definições', 'Fechar'], defaultId: 0, cancelId: 1,
+    title: 'Ecrã principal', message: 'Falta mudar o ecrã principal do Windows',
+    detail: `O Windows não deixou a app fazê-lo (${primaryAnswer || 'sem resposta'}).\n\n1. Clique em «Identificar» e veja o número do ecrã da caixa.\n2. Clique nesse número no desenho.\n3. Mais abaixo, marque «Tornar este o meu ecrã principal».`,
+  });
+  if (r.response === 0) void shell.openExternal('ms-settings:display').catch(() => undefined);
+}
+
+/**
+ * Ao abrir a app, mesmo sem publicidade: o ecrã escolhido para a caixa continua a ser o principal do
+ * Windows. Sem isto, os programas abriam no outro ecrã e o toque fora da app ia para lá.
+ */
+export async function keepCashierPrimary(): Promise<void> {
+  const saved = readSettings().cashierDisplay;
+  const all = screen.getAllDisplays();
+  if (process.platform !== 'win32' || !saved || all.length < 2) return;
+  const d = all.find((x) => displayKey(x) === saved) ?? null;
+  if (d) await makePrimary(d);
+}
 
 /**
  * Na caixa, o toque já vai para o sítio certo (forward). Fora dela é o Windows que decide: se o único
@@ -300,25 +343,29 @@ export function openTouchSetup(): { ok: boolean; error?: string } {
  */
 const TOUCH = `(() => {
   if (window.__lpsToque) return; window.__lpsToque = 1;
-  const say = (t, x, y) => console.log('__lps_toque__:' + t + ',' + (x / innerWidth).toFixed(5) + ',' + (y / innerHeight).toFixed(5));
-  let id = null, move = null;
-  const flush = () => { if (move) { say('m', move[0], move[1]); move = null; } };
+  // Todos os dedos que estão no ecrã, em cada mensagem: quem escreve depressa usa dois ao mesmo tempo.
+  const on = new Map(); let ids = 0, dirty = false;
+  const say = (t) => console.log('__lps_toque__:' + t + ',' + [...on.values()].map((p) => (p.x / innerWidth).toFixed(5) + ':' + (p.y / innerHeight).toFixed(5) + ':' + p.id).join(';'));
+  const flush = () => { if (dirty) { dirty = false; if (on.size) say('m'); } };
   const stop = (e) => { if (e.cancelable) e.preventDefault(); e.stopImmediatePropagation(); };
-  const find = (l) => { for (const t of l) if (t.identifier === id) return t; return null; };
   const o = { capture: true, passive: false };
-  addEventListener('touchstart', (e) => { stop(e); if (id !== null) return; const t = e.changedTouches[0]; id = t.identifier; say('s', t.clientX, t.clientY); }, o);
-  addEventListener('touchmove', (e) => { stop(e); const t = find(e.changedTouches); if (!t) return; if (!move) requestAnimationFrame(flush); move = [t.clientX, t.clientY]; }, o);
-  const end = (k) => (e) => { stop(e); const t = find(e.changedTouches); if (!t) return; flush(); id = null; say(k, t.clientX, t.clientY); };
+  const add = (k, x, y) => { flush(); on.set(k, { x, y, id: (ids = ids % 9 + 1) }); say('s'); };
+  const move = (k, x, y) => { const p = on.get(k); if (!p) return; p.x = x; p.y = y; if (!dirty) { dirty = true; requestAnimationFrame(flush); } };
+  // Largar um dedo com outro ainda no ecrã: a lista já sem ele; o último acaba o toque.
+  const drop = (k, how) => { if (!on.has(k)) return; flush(); on.delete(k); say(on.size ? 'm' : how); };
+  addEventListener('touchstart', (e) => { stop(e); for (const t of e.changedTouches) add(t.identifier, t.clientX, t.clientY); }, o);
+  addEventListener('touchmove', (e) => { stop(e); for (const t of e.changedTouches) move(t.identifier, t.clientX, t.clientY); }, o);
+  const end = (how) => (e) => { stop(e); for (const t of e.changedTouches) drop(t.identifier, how); };
   addEventListener('touchend', end('e'), o); addEventListener('touchcancel', end('c'), o);
   let n = 0, last = [-999, -999], jump = false, down = false;
-  addEventListener('pointermove', (e) => { if (e.pointerType !== 'mouse') return; n++; if (down) { if (!move) requestAnimationFrame(flush); move = [e.clientX, e.clientY]; } }, true);
+  addEventListener('pointermove', (e) => { if (e.pointerType !== 'mouse') return; n++; if (down) move('rato', e.clientX, e.clientY); }, true);
   addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'mouse' || e.button !== 0) return;
     const far = Math.hypot(e.clientX - last[0], e.clientY - last[1]) > 40;
     jump = n <= 3 && (far || jump); n = 0; last = [e.clientX, e.clientY];
-    if (jump) { down = true; say('s', e.clientX, e.clientY); }
+    if (jump) { down = true; add('rato', e.clientX, e.clientY); }
   }, true);
-  addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') return; n = 0; last = [e.clientX, e.clientY]; if (down) { flush(); down = false; say('e', e.clientX, e.clientY); } }, true);
+  addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') return; n = 0; last = [e.clientX, e.clientY]; if (down) { down = false; drop('rato', 'e'); } }, true);
   document.documentElement.addEventListener('pointerleave', () => { if (!down) { n = 0; jump = false; last = [-999, -999]; } });
   addEventListener('contextmenu', stop, o);
 })();`;
@@ -326,7 +373,7 @@ const TOUCH = `(() => {
 /** Passa à caixa um toque recebido na janela da publicidade, no mesmo ponto do ecrã. */
 const TYPES = { s: 'touchStart', m: 'touchMove', e: 'touchEnd', c: 'touchCancel' } as const;
 function forward(message: string): void {
-  const m = /^__lps_toque__:([smec]),(-?[\d.]+),(-?[\d.]+)$/.exec(message);
+  const m = /^__lps_toque__:([smec]),([\d.:;-]*)$/.exec(message);
   const h = deps?.host();
   if (!m || twoPanels || !h || h.isDestroyed()) return;
   const wc = h.webContents;
@@ -335,7 +382,11 @@ function forward(message: string): void {
   // O protocolo conta em píxeis da página: com a caixa ampliada (Ctrl +) são menos do que os da janela.
   const zoom = wc.getZoomFactor() || 1;
   const { width, height } = h.getContentBounds();
-  const touchPoints = kind === 'e' || kind === 'c' ? [] : [{ x: Math.round(clamp(m[2]) * width / zoom), y: Math.round(clamp(m[3]) * height / zoom), id: 1 }];
+  const touchPoints = m[2].split(';').filter(Boolean).slice(0, 10).map((p) => {
+    const [x, y, id] = p.split(':');
+    return { x: Math.round(clamp(x) * width / zoom), y: Math.round(clamp(y) * height / zoom), id: Number(id) || 1 };
+  });
+  if ((kind === 's' || kind === 'm') && !touchPoints.length) return;
   if (kind === 's' && !h.isFocused()) { h.focus(); wc.focus(); }
   // Seguem por ordem, sem esperar resposta: a caixa ocupada pode não responder, e um toque preso prendia os seguintes.
   try { if (attach(wc)) wc.debugger.sendCommand('Input.dispatchTouchEvent', { type: TYPES[kind], touchPoints }).catch(() => undefined); } catch { /* o próximo toque volta a ligar */ }

@@ -33,11 +33,20 @@ public static class Dedo {
   [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
   static string F(uint f, int x, int y) { var t = new Ti(); t.p.type = 2; t.p.id = 0; t.p.flags = f; t.p.px.x = x; t.p.px.y = y; t.mask = 7; t.orient = 90; t.press = 32000; t.c.l = x - 2; t.c.r = x + 2; t.c.t = y - 2; t.c.b = y + 2; return InjectTouchInput(1, new[] { t }) ? "" : "erro " + Marshal.GetLastWin32Error() + " "; }
   public static string Touch(int x, int y, int x2, int y2) {
-    SetProcessDPIAware(); if (!InitializeTouchInjection(1, 3)) return "sem injecao " + Marshal.GetLastWin32Error();
+    SetProcessDPIAware(); if (!InitializeTouchInjection(4, 3)) return "sem injecao " + Marshal.GetLastWin32Error();
     var e = F(0x10006, x, y); Thread.Sleep(40);
     int n = x == x2 && y == y2 ? 2 : 14;
     for (int i = 1; i <= n; i++) { e += F(0x20006, x + (x2 - x) * i / n, y + (y2 - y) * i / n); Thread.Sleep(16); }
     return e + F(0x40000, x2, y2);
+  }
+  static Ti T(uint id, uint f, int x, int y) { var t = new Ti(); t.p.type = 2; t.p.id = id; t.p.flags = f; t.p.px.x = x; t.p.px.y = y; t.mask = 7; t.orient = 90; t.press = 32000; t.c.l = x - 2; t.c.r = x + 2; t.c.t = y - 2; t.c.b = y + 2; return t; }
+  // Dois dedos sobrepostos, como quem escreve depressa: o 2.º toca antes de o 1.º levantar.
+  public static string Dois(int x, int y, int x2, int y2) {
+    SetProcessDPIAware(); if (!InitializeTouchInjection(4, 3)) return "sem injecao"; bool b = true;
+    b &= InjectTouchInput(1, new[] { T(0, 0x10006, x, y) }); Thread.Sleep(30);
+    b &= InjectTouchInput(2, new[] { T(0, 0x20006, x, y), T(1, 0x10006, x2, y2) }); Thread.Sleep(30);
+    b &= InjectTouchInput(2, new[] { T(0, 0x40000, x, y), T(1, 0x20006, x2, y2) }); Thread.Sleep(30);
+    b &= InjectTouchInput(1, new[] { T(1, 0x40000, x2, y2) }); return b ? "" : "erro " + Marshal.GetLastWin32Error();
   }
   public static string Rato(int x, int y, bool aosPoucos) {
     SetProcessDPIAware(); if (aosPoucos) for (int i = 20; i > 0; i--) { SetCursorPos(x + i * 6, y + i * 3); Thread.Sleep(20); }
@@ -51,7 +60,7 @@ const linhas: string[] = [];
 let erros = 0;
 const log = (t: string) => { linhas.push(t); console.log(t); };
 const fim = () => { log(erros ? `${erros} ERRO(S)` : 'TUDO CERTO'); fs.writeFileSync(path.join(OUT, 'resultado.txt'), linhas.join('\n')); app.exit(erros ? 1 : 0); };
-setTimeout(() => { erros++; log('TEMPO ESGOTADO'); fim(); }, 240_000);
+setTimeout(() => { erros++; log('TEMPO ESGOTADO'); fim(); }, 330_000);
 
 app.whenReady().then(async () => {
   const all = screen.getAllDisplays();
@@ -104,6 +113,10 @@ app.whenReady().then(async () => {
     const y = await ler('r.scrollTop'); ok(y > 100, `${t}: arrastar o dedo desliza a lista da caixa (${Math.round(y)} px)`);
     dedo(`Touch(${ponto(H(), 0.7, 0.7)}, ${ponto(H(), 0.7, 0.7)})`); await wait(600);
     ok(await ler('n') === 3, `${t}: toque entregue à própria caixa conta uma só vez (${await ler('n') - 2}x)`);
+    await ler('window.d=[];addEventListener("pointerdown",window.__pd=(e)=>d.push(Math.round(e.clientX/innerWidth*10)),true);0');
+    const e2 = dedo(`Dois(${ponto(P2(), 0.6, 0.7)}, ${ponto(P2(), 0.8, 0.7)})`); await wait(500);
+    const dd = await host.webContents.executeJavaScript('removeEventListener("pointerdown",__pd,true);d.join(",")') as string;
+    ok(dd === '6,8', `${t}: dois dedos ao mesmo tempo: os dois chegam à caixa (${dd}) ${e2}`);
     await ler('document.activeElement.blur();0');
     dedo(`Touch(${ponto(P2(), 0.3, 0.14)}, ${ponto(P2(), 0.3, 0.14)})`); await wait(500);
     ok(await ler('document.activeElement.id === "i" ? 1 : 0') === 1, `${t}: tocar no campo de escrever põe lá o cursor`);
@@ -146,6 +159,17 @@ app.whenReady().then(async () => {
   cd.closeCustomerDisplay(); await wait(1000);
   await cd.openCustomerDisplay(); await wait(6000);
   await conferir('4. fechar e reabrir (escolha memorizada: ' + store.cashierDisplay + ')', S.id, '4-reabrir');
+
+  // Segundo caminho para mudar o principal (quando o Windows recusa o primeiro).
+  const outro = screen.getAllDisplays().find((d) => d.id !== screen.getPrimaryDisplay().id)!;
+  const pt = screen.dipToScreenPoint({ x: outro.bounds.x, y: outro.bounds.y });
+  cd.closeCustomerDisplay(); await wait(500);
+  const mod = ps(`Add-Type -Path '${path.join(OUT, 'ud', 'ecras', 'ecras-2.dll')}'; [LpsEcras]::Modern(${pt.x}, ${pt.y})`); await wait(2500);
+  ok(mod === 'ok' && screen.getPrimaryDisplay().id === outro.id, `segundo caminho muda o ecrã principal (${mod})`);
+  store.cashierDisplay = cd.displayKey(screen.getAllDisplays().find((d) => d.id !== outro.id)!);
+  await cd.keepCashierPrimary(); await wait(3000);
+  ok(screen.getPrimaryDisplay().id !== outro.id, 'ao abrir a app sem publicidade: o ecrã da caixa volta a ser o principal');
+  await cd.openCustomerDisplay(); await wait(5000);
 
   void cd.swapDisplays(); void cd.swapDisplays(); await wait(12_000);
   ok(onde(host) !== onde(pub()), '5. dois toques seguidos: nunca no mesmo ecrã');

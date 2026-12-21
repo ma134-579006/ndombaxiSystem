@@ -26,7 +26,7 @@ import {
 } from './updater';
 import { signInWithGoogle } from './google-auth';
 import { buildMenu } from './menu';
-import { closeCustomerDisplay, initCustomerDisplay, openCustomerDisplay, openTouchSetup, swapDisplays } from './customer-display';
+import { closeCustomerDisplay, initCustomerDisplay, keepCashierPrimary, openCustomerDisplay, openTouchSetup, swapDisplays } from './customer-display';
 import { getWindowsPosition, openWindows7LocationSettings, stopWindowsPosition } from './geolocation';
 
 registerScheme(); // obrigatoriamente antes de `whenReady`
@@ -553,6 +553,9 @@ function createWindow(): BrowserWindow {
   win.on('resized', persistBounds);
   win.on('moved', persistBounds);
   win.on('close', persistBounds);
+
+  // Com o 2.º ecrã ligado, o da caixa é o principal do Windows (depois de a janela abrir: nunca a atrasa).
+  setTimeout(() => { void keepCashierPrimary().catch(() => undefined); }, 4000);
 
   // O LANÇADOR é sempre o primeiro ecrã (escolher Gestão ou Caixa). De dentro de
   // cada módulo, a seta de voltar (injetada pelo preload) regressa aqui.
