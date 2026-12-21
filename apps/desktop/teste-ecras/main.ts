@@ -19,6 +19,34 @@ const primary = () => ps(`${WIN} $s=[Windows.Forms.Screen]::PrimaryScreen; $s.De
 const taskbar = () => ps(`${WIN} Add-Type -Namespace L -Name T -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr FindWindow(string c, string n);'; $h=[L.T]::FindWindow('Shell_TrayWnd',[NullString]::Value); if($h -eq 0){'sem barra'}else{[Windows.Forms.Screen]::FromHandle($h).DeviceName}`);
 const foto = (n: string) => ps(`${WIN} $v=[Windows.Forms.SystemInformation]::VirtualScreen; $b=New-Object Drawing.Bitmap $v.Width,$v.Height; $g=[Drawing.Graphics]::FromImage($b); $g.CopyFromScreen($v.Left,$v.Top,0,0,$b.Size); $b.Save('${path.join(OUT, n + '.png')}')`);
 
+/** Toques e rato VERDADEIROS do Windows (InjectTouchInput / mouse_event), em pontos do ambiente de trabalho. */
+const DEDO = `using System; using System.Runtime.InteropServices; using System.Threading;
+public static class Dedo {
+  [StructLayout(LayoutKind.Sequential)] struct P { public int x, y; }
+  [StructLayout(LayoutKind.Sequential)] struct R { public int l, t, r, b; }
+  [StructLayout(LayoutKind.Sequential)] struct Pi { public int type; public uint id, frame, flags; public IntPtr dev, win; public P px, hm, pxr, hmr; public uint time, hist; public int data; public uint keys; public ulong perf; public int change; }
+  [StructLayout(LayoutKind.Sequential)] struct Ti { public Pi p; public uint flags, mask; public R c, cr; public uint orient, press; }
+  [DllImport("user32.dll", SetLastError = true)] static extern bool InitializeTouchInjection(uint n, uint m);
+  [DllImport("user32.dll", SetLastError = true)] static extern bool InjectTouchInput(uint n, [In] Ti[] t);
+  [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e);
+  [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+  static string F(uint f, int x, int y) { var t = new Ti(); t.p.type = 2; t.p.id = 0; t.p.flags = f; t.p.px.x = x; t.p.px.y = y; t.mask = 7; t.orient = 90; t.press = 32000; t.c.l = x - 2; t.c.r = x + 2; t.c.t = y - 2; t.c.b = y + 2; return InjectTouchInput(1, new[] { t }) ? "" : "erro " + Marshal.GetLastWin32Error() + " "; }
+  public static string Touch(int x, int y, int x2, int y2) {
+    SetProcessDPIAware(); if (!InitializeTouchInjection(1, 3)) return "sem injecao " + Marshal.GetLastWin32Error();
+    var e = F(0x10006, x, y); Thread.Sleep(40);
+    int n = x == x2 && y == y2 ? 2 : 14;
+    for (int i = 1; i <= n; i++) { e += F(0x20006, x + (x2 - x) * i / n, y + (y2 - y) * i / n); Thread.Sleep(16); }
+    return e + F(0x40000, x2, y2);
+  }
+  public static string Rato(int x, int y, bool aosPoucos) {
+    SetProcessDPIAware(); if (aosPoucos) for (int i = 20; i > 0; i--) { SetCursorPos(x + i * 6, y + i * 3); Thread.Sleep(20); }
+    SetCursorPos(x, y); Thread.Sleep(60); mouse_event(2, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(40); mouse_event(4, 0, 0, 0, UIntPtr.Zero); return "";
+  }
+}`;
+fs.writeFileSync(path.join(OUT, 'dedo.cs'), DEDO);
+const dedo = (c: string) => ps(`Add-Type -Path '${path.join(OUT, 'dedo.cs')}'; [Dedo]::${c}`);
+
 const linhas: string[] = [];
 let erros = 0;
 const log = (t: string) => { linhas.push(t); console.log(t); };
@@ -33,7 +61,8 @@ app.whenReady().then(async () => {
   const P = screen.getPrimaryDisplay();
   const S = all.find((d) => d.id !== P.id)!;
   const host = new BrowserWindow({ ...P.workArea, frame: false, title: 'CAIXA', webPreferences: { sandbox: true } });
-  await host.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<title>CAIXA</title><body style="background:#0a5;font:60px sans-serif;color:#fff">CAIXA<br><input id=i autofocus style="font-size:50px;width:80%">'));
+  await host.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<title>CAIXA</title><body style="background:#0a5;font:60px sans-serif;color:#fff">CAIXA<br><input id=i autofocus style="font-size:50px;width:80%"><button id=b style="position:fixed;left:55%;top:60%;width:30%;height:20%;font-size:40px">PAGAR</button><div id=r style="position:fixed;left:5%;top:35%;width:40%;height:60%;overflow:auto;background:#fff;color:#000"><div style="height:4000px">lista</div></div>'
+    + '<script>window.n=0;b.addEventListener("click",()=>{n++;b.textContent="PAGAR "+n})</script>'));
   host.setFullScreen(true); host.focus();
   await wait(1500);
   cd.initCustomerDisplay({ host: () => host, url: () => 'data:text/html,<title>PUB</title><body style="background:navy;color:white;font:60px sans-serif">PUBLICIDADE', scheme: 'data' });
@@ -44,7 +73,7 @@ app.whenReady().then(async () => {
   const ok = (c: boolean, t: string) => { if (!c) erros++; log(`${c ? 'OK  ' : 'ERRO'} ${t}  [caixa=${onde(host)} publicidade=${onde(pub())} principal=${screen.getPrimaryDisplay().id}]`); };
   /** Teclas REAIS do Windows: vão para onde está o teclado, não para onde o teste quer. */
   const digitar = async (txt: string) => {
-    await host.webContents.executeJavaScript(`document.getElementById('i').value=''`);
+    await host.webContents.executeJavaScript(`document.getElementById('i').value='';document.getElementById('i').focus()`);
     ps(`${WIN} [Windows.Forms.SendKeys]::SendWait('${txt}')`); await wait(500);
     return host.webContents.executeJavaScript(`document.getElementById('i').value`) as Promise<string>;
   };
@@ -59,23 +88,59 @@ app.whenReady().then(async () => {
     foto(n);
   };
 
+  /** Um ponto (fração do ecrã) num ecrã qualquer, em píxeis do ambiente de trabalho. */
+  const ponto = (d: Electron.Display, x: number, y: number) => { const p = screen.dipToScreenPoint({ x: Math.round(d.bounds.x + d.bounds.width * x), y: Math.round(d.bounds.y + d.bounds.height * y) }); return `${p.x}, ${p.y}`; };
+  const ler = (js: string) => host.webContents.executeJavaScript(js) as Promise<number>;
+  const onScreen = (w: BrowserWindow) => screen.getDisplayMatching(w.getBounds());
+  /** O painel tátil está na caixa, mas o Windows entrega o toque ao ecrã da publicidade. */
+  const toques = async (t: string) => {
+    const P2 = () => onScreen(pub()!), H = () => onScreen(host);
+    await ler('n=0;r.scrollTop=0;0');
+    const e1 = dedo(`Touch(${ponto(P2(), 0.7, 0.7)}, ${ponto(P2(), 0.7, 0.7)})`); await wait(600);
+    ok(await ler('n') === 1, `${t}: toque entregue à publicidade carrega no botão da caixa (${await ler('n')}x) ${e1}`);
+    dedo(`Touch(${ponto(P2(), 0.7, 0.7)}, ${ponto(P2(), 0.7, 0.7)})`); await wait(600);
+    ok(await ler('n') === 2, `${t}: segundo toque no mesmo sítio também conta`);
+    dedo(`Touch(${ponto(P2(), 0.2, 0.85)}, ${ponto(P2(), 0.2, 0.45)})`); await wait(2500); // a lista para de deslizar (o toque que a faz parar não carrega em nada)
+    const y = await ler('r.scrollTop'); ok(y > 100, `${t}: arrastar o dedo desliza a lista da caixa (${Math.round(y)} px)`);
+    dedo(`Touch(${ponto(H(), 0.7, 0.7)}, ${ponto(H(), 0.7, 0.7)})`); await wait(600);
+    ok(await ler('n') === 3, `${t}: toque entregue à própria caixa conta uma só vez (${await ler('n') - 2}x)`);
+    await ler('document.activeElement.blur();0');
+    dedo(`Touch(${ponto(P2(), 0.3, 0.14)}, ${ponto(P2(), 0.3, 0.14)})`); await wait(500);
+    ok(await ler('document.activeElement.id === "i" ? 1 : 0') === 1, `${t}: tocar no campo de escrever põe lá o cursor`);
+    const v = await digitar('q7w'); ok(v === 'q7w', `${t}: e o que se digita entra («${v}»)`);
+    ok(onde(host) !== onde(pub()) && host.isFullScreen(), `${t}: tocar não muda a caixa de ecrã`);
+  };
+
   const t0 = Date.now();
   log('abrir: ' + JSON.stringify(await cd.openCustomerDisplay()) + ` ${Date.now() - t0} ms`);
   await wait(15_000); // 1.ª vez: o Windows compila o ajudante
   await conferir('1. abrir', P.id, '1-abrir');
 
-  cd.swapDisplays(); await wait(9000);
+  const sw = await cd.swapDisplays(); ok(sw.ok, '2. a app confirma que o Windows trocou ' + (sw.error ?? '')); await wait(4000);
   await conferir('2. Trocar ecrãs', S.id, '2-trocar');
 
-  cd.swapDisplays(); await wait(9000);
-  await conferir('3. trocar de volta', P.id, '3-voltar');
+  await toques('2. depois de trocar');
+  await ler('n=0;0');
+  dedo(`Rato(${ponto(onScreen(pub()!), 0.7, 0.7)}, $true)`); await wait(500);
+  ok(await ler('n') === 0, '2. rato verdadeiro em cima da publicidade não carrega na caixa');
+  dedo(`Rato(${ponto(onScreen(host), 0.1, 0.1)}, $true)`); await wait(300); await ler('n=0;0');
+  dedo(`Rato(${ponto(onScreen(pub()!), 0.58, 0.65)}, $false)`); await wait(500);
+  ok(await ler('n') === 1, `2. painel que se apresenta como rato carrega na caixa (${await ler('n')}x)`);
+  host.webContents.setZoomFactor(1.25); await wait(500); await ler('n=0;0');
+  dedo(`Touch(${ponto(onScreen(pub()!), 0.7, 0.7)}, ${ponto(onScreen(pub()!), 0.7, 0.7)})`); await wait(600);
+  ok(await ler('n') === 1, '2. caixa ampliada a 125%: o toque acerta no mesmo sítio');
+  host.webContents.setZoomFactor(1);
 
-  cd.swapDisplays(); await wait(9000);
+  void cd.swapDisplays(); await wait(9000);
+  await conferir('3. trocar de volta', P.id, '3-voltar');
+  await toques('3. trocar de volta');
+
+  void cd.swapDisplays(); await wait(9000);
   cd.closeCustomerDisplay(); await wait(1000);
   await cd.openCustomerDisplay(); await wait(6000);
   await conferir('4. fechar e reabrir (escolha memorizada: ' + store.cashierDisplay + ')', S.id, '4-reabrir');
 
-  cd.swapDisplays(); cd.swapDisplays(); await wait(12_000);
+  void cd.swapDisplays(); void cd.swapDisplays(); await wait(12_000);
   ok(onde(host) !== onde(pub()), '5. dois toques seguidos: nunca no mesmo ecrã');
   ok(screen.getPrimaryDisplay().id === onde(host), '5. dois toques seguidos: a caixa está no principal');
   const v = await digitar('xyz9'); ok(v === 'xyz9', `5. dois toques seguidos: digita-se na caixa («${v}»)`);

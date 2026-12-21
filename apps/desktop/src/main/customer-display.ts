@@ -8,18 +8,18 @@
  *    (QueryDisplayConfig: funciona com ecrãs de caixa que não se identificam, ao contrário do WMI)
  *    e passamos para «Expandir», à espera do 2.º ecrã.
  *  • Com os dois ecrãs iguais, a publicidade abre sozinha ao entrar na caixa ('auto').
- *  • A CAIXA fica no ecrã TÁTIL e a publicidade no outro (o Windows pode pôr o ecrã sem toque como
- *    principal e a caixa ficava nele). Ordem: o ecrã escolhido pelo operador (memorizado); o
- *    monitor a que o Windows ligou o painel tátil; o único tátil; o único embutido no PC; o ecrã
- *    onde a caixa já está. O operador troca os dois com «Trocar ecrãs» na Caixa, ou tocando no
- *    ecrã da publicidade («Este é o ecrã da caixa?»). A escolha fica memorizada.
+ *  • O ecrã onde está a CAIXA é sempre o tátil. Nada se adivinha: só o botão «Trocar ecrãs» muda a
+ *    caixa de ecrã, e a escolha fica memorizada.
+ *  • O TOQUE vai sempre para a caixa. O Windows pode ter o painel tátil ligado ao outro monitor: o
+ *    dedo está na caixa, mas o Windows entrega o toque à janela da publicidade. Esse toque passa
+ *    para a caixa, no mesmo ponto do ecrã (ver TOUCH e forward).
  *  • O ecrã da caixa passa a ser o PRINCIPAL do Windows: o teclado no ecrã, a barra de tarefas, os
  *    avisos e o toque sem monitor definido seguem o principal. Mudar só a janela deixava-os do lado
  *    da publicidade.
  *  • O 2.º ecrã desligado: a janela da publicidade esconde-se (não cai em cima da caixa) e volta
  *    sozinha quando o ecrã for ligado de novo.
  */
-import { app, BrowserWindow, screen, type Display } from 'electron';
+import { app, BrowserWindow, dialog, screen, type Display, type WebContents } from 'electron';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -53,23 +53,14 @@ function hostDisplay(): Display {
 export const displayKey = (d: Display) => `${d.label || '?'}|${d.size.width}x${d.size.height}|${d.internal ? 'i' : 'e'}#${d.id}`;
 const modelOf = (k: string) => k.replace(/#[^#]*$/, '');
 
-/** O ecrã da CAIXA (o tátil). */
-export function pickCashierDisplay(all: Display[], hostId: number, remembered?: string | null, touchId?: number | null): Display | null {
+/** O ecrã da CAIXA: o escolhido com «Trocar ecrãs»; sem escolha, aquele onde a caixa já está. */
+export function pickCashierDisplay(all: Display[], hostId: number, remembered?: string | null): Display | null {
   if (!all.length) return null;
-  if (all.length === 1) return all[0];
   // O mesmo ecrã (id igual); senão, o único do mesmo modelo (o id muda ao reiniciar).
   const mem = remembered ? all.find((d) => displayKey(d) === remembered) : undefined;
   if (mem) return mem;
   const same = remembered ? all.filter((d) => modelOf(displayKey(d)) === modelOf(remembered)) : [];
   if (same.length === 1) return same[0];
-  // O Electron no Windows dá a mesma resposta (tátil ou não) para TODOS os ecrãs: só o monitor do
-  // painel tátil, perguntado ao Windows, os distingue.
-  const panel = touchId == null ? undefined : all.find((d) => d.id === touchId);
-  if (panel) return panel;
-  const touch = all.filter((d) => d.touchSupport === 'available');
-  if (touch.length === 1) return touch[0];
-  const internal = all.filter((d) => d.internal);
-  if (internal.length === 1) return internal[0];
   return all.find((d) => d.id === hostId) ?? all[0];
 }
 
@@ -192,13 +183,15 @@ async function helper(call: string): Promise<string> {
 /** Tentativas de tornar principal o ecrã da caixa (nunca em ciclo, se o Windows recusar). */
 let primaryTries = 0;
 let settingPrimary = false;
+/** Última resposta do Windows, para o operador saber porque não mudou. */
+let primaryAnswer = '';
 /** O ecrã da caixa passa a principal do Windows: teclado, barra de tarefas e toque vão com ele. */
 async function makePrimary(d: Display): Promise<void> {
   if (process.platform !== 'win32' || settingPrimary || primaryTries >= 2 || (d.bounds.x === 0 && d.bounds.y === 0)) return;
   settingPrimary = true; primaryTries++;
   try {
     const p = screen.dipToScreenPoint({ x: d.bounds.x, y: d.bounds.y });
-    await helper(`[LpsEcras]::Primary(${Math.round(p.x)}, ${Math.round(p.y)})`);
+    primaryAnswer = await helper(`[LpsEcras]::Primary(${Math.round(p.x)}, ${Math.round(p.y)})`);
   } finally {
     settingPrimary = false;
     // Os ecrãs mudaram de coordenadas: volta a arrumar as duas janelas e devolve o teclado à caixa.
@@ -214,24 +207,14 @@ function focusHost(): void {
   h.focus(); h.webContents.focus();
 }
 
-/** Monitor do painel tátil segundo o Windows (id do Electron); null = não se sabe. */
-let touchId: number | null = null;
-
-/** Pergunta ao Windows (GetPointerDevices, Windows 8+) em que monitor responde o painel tátil. */
-async function findTouchDisplay(): Promise<void> {
+/** Dois painéis táteis em monitores diferentes: cada um é de quem lhe toca, e não se passa nada. */
+let twoPanels = false;
+async function findPanels(): Promise<void> {
   if (process.platform !== 'win32') return;
-  const out = await helper('[LpsEcras]::Touch()');
-  touchId = touchDisplayId(out, screen.getAllDisplays(), (p) => screen.dipToScreenPoint(p));
+  twoPanels = panelCount(await helper('[LpsEcras]::Touch()')) > 1;
 }
-
-/** «x,y;x,y» (cantos físicos dos monitores táteis) → id do ecrã; só quando há exatamente um. */
-export function touchDisplayId(out: string, all: Display[], toPhysical: (p: { x: number; y: number }) => { x: number; y: number }): number | null {
-  const pts = out.split(';').map((s) => /^(-?\d+),(-?\d+)$/.exec(s.trim())).filter((m): m is RegExpExecArray => !!m);
-  if (pts.length !== 1) return null;
-  const [x, y] = [Number(pts[0][1]), Number(pts[0][2])];
-  const hit = all.filter((d) => { const p = toPhysical({ x: d.bounds.x, y: d.bounds.y }); return Math.abs(p.x - x) <= 4 && Math.abs(p.y - y) <= 4; });
-  return hit.length === 1 ? hit[0].id : null;
-}
+/** «x,y;x,y» (cantos dos monitores com painel tátil) → quantos monitores táteis há. */
+export const panelCount = (out: string) => out.split(';').filter((s) => /^-?\d+,-?\d+$/.test(s.trim())).length;
 
 /** Leva a janela da caixa (em ecrã inteiro) para o ecrã indicado. */
 let moving = 0;
@@ -249,25 +232,57 @@ function moveHost(d: Display, again = 3, turn = ++moving): void {
   if (full) h.setFullScreen(true); else h.maximize();
 }
 
-/** Primeiro a caixa no ecrã tátil, depois a publicidade no outro. */
+/** Primeiro a caixa no seu ecrã, depois a publicidade no outro. */
 function arrange(): Display | null {
   const all = screen.getAllDisplays();
-  const cashier = pickCashierDisplay(all, hostDisplay().id, readSettings().cashierDisplay, touchId);
+  const cashier = pickCashierDisplay(all, hostDisplay().id, readSettings().cashierDisplay);
   if (cashier && all.length > 1) { moveHost(cashier); if (wanted) void makePrimary(cashier); }
   return pickCustomerDisplay(all, cashier?.id ?? hostDisplay().id);
 }
 
-/** Troca os dois ecrãs (botão da Caixa ou «Sim» no ecrã da publicidade) e memoriza. */
-export function swapDisplays(): { ok: boolean; error?: string } {
+/** Troca os dois ecrãs (botão da Caixa) e memoriza. */
+export async function swapDisplays(): Promise<{ ok: boolean; error?: string }> {
   const next = pickCustomerDisplay(screen.getAllDisplays(), hostDisplay().id);
   if (!next) return { ok: false, error: 'Só há um ecrã ligado. Ligue o 2.º ecrã e tente de novo.' };
   writeSettings({ cashierDisplay: displayKey(next) });
   // Esconde a publicidade enquanto a caixa muda de ecrã (nunca por cima da caixa).
   if (win && !win.isDestroyed()) { win.setFullScreen(false); win.hide(); }
-  primaryTries = 0;
+  primaryTries = 0; primaryAnswer = '';
   moveHost(next);
   setTimeout(() => { place(); focusHost(); }, 300);
+  if (process.platform !== 'win32') return { ok: true };
+  // O Windows também tem de trocar (barra de tarefas, ambiente de trabalho, teclado): confirma-se.
+  const turn = ++swapTurn;
+  const done = () => screen.getPrimaryDisplay().id === next.id;
+  for (let i = 0; i < 100 && !done() && turn === swapTurn && (primaryTries < 2 || settingPrimary); i++) await new Promise((r) => setTimeout(r, 500));
+  if (turn !== swapTurn) return { ok: true }; // houve outra troca entretanto: é essa que conta
+  if (!done()) {
+    await new Promise((r) => setTimeout(r, 1500));
+    if (!done()) return { ok: false, error: `A caixa trocou, mas o Windows não aceitou mudar o ecrã principal (${primaryAnswer || 'sem resposta'}).` };
+  }
+  void offerTouchSetup();
   return { ok: true };
+}
+let swapTurn = 0;
+
+/**
+ * Na caixa, o toque já vai para o sítio certo (forward). Fora dela é o Windows que decide: se o único
+ * painel tátil continuar ligado ao outro monitor, propõe o assistente do próprio Windows.
+ */
+async function offerTouchSetup(): Promise<void> {
+  const out = (await helper('[LpsEcras]::Touch()')).trim();
+  const h = deps?.host();
+  // O ecrã da caixa é agora o principal, por isso o seu canto é 0,0.
+  if (!wanted || !h || h.isDestroyed() || panelCount(out) !== 1 || out === '0,0') return;
+  const r = await dialog.showMessageBox(h, {
+    type: 'question', noLink: true, buttons: ['Acertar agora', 'Agora não'], defaultId: 0, cancelId: 1,
+    title: 'Toque no Windows',
+    message: 'O Windows ainda tem o toque no outro ecrã',
+    detail: 'Na caixa o toque já funciona. Para funcionar também fora dela (ambiente de trabalho e outros programas), falta dizer ao Windows qual é o ecrã tátil.\n\n'
+      + '1. Carregue em «Sim» quando o Windows pedir autorização.\n'
+      + '2. Aparece uma frase num ecrã: se for o ecrã tátil, toque nele com o dedo; se não for, carregue na tecla Enter.',
+  });
+  if (r.response === 0) openTouchSetup();
 }
 
 /** Assistente do próprio Windows que liga o painel tátil ao monitor certo (pede para tocar no ecrã). */
@@ -278,35 +293,59 @@ export function openTouchSetup(): { ok: boolean; error?: string } {
 }
 
 /**
- * Pergunta no ecrã da publicidade quando alguém lhe toca. Só se mostra a quem toca nesse ecrã; a
- * resposta chega ao processo principal por uma mensagem da consola (a página não tem ponte própria).
+ * Na página da publicidade: apanha o toque que o Windows entregou ao ecrã errado e manda-o, em
+ * fração do ecrã, ao processo principal por mensagens da consola (a página não tem ponte própria).
+ * Painéis que se apresentam como rato também contam: o ponteiro salta para o sítio do toque, ao
+ * contrário de um rato verdadeiro, que lá chega aos poucos (esse não carrega em nada na caixa).
  */
-const ASK = `(() => {
-  if (window.__lpsAsk) return; window.__lpsAsk = 1;
-  let box = null, t = 0;
-  const hide = () => { if (box) { box.remove(); box = null; } };
-  const show = () => {
-    clearTimeout(t); t = setTimeout(hide, 9000);
-    if (box) return;
-    box = document.createElement('div');
-    box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Ecrã da caixa');
-    box.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;background:rgba(5,7,15,.72);font-family:system-ui,"Segoe UI",sans-serif';
-    const card = document.createElement('div');
-    card.style.cssText = 'max-width:min(92vw,480px);background:#fff;color:#0f172a;border-radius:16px;padding:28px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.35)';
-    const h = document.createElement('h2'); h.textContent = 'Este é o ecrã da caixa?';
-    h.style.cssText = 'margin:0 0 8px;font-size:24px;line-height:1.25';
-    const p = document.createElement('p'); p.textContent = 'A caixa passa para este ecrã tátil e a publicidade para o outro. Fica memorizado.';
-    p.style.cssText = 'margin:0 0 22px;font-size:16px;line-height:1.45;color:#475569';
-    const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:12px;justify-content:center;flex-wrap:wrap';
-    const btn = (txt, main, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = txt;
-      b.style.cssText = 'min-height:52px;min-width:150px;padding:0 22px;border-radius:12px;font:600 17px system-ui,sans-serif;cursor:pointer;border:' + (main ? '0;background:#1a24c4;color:#fff' : '1px solid #cbd5e1;background:#fff;color:#0f172a');
-      b.addEventListener('click', (e) => { e.stopPropagation(); fn(); }); row.appendChild(b); };
-    btn('Sim, é a caixa', true, () => { hide(); console.log('__lps_ecra__:caixa'); });
-    btn('Não', false, hide);
-    card.append(h, p, row); box.appendChild(card); document.body.appendChild(box);
-  };
-  addEventListener('pointerdown', (e) => { if (!box) show(); }, true);
+const TOUCH = `(() => {
+  if (window.__lpsToque) return; window.__lpsToque = 1;
+  const say = (t, x, y) => console.log('__lps_toque__:' + t + ',' + (x / innerWidth).toFixed(5) + ',' + (y / innerHeight).toFixed(5));
+  let id = null, move = null;
+  const flush = () => { if (move) { say('m', move[0], move[1]); move = null; } };
+  const stop = (e) => { if (e.cancelable) e.preventDefault(); e.stopImmediatePropagation(); };
+  const find = (l) => { for (const t of l) if (t.identifier === id) return t; return null; };
+  const o = { capture: true, passive: false };
+  addEventListener('touchstart', (e) => { stop(e); if (id !== null) return; const t = e.changedTouches[0]; id = t.identifier; say('s', t.clientX, t.clientY); }, o);
+  addEventListener('touchmove', (e) => { stop(e); const t = find(e.changedTouches); if (!t) return; if (!move) requestAnimationFrame(flush); move = [t.clientX, t.clientY]; }, o);
+  const end = (k) => (e) => { stop(e); const t = find(e.changedTouches); if (!t) return; flush(); id = null; say(k, t.clientX, t.clientY); };
+  addEventListener('touchend', end('e'), o); addEventListener('touchcancel', end('c'), o);
+  let n = 0, last = [-999, -999], jump = false, down = false;
+  addEventListener('pointermove', (e) => { if (e.pointerType !== 'mouse') return; n++; if (down) { if (!move) requestAnimationFrame(flush); move = [e.clientX, e.clientY]; } }, true);
+  addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    const far = Math.hypot(e.clientX - last[0], e.clientY - last[1]) > 40;
+    jump = n <= 3 && (far || jump); n = 0; last = [e.clientX, e.clientY];
+    if (jump) { down = true; say('s', e.clientX, e.clientY); }
+  }, true);
+  addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') return; n = 0; last = [e.clientX, e.clientY]; if (down) { flush(); down = false; say('e', e.clientX, e.clientY); } }, true);
+  document.documentElement.addEventListener('pointerleave', () => { if (!down) { n = 0; jump = false; last = [-999, -999]; } });
+  addEventListener('contextmenu', stop, o);
 })();`;
+
+/** Passa à caixa um toque recebido na janela da publicidade, no mesmo ponto do ecrã. */
+const TYPES = { s: 'touchStart', m: 'touchMove', e: 'touchEnd', c: 'touchCancel' } as const;
+function forward(message: string): void {
+  const m = /^__lps_toque__:([smec]),(-?[\d.]+),(-?[\d.]+)$/.exec(message);
+  const h = deps?.host();
+  if (!m || twoPanels || !h || h.isDestroyed()) return;
+  const wc = h.webContents;
+  const clamp = (v: string) => Math.min(0.9999, Math.max(0, Number(v) || 0));
+  const kind = m[1] as keyof typeof TYPES;
+  // O protocolo conta em píxeis da página: com a caixa ampliada (Ctrl +) são menos do que os da janela.
+  const zoom = wc.getZoomFactor() || 1;
+  const { width, height } = h.getContentBounds();
+  const touchPoints = kind === 'e' || kind === 'c' ? [] : [{ x: Math.round(clamp(m[2]) * width / zoom), y: Math.round(clamp(m[3]) * height / zoom), id: 1 }];
+  if (kind === 's' && !h.isFocused()) { h.focus(); wc.focus(); }
+  // Seguem por ordem, sem esperar resposta: a caixa ocupada pode não responder, e um toque preso prendia os seguintes.
+  try { if (attach(wc)) wc.debugger.sendCommand('Input.dispatchTouchEvent', { type: TYPES[kind], touchPoints }).catch(() => undefined); } catch { /* o próximo toque volta a ligar */ }
+}
+/** O Electron só entrega toques completos (premir, arrastar, largar) pelo protocolo de depuração. */
+function attach(wc: WebContents): boolean {
+  if (wc.isDestroyed()) return false;
+  if (!wc.debugger.isAttached()) wc.debugger.attach('1.3');
+  return true;
+}
 
 /** Põe a janela no ecrã do cliente, em ecrã inteiro; sem 2.º ecrã, esconde-a. */
 function place(): void {
@@ -348,8 +387,8 @@ function create(): BrowserWindow {
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   w.webContents.on('will-navigate', (ev, url) => { if (!deps || !url.startsWith(`${deps.scheme}://`)) ev.preventDefault(); });
   w.once('ready-to-show', place);
-  w.webContents.on('did-finish-load', () => { void w.webContents.executeJavaScript(ASK, true).catch(() => undefined); });
-  w.webContents.on('console-message', (_e, _level, message) => { if (message === '__lps_ecra__:caixa') swapDisplays(); });
+  w.webContents.on('did-finish-load', () => { void w.webContents.executeJavaScript(TOUCH, true).catch(() => undefined); });
+  w.webContents.on('console-message', (_e, _level, message) => { forward(message); });
   w.on('closed', () => { if (win === w) win = null; });
   void w.loadURL(deps!.url());
   return w;
@@ -384,11 +423,8 @@ async function doOpen(auto: boolean): Promise<{ ok: boolean; error?: string }> {
     win = null;
     return { ok: false, error: 'Ecrã do cliente não detetado. Confirme o cabo do 2.º ecrã; se os dois mostram a mesma imagem, carregue em Windows + P e escolha «Expandir».' };
   }
-  // Sem escolha memorizada, pergunta ao Windows qual é o ecrã tátil (pode levar 10 s num PC lento):
-  // a publicidade abre já e as janelas acertam-se quando a resposta chegar.
-  if (!readSettings().cashierDisplay) {
-    void findTouchDisplay().then(() => { if (wanted && touchId != null && !readSettings().cashierDisplay) place(); }).catch(() => undefined);
-  }
+  // Pode levar 10 s num PC lento, só na primeira vez: a publicidade abre já.
+  void findPanels().catch(() => undefined);
   if (!win || win.isDestroyed()) win = create();
   else place();
   return { ok: true };
@@ -398,4 +434,6 @@ export function closeCustomerDisplay(): void {
   wanted = false;
   if (win && !win.isDestroyed()) win.close();
   win = null;
+  const h = deps?.host();
+  try { if (h && !h.isDestroyed() && h.webContents.debugger.isAttached()) h.webContents.debugger.detach(); } catch { /* já solto */ }
 }
