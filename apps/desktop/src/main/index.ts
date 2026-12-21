@@ -26,7 +26,7 @@ import {
 } from './updater';
 import { signInWithGoogle } from './google-auth';
 import { buildMenu } from './menu';
-import { closeCustomerDisplay, initCustomerDisplay, openCustomerDisplay } from './customer-display';
+import { closeCustomerDisplay, initCustomerDisplay, openCustomerDisplay, openTouchSetup, swapDisplays } from './customer-display';
 import { getWindowsPosition, openWindows7LocationSettings, stopWindowsPosition } from './geolocation';
 
 registerScheme(); // obrigatoriamente antes de `whenReady`
@@ -684,6 +684,8 @@ function registerIpc(): void {
    */
   handleTrusted('ndombaxi:customer-display', async (_e, action: string) => {
     if (action === 'close') { closeCustomerDisplay(); return { ok: true }; }
+    if (action === 'swap') return swapDisplays();
+    if (action === 'touch') return openTouchSetup();
     return openCustomerDisplay(action === 'auto');
   });
 

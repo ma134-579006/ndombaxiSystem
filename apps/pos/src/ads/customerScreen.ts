@@ -5,7 +5,7 @@
  *    a janela no ecrã secundário; o próprio ecrã do cliente põe-se em ecrã inteiro.
  * A preferência «Ativar publicidade» é do operador (guardada por conta neste posto).
  */
-type Bridge = { customerDisplay?: { open(): Promise<{ ok: boolean; error?: string }>; auto?(): Promise<{ ok: boolean; error?: string }>; close(): Promise<void> } };
+type Bridge = { customerDisplay?: { open(): Promise<{ ok: boolean; error?: string }>; auto?(): Promise<{ ok: boolean; error?: string }>; swap?(): Promise<{ ok: boolean; error?: string }>; touch?(): Promise<{ ok: boolean; error?: string }>; close(): Promise<void> } };
 const bridge = () => (window as unknown as { ndombaxi?: Bridge }).ndombaxi?.customerDisplay;
 
 const KEY = (userId: string) => `lps.publicidade.cliente:${userId}`;
@@ -21,6 +21,16 @@ export async function autoCustomerScreen(userId: string): Promise<void> {
   if (!b?.auto || adsChosen(userId)) return;
   const r = await b.auto().catch(() => ({ ok: false }));
   if (r.ok && !adsChosen(userId)) { setAdsEnabled(userId, true); window.dispatchEvent(new Event('lps:publicidade')); }
+}
+
+/** App Windows: dá para trocar os dois ecrãs a partir da Caixa. */
+export const canSwapScreens = () => !!bridge()?.swap;
+/** Troca os ecrãs («swap») ou abre o acerto do toque do Windows («touch»). Devolve a mensagem de erro. */
+export async function screenAction(a: 'swap' | 'touch'): Promise<string | null> {
+  const f = bridge()?.[a];
+  if (!f) return 'Atualize a aplicação para trocar os ecrãs.';
+  const r = await f().catch((e: unknown) => ({ ok: false, error: e instanceof Error ? e.message : String(e) }));
+  return r.ok ? null : r.error ?? 'Não foi possível.';
 }
 
 let win: Window | null = null;

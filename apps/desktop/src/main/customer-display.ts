@@ -9,9 +9,10 @@
  *    e passamos para «Expandir», à espera do 2.º ecrã.
  *  • Com os dois ecrãs iguais, a publicidade abre sozinha ao entrar na caixa ('auto').
  *  • A CAIXA fica no ecrã TÁTIL e a publicidade no outro (o Windows pode pôr o ecrã sem toque como
- *    principal e a caixa ficava nele). Ordem: o ecrã escolhido com um toque (memorizado); o único
- *    tátil; o único embutido no PC; o ecrã onde a caixa já está. Se alguém tocar no ecrã da
- *    publicidade, aparece «Este é o ecrã da caixa?» — «Sim» troca os dois e memoriza.
+ *    principal e a caixa ficava nele). Ordem: o ecrã escolhido pelo operador (memorizado); o
+ *    monitor a que o Windows ligou o painel tátil; o único tátil; o único embutido no PC; o ecrã
+ *    onde a caixa já está. O operador troca os dois com «Trocar ecrãs» na Caixa, ou tocando no
+ *    ecrã da publicidade («Este é o ecrã da caixa?»). A escolha fica memorizada.
  *  • O 2.º ecrã desligado: a janela da publicidade esconde-se (não cai em cima da caixa) e volta
  *    sozinha quando o ecrã for ligado de novo.
  */
@@ -49,7 +50,7 @@ export const displayKey = (d: Display) => `${d.label || '?'}|${d.size.width}x${d
 const modelOf = (k: string) => k.replace(/#[^#]*$/, '');
 
 /** O ecrã da CAIXA (o tátil). */
-export function pickCashierDisplay(all: Display[], hostId: number, remembered?: string | null): Display | null {
+export function pickCashierDisplay(all: Display[], hostId: number, remembered?: string | null, touchId?: number | null): Display | null {
   if (!all.length) return null;
   if (all.length === 1) return all[0];
   // O mesmo ecrã (id igual); senão, o único do mesmo modelo (o id muda ao reiniciar).
@@ -57,6 +58,10 @@ export function pickCashierDisplay(all: Display[], hostId: number, remembered?: 
   if (mem) return mem;
   const same = remembered ? all.filter((d) => modelOf(displayKey(d)) === modelOf(remembered)) : [];
   if (same.length === 1) return same[0];
+  // O Electron no Windows dá a mesma resposta (tátil ou não) para TODOS os ecrãs: só o monitor do
+  // painel tátil, perguntado ao Windows, os distingue.
+  const panel = touchId == null ? undefined : all.find((d) => d.id === touchId);
+  if (panel) return panel;
   const touch = all.filter((d) => d.touchSupport === 'available');
   if (touch.length === 1) return touch[0];
   const internal = all.filter((d) => d.internal);
@@ -124,10 +129,50 @@ async function extendIfMirrored(mirrored?: boolean): Promise<boolean> {
   return waitForSecond(two ? 8000 : 2500);
 }
 
+/** Monitor do painel tátil segundo o Windows (id do Electron); null = não se sabe. */
+let touchId: number | null = null;
+
+/** Pergunta ao Windows (GetPointerDevices, Windows 8+) em que monitor responde o painel tátil. */
+async function findTouchDisplay(): Promise<void> {
+  if (process.platform !== 'win32') return;
+  const code = `using System; using System.Collections.Generic; using System.Runtime.InteropServices;
+public static class LpsTouch {
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] public struct Dev { public uint o; public IntPtr h; public int type; public IntPtr mon; public uint c; public ushort max; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 520)] public string name; }
+  [StructLayout(LayoutKind.Sequential)] public struct Mi { public int size, l, t, r, b, wl, wt, wr, wb, f; }
+  [DllImport("user32.dll", SetLastError = true)] static extern bool GetPointerDevices(ref uint n, [In, Out] Dev[] d);
+  [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr m, ref Mi i);
+  [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
+  public static string Get() {
+    try { SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch (Exception) { }
+    uint n = 0; var r = new List<string>();
+    if (!GetPointerDevices(ref n, null) || n == 0) return "";
+    var d = new Dev[n]; if (!GetPointerDevices(ref n, d)) return "";
+    foreach (var x in d) { if (x.type != 3) continue; var i = new Mi(); i.size = Marshal.SizeOf(typeof(Mi)); if (GetMonitorInfo(x.mon, ref i)) { var s = i.l + "," + i.t; if (!r.Contains(s)) r.Add(s); } }
+    return string.Join(";", r.ToArray());
+  }
+}`;
+  const out = (await powershell(`Add-Type -TypeDefinition '${code}'; [LpsTouch]::Get()`, 40_000)).trim();
+  touchId = touchDisplayId(out, screen.getAllDisplays(), (p) => screen.dipToScreenPoint(p));
+}
+
+/** «x,y;x,y» (cantos físicos dos monitores táteis) → id do ecrã; só quando há exatamente um. */
+export function touchDisplayId(out: string, all: Display[], toPhysical: (p: { x: number; y: number }) => { x: number; y: number }): number | null {
+  const pts = out.split(';').map((s) => /^(-?\d+),(-?\d+)$/.exec(s.trim())).filter((m): m is RegExpExecArray => !!m);
+  if (pts.length !== 1) return null;
+  const [x, y] = [Number(pts[0][1]), Number(pts[0][2])];
+  const hit = all.filter((d) => { const p = toPhysical({ x: d.bounds.x, y: d.bounds.y }); return Math.abs(p.x - x) <= 4 && Math.abs(p.y - y) <= 4; });
+  return hit.length === 1 ? hit[0].id : null;
+}
+
 /** Leva a janela da caixa (em ecrã inteiro) para o ecrã indicado. */
-function moveHost(d: Display): void {
+let moving = 0;
+function moveHost(d: Display, again = 3, turn = ++moving): void {
+  // Uma troca mais recente anula as repetições da anterior.
+  if (turn !== moving) return;
   const h = deps?.host();
   if (!h || h.isDestroyed() || screen.getDisplayMatching(h.getBounds()).id === d.id) return;
+  // O Windows às vezes repõe a janela no monitor anterior ao sair do ecrã inteiro: confirma e repete.
+  if (again > 0) setTimeout(() => moveHost(d, again - 1, turn), 350);
   const full = h.isFullScreen();
   if (full) h.setFullScreen(false);
   if (h.isMaximized()) h.unmaximize();
@@ -138,20 +183,28 @@ function moveHost(d: Display): void {
 /** Primeiro a caixa no ecrã tátil, depois a publicidade no outro. */
 function arrange(): Display | null {
   const all = screen.getAllDisplays();
-  const cashier = pickCashierDisplay(all, hostDisplay().id, readSettings().cashierDisplay);
+  const cashier = pickCashierDisplay(all, hostDisplay().id, readSettings().cashierDisplay, touchId);
   if (cashier && all.length > 1) moveHost(cashier);
   return pickCustomerDisplay(all, cashier?.id ?? hostDisplay().id);
 }
 
-/** Tocaram no ecrã da publicidade e confirmaram: este é o ecrã da caixa → troca os dois e memoriza. */
-function swapToTouched(): void {
-  if (!win || win.isDestroyed()) return;
-  const here = screen.getDisplayMatching(win.getBounds());
-  writeSettings({ cashierDisplay: displayKey(here) });
+/** Troca os dois ecrãs (botão da Caixa ou «Sim» no ecrã da publicidade) e memoriza. */
+export function swapDisplays(): { ok: boolean; error?: string } {
+  const next = pickCustomerDisplay(screen.getAllDisplays(), hostDisplay().id);
+  if (!next) return { ok: false, error: 'Só há um ecrã ligado. Ligue o 2.º ecrã e tente de novo.' };
+  writeSettings({ cashierDisplay: displayKey(next) });
   // Esconde a publicidade enquanto a caixa muda de ecrã (nunca por cima da caixa).
-  win.setFullScreen(false); win.hide();
-  moveHost(here);
+  if (win && !win.isDestroyed()) { win.setFullScreen(false); win.hide(); }
+  moveHost(next);
   setTimeout(place, 300);
+  return { ok: true };
+}
+
+/** Assistente do próprio Windows que liga o painel tátil ao monitor certo (pede para tocar no ecrã). */
+export function openTouchSetup(): { ok: boolean; error?: string } {
+  if (process.platform !== 'win32') return { ok: false, error: 'Só no Windows.' };
+  void powershell(`Start-Process -FilePath '${path.join(sys32(), 'MultiDigiMon.exe')}' -ArgumentList '-touch' -Verb RunAs`, 60_000);
+  return { ok: true };
 }
 
 /**
@@ -226,7 +279,7 @@ function create(): BrowserWindow {
   w.webContents.on('will-navigate', (ev, url) => { if (!deps || !url.startsWith(`${deps.scheme}://`)) ev.preventDefault(); });
   w.once('ready-to-show', place);
   w.webContents.on('did-finish-load', () => { void w.webContents.executeJavaScript(ASK, true).catch(() => undefined); });
-  w.webContents.on('console-message', (_e, _level, message) => { if (message === '__lps_ecra__:caixa') swapToTouched(); });
+  w.webContents.on('console-message', (_e, _level, message) => { if (message === '__lps_ecra__:caixa') swapDisplays(); });
   w.on('closed', () => { if (win === w) win = null; });
   void w.loadURL(deps!.url());
   return w;
@@ -260,6 +313,11 @@ async function doOpen(auto: boolean): Promise<{ ok: boolean; error?: string }> {
     if (win && !win.isDestroyed()) win.close();
     win = null;
     return { ok: false, error: 'Ecrã do cliente não detetado. Confirme o cabo do 2.º ecrã; se os dois mostram a mesma imagem, carregue em Windows + P e escolha «Expandir».' };
+  }
+  // Sem escolha memorizada, pergunta ao Windows qual é o ecrã tátil (pode levar 10 s num PC lento):
+  // a publicidade abre já e as janelas acertam-se quando a resposta chegar.
+  if (!readSettings().cashierDisplay) {
+    void findTouchDisplay().then(() => { if (wanted && touchId != null && !readSettings().cashierDisplay) place(); }).catch(() => undefined);
   }
   if (!win || win.isDestroyed()) win = create();
   else place();
