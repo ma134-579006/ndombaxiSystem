@@ -246,7 +246,7 @@
     function tryBase(i) {
       if (i >= bases.length) return;
       var xhr = new XMLHttpRequest();
-      xhr.open('GET', bases[i].replace(/\/$/, '') + '/downloads/latest?platform=' + encodeURIComponent(platform) + '&_=' + Date.now());
+      xhr.open('GET', bases[i].replace(/\/$/, '') + '/downloads/latest?chave=1&platform=' + encodeURIComponent(platform) + '&_=' + Date.now());
       xhr.timeout = 10000;
       xhr.setRequestHeader('Accept', 'application/json');
       xhr.onerror = xhr.ontimeout = function () { tryBase(i + 1); };

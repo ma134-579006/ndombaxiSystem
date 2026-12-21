@@ -32,9 +32,8 @@
   !define MUI_PAGE_CUSTOMFUNCTION_SHOW lpsBarraDeInstalacao
   Function lpsBarraDeInstalacao
     ${if} ${isUpdated}
-      ; Por cima de tudo: lançado em segundo plano, o Windows deixava-a ATRÁS das
-      ; outras janelas e parecia que nada acontecia.
-      System::Call 'user32::SetWindowPos(p $HWNDPARENT, p -1, i 0, i 0, i 0, i 0, i 0x0043)'
+      ; (Ficar por cima das outras janelas: em scripts/patch-nsis.mjs, já dentro da instalação — aqui ela
+      ; corre noutra linha de execução e o System.dll não aceita duas chamadas ao mesmo tempo.)
       BringToFront
       ; Só a barra e a linha de estado — escrever cada ficheiro na lista duplicava o tempo.
       SetDetailsPrint textonly

@@ -55,12 +55,12 @@ async function verifyPlatformPassword(password: string): Promise<boolean> {
   return !!j.ok;
 }
 
-/** A app acabou de se atualizar (fechou e reabriu): abre no ecrã de bloqueio. */
+/** A app atualizou-se sozinha e reabriu com a sessão lembrada (ninguém fez login): abre bloqueada. */
 function lockedAfterUpdate(): boolean {
   try {
     const t = Number(localStorage.getItem('lps.lockAfterUpdate') || 0);
     if (!t) return false;
-    return Date.now() - t < 24 * 60 * 60 * 1000; // apagado só ao desbloquear
+    return Date.now() - t < 15 * 60 * 1000; // apagado ao desbloquear ou ao mostrar o login
   } catch { return false; }
 }
 
@@ -128,23 +128,8 @@ export function IdleLock({ photo, name, role }: { photo: string | null; name: st
     };
   }, [locked, arm]);
 
-  // Bloqueia ao MINIMIZAR a app (nunca faz logout; o painel fica preservado). Só
-  // na APP instalada — no navegador, trocar de separador não deve bloquear. Ao
-  // voltar, pede a palavra-passe.
-  useEffect(() => {
-    const nw = window as unknown as {
-      ndombaxi?: unknown; __NDOMBAXI_NATIVE__?: boolean;
-      Capacitor?: { isNativePlatform?: () => boolean };
-    };
-    const native = window.location.protocol === 'ndombaxi:'
-      || typeof nw.ndombaxi !== 'undefined'
-      || nw.__NDOMBAXI_NATIVE__ === true
-      || !!nw.Capacitor?.isNativePlatform?.();
-    if (!native) return;
-    const onHide = () => { if (document.hidden) setLocked(true); };
-    document.addEventListener('visibilitychange', onHide);
-    return () => document.removeEventListener('visibilitychange', onHide);
-  }, []);
+  // Minimizar ou trocar de janela NÃO bloqueia: só a inatividade. Ao voltar, confere-se a hora real
+  // (onVisible, acima) — se passaram 5 minutos, aparece bloqueado.
 
   useEffect(() => {
     if (!locked) return;

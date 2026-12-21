@@ -35,9 +35,9 @@ export class DownloadsPublicController {
   @Public()
   @Get('latest')
   @ApiOperation({ summary: 'Versão publicada mais recente de uma plataforma (usado pelas apps)' })
-  latest(@Query('platform') platform = 'windows') {
+  latest(@Query('platform') platform = 'windows', @Query('chave') chave?: string) {
     this.releases.syncIfStale();
-    return this.downloads.latest(platform);
+    return this.downloads.latestForApp(platform, chave === '1');
   }
 
   @Public()

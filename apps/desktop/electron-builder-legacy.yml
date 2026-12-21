@@ -36,6 +36,9 @@ nodeGypRebuild: false
 
 afterPack: scripts/after-pack-fuses.cjs
 
+# Só as línguas usadas nos menus do sistema (o Electron traz 55 ficheiros, ~40 MB).
+electronLanguages: [pt-PT, pt-BR, en-US]
+
 win:
   icon: build/icon.ico
   target:

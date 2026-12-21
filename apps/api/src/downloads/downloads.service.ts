@@ -77,6 +77,18 @@ export class DownloadsService {
     return rel ? DownloadsService.toPublic(rel) : null;
   }
 
+  /**
+   * O que a APP recebe. As apps Android até 12/2026 foram assinadas com uma chave diferente em cada
+   * compilação: o telemóvel recusa instalar por cima e o ecrã ficava em «A instalar… 100 %» para sempre.
+   * Essas apps não enviam `chave=1`; sem SHA-256 mostram o botão «Atualizar Agora», que abre a página
+   * oficial com a explicação (desinstalar e instalar de novo, só desta vez).
+   */
+  async latestForApp(platform: string, chaveFixa: boolean): Promise<PublicRelease | null> {
+    const rel = await this.latest(platform);
+    if (!rel || chaveFixa || !platform.startsWith('android')) return rel;
+    return { ...rel, sha256: null, downloadPageUrl: `${OFFICIAL_DOWNLOAD_PAGE}?reinstalar=1` };
+  }
+
   /** A mais recente de cada plataforma — alimenta a página oficial de downloads. */
   async publicLatestAll(): Promise<Record<Platform, PublicRelease | null>> {
     const out = { windows: null, windows7: null, 'windows7-32': null, android: null, 'android-loja': null, 'android-kwanza': null, 'windows-kwanza': null, ios: null } as Record<Platform, PublicRelease | null>;

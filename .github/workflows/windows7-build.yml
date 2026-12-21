@@ -58,6 +58,7 @@ jobs:
           SQLITE_LEGACY: 9.6.0
         run: |
           set -e
+          node scripts/patch-nsis.mjs
           SQL="$(node -p "require('path').dirname(require.resolve('better-sqlite3/package.json'))")"
           (cd "$SQL" && find . -mindepth 1 -maxdepth 1 -exec rm -rf {} + \
             && npm pack better-sqlite3@$SQLITE_LEGACY --silent >/dev/null \

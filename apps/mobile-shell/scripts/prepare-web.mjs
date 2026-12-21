@@ -15,6 +15,7 @@ import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { leanWww, shareLoginVideos } from '../../../scripts/android-lean.mjs';
 import { appVersion, syncAndroidVersion } from './sync-android-version.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -132,7 +133,9 @@ for (const mod of MODULES) {
     log(`${mod.label}: bandeira de app nativa ligada`);
   }
   fs.writeFileSync(idxPath, idx);
+  leanWww(modDir, log);
 }
+shareLoginVideos(www, log);
 
 // Lançador + logótipo oficial.
 copyDir(path.join(shell, 'launcher'), www);

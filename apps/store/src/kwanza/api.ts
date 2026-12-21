@@ -82,7 +82,7 @@ export const kw = {
   googleLink: (t: string, credential: string) => request<{ ok: true }>('POST', '/kwanza/me/google', { credential }, t),
   pushKey: () => request<{ key: string }>('GET', '/kwanza/push/key'),
   pushSubscribe: (t: string, sub: PushSubscriptionJSON) => request<{ ok: true }>('POST', '/kwanza/me/push', sub, t),
-  recover: (login: string, via?: 'EMAIL' | 'WHATSAPP') => request<{ sent: true; viaEmail: boolean; via: 'EMAIL' | 'WHATSAPP' | null; to: string | null; twoFa: boolean; track?: string | null }>('POST', '/kwanza/auth/recover', { login, via }),
+  recover: (login: string, via?: 'EMAIL' | 'WHATSAPP') => request<{ sent: true; viaEmail: boolean; via: 'EMAIL' | 'WHATSAPP' | null; to: string | null; twoFa: boolean; track?: string | null; sms?: boolean }>('POST', '/kwanza/auth/recover', { login, via }),
   /** Estado de entrega da mensagem por WhatsApp (enviada → entregue → lida, ou falhou). */
   deliveryStatus: (track: string) => request<{ status: string; error: string | null }>('GET', `/auth/forgot-password/status?t=${encodeURIComponent(track)}`),
   recoverConfirm: (b: { login: string; code: string; password: string; twoFaCode?: string; twoFaResend?: boolean }) => request<{ ok: true }>('POST', '/kwanza/auth/recover/confirm', b),
@@ -153,7 +153,15 @@ export const kw = {
 /** Ligação curta de uma partilha (pré-visualização com a imagem dos produtos nas redes sociais). */
 export const shortShareLink = (path: string) => `${PUBLIC_ORIGIN}${path}`;
 
+/** Ligação do associado para UM produto. Passa pela página com a FOTO DO PRODUTO para as redes
+ *  (WhatsApp, Facebook…) — com «#/p/…» os robôs ignoravam o que vem depois do # e mostravam o logótipo —
+ *  e segue logo para o produto no LPS Kwanza com o código do associado. */
 export const shareLink = (companyCode: string, productCode: string, ref: string) =>
+  `${PUBLIC_ORIGIN}/kwanza/v/${e(companyCode)}/${e(productCode)}/${e(ref || '-')}`;
+/** Ligação de uma loja: nas redes mostra o logótipo (ou um produto) dessa EMPRESA. */
+export const shopLink = (companyCode: string) => `${PUBLIC_ORIGIN}/kwanza/l/${e(companyCode)}`;
+/** Ligação direta (dentro da app, sem passar pela página das redes). */
+export const directLink = (companyCode: string, productCode: string, ref: string) =>
   `${PUBLIC_ORIGIN}/kwanza#/p/${e(companyCode)}/${e(productCode)}/${ref}`;
 
 /** Anúncio de uma empresa no marketplace (gerido no painel da empresa). */

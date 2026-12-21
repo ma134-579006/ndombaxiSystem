@@ -5,6 +5,7 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../rbac/roles.enum';
 import { IntegrationsService } from './integrations.service';
+import { SmsService } from './sms.service';
 import { UpdateIntegrationDto } from './dto/integration.dto';
 
 /** Integrações externas — configuradas 100% pelo Super Admin (§2, §7). */
@@ -14,7 +15,7 @@ import { UpdateIntegrationDto } from './dto/integration.dto';
 @Roles(Role.SUPER_ADMIN)
 @Controller('super-admin/integrations')
 export class IntegrationsController {
-  constructor(private readonly integrations: IntegrationsService) {}
+  constructor(private readonly integrations: IntegrationsService, private readonly sms: SmsService) {}
 
   @Get()
   @ApiOperation({ summary: 'Lista integrações (catálogo + estado), sem expor segredos' })
@@ -31,6 +32,6 @@ export class IntegrationsController {
   @Post(':key/test')
   @ApiOperation({ summary: 'Testa a ligação da integração' })
   test(@Param('key') key: string) {
-    return this.integrations.test(key);
+    return this.integrations.test(key, key === 'SMS' ? () => this.sms.test() : undefined);
   }
 }

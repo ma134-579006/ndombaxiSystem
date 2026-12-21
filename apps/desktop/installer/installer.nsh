@@ -8,17 +8,37 @@
 ; Fecha-os à força (só os do LPS Vendas: o postgres apenas se vier da pasta da app).
 !macro customCheckAppRunning
   DetailPrint "A fechar o LPS Vendas e o servidor local…"
-  nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "Get-Process -Name 'LPS Vendas' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Get-Process -Name 'postgres','pg_ctl' -ErrorAction SilentlyContinue | Where-Object { $$_.Path -like '*\LPS Vendas\*' } | Stop-Process -Force -ErrorAction SilentlyContinue"`
-  Pop $0
-  ; Plano B sem PowerShell (instalações mínimas): taskkill com o nome entre aspas.
+  ; INSTALAÇÃO RÁPIDA: as pausas e o PowerShell (2–6 s num posto lento, a dobrar: instalador +
+  ; desinstalador da versão anterior) só correm se houver mesmo alguma coisa aberta.
+  Push $1
+  StrCpy $1 "0"
   nsExec::Exec `"$SYSDIR\taskkill.exe" /F /T /IM "LPS Vendas.exe"`
   Pop $0
-  ; 2.ª passagem: o vigilante do servidor local pode ter relançado a API entretanto.
-  Sleep 800
-  nsExec::Exec `"$SYSDIR\taskkill.exe" /F /T /IM "LPS Vendas.exe"`
-  Pop $0
-  ; Dá tempo ao Windows para libertar os ficheiros antes de os substituir.
-  Sleep 1500
+  ${if} $0 == "0"
+    StrCpy $1 "1"
+  ${endif}
+  ; PostgreSQL órfão desta instalação: o ficheiro não se deixa abrir para escrita.
+  ${if} ${FileExists} "$INSTDIR\resources\pgsql\bin\postgres.exe"
+    ClearErrors
+    FileOpen $0 "$INSTDIR\resources\pgsql\bin\postgres.exe" a
+    ${if} ${Errors}
+      StrCpy $1 "1"
+    ${else}
+      FileClose $0
+    ${endif}
+    ClearErrors
+  ${endif}
+  ${if} $1 == "1"
+    nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "Get-Process -Name 'LPS Vendas' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Get-Process -Name 'postgres','pg_ctl' -ErrorAction SilentlyContinue | Where-Object { $$_.Path -like '*\LPS Vendas\*' } | Stop-Process -Force -ErrorAction SilentlyContinue"`
+    Pop $0
+    ; 2.ª passagem: o vigilante do servidor local pode ter relançado a API entretanto.
+    Sleep 800
+    nsExec::Exec `"$SYSDIR\taskkill.exe" /F /T /IM "LPS Vendas.exe"`
+    Pop $0
+    ; Dá tempo ao Windows para libertar os ficheiros antes de os substituir.
+    Sleep 1500
+  ${endif}
+  Pop $1
 !macroend
 
 ; Página de BOAS-VINDAS (com o painel lateral do design do instalador).

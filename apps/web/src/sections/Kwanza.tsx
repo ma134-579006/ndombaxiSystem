@@ -14,7 +14,7 @@ const dt = (s: string | null) => (s ? new Date(s).toLocaleString('pt-PT', { day:
 interface KProduct { id: string; stock: number; canPublish: boolean; sellNoStock?: boolean; code: string; name: string; imageUrl: string | null; published: boolean; percent: number | null; mode: 'OPEN' | 'RESTRICTED'; allowMarkup: boolean; maxMarkupPct: number | null; materials: string[] }
 interface KRequest { id: string; status: string; productCode: string; product: string | null; associate: string; phone: string; photoUrl: string | null; note: string | null; commissionPct: number | null; basePct: number; markupPct: number | null; date: string }
 interface KAssociate { id: string; name: string; phone: string; code: string; photoUrl: string | null; sales: number; pending: number; available: number; paid: number; requested: number; balance: number }
-interface KSale { orderNumber: string; product: string; quantity: number; amount: number; associate: string; code: string; date: string }
+interface KSale { orderNumber: string; product: string; quantity: number; amount: number; associate: string; code: string; date: string; state?: 'AVAILABLE' | 'PENDING' | 'CANCELLED' }
 interface KWithdrawal { postponedAt?: string | null; id: string; name: string; code?: string; amount: number; method: string; details: string | null; status: string; note: string | null; proofUrl: string | null; date: string; dueAt?: string; escalation?: string | null; extendedUntil?: string | null; refundRef?: string | null }
 /** Tempo que falta até `iso` (null se já passou). */
 const left = (iso: string | null | undefined, now: number) => { if (!iso) return null; const s = Math.floor((new Date(iso).getTime() - now) / 1000); if (s <= 0) return null; const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return h >= 24 ? `${Math.floor(h / 24)} d ${h % 24} h` : `${h} h ${String(m).padStart(2, '0')} min`; };
@@ -115,6 +115,9 @@ function Products({ onChange, onGo }: { onChange(): void; onGo?(section: string)
   const [busy, setBusy] = useState(false);
   const [bulk, setBulk] = useState<'sel' | 'all' | null>(null);
   const rows = useMemo(() => (data ?? []).filter((p) => filter === 'all' || (filter === 'pub' ? p.published : !p.published)), [data, filter]);
+  // Catálogos grandes: desenha 200 de cada vez (a seleção abrange sempre todos).
+  const [shown, setShown] = useState(200);
+  useEffect(() => { setShown(200); }, [q, filter]);
   const unpublish = async () => {
     if (!(await confirmDialog({ message: `Retirar ${sel.size} produto(s) do marketplace?` }))) return;
     setBusy(true);
@@ -123,7 +126,7 @@ function Products({ onChange, onGo }: { onChange(): void; onGo?(section: string)
   // Tempo real: stock, preços e estado voltam a ser lidos sozinhos.
   useEffect(() => {
     const again = () => { if (document.visibilityState === 'visible') void load(); };
-    const t = window.setInterval(again, 8000);
+    const t = window.setInterval(again, 30_000);
     window.addEventListener('focus', again);
     return () => { window.clearInterval(t); window.removeEventListener('focus', again); };
   }, [load]);
@@ -146,7 +149,7 @@ function Products({ onChange, onGo }: { onChange(): void; onGo?(section: string)
         {!data ? <div className="vd-empty">A carregar…</div> : !rows.length ? <Empty t="Sem produtos." /> : (
           <div className="vd-tablewrap"><table className="vd-table">
             <thead><tr><th className="ctr"><input type="checkbox" aria-label="Selecionar todos" checked={rows.length > 0 && rows.every((r) => sel.has(r.code))} onChange={(e) => setSel(e.target.checked ? new Set(rows.map((r) => r.code)) : new Set())} /></th><th>Produto</th><th className="ctr">Stock</th><th className="ctr">Marketplace</th><th className="ctr">Comissão</th><th className="ctr">Afiliação</th><th className="ctr">Preço próprio</th><th /></tr></thead>
-            <tbody>{rows.map((p) => (
+            <tbody>{rows.slice(0, shown).map((p) => (
               <tr key={p.code}>
                 <td className="ctr"><input type="checkbox" checked={sel.has(p.code)} onChange={() => toggle(p.code)} aria-label={`Selecionar ${p.name}`} /></td>
                 <td><div className="kz-prod">{p.imageUrl ? <img src={p.imageUrl} alt="" /> : <span className="kz-noimg" />}<div><button className="vd-link" onClick={() => setEdit(p)}>{p.name}</button><span className="sub">{p.code}</span></div></div></td>
@@ -160,6 +163,7 @@ function Products({ onChange, onGo }: { onChange(): void; onGo?(section: string)
             ))}</tbody>
           </table></div>
         )}
+        {rows.length ? <div className="vd-tbar" style={{ gap: 12, flexWrap: 'wrap' }}><span>{Math.min(shown, rows.length).toLocaleString('pt-PT')} de {rows.length.toLocaleString('pt-PT')} produtos</span>{rows.length > shown ? <button type="button" className="vd-btn outline sm" onClick={() => setShown((n) => n + 200)}>Mostrar mais</button> : null}</div> : null}
       </div>
       {edit ? <ProductEditor p={edit} onAddStock={() => addStock(edit)} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); void load(); onChange(); }} /> : null}
       {bulk ? <BulkEditor codes={bulk === 'sel' ? [...sel] : null} q={q.trim()} total={bulk === 'sel' ? sel.size : null} onClose={() => setBulk(null)} onSaved={() => { setBulk(null); setSel(new Set()); void load(); onChange(); }} /> : null}
@@ -549,16 +553,16 @@ function Posts({ onChat }: { onChat(id: string): void }) {
 /* ── vendas por associados ── */
 function Sales() {
   const { data, error } = useLoad(() => api.kwanza.sales() as Promise<KSale[]>);
-  const total = (data ?? []).reduce((s, x) => s + x.amount, 0);
+  const sum = (k: KSale['state']) => (data ?? []).filter((x) => (x.state ?? 'PENDING') === k).reduce((s, x) => s + x.amount, 0);
   return (
     <>
       {error ? <div className="vd-err">{error}</div> : null}
       <div className="vd-card vd-tablecard">
-        <div className="vd-tbar"><div className="vd-sum"><span>{data?.length ?? 0} linha(s)</span><span>Comissões: <strong>{kz(total)}</strong></span></div></div>
+        <div className="vd-tbar"><div className="vd-sum"><span>{data?.length ?? 0} linha(s)</span><span>Comissões confirmadas: <strong>{kz(sum('AVAILABLE'))}</strong></span><span>Por confirmar: <strong>{kz(sum('PENDING'))}</strong></span></div></div>
         {!data ? <div className="vd-empty">A carregar…</div> : !data.length ? <Empty t="Sem vendas por associados." /> : (
           <div className="vd-tablewrap"><table className="vd-table">
-            <thead><tr><th>Data</th><th>Encomenda</th><th>Produto</th><th>Associado</th><th className="num">Comissão</th></tr></thead>
-            <tbody>{data.map((s, i) => <tr key={`${s.orderNumber}-${i}`}><td>{dt(s.date)}</td><td><strong>{s.orderNumber}</strong></td><td>{s.product} × {s.quantity}</td><td>{s.associate}<span className="sub">{s.code}</span></td><td className="num">{kz(s.amount)}</td></tr>)}</tbody>
+            <thead><tr><th>Data</th><th>Encomenda</th><th>Produto</th><th>Associado</th><th className="ctr">Estado</th><th className="num">Comissão</th></tr></thead>
+            <tbody>{data.map((s, i) => <tr key={`${s.orderNumber}-${i}`}><td>{dt(s.date)}</td><td><strong>{s.orderNumber}</strong></td><td>{s.product} × {s.quantity}</td><td>{s.associate}<span className="sub">{s.code}</span></td><td className="ctr"><span className={`vd-badge${s.state === 'AVAILABLE' ? '' : s.state === 'CANCELLED' ? ' warn' : ' mute'}`}>{s.state === 'AVAILABLE' ? 'Confirmada' : s.state === 'CANCELLED' ? 'Cancelada' : 'Por confirmar'}</span></td><td className="num">{s.state === 'CANCELLED' ? <s>{kz(s.amount)}</s> : kz(s.amount)}</td></tr>)}</tbody>
           </table></div>
         )}
       </div>

@@ -48,16 +48,19 @@ jobs:
         run: |
           mkdir -p ~/.android
           cp apps/mobile-shell/keystore/debug.keystore ~/.android/debug.keystore
-      - name: Compilar APK debug
+      - name: Compilar APK (release, assinatura de sempre)
         working-directory: apps/store-shell/android
-        run: ./gradlew assembleDebug --no-daemon
+        run: ./gradlew assembleRelease --no-daemon
+      # Nunca publicar com outra chave: os telemóveis recusariam a atualização.
+      - name: Conferir a assinatura
+        run: bash scripts/ci-android-assinatura.sh apps/store-shell/android/app/build/outputs/apk/release/*.apk
       - uses: actions/upload-artifact@v4
         with:
           name: lps-loja-android-debug
-          path: apps/store-shell/android/app/build/outputs/apk/debug/*.apk
+          path: apps/store-shell/android/app/build/outputs/apk/release/*.apk
       # Link direto: https://github.com/<dono>/<repo>/releases/download/android-loja-latest/LPSLoja-Android.apk
       - name: Publicar APK (Releases → android-loja-latest)
-        working-directory: apps/store-shell/android/app/build/outputs/apk/debug
+        working-directory: apps/store-shell/android/app/build/outputs/apk/release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

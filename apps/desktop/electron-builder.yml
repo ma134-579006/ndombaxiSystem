@@ -65,6 +65,9 @@ nodeGypRebuild: false
 # Aplicadas no hook abaixo (o electron-builder 25 não aceita `electronFuses`).
 afterPack: scripts/after-pack-fuses.cjs
 
+# Só as línguas usadas nos menus do sistema (o Electron traz 55 ficheiros, ~40 MB).
+electronLanguages: [pt-PT, pt-BR, en-US]
+
 win:
   # .ico NÍTIDO com 16→256px, gerado a partir do logótipo oficial pelo
   # prepare-resources (scripts/gen-win-icon.mjs). Antes usávamos um único PNG de

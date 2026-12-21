@@ -32,6 +32,7 @@ export const cart = {
     write(CART_KEY, items);
   },
   set(i: CartItem, qty: number) { write(CART_KEY, cart.items().map((x) => (sameLine(x, i) ? { ...x, qty: Math.max(1, Math.min(999, qty)) } : x))); },
+  price(i: CartItem, price: number) { write(CART_KEY, cart.items().map((x) => (sameLine(x, i) ? { ...x, price } : x))); },
   remove(i: CartItem) { write(CART_KEY, cart.items().filter((x) => !sameLine(x, i))); },
   clear(companyCode?: string) { write(CART_KEY, companyCode ? cart.items().filter((x) => x.companyCode !== companyCode) : []); },
 };
@@ -197,7 +198,24 @@ export function Checkout({ go, flash }: { go(r: { n: 'orders' } | { n: 'home' })
       api.paymentMethods(code).then((m) => { setMethods((x) => ({ ...x, [code]: m })); setPay((x) => ({ ...x, [code]: x[code] ?? m[0]?.type ?? 'CASH' })); }).catch(() => setMethods((x) => ({ ...x, [code]: [] })));
     }
   }, [companies]); // eslint-disable-line react-hooks/exhaustive-deps
-  const total = items.reduce((s, i) => s + i.price * i.qty, 0);
+  // O carrinho pode ter dias: ao abrir, os preços voltam a ser lidos (empresa, promoção e preço do associado),
+  // para o total mostrado ser o que a empresa cobra.
+  const [gone, setGone] = useState<string[]>([]);
+  useEffect(() => {
+    let alive = true;
+    void Promise.all(cart.items().map(async (i) => {
+      try { return { i, l: await kw.listing(i.companyCode, i.productCode, i.associateCode ?? undefined) }; }
+      catch (e) { return { i, l: null, missing: e instanceof ApiError && e.status === 404 }; }
+    })).then((rs) => {
+      if (!alive) return;
+      const changed = rs.filter((r) => r.l && r.l.grossPrice !== r.i.price);
+      for (const r of changed) cart.price(r.i, r.l!.grossPrice);
+      setGone(rs.filter((r) => !r.l && r.missing).map((r) => r.i.name));
+      if (changed.length) flash(changed.length === 1 ? `Preço atualizado: ${changed[0].i.name}` : `${changed.length} preços atualizados no carrinho`);
+    });
+    return () => { alive = false; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const total = Math.round(items.reduce((s, i) => s + Math.round(i.price * i.qty * 100) / 100, 0) * 100) / 100;
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
 
   const submit = async (e: React.FormEvent) => {
@@ -251,6 +269,7 @@ export function Checkout({ go, flash }: { go(r: { n: 'orders' } | { n: 'home' })
   if (step === 1) return (
     <div className="kk-page"><div className="kk-wrap kk-shop">
       {steps}
+      {gone.length ? <div className="kw-err" role="alert">Já não está à venda: {gone.join(', ')}. Retire do carrinho para continuar.</div> : null}
       <div className="kk-cartlist">
         {items.map((i) => (
           <div className="kk-cartrow" key={`${i.companyCode}|${i.productCode}|${i.associateCode}`}>

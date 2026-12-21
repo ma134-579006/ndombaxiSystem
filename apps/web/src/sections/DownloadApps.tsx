@@ -92,6 +92,10 @@ function fmtDate(iso: string): string {
   }
 }
 
+/** Android: quem tem uma versão antiga (assinada com outra chave) tem de a desinstalar uma única vez. */
+const ANDROID = typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent);
+const REINSTALAR = typeof location !== 'undefined' && /[?&]reinstalar=1/.test(location.search);
+
 export function DownloadApps() {
   const [releases, setReleases] = useState<Record<AppPlatform, PublicRelease | null> | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -113,6 +117,18 @@ export function DownloadApps() {
     <section className="lp-section dl-section" id="baixar">
       <div className="wrap">
         <h2>Baixar aplicativos</h2>
+
+        {ANDROID || REINSTALAR ? (
+          <div className="dl-aviso" role="note">
+            <strong>Já tem a app no telemóvel?</strong>
+            <ol>
+              <li>No LPS Vendas, abra a app com internet e confirme que todas as vendas foram enviadas.</li>
+              <li>Desinstale a app antiga.</li>
+              <li>Toque em «Baixar» e instale a nova.</li>
+            </ol>
+            <p>É só desta vez. As próximas atualizações instalam-se por cima.</p>
+          </div>
+        ) : null}
 
         {GROUPS.map((g) => (
           <div className={`dl-group dl-g-${g.id}`} key={g.id} id={g.id === 'kwanza' ? 'baixar-kwanza' : undefined}>

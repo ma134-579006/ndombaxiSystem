@@ -19,6 +19,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { applyAndroidAutoUpdate } from '../../../scripts/android-auto-update.mjs';
 import { applyAndroidNotify } from '../../../scripts/android-notify.mjs';
+import { applyAndroidRelease } from '../../../scripts/android-lean.mjs';
 
 const shell = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const javaDir = path.join(shell, 'android', 'app', 'src', 'main', 'java', 'com', 'ndombaxi', 'system');
@@ -130,3 +131,5 @@ process.stdout.write('  Manifesto: permissões de localização (GPS), câmara e
 applyAndroidAutoUpdate(path.join(shell, 'android'));
 // ── Notificações do sistema (mensagens e avisos novos, como as do Facebook) ──
 applyAndroidNotify(path.join(shell, 'android'));
+// ── Instalação rápida (release, código reduzido, só ARM) ──
+applyAndroidRelease(path.join(shell, 'android'));

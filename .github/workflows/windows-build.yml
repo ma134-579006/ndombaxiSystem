@@ -59,7 +59,7 @@ jobs:
         run: pnpm --filter @nexus/desktop build
       - name: Gerar instalador
         working-directory: apps/desktop
-        run: pnpm exec electron-builder --win --x64 --publish never
+        run: node scripts/patch-nsis.mjs && pnpm exec electron-builder --win --x64 --publish never
       - uses: actions/upload-artifact@v4
         with:
           name: lps-vendas-windows

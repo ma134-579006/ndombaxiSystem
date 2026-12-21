@@ -607,6 +607,7 @@ export class StorefrontController {
       await this.kwanza.attribute(tenant, code, result.id, dto.affiliateCode, buyer?.email ?? dto.customerEmail ?? null, markups).catch(() => undefined);
     }
     await this.adminNotes.push(tenant.schema, { kind: 'ORDER', title: `Nova encomenda ${result.orderNumber}`, body: `${dto.customerName} · ${Number(result.grossTotal).toLocaleString('pt-PT')} Kz${dto.affiliateCode ? ' · via associado' : ''}`, section: 'orders', ref: result.id });
+    void this.orders.smsBuyer(tenant.schema, result.id, 'NEW').catch(() => undefined);
     // Lembra/atualiza o perfil do cliente (e sincroniza com o caixa/gestor):
     // assim, na próxima compra os dados já vêm preenchidos. Só ATUALIZA um
     // cliente existente com sessão desse mesmo email; anónimo apenas cria.

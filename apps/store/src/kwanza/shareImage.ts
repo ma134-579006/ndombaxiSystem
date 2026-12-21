@@ -110,6 +110,8 @@ export async function shareImage(items: ShareProduct[]): Promise<{ blob: Blob; d
   const g = c.getContext('2d'); if (!g) return null;
   g.fillStyle = '#f1f5f9'; g.fillRect(0, 0, W, H);
   const pics = await Promise.all(items.slice(0, 4).map((p) => load(p.imageUrl)));
+  // Nenhuma foto carregou: sem montagem (o servidor usa então a foto do produto, nunca um quadro vazio).
+  if (!pics.some(Boolean)) return null;
 
   if (items.length === 1) {
     const p = items[0];

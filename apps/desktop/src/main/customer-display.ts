@@ -8,12 +8,17 @@
  *    (QueryDisplayConfig: funciona com ecrãs de caixa que não se identificam, ao contrário do WMI)
  *    e passamos para «Expandir», à espera do 2.º ecrã.
  *  • Com os dois ecrãs iguais, a publicidade abre sozinha ao entrar na caixa ('auto').
+ *  • A CAIXA fica no ecrã TÁTIL e a publicidade no outro (o Windows pode pôr o ecrã sem toque como
+ *    principal e a caixa ficava nele). Ordem: o ecrã escolhido com um toque (memorizado); o único
+ *    tátil; o único embutido no PC; o ecrã onde a caixa já está. Se alguém tocar no ecrã da
+ *    publicidade, aparece «Este é o ecrã da caixa?» — «Sim» troca os dois e memoriza.
  *  • O 2.º ecrã desligado: a janela da publicidade esconde-se (não cai em cima da caixa) e volta
  *    sozinha quando o ecrã for ligado de novo.
  */
 import { BrowserWindow, screen, type Display } from 'electron';
 import { execFile } from 'node:child_process';
 import path from 'node:path';
+import { readSettings, writeSettings } from './settings';
 
 type Bounds = { x: number; y: number; width: number; height: number };
 
@@ -37,6 +42,26 @@ const sameBounds = (a: Bounds, b: Bounds) => a.x === b.x && a.y === b.y && a.wid
 function hostDisplay(): Display {
   const h = deps?.host();
   return h && !h.isDestroyed() ? screen.getDisplayMatching(h.getBounds()) : screen.getPrimaryDisplay();
+}
+
+/** Assinatura estável de um ecrã (o id do Windows pode mudar ao reiniciar ou religar o cabo). */
+export const displayKey = (d: Display) => `${d.label || '?'}|${d.size.width}x${d.size.height}|${d.internal ? 'i' : 'e'}#${d.id}`;
+const modelOf = (k: string) => k.replace(/#[^#]*$/, '');
+
+/** O ecrã da CAIXA (o tátil). */
+export function pickCashierDisplay(all: Display[], hostId: number, remembered?: string | null): Display | null {
+  if (!all.length) return null;
+  if (all.length === 1) return all[0];
+  // O mesmo ecrã (id igual); senão, o único do mesmo modelo (o id muda ao reiniciar).
+  const mem = remembered ? all.find((d) => displayKey(d) === remembered) : undefined;
+  if (mem) return mem;
+  const same = remembered ? all.filter((d) => modelOf(displayKey(d)) === modelOf(remembered)) : [];
+  if (same.length === 1) return same[0];
+  const touch = all.filter((d) => d.touchSupport === 'available');
+  if (touch.length === 1) return touch[0];
+  const internal = all.filter((d) => d.internal);
+  if (internal.length === 1) return internal[0];
+  return all.find((d) => d.id === hostId) ?? all[0];
 }
 
 /** O ecrã para a publicidade: o maior ecrã que não seja o da caixa. */
@@ -99,10 +124,71 @@ async function extendIfMirrored(mirrored?: boolean): Promise<boolean> {
   return waitForSecond(two ? 8000 : 2500);
 }
 
+/** Leva a janela da caixa (em ecrã inteiro) para o ecrã indicado. */
+function moveHost(d: Display): void {
+  const h = deps?.host();
+  if (!h || h.isDestroyed() || screen.getDisplayMatching(h.getBounds()).id === d.id) return;
+  const full = h.isFullScreen();
+  if (full) h.setFullScreen(false);
+  if (h.isMaximized()) h.unmaximize();
+  h.setBounds(d.workArea);
+  if (full) h.setFullScreen(true); else h.maximize();
+}
+
+/** Primeiro a caixa no ecrã tátil, depois a publicidade no outro. */
+function arrange(): Display | null {
+  const all = screen.getAllDisplays();
+  const cashier = pickCashierDisplay(all, hostDisplay().id, readSettings().cashierDisplay);
+  if (cashier && all.length > 1) moveHost(cashier);
+  return pickCustomerDisplay(all, cashier?.id ?? hostDisplay().id);
+}
+
+/** Tocaram no ecrã da publicidade e confirmaram: este é o ecrã da caixa → troca os dois e memoriza. */
+function swapToTouched(): void {
+  if (!win || win.isDestroyed()) return;
+  const here = screen.getDisplayMatching(win.getBounds());
+  writeSettings({ cashierDisplay: displayKey(here) });
+  // Esconde a publicidade enquanto a caixa muda de ecrã (nunca por cima da caixa).
+  win.setFullScreen(false); win.hide();
+  moveHost(here);
+  setTimeout(place, 300);
+}
+
+/**
+ * Pergunta no ecrã da publicidade quando alguém lhe toca. Só se mostra a quem toca nesse ecrã; a
+ * resposta chega ao processo principal por uma mensagem da consola (a página não tem ponte própria).
+ */
+const ASK = `(() => {
+  if (window.__lpsAsk) return; window.__lpsAsk = 1;
+  let box = null, t = 0;
+  const hide = () => { if (box) { box.remove(); box = null; } };
+  const show = () => {
+    clearTimeout(t); t = setTimeout(hide, 9000);
+    if (box) return;
+    box = document.createElement('div');
+    box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Ecrã da caixa');
+    box.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;background:rgba(5,7,15,.72);font-family:system-ui,"Segoe UI",sans-serif';
+    const card = document.createElement('div');
+    card.style.cssText = 'max-width:min(92vw,480px);background:#fff;color:#0f172a;border-radius:16px;padding:28px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.35)';
+    const h = document.createElement('h2'); h.textContent = 'Este é o ecrã da caixa?';
+    h.style.cssText = 'margin:0 0 8px;font-size:24px;line-height:1.25';
+    const p = document.createElement('p'); p.textContent = 'A caixa passa para este ecrã tátil e a publicidade para o outro. Fica memorizado.';
+    p.style.cssText = 'margin:0 0 22px;font-size:16px;line-height:1.45;color:#475569';
+    const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:12px;justify-content:center;flex-wrap:wrap';
+    const btn = (txt, main, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = txt;
+      b.style.cssText = 'min-height:52px;min-width:150px;padding:0 22px;border-radius:12px;font:600 17px system-ui,sans-serif;cursor:pointer;border:' + (main ? '0;background:#1a24c4;color:#fff' : '1px solid #cbd5e1;background:#fff;color:#0f172a');
+      b.addEventListener('click', (e) => { e.stopPropagation(); fn(); }); row.appendChild(b); };
+    btn('Sim, é a caixa', true, () => { hide(); console.log('__lps_ecra__:caixa'); });
+    btn('Não', false, hide);
+    card.append(h, p, row); box.appendChild(card); document.body.appendChild(box);
+  };
+  addEventListener('pointerdown', (e) => { if (!box) show(); }, true);
+})();`;
+
 /** Põe a janela no ecrã do cliente, em ecrã inteiro; sem 2.º ecrã, esconde-a. */
 function place(): void {
   if (!win || win.isDestroyed()) return;
-  const target = pickCustomerDisplay(screen.getAllDisplays(), hostDisplay().id);
+  const target = arrange();
   if (!target) { if (win.isVisible()) { win.setFullScreen(false); win.hide(); } return; }
   const b = target.bounds;
   if (!sameBounds(win.getBounds(), b)) {
@@ -139,6 +225,8 @@ function create(): BrowserWindow {
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   w.webContents.on('will-navigate', (ev, url) => { if (!deps || !url.startsWith(`${deps.scheme}://`)) ev.preventDefault(); });
   w.once('ready-to-show', place);
+  w.webContents.on('did-finish-load', () => { void w.webContents.executeJavaScript(ASK, true).catch(() => undefined); });
+  w.webContents.on('console-message', (_e, _level, message) => { if (message === '__lps_ecra__:caixa') swapToTouched(); });
   w.on('closed', () => { if (win === w) win = null; });
   void w.loadURL(deps!.url());
   return w;
@@ -167,7 +255,7 @@ async function doOpen(auto: boolean): Promise<{ ok: boolean; error?: string }> {
   wanted = true;
   listen();
   const two = await extendIfMirrored(mirrored);
-  if (!two && !pickCustomerDisplay(screen.getAllDisplays(), hostDisplay().id)) {
+  if (!two && screen.getAllDisplays().length < 2) {
     wanted = false;
     if (win && !win.isDestroyed()) win.close();
     win = null;

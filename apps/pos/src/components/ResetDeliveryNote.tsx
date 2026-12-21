@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 /** Resultado do envio da recuperação devolvido pela API. */
-export type ResetDelivery = { status: 'SENT' | 'ACCEPTED' | 'FAILED'; error?: string; track?: string; to?: string };
+export type ResetDelivery = { status: 'SENT' | 'ACCEPTED' | 'FAILED'; error?: string; track?: string; to?: string; /** Saiu também por SMS, direto para o número. */ sms?: boolean };
 
 /**
  * Mostra se a mensagem de recuperação saiu MESMO: e-mail enviado, WhatsApp enviado → entregue →
@@ -38,11 +38,18 @@ export function ResetDeliveryNote({ delivery, email, poll }: {
   if (delivery.status === 'FAILED') {
     return <div className="va-error" role="alert"><b>Mensagem não enviada.</b> {delivery.error}</div>;
   }
+  const bySms = delivery.sms ? ' Enviámos também por SMS para o seu telemóvel.' : '';
+  if (delivery.status === 'SENT' && delivery.sms && delivery.to) {
+    return <div className="va-ok" role="status"><b>SMS enviado</b> para {delivery.to}. Abra o link (válido 1 hora).</div>;
+  }
   if (delivery.status === 'SENT') {
-    return <div className="va-ok" role="status"><b>E-mail enviado</b> para {email}. Válido 1 hora. Veja também a pasta Spam/Promoções.</div>;
+    return <div className="va-ok" role="status"><b>E-mail enviado</b> para {email}. Válido 1 hora. Veja também a pasta Spam/Promoções.{bySms}</div>;
   }
   const st = live?.status ?? 'ACCEPTED';
   const to = delivery.to ? ` para ${delivery.to}` : '';
+  if (st === 'FAILED' && delivery.sms) {
+    return <div className="va-ok" role="status"><b>SMS enviado</b>{to}. O WhatsApp não entregou, mas o link também foi por SMS (válido 1 hora).</div>;
+  }
   if (st === 'FAILED') {
     return <div className="va-error" role="alert"><b>Mensagem não entregue no WhatsApp.</b> {live?.error ?? ''}</div>;
   }
@@ -51,7 +58,7 @@ export function ResetDeliveryNote({ delivery, email, poll }: {
   return (
     <div className="va-ok" role="status" aria-live="polite">
       <b>✓ Mensagem enviada</b> por WhatsApp{to}.{' '}
-      {waited ? 'A Meta ainda não confirmou a entrega.' : 'A confirmar a entrega…'}
+      {waited ? 'A Meta ainda não confirmou a entrega.' : 'A confirmar a entrega…'}{bySms}
     </div>
   );
 }

@@ -72,6 +72,20 @@ export const INTEGRATION_CATALOG: IntegrationCatalogEntry[] = [
     secretLabel: 'Access token (Meta Cloud API)',
   },
   {
+    key: 'SMS', label: 'SMS — Mensagens diretas para o número',
+    description: 'Envia SMS pelo chip de um telemóvel Android da empresa, com a app gratuita «SMS Gateway for Android» (sms-gate.app): sem fornecedor a pagar, só o plano de SMS do chip. Códigos, recuperação de senha e encomendas vão sempre por SMS, mesmo com o WhatsApp indisponível. O telemóvel tem de ficar ligado, com internet e a app ativa.',
+    hasBaseUrl: false, baseUrlLabel: '',
+    settingsFields: [
+      { name: 'username', label: 'Utilizador que a app mostra em «Cloud Server»' },
+      { name: 'testPhone', label: 'Telemóvel que recebe o SMS de teste (9 dígitos)' },
+      { name: 'others', label: 'Outros avisos por SMS: sim = sempre, não = nunca (vazio = só quando o WhatsApp falhar)' },
+      { name: 'perDay', label: 'Máximo de SMS por dia, para não gastar o plano do chip (vazio = 400)' },
+      { name: 'sim', label: 'Chip a usar, num telemóvel com dois (1 ou 2; vazio = o principal)' },
+      { name: 'server', label: 'Servidor próprio da app, se tiver um (vazio = o gratuito da app)' },
+    ],
+    secretLabel: 'Senha que a app mostra (com a cifra da app ligada: senha, espaço, frase secreta)',
+  },
+  {
     key: 'PUBLIC_WEBCAMS', label: 'Câmaras públicas — Windy Webcams (opcional)',
     description: 'Chave gratuita em api.windy.com/keys (produto "Webcams API"). Sem chave usa só o OpenStreetMap, cujos servidores públicos ficam muitas vezes sobrecarregados.',
     hasBaseUrl: false, baseUrlLabel: '',
@@ -194,13 +208,15 @@ export class IntegrationsService {
   }
 
   /** Teste de ligação simples (reachability). Guarda o resultado. */
-  async test(key: string): Promise<{ ok: boolean; status: string }> {
+  async test(key: string, direct?: () => Promise<{ ok: boolean; status: string }>): Promise<{ ok: boolean; status: string }> {
     const entry = this.entry(key);
     const row = await this.prisma.integration.findUnique({ where: { key } });
     let result: { ok: boolean; status: string };
 
     if (!row || !row.enabled) {
       result = { ok: false, status: 'Integração desligada' };
+    } else if (direct) {
+      result = await direct();
     } else if (entry.hasBaseUrl) {
       if (!row.baseUrl) {
         result = { ok: false, status: 'Falta o endpoint (Base URL)' };
@@ -372,7 +388,7 @@ export class IntegrationsService {
  * Defesa SSRF: só permite testar URLs http(s) com host público — bloqueia
  * loopback, redes privadas e link-local (ex.: 169.254.169.254 metadata).
  */
-function isSafePublicUrl(raw: string): boolean {
+export function isSafePublicUrl(raw: string): boolean {
   let url: URL;
   try { url = new URL(raw); } catch { return false; }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return false;

@@ -80,7 +80,7 @@ async function fetchOfficialRelease(platform: string): Promise<unknown> {
     const ctrl = new AbortController();
     const t = window.setTimeout(() => ctrl.abort(), TIMEOUT_MS);
     try {
-      const res = await fetch(`${API_URL}/downloads/latest?platform=${platform}`, {
+      const res = await fetch(`${API_URL}/downloads/latest?chave=1&platform=${platform}`, {
         signal: ctrl.signal, cache: 'no-store', headers: { Accept: 'application/json' },
       });
       if (!res.ok) return null;

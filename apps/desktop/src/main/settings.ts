@@ -52,6 +52,11 @@ export interface Settings {
    * a fila offline (comprovativo provisório → fatura Vendus quando a rede volta).
    */
   fiscalEngineExternal?: boolean;
+  /**
+   * Ecrã da CAIXA num PC de 2 ecrãs (assinatura de `displayKey`), escolhido com um toque no ecrã
+   * tátil. A publicidade vai sempre para o OUTRO ecrã.
+   */
+  cashierDisplay?: string;
 }
 
 /** API de produção. O instalador não pergunta nada ao lojista. */

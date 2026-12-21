@@ -4,6 +4,7 @@ import { Prisma } from '@prisma/client';
 import { waErrorText } from '../common/notify/notify-fanout.service';
 import { MailService } from '../common/mail/mail.service';
 import { IntegrationsService } from '../integrations/integrations.service';
+import { SmsService } from '../integrations/sms.service';
 import { assertValidSchemaName, PrismaService } from '../prisma/prisma.service';
 
 /**
@@ -37,7 +38,7 @@ export interface TwoFaStatus { enabled: boolean; method: TwoFaMethod | null; to:
 @Injectable()
 export class TwoFactorService {
   private readonly log = new Logger('2FA');
-  constructor(private readonly prisma: PrismaService, private readonly mail: MailService, private readonly integrations: IntegrationsService) {}
+  constructor(private readonly prisma: PrismaService, private readonly mail: MailService, private readonly integrations: IntegrationsService, private readonly sms: SmsService) {}
 
   static platform(id: string) { return `PLATFORM:${id}`; }
   static tenant(schema: string, id: string) { return `TENANT:${schema}:${id}`; }
@@ -69,7 +70,7 @@ export class TwoFactorService {
     const c = await this.config();
     const email = c.allowEmail && (await this.mail.isEnabled().catch(() => false));
     const wa = c.allowWhatsapp ? await this.integrations.getActive('WHATSAPP').catch(() => null) : null;
-    return { email: email || this.devEcho, whatsapp: !!(wa?.secret && wa.settings?.phoneNumberId) || (c.allowWhatsapp && this.devEcho) };
+    return { email: email || this.devEcho, whatsapp: !!(wa?.secret && wa.settings?.phoneNumberId) || (c.allowWhatsapp && (this.devEcho || await this.sms.ready())) };
   }
 
   /** Só em desenvolvimento/QA (nunca em produção): o código vai para o registo da API em vez de ser enviado. */
@@ -101,6 +102,15 @@ export class TwoFactorService {
       await this.mail.sendHtml(target, `Código de verificação: ${code}`, html);
       return null;
     }
+    // O código do telemóvel sai pelos dois caminhos (SMS direto para o número e WhatsApp): basta um
+    // deles chegar. Só falha se nenhum sair.
+    const [sms, wa] = await Promise.allSettled([this.sms.send(target, text, 'code'), this.deliverWa(target, code, text)]);
+    if (wa.status === 'fulfilled') return wa.value;
+    if (sms.status === 'fulfilled' && sms.value) return null;
+    throw wa.reason;
+  }
+
+  private async deliverWa(target: string, code: string, text: string): Promise<string | null> {
     const cfg = await this.config();
     const wa = await this.integrations.getActive('WHATSAPP');
     if (!wa?.secret || !wa.settings?.phoneNumberId) throw new BadRequestException('O WhatsApp não está configurado.');

@@ -28,7 +28,7 @@ import { createHash, randomBytes, randomInt, timingSafeEqual } from 'crypto';
 import { StaffPassService } from './staff-pass.service';
 
 /** Resultado do envio da recuperação: SENT (e-mail aceite), ACCEPTED (WhatsApp aceite pela Meta; seguir por `track`) ou FAILED. */
-export type ResetDelivery = { status: 'SENT' | 'ACCEPTED' | 'FAILED'; error?: string; track?: string; to?: string };
+export type ResetDelivery = { status: 'SENT' | 'ACCEPTED' | 'FAILED'; error?: string; track?: string; to?: string; /** Também saiu por SMS, direto para o número. */ sms?: boolean };
 
 interface RequestCtx {
   ip?: string | null;
@@ -221,7 +221,7 @@ export class AuthService {
   }
 
   /** Telemóvel e canais de aviso do próprio utilizador (só utilizadores de empresa). */
-  async getMyNotify(user: JwtPayload): Promise<{ supported: boolean; phone: string | null; phoneVerified: boolean; email: string | null; codeChannels: { email: boolean; whatsapp: boolean; waLink: boolean }; phoneRequired: boolean; notifyEmail: boolean; notifyWhatsapp: boolean; channels: { email: boolean; whatsapp: boolean } }> {
+  async getMyNotify(user: JwtPayload): Promise<{ supported: boolean; phone: string | null; phoneVerified: boolean; email: string | null; codeChannels: { email: boolean; whatsapp: boolean; waLink: boolean }; phoneRequired: boolean; notifyEmail: boolean; notifyWhatsapp: boolean; channels: { email: boolean; whatsapp: boolean; sms: boolean } }> {
     const channels = await this.recoveryChannels();
     if (user.subjectType === 'PLATFORM' || !user.tenantSchema) return { supported: false, phone: null, phoneVerified: true, email: null, codeChannels: { email: false, whatsapp: false, waLink: false }, phoneRequired: false, notifyEmail: false, notifyWhatsapp: false, channels };
     const rows = await this.prisma.runInTenant(user.tenantSchema, (tx) => tx.$queryRaw<{ phone: string | null; email: string | null; verified: boolean }[]>(Prisma.sql`
@@ -232,7 +232,7 @@ export class AuthService {
     // O código por WhatsApp só chega a números novos com o modelo aprovado pela Meta. Até lá o
     // telemóvel fica OPCIONAL («Mais tarde»); quando a Meta aprovar passa sozinho a obrigatório.
     const tpl = channels.whatsapp ? await this.fanout?.whatsappTemplateState().catch(() => null) ?? null : false;
-    const waOk = tpl === true;
+    const waOk = tpl === true || channels.sms;
     // Confirmar ENVIANDO uma mensagem ao número da plataforma: não precisa de modelo aprovado nem
     // da verificação da empresa na Meta (a mensagem recebida prova que o WhatsApp é da pessoa).
     const waLink = channels.whatsapp && !!(process.env.WHATSAPP_APP_SECRET ?? '').trim() && !!(await this.fanout?.waBusinessNumber().catch(() => null));
@@ -260,7 +260,8 @@ export class AuthService {
       FROM users WHERE id = ${user.sub}::uuid`)))[0];
     if (!cur) throw new BadRequestException('Conta não encontrada.');
     if (cur.blocked) throw new BadRequestException('Demasiadas tentativas erradas. Peça um novo código daqui a 30 minutos.');
-    if (channel === 'whatsapp' && !(await this.fanout?.whatsappTemplateApproved().catch(() => false))) {
+    const sms = channel === 'whatsapp' && !!(await this.fanout?.smsReady());
+    if (channel === 'whatsapp' && !sms && !(await this.fanout?.whatsappTemplateApproved().catch(() => false))) {
       throw new BadRequestException('O código por WhatsApp ainda não está disponível. Escolha receber por e-mail.');
     }
     // Mesma regra do perfil: pôr um número DIFERENTE do guardado pede a senha ou o PIN (uma sessão
@@ -283,13 +284,14 @@ export class AuthService {
     const text = `O seu código de confirmação do telemóvel é ${code}. Válido 10 minutos. Não o partilhe com ninguém.`;
     let sent = false;
     // Modelo de AUTENTICAÇÃO da Meta (chega a qualquer número; os de marketing não servem para códigos).
-    if (channel === 'whatsapp') sent = !!(await this.fanout?.whatsappCode(t, code).catch(() => false));
+    // Com o SMS ligado sai também por SMS: basta um deles chegar.
+    if (channel === 'whatsapp') sent = (await Promise.all([this.fanout?.whatsappCode(t, code).catch(() => false), sms ? this.fanout?.smsTo(t, text, 'code') : false])).some(Boolean);
     else if (cur.email) sent = await this.mail.send(cur.email, `${company}: código de confirmação do telemóvel`, `${text}\n\n— ${company} · LPS Vendas`).then(() => true, () => false);
     if (!sent) {
       // Falhou: liberta o minuto (sem apagar a janela das tentativas) para tentar já pelo outro canal.
       await this.prisma.runInTenant(schema, (tx) => tx.$executeRaw(Prisma.sql`UPDATE users SET phone_code_sent_at = now() - interval '61 seconds' WHERE id = ${user.sub}::uuid`)).catch(() => undefined);
       throw new BadRequestException(channel === 'whatsapp'
-        ? 'Não foi possível enviar pelo WhatsApp. Escolha receber o código por e-mail.'
+        ? 'Não foi possível enviar o código para o telemóvel. Escolha receber o código por e-mail.'
         : 'Não foi possível enviar o e-mail. Escolha receber o código por WhatsApp.');
     }
     await this.prisma.runInTenant(schema, (tx) => tx.$executeRaw(Prisma.sql`
@@ -555,13 +557,15 @@ export class AuthService {
   private get frontendCaixa(): string { return process.env.PUBLIC_CAIXA_URL || 'https://caixa.lpsvendas.com.de'; }
 
   /** Canais de recuperação ligados (o ecrã só mostra os que funcionam). */
-  private channelsCache: { at: number; v: { email: boolean; whatsapp: boolean } } | null = null;
-  async recoveryChannels(): Promise<{ email: boolean; whatsapp: boolean }> {
+  private channelsCache: { at: number; v: { email: boolean; whatsapp: boolean; sms: boolean } } | null = null;
+  /** `whatsapp` = há como chegar ao telemóvel (WhatsApp ou SMS); `sms` = sai também por SMS. */
+  async recoveryChannels(): Promise<{ email: boolean; whatsapp: boolean; sms: boolean }> {
     // Público (ecrã de login): cache de 60 s para não consultar a BD/integração a cada pedido.
     if (this.channelsCache && this.channelsCache.at > Date.now() - 60_000) return this.channelsCache.v;
-    const [email, whatsapp] = await Promise.all([this.mail.isEnabled(), this.fanout?.whatsappReady() ?? Promise.resolve(false)]);
-    this.channelsCache = { at: Date.now(), v: { email, whatsapp } };
-    return { email, whatsapp };
+    const [email, wa, sms] = await Promise.all([this.mail.isEnabled(), this.fanout?.whatsappReady() ?? false, this.fanout?.smsReady() ?? false]);
+    const v = { email, whatsapp: wa || sms, sms };
+    this.channelsCache = { at: Date.now(), v };
+    return v;
   }
 
   /** Pedidos de recuperação por telemóvel: no máximo 3 por número a cada 10 min (a procura passa por todas as empresas). */
@@ -671,13 +675,19 @@ export class AuthService {
     const base = p.kind === 'PIN' ? this.frontendCaixa : this.frontendWeb;
     const what = p.kind === 'PIN' ? 'PIN da caixa' : 'senha';
     const url = `${base.replace(/\/+$/, '')}/?reset=${token}&k=${p.kind === 'PIN' ? 'pin' : 'pw'}`;
+    // Recuperação: também por SMS para o telemóvel da conta, seja qual for o canal escolhido.
+    const smsSent = p.phone && this.fanout
+      ? this.fanout.smsTo(p.phone, `LPS Vendas: para definir ${p.kind === 'PIN' ? 'um novo PIN' : 'uma nova senha'}, abra (1 hora): ${url}`, 'code') : Promise.resolve(false);
     if (p.via === 'WHATSAPP') {
       if (!this.fanout) return { status: 'FAILED', error: 'O WhatsApp não está disponível.' };
       const logo = p.tenantSchema ? await this.fanout.companyLogo(p.tenantSchema).catch(() => undefined) : undefined;
       const r = await this.fanout.whatsappTracked(p.phone, p.empresa ?? 'LPS Vendas',
         `Recuperar a ${what}\nPara definir uma nova ${what}, abra o link abaixo (válido durante 1 hora):\n${url}\n\nSe não foi você que pediu, ignore esta mensagem — nada muda na sua conta.`, logo);
-      const to = String(p.phone ?? '').replace(/\D/g, '');
-      return r.status === 'ACCEPTED' ? { status: 'ACCEPTED', track: r.track, to: to ? `•••${to.slice(-3)}` : undefined } : { status: 'FAILED', error: r.error };
+      const digits = String(p.phone ?? '').replace(/\D/g, '');
+      const to = digits ? `•••${digits.slice(-3)}` : undefined;
+      const sms = await smsSent;
+      if (r.status === 'ACCEPTED') return { status: 'ACCEPTED', track: r.track, to, sms };
+      return sms ? { status: 'SENT', to, sms } : { status: 'FAILED', error: r.error };
     }
     const html = `
       <div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;color:#16202c">
@@ -691,9 +701,11 @@ export class AuthService {
       </div>`;
     try {
       await this.mail.sendHtml(p.email, `Recuperar ${what} — LPS Vendas`, html);
-      return { status: 'SENT' };
+      return { status: 'SENT', sms: await smsSent };
     } catch (err) {
       this.logger.warn(`Recuperação por e-mail: ${(err as Error).message}`);
+      const digits = String(p.phone ?? '').replace(/\D/g, '');
+      if (await smsSent) return { status: 'SENT', sms: true, to: `•••${digits.slice(-3)}` };
       return { status: 'FAILED', error: 'O servidor de e-mail recusou o envio. Tente o WhatsApp ou mais tarde.' };
     }
   }

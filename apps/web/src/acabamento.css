@@ -160,9 +160,6 @@
 /* Zona de largar ficheiros: contorno a tracejado chega; o fundo azul parecia já selecionado. */
 .admin .content .rs-drop { background: var(--surface-2); border: 1px dashed var(--border); border-radius: var(--ac-r); }
 /* Cartão a carregar: o círculo com o logótipo continua, mas do tamanho de um aviso e não de um cartaz. */
-.admin .content .loading { min-height: 132px !important; padding: 22px 10px 16px !important; gap: 10px !important; font-size: 13px; font-weight: 500; }
-.admin .content .loading::before { width: 60px !important; height: 60px !important; margin-top: 5px !important; }
-.admin .content .loading::after { width: 70px !important; height: 70px !important; top: 22px !important; margin: 0 0 0 -35px !important; }
 
 /* ── Caixas ── */
 .admin .content .vd-card:has(> .vd-table) { padding: 16px 18px; }
@@ -308,3 +305,43 @@
 @media (max-width: 420px) { .vd-storerow { grid-template-columns: minmax(0, 1fr); } .vd-storerow > * { min-width: 0; max-width: 100%; } .vd-sr-vl { font-size: 17px; white-space: normal; } }
 .admin .content .notify-chans .chip { white-space: normal; max-width: 100%; }
 .vd-sr-vl { color: var(--text); font-weight: 650; font-variant-numeric: tabular-nums; }
+
+/* ══ CÍRCULO DE CARREGAMENTO DEFINITIVO (todas as páginas) ══
+   O anel e o círculo com o logótipo ficam na MESMA célula da grelha e centrados por ela —
+   sem top/left/margin/translate. Antes o anel era posicionado à parte (top fixo + margem +
+   translateX) e, conforme a página, ficava ao lado do logótipo ou o logótipo saía do anel. */
+.loading, .admin .content .loading {
+  display: grid !important; grid-template-columns: minmax(0, 1fr) !important; justify-items: center !important; align-content: center !important;
+  row-gap: 14px !important; column-gap: 0 !important; position: relative !important; animation: none !important; text-align: center;
+  min-height: 240px !important; padding: 24px 10px !important;
+}
+.loading::before, .admin .content .loading::before, .loading::after, .admin .content .loading::after {
+  content: '' !important; grid-area: 1 / 1 !important; place-self: center !important;
+  position: static !important; inset: auto !important; top: auto !important; left: auto !important; margin: 0 !important;
+  box-sizing: border-box !important; border-radius: 50% !important; order: 0 !important; -webkit-mask: none !important; mask: none !important;
+}
+.loading::before, .admin .content .loading::before {
+  width: 136px !important; height: 136px !important; border: 0 !important; transform: none !important; animation: none !important;
+  background: #fff url('/logo.png?v=6') center / 80% auto no-repeat !important; box-shadow: 0 8px 24px -10px rgba(0,0,0,.4) !important;
+}
+.loading::after, .admin .content .loading::after {
+  width: 150px !important; height: 150px !important; background: none !important;
+  border: 4px solid color-mix(in srgb, var(--primary, #3b5bff) 25%, transparent) !important;
+  border-top-color: var(--primary, #3b5bff) !important; border-right-color: var(--primary, #3b5bff) !important;
+  animation: lps-ring 1.2s cubic-bezier(.5,.1,.5,.9) infinite !important; pointer-events: none;
+}
+/* Dentro das páginas de gestão: mais pequeno (não empurra o conteúdo). */
+.admin .content .loading { min-height: 132px !important; padding: 18px 10px 14px !important; row-gap: 10px !important; font-size: 13px; font-weight: 500; }
+.admin .content .loading::before { width: 60px !important; height: 60px !important; box-shadow: 0 4px 14px -6px rgba(0,0,0,.35) !important; }
+.admin .content .loading::after { width: 70px !important; height: 70px !important; border-width: 3px !important; }
+@keyframes lps-ring { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .loading::after, .admin .content .loading::after { animation-duration: 3s !important; } }
+
+/* Círculo de processamento (.vproc-ring): o logótipo fica PRESO ao círculo branco
+   (mesma caixa, object-fit: contain) — nunca sai dele, seja qual for o tamanho da imagem. */
+.vproc-ring img, .vproc-sm .vproc-ring img {
+  position: absolute !important; inset: 7px !important; left: 7px !important; top: 7px !important;
+  width: calc(100% - 14px) !important; height: calc(100% - 14px) !important; max-width: none !important;
+  transform: none !important; box-sizing: border-box !important; padding: 10% !important;
+  object-fit: contain !important; border-radius: 50% !important; z-index: 1;
+}

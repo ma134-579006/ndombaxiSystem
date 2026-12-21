@@ -57,10 +57,10 @@ import org.json.JSONObject;
 @CapacitorPlugin(name = "LpsUpdater")
 public class LpsUpdater extends Plugin {
     private static final String OFFICIAL = "${OFFICIAL_RELEASES}";
-    /** API oficial (Railway primeiro; o Render está suspenso). */
+    /** API oficial: Render primeiro (principal); o Railway é a reserva. */
     private static final String[] APIS = {
-        "https://api-production-eb240263.up.railway.app",
-        "https://ndombaxi-api-bwwr.onrender.com"
+        "https://ndombaxi-api-bwwr.onrender.com",
+        "https://api-production-eb240263.up.railway.app"
     };
 
     /** Plataforma desta app, deduzida do PACOTE (nunca da página). */
@@ -88,7 +88,7 @@ public class LpsUpdater extends Plugin {
         for (String base : APIS) {
             HttpURLConnection h = null;
             try {
-                h = (HttpURLConnection) new URL(base + "/downloads/latest?platform=" + platform()).openConnection();
+                h = (HttpURLConnection) new URL(base + "/downloads/latest?chave=1&platform=" + platform()).openConnection();
                 h.setConnectTimeout(15000);
                 h.setReadTimeout(15000);
                 h.setRequestProperty("Accept", "application/json");
@@ -108,6 +108,19 @@ public class LpsUpdater extends Plugin {
         throw last == null ? new Exception("Sem resposta do servidor") : last;
     }
     private volatile boolean busy = false;
+
+    /** O APK descarregado está assinado com a mesma chave da app instalada? (na dúvida, deixa o Android decidir) */
+    @SuppressWarnings("deprecation")
+    private boolean sameSigner(File apk) {
+        try {
+            android.content.pm.PackageManager pm = getContext().getPackageManager();
+            int flag = android.content.pm.PackageManager.GET_SIGNATURES;
+            android.content.pm.PackageInfo novo = pm.getPackageArchiveInfo(apk.getAbsolutePath(), flag);
+            android.content.pm.PackageInfo atual = pm.getPackageInfo(getContext().getPackageName(), flag);
+            if (novo == null || novo.signatures == null || novo.signatures.length == 0 || atual.signatures == null) return true;
+            return novo.signatures[0].equals(atual.signatures[0]);
+        } catch (Exception e) { return true; }
+    }
 
     @PluginMethod
     public void canInstall(PluginCall call) {
@@ -218,6 +231,9 @@ public class LpsUpdater extends Plugin {
                 done.put("received", received);
                 done.put("total", total > 0 ? total : received);
                 notifyListeners("progress", done);
+
+                // Assinatura diferente da instalada: o Android recusaria SEMPRE (e sem dizer nada) — avisa-se já.
+                if (!sameSigner(apk)) throw new Exception("Só desta vez: desinstale esta app e volte a instalá-la em lpsvendas.com.de/baixar. As próximas atualizações serão automáticas.");
 
                 // 1.º: instalação SILENCIOSA (Android 12+, a app atualiza-se a si
                 // própria sem pedir nada). Se o sistema não deixar, o próprio

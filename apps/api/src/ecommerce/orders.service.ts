@@ -9,6 +9,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { InvoiceService } from '../pos/invoice.service';
 import { CompanyIdentityService } from '../fiscal/company-identity.service';
 import { FiscalEngineService } from '../fiscal-engine/fiscal-engine.service';
+import { NotifyFanoutService } from '../common/notify/notify-fanout.service';
 
 interface OrderRow {
   id: string;
@@ -47,7 +48,19 @@ export class OrdersService {
     private readonly gateways: PaymentGatewayService,
     private readonly identity: CompanyIdentityService,
     @Optional() private readonly fiscalEngine?: FiscalEngineService,
+    @Optional() private readonly fanout?: NotifyFanoutService,
   ) {}
+
+  /** SMS ao cliente quando a encomenda avança (melhor esforço: nunca atrasa nem desfaz a operação). */
+  async smsBuyer(schema: string, orderId: string, next: 'NEW' | 'PAID' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED'): Promise<void> {
+    if (!(await this.fanout?.smsReady())) return;
+    const o = (await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ n: string; phone: string | null; pickup: boolean }[]>(Prisma.sql`
+      SELECT order_number AS n, customer_phone AS phone, delivery_method = 'PICKUP' AS pickup FROM web_orders WHERE id = ${orderId}::uuid`)))[0];
+    if (!o?.phone) return;
+    const shop = (await this.prisma.company.findFirst({ where: { schemaName: schema }, select: { name: true } }))?.name ?? 'Loja';
+    const what = { NEW: 'foi recebida. Avisamos por SMS quando avançar', PAID: 'está paga e confirmada', SHIPPED: o.pickup ? 'está pronta para levantar' : 'já vai a caminho', DELIVERED: 'foi entregue. Obrigado pela compra', CANCELLED: 'foi cancelada' }[next];
+    await this.fanout?.smsTo(o.phone, `${shop}: a sua encomenda ${o.n} ${what}.`, 'order');
+  }
 
   /**
    * FATURA do cliente (loja online): dados fiscais do documento já emitido,
@@ -334,6 +347,7 @@ export class OrdersService {
       // (o saldo deriva do estado da encomenda); aqui avisa-se cada associado — sem esperar.
       // O UPDATE acima corre no seu próprio runInTenant, já confirmado (commit) neste ponto.
       void this.notifyCommissionReleased(orderId, order.order_number);
+      void this.smsBuyer(schema, orderId, 'PAID').catch(() => undefined);
 
       if (external && this.fiscalEngine) {
         // Documento fiscal no Cegid Vendus (fila com tx_id; idempotente por venda).
@@ -675,5 +689,6 @@ export class OrdersService {
                    WHERE id = ${orderId}::uuid`,
       );
     });
+    void this.smsBuyer(schema, orderId, next).catch(() => undefined);
   }
 }
