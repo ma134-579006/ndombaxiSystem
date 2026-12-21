@@ -38,7 +38,7 @@ const CHROME = [
 ].find((p) => p && fs.existsSync(p));
 if (!CHROME) throw new Error('Chrome não encontrado (defina CHROME=caminho).');
 
-const dataUrl = (f) => `data:image/png;base64,${fs.readFileSync(f).toString('base64')}`;
+const dataUrl = (f) => `data:image/${f.endsWith('.svg') ? 'svg+xml' : 'png'};base64,${fs.readFileSync(f).toString('base64')}`;
 const FONT = `'Segoe UI', 'Segoe UI Variable', Roboto, Arial, sans-serif`;
 
 const PRODUCTS = {
@@ -56,9 +56,9 @@ const PRODUCTS = {
     name: 'LPS Kwanza',
     tag: 'Marketplace de associados',
     points: ['Compre sem criar conta', 'Ganhe a vender', 'Pagamento seguro'],
-    logo: dataUrl(path.join(repo, 'apps', 'web', 'public', 'app-icon-kwanza.png')),
+    logo: dataUrl(path.join(repo, 'apps', 'web', 'public', 'logo-kwanza.svg')),
     logoCss: 'width:84px;height:84px;border-radius:20px;box-shadow:0 10px 24px rgba(2,6,23,.5);margin:24px 0 18px',
-    headLogo: dataUrl(path.join(repo, 'apps', 'web', 'public', 'app-icon-kwanza.png')),
+    headLogo: dataUrl(path.join(repo, 'apps', 'web', 'public', 'logo-kwanza.svg')),
     grad: 'linear-gradient(168deg,#06102e 0%,#14208f 55%,#3b5bff 100%)',
     glow: '#6f86ff',
   },
@@ -127,7 +127,8 @@ async function shoot(html, w, h, out) {
   console.log('ok', path.relative(repo, out));
 }
 
-for (const [id, p] of Object.entries(PRODUCTS)) {
+// `node … kwanza` refaz só as desse produto.
+for (const [id, p] of Object.entries(PRODUCTS).filter(([k]) => !process.argv[2] || k === process.argv[2])) {
   await shoot(sidebar(p), 164, 314, path.join(OUT, `${id}-sidebar.bmp`));
   await shoot(header(p), 150, 57, path.join(OUT, `${id}-header.bmp`));
 }
