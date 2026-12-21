@@ -27,8 +27,10 @@ done
 # Atualizar por cima (da publicada; se ela ainda tiver uma chave antiga, por cima da própria) e ver a app a funcionar.
 base=nova.apk; [ -f mesma-chave ] && base=antiga.apk; echo "a atualizar por cima de $base"
 adb shell pm uninstall "$PKG" >/dev/null 2>&1
-adb install $base; adb shell am start -W -n "$PKG/.MainActivity" >/dev/null; sleep 15; adb shell am force-stop "$PKG"
+adb install $base; adb shell am start -W -n "$PKG/.MainActivity" >/dev/null; sleep 15
+# Com a app ABERTA, como na atualização real: tem de instalar por cima e deixar o aviso para reabrir.
 adb install -r nova.apk || { echo "FALHOU: não instala por cima da versão publicada"; exit 1; }
+sleep 12; adb shell dumpsys notification --noredact | grep -A25 "pkg=$PKG" | tee aviso.txt | grep -m1 "atualizado" || { cat aviso.txt; echo "FALHOU: sem aviso para reabrir a app"; exit 1; }
 for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION CAMERA RECORD_AUDIO; do adb shell pm grant "$PKG" android.permission.$p 2>/dev/null; done
 adb logcat -c; adb shell am start -W -n "$PKG/.MainActivity"
 sleep 25; adb exec-out screencap -p > ecra-1.png; sleep 20; adb exec-out screencap -p > ecra-2.png
