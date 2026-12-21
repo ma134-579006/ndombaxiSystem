@@ -50,9 +50,9 @@ const DlIcon = () => (
   <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14" /></svg>
 );
 
-/** Ícone da app LPS Kwanza: o mesmo da app instalada (carrinho branco em azul). */
+/** Ícone da app LPS Kwanza: o logótipo próprio dela (K azul e laranja), igual ao da app instalada. */
 const KwanzaAppIcon = () => (
-  <img src={`${import.meta.env.BASE_URL}app-icon-kwanza.png`} alt="" width={64} height={64} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+  <img src={`${import.meta.env.BASE_URL}logo-kwanza.svg`} alt="" width={64} height={64} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
 );
 
 interface Group { id: string; title: string; brand: React.ReactNode; apps: PlatformMeta[] }
@@ -70,7 +70,7 @@ const GROUPS: Group[] = [
     ],
   },
   {
-    id: 'kwanza', title: 'LPS Kwanza', brand: <img src={`${import.meta.env.BASE_URL}app-icon-kwanza.png`} alt="" width={64} height={64} loading="lazy" />,
+    id: 'kwanza', title: 'LPS Kwanza', brand: <img src={`${import.meta.env.BASE_URL}logo-kwanza.svg`} alt="" width={64} height={64} loading="lazy" />,
     apps: [
       { id: 'android-kwanza', label: 'Android', tagline: 'Marketplace de associados', defaultReq: 'Android 6 ou superior', icon: <KwanzaAppIcon /> },
       { id: 'windows-kwanza', label: 'Windows', tagline: 'Marketplace de associados', defaultReq: 'Windows 10 ou 11 · 64-bit', icon: <KwanzaAppIcon /> },

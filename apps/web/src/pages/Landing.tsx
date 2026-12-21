@@ -119,7 +119,7 @@ const BADGE_ICONS: Record<'android' | 'windows' | 'store' | 'kwanza', React.Reac
   android: <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden><path fill="#3ddc84" d="M17.6 9.5a.9.9 0 1 1 1.8 0v5.6a.9.9 0 1 1-1.8 0zM4.6 9.5a.9.9 0 1 1 1.8 0v5.6a.9.9 0 1 1-1.8 0zM7 8.9h10v8.1a1.2 1.2 0 0 1-1.2 1.2h-.9v2.6a1.1 1.1 0 0 1-2.2 0v-2.6h-1.4v2.6a1.1 1.1 0 0 1-2.2 0v-2.6h-.9A1.2 1.2 0 0 1 7 17zM7.1 8.3a5 5 0 0 1 9.8 0z" /></svg>,
   windows: <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden><path fill="#fff" d="M2.5 4.9 10.2 3.8v7.5H2.5zM11.3 3.65 21.5 2.2v9.1H11.3zM2.5 12.4h7.7v7.5l-7.7-1.1zM11.3 12.4h10.2v9.4l-10.2-1.4z" /></svg>,
   store: <img src={`${import.meta.env.BASE_URL}app-icon-loja.png`} alt="" width={26} height={26} style={{ borderRadius: 6 }} />,
-  kwanza: <img src={`${import.meta.env.BASE_URL}app-icon-kwanza.png`} alt="" width={26} height={26} style={{ borderRadius: 6 }} />,
+  kwanza: <img src={`${import.meta.env.BASE_URL}logo-kwanza.svg`} alt="" width={26} height={26} style={{ borderRadius: 6 }} />,
 };
 
 export function Landing({ onGoLogin, onGoRegister }: Props) {

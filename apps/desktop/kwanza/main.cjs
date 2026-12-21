@@ -25,7 +25,7 @@ const offlinePage = () => `data:text/html;charset=utf-8,${encodeURIComponent(`<!
 main{text-align:center;padding:24px}h1{font-size:22px;margin:16px 0 6px}p{color:#5a6679;margin:0 0 20px}
 button{border:0;border-radius:10px;padding:12px 22px;font-size:15px;font-weight:700;color:#fff;background:linear-gradient(135deg,#2f3dff,#121a8f);cursor:pointer;transition:transform .2s}
 button:hover{transform:translateY(-2px)}</style></head><body><main>
-<svg width="72" height="72" viewBox="0 0 40 40"><rect width="40" height="40" rx="9" fill="#1f29d6"/><path d="M6.5 11.5h4l3.2 12.6a2 2 0 0 0 2 1.5h10.4a2 2 0 0 0 2-1.5l2.3-8.6H11.6" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16.4" cy="30.6" r="2.3" fill="#fff"/><circle cx="26" cy="30.6" r="2.3" fill="#fff"/></svg>
+<svg width="72" height="72" viewBox="0 0 48 48"><rect width="48" height="48" rx="11" fill="#fff"/><path d="M12 9.5h6.4v29H12z" fill="#0b2a6f"/><path d="M19.4 24.6C24 23.4 28.6 18 29.6 9.5h7.1c-.8 9.6-5.6 16.2-12.1 18.6z" fill="#0b2a6f"/><path d="M22.2 27.2c5.2-.5 10 2.6 14.8 11.3h-7.6c-2.8-5.2-5.5-7.7-9.2-8.4z" fill="#f0a500"/></svg>
 <h1>Sem ligação à internet</h1><p>Verifique a ligação e tente de novo.</p>
 <button onclick="location.href='${START}'">Tentar de novo</button></main></body></html>`)}`;
 
