@@ -116,7 +116,7 @@ app.whenReady().then(async () => {
   await wait(15_000); // 1.ª vez: o Windows compila o ajudante
   await conferir('1. abrir', P.id, '1-abrir');
 
-  cd.swapDisplays(); await wait(9000);
+  const sw = await cd.swapDisplays(); ok(sw.ok, '2. a app confirma que o Windows trocou ' + (sw.error ?? '')); await wait(4000);
   await conferir('2. Trocar ecrãs', S.id, '2-trocar');
 
   await toques('2. depois de trocar');
@@ -131,16 +131,16 @@ app.whenReady().then(async () => {
   ok(await ler('n') === 1, '2. caixa ampliada a 125%: o toque acerta no mesmo sítio');
   host.webContents.setZoomFactor(1);
 
-  cd.swapDisplays(); await wait(9000);
+  void cd.swapDisplays(); await wait(9000);
   await conferir('3. trocar de volta', P.id, '3-voltar');
   await toques('3. trocar de volta');
 
-  cd.swapDisplays(); await wait(9000);
+  void cd.swapDisplays(); await wait(9000);
   cd.closeCustomerDisplay(); await wait(1000);
   await cd.openCustomerDisplay(); await wait(6000);
   await conferir('4. fechar e reabrir (escolha memorizada: ' + store.cashierDisplay + ')', S.id, '4-reabrir');
 
-  cd.swapDisplays(); cd.swapDisplays(); await wait(12_000);
+  void cd.swapDisplays(); void cd.swapDisplays(); await wait(12_000);
   ok(onde(host) !== onde(pub()), '5. dois toques seguidos: nunca no mesmo ecrã');
   ok(screen.getPrimaryDisplay().id === onde(host), '5. dois toques seguidos: a caixa está no principal');
   const v = await digitar('xyz9'); ok(v === 'xyz9', `5. dois toques seguidos: digita-se na caixa («${v}»)`);

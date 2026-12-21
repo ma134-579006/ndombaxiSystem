@@ -19,7 +19,7 @@
  *  • O 2.º ecrã desligado: a janela da publicidade esconde-se (não cai em cima da caixa) e volta
  *    sozinha quando o ecrã for ligado de novo.
  */
-import { app, BrowserWindow, screen, type Display, type WebContents } from 'electron';
+import { app, BrowserWindow, dialog, screen, type Display, type WebContents } from 'electron';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -183,13 +183,15 @@ async function helper(call: string): Promise<string> {
 /** Tentativas de tornar principal o ecrã da caixa (nunca em ciclo, se o Windows recusar). */
 let primaryTries = 0;
 let settingPrimary = false;
+/** Última resposta do Windows, para o operador saber porque não mudou. */
+let primaryAnswer = '';
 /** O ecrã da caixa passa a principal do Windows: teclado, barra de tarefas e toque vão com ele. */
 async function makePrimary(d: Display): Promise<void> {
   if (process.platform !== 'win32' || settingPrimary || primaryTries >= 2 || (d.bounds.x === 0 && d.bounds.y === 0)) return;
   settingPrimary = true; primaryTries++;
   try {
     const p = screen.dipToScreenPoint({ x: d.bounds.x, y: d.bounds.y });
-    await helper(`[LpsEcras]::Primary(${Math.round(p.x)}, ${Math.round(p.y)})`);
+    primaryAnswer = await helper(`[LpsEcras]::Primary(${Math.round(p.x)}, ${Math.round(p.y)})`);
   } finally {
     settingPrimary = false;
     // Os ecrãs mudaram de coordenadas: volta a arrumar as duas janelas e devolve o teclado à caixa.
@@ -239,16 +241,48 @@ function arrange(): Display | null {
 }
 
 /** Troca os dois ecrãs (botão da Caixa) e memoriza. */
-export function swapDisplays(): { ok: boolean; error?: string } {
+export async function swapDisplays(): Promise<{ ok: boolean; error?: string }> {
   const next = pickCustomerDisplay(screen.getAllDisplays(), hostDisplay().id);
   if (!next) return { ok: false, error: 'Só há um ecrã ligado. Ligue o 2.º ecrã e tente de novo.' };
   writeSettings({ cashierDisplay: displayKey(next) });
   // Esconde a publicidade enquanto a caixa muda de ecrã (nunca por cima da caixa).
   if (win && !win.isDestroyed()) { win.setFullScreen(false); win.hide(); }
-  primaryTries = 0;
+  primaryTries = 0; primaryAnswer = '';
   moveHost(next);
   setTimeout(() => { place(); focusHost(); }, 300);
+  if (process.platform !== 'win32') return { ok: true };
+  // O Windows também tem de trocar (barra de tarefas, ambiente de trabalho, teclado): confirma-se.
+  const turn = ++swapTurn;
+  const done = () => screen.getPrimaryDisplay().id === next.id;
+  for (let i = 0; i < 100 && !done() && turn === swapTurn && (primaryTries < 2 || settingPrimary); i++) await new Promise((r) => setTimeout(r, 500));
+  if (turn !== swapTurn) return { ok: true }; // houve outra troca entretanto: é essa que conta
+  if (!done()) {
+    await new Promise((r) => setTimeout(r, 1500));
+    if (!done()) return { ok: false, error: `A caixa trocou, mas o Windows não aceitou mudar o ecrã principal (${primaryAnswer || 'sem resposta'}).` };
+  }
+  void offerTouchSetup();
   return { ok: true };
+}
+let swapTurn = 0;
+
+/**
+ * Na caixa, o toque já vai para o sítio certo (forward). Fora dela é o Windows que decide: se o único
+ * painel tátil continuar ligado ao outro monitor, propõe o assistente do próprio Windows.
+ */
+async function offerTouchSetup(): Promise<void> {
+  const out = (await helper('[LpsEcras]::Touch()')).trim();
+  const h = deps?.host();
+  // O ecrã da caixa é agora o principal, por isso o seu canto é 0,0.
+  if (!wanted || !h || h.isDestroyed() || panelCount(out) !== 1 || out === '0,0') return;
+  const r = await dialog.showMessageBox(h, {
+    type: 'question', noLink: true, buttons: ['Acertar agora', 'Agora não'], defaultId: 0, cancelId: 1,
+    title: 'Toque no Windows',
+    message: 'O Windows ainda tem o toque no outro ecrã',
+    detail: 'Na caixa o toque já funciona. Para funcionar também fora dela (ambiente de trabalho e outros programas), falta dizer ao Windows qual é o ecrã tátil.\n\n'
+      + '1. Carregue em «Sim» quando o Windows pedir autorização.\n'
+      + '2. Aparece uma frase num ecrã: se for o ecrã tátil, toque nele com o dedo; se não for, carregue na tecla Enter.',
+  });
+  if (r.response === 0) openTouchSetup();
 }
 
 /** Assistente do próprio Windows que liga o painel tátil ao monitor certo (pede para tocar no ecrã). */
