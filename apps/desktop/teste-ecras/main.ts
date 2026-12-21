@@ -124,7 +124,7 @@ app.whenReady().then(async () => {
   dedo(`Rato(${ponto(onScreen(pub()!), 0.7, 0.7)}, $true)`); await wait(500);
   ok(await ler('n') === 0, '2. rato verdadeiro em cima da publicidade não carrega na caixa');
   dedo(`Rato(${ponto(onScreen(host), 0.1, 0.1)}, $true)`); await wait(300); await ler('n=0;0');
-  dedo(`Rato(${ponto(onScreen(pub()!), 0.7, 0.7)}, $false)`); await wait(500);
+  dedo(`Rato(${ponto(onScreen(pub()!), 0.58, 0.65)}, $false)`); await wait(500);
   ok(await ler('n') === 1, `2. painel que se apresenta como rato carrega na caixa (${await ler('n')}x)`);
   host.webContents.setZoomFactor(1.25); await wait(500); await ler('n=0;0');
   dedo(`Touch(${ponto(onScreen(pub()!), 0.7, 0.7)}, ${ponto(onScreen(pub()!), 0.7, 0.7)})`); await wait(600);
