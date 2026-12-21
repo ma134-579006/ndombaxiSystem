@@ -32,6 +32,15 @@ jobs:
       - name: Ícone LPS Kwanza (.ico nítido)
         shell: bash
         run: ICON_SRC=apps/store-shell/kwanza/icon-1024.png ICON_OUT=apps/desktop/kwanza/icon.ico node apps/desktop/scripts/gen-win-icon.mjs
+      # O main.cjs é JavaScript simples: um nome que não existe só rebentava no
+      # computador do cliente (a atualização falhou assim até à 3.5.637).
+      - name: Conferir o processo principal (nomes que não existem)
+        shell: bash
+        working-directory: apps/desktop
+        run: |
+          pnpm exec tsc --noEmit --allowJs --checkJs --skipLibCheck --target es2022 --module commonjs --types node kwanza/main.cjs kwanza/preload.cjs > /tmp/k.txt || true
+          if grep -E 'TS(2304|2552|18004)' /tmp/k.txt; then echo "::error::main.cjs usa um nome que não existe"; exit 1; fi
+          if grep -E 'TS(5|6)[0-9]{3}:' /tmp/k.txt; then echo "::error::a verificação não correu"; exit 1; fi
       - name: Gerar instalador
         working-directory: apps/desktop
         run: node scripts/patch-nsis.mjs && pnpm exec electron-builder --config electron-builder-kwanza.yml --win --x64 --publish never

@@ -142,10 +142,35 @@ function sha256File(file) {
   });
 }
 
+// Mesma cadeia do LPS Vendas (src/main/updater.ts), já medida no Windows.
+// Em silêncio (/S) só se via o cursor a processar; e o instalador, filho desta
+// app, podia ser fechado com ela. Agora: espera que a app feche → instala no
+// perfil do utilizador COM A BARRA À VISTA (--updated salta as páginas) → reabre.
+const q = (s) => '"' + s + '"';
+const sys = (exe) => '"%SystemRoot%\\System32\\' + exe + '"';
+
+/** O executável que a atualização deixa instalado (no perfil do utilizador). */
+function exeDepoisDeAtualizar() {
+  const exe = app.getPath('exe');
+  const la = process.env.LOCALAPPDATA;
+  if (!la || exe.toLowerCase().startsWith(path.resolve(la).toLowerCase() + path.sep)) return exe;
+  return path.join(la, 'Programs', path.basename(path.dirname(exe)), path.basename(exe));
+}
+
 function launchInstaller(file) {
+  const novo = exeDepoisDeAtualizar();
+  const atual = app.getPath('exe');
+  const espera = '(for /l %i in (1,1,30) do (' + sys('tasklist.exe') + ' /fi "PID eq ' + process.pid + '" | '
+    + sys('find.exe') + ' "' + process.pid + '" >nul && ' + sys('PING.EXE') + ' -n 2 127.0.0.1 >nul))';
+  const linha = espera + ' & start "" /wait ' + q(file) + ' /currentuser --updated'
+    + ' & if exist ' + q(novo) + ' (start "" ' + q(novo) + ') else (start "" ' + q(atual) + ')';
   return new Promise((resolve, reject) => {
     try {
-      const child = spawn(file, ['/S', '/currentuser', '--force-run'], { detached: true, stdio: 'ignore', windowsHide: true });
+      // Dois cmd: o segundo fica fora do «job» que o Windows fecha com a app (ver updater.ts).
+      const child = spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/v:on', '/c', 'cmd /d /s /c "!LPS_LINHA!"'], {
+        stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true,
+        env: { ...process.env, LPS_LINHA: linha },
+      });
       child.once('error', reject);
       child.once('spawn', () => { child.unref(); resolve(); });
     } catch (e) { reject(e); }
@@ -161,6 +186,7 @@ ipcMain.handle('kwanza:update-install', async (e) => {
   }
   if (installing) return { ok: false, error: 'A atualização já está em curso' };
   installing = true;
+  const onProgress = (p) => { if (!e.sender.isDestroyed()) e.sender.send('kwanza:update-progress', p); };
   try {
     const rel = await latestRelease();
     const url = rel && rel.downloadUrl;
@@ -173,7 +199,7 @@ ipcMain.handle('kwanza:update-install', async (e) => {
     fs.mkdirSync(dir, { recursive: true });
     for (const f of fs.readdirSync(dir)) { try { fs.unlinkSync(path.join(dir, f)); } catch { /* em uso */ } }
     const dest = path.join(dir, 'Atualizacao.exe');
-    const sha = await download(url, dest, Number(rel.fileSize) || 0, (p) => { if (!e.sender.isDestroyed()) e.sender.send('kwanza:update-progress', p); });
+    const sha = await download(url, dest, Number(rel.fileSize) || 0, onProgress);
     if (sha !== rel.sha256.toLowerCase()) {
       try { fs.unlinkSync(dest); } catch { /* ignora */ }
       return { ok: false, error: 'O ficheiro descarregado não é o oficial (verificação falhou)' };
@@ -184,7 +210,9 @@ ipcMain.handle('kwanza:update-install', async (e) => {
     }
     onProgress({ received: rel.fileSize || 1, total: rel.fileSize || 1 });
     await launchInstaller(dest);
-    setTimeout(() => app.quit(), 1500);
+    setTimeout(() => app.quit(), 800);
+    // O instalador só arranca quando esta app fecha: nada a pode segurar aberta.
+    setTimeout(() => app.exit(0), 10000);
     return { ok: true };
   } catch (err) {
     return { ok: false, error: (err && err.message) || 'Falha ao atualizar' };
