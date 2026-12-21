@@ -41,6 +41,8 @@ function AdShow({ slides }: { slides: Slide[] }) {
   const clearWait = () => { if (wait.current) { window.clearTimeout(wait.current); wait.current = null; } };
   useEffect(() => clearWait, []);
   const [resting, setResting] = useState(false);
+  // Com internet lenta o 1.º vídeo demora: até lá fica o logótipo, nunca o ecrã preto.
+  const [ready, setReady] = useState(false);
   const [round, setRound] = useState(0);
   const go = () => { clearWait(); fails.current.clear(); setI((x) => (x + 1) % n); };
   const failed = () => {
@@ -62,7 +64,8 @@ function AdShow({ slides }: { slides: Slide[] }) {
   if (resting) return <div className="cd-idle"><img src={LOGO_WIDE} alt="LPS Vendas" /><p>Bem-vindo(a)</p></div>;
   const solo = n < 2;
   return (
-    <div className="cd-show">
+    <div className="cd-show" onPlayingCapture={() => setReady(true)}>
+      {!ready && cur.video && !cur.image ? <div className="cd-idle cd-wait"><img src={LOGO_WIDE} alt="LPS Vendas" /><p>Bem-vindo(a)</p></div> : null}
       <div key={`${cur.id}:${i}:${round}`} className="cd-slide">
         {cur.video ? (
           <AdReel items={[{ id: cur.id, video: cur.video, poster: cur.image, title: cur.title, subtitle: cur.subtitle }]} variant="screen" eyebrow="Publicidade"

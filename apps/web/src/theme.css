@@ -500,7 +500,7 @@ html.kbd-open .login .box > p { display: none; }
 .kbd {
   pointer-events: auto; background: var(--surface-2); border-top: 1px solid var(--border);
   padding: 8px clamp(4px, 1.4vw, 8px) max(12px, env(safe-area-inset-bottom));
-  box-shadow: 0 -12px 30px rgba(0,0,0,.45); max-width: 900px; margin: 0 auto;
+  box-shadow: 0 -2px 16px rgba(15,23,42,.18); max-width: 900px; margin: 0 auto;
   border-radius: 16px 16px 0 0; box-sizing: border-box; width: 100%;
 }
 .kbd-bar { display: flex; align-items: center; justify-content: space-between; padding: 2px 6px 6px; gap: 8px; }
@@ -521,6 +521,9 @@ html.kbd-open .login .box > p { display: none; }
 .key.wide-15 { flex: 1.5 1 0; } .key.wide-16 { flex: 1.6 1 0; } .key.wide-4 { flex: 4 1 0; }
 /* Ecrãs largos: o teclado é centrado (max 900px) e usa teclas fixas e confortáveis. */
 @media (min-width: 720px) { .key { height: 50px; font-size: 18px; } .key.action { font-size: 15px; } .kbd-row { gap: 6px; } }
+/* Ecrãs baixos: as teclas encolhem para o campo e o botão de entrar ficarem à vista. */
+@media (max-height: 820px) { .key { height: clamp(34px, calc(6.4vh / var(--uz, 1)), 50px); } }
+@media (max-height: 560px) { .kbd { padding-top: 4px; } .kbd-row { margin-top: 4px; } .key { font-size: 16px; } }
 
 .kbd-toggle {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
