@@ -24,5 +24,12 @@ foreach ($i in 1..3) {
   $n = & $contar; "monitores: $n"; if ($n -ge 2) { break }
 }
 Pop-Location
+# Duplicar só funciona entre monitores da mesma placa: dois virtuais, sem o ecrã de origem da máquina.
+if ($env:DUPLICAR) {
+  Push-Location $e.DirectoryName; Start-Process $e.FullName -ArgumentList 'enableidd', '1' -Wait -NoNewWindow; Pop-Location; Start-Sleep 5
+  Get-PnpDevice -Class Display -Status OK | Where-Object { $_.InstanceId -notmatch 'usbmmidd' -and $_.FriendlyName -notmatch 'USB Mobile' } | ForEach-Object { "desligar: $($_.FriendlyName)"; pnputil /disable-device $_.InstanceId }
+  Start-Sleep 6; DisplaySwitch.exe /extend; Start-Sleep 4; Get-Process DisplaySwitch -ErrorAction SilentlyContinue | Stop-Process -Force
+  $n = & $contar; "monitores: $n"
+}
 if ($n -lt 2) { throw 'O Windows de teste ficou só com um monitor.' }
 exit 0

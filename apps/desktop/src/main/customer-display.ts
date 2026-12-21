@@ -16,12 +16,16 @@
  *  • O ecrã da caixa passa a ser o PRINCIPAL do Windows: o teclado no ecrã, a barra de tarefas, os
  *    avisos e o toque sem monitor definido seguem o principal. Mudar só a janela deixava-os do lado
  *    da publicidade.
+ *  • Os ecrãs só ficam separados ENQUANTO há publicidade. Num PC que trabalhava em «Duplicar», desligar
+ *    a publicidade, minimizar ou fechar a app volta a «Duplicar»: fora da app tudo fica como antes
+ *    (o mesmo nos dois ecrãs, e o toque a responder onde se toca).
  *  • O 2.º ecrã desligado: a janela da publicidade esconde-se (não cai em cima da caixa) e volta
  *    sozinha quando o ecrã for ligado de novo.
  */
 import { app, BrowserWindow, dialog, screen, shell, type Display, type WebContents } from 'electron';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { readSettings, writeSettings } from './settings';
 
@@ -112,6 +116,12 @@ function waitForSecond(ms: number): Promise<boolean> {
   });
 }
 
+/**
+ * Do Windows 11 24H2 em diante o DisplaySwitch ignora «/clone» e «/extend»: abre o menu «Projetar» por
+ * cima da caixa e fica com o teclado. Aí não se usa.
+ */
+const oldDisplaySwitch = () => Number(os.release().split('.')[2] ?? 0) < 26100;
+
 /** Windows em «Duplicar» com 2 monitores ligados → «Expandir». Devolve true se ficou com 2 ecrãs. */
 async function extendIfMirrored(mirrored?: boolean): Promise<boolean> {
   if (process.platform !== 'win32' || screen.getAllDisplays().length > 1) return screen.getAllDisplays().length > 1;
@@ -120,7 +130,7 @@ async function extendIfMirrored(mirrored?: boolean): Promise<boolean> {
   // 0x84 = aplicar a disposição «Expandir» guardada pelo Windows.
   await powershell(`${DC} [Lps.Dc]::SetDisplayConfig(0, [IntPtr]::Zero, 0, [IntPtr]::Zero, 0x84)`, 15_000);
   if (await waitForSecond(two ? 4000 : 2500)) return true;
-  await run(path.join(sys32(), 'DisplaySwitch.exe'), ['/extend'], 8000);
+  if (oldDisplaySwitch()) await run(path.join(sys32(), 'DisplaySwitch.exe'), ['/extend'], 8000);
   return waitForSecond(two ? 8000 : 2500);
 }
 
@@ -157,6 +167,8 @@ public static class LpsEcras {
     }
     return o;
   }
+  // Disposicao guardada pelo Windows: 0x82 = Duplicar, 0x84 = Expandir (como Windows + P).
+  public static int Topology(uint f) { return SetDisplayConfig(0, IntPtr.Zero, 0, IntPtr.Zero, f); }
   public static string List() { Aware(); var n = new List<string>(); var m = Modes(n); var r = new List<string>(); for (int i = 0; i < m.Count; i++) r.Add(n[i] + " " + m[i].x + "," + m[i].y + " " + m[i].w + "x" + m[i].h); return string.Join(";", r.ToArray()); }
   public static string Primary(int x, int y) {
     Aware(); if (x == 0 && y == 0) return "ja";
@@ -190,13 +202,42 @@ public static class LpsEcras {
  * app e as vezes seguintes são rápidas.
  */
 async function helper(call: string): Promise<string> {
+  const cmd = helperCommand(call);
+  return cmd ? (await powershell(cmd, 45_000)).trim() : '';
+}
+function helperCommand(call: string): string {
   if (process.platform !== 'win32') return '';
   const dir = path.join(app.getPath('userData'), 'ecras');
-  const src = path.join(dir, 'ecras-2.cs'), dll = path.join(dir, 'ecras-2.dll');
+  const src = path.join(dir, 'ecras-3.cs'), dll = path.join(dir, 'ecras-3.dll');
   try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(src, HELPER); } catch { return ''; }
   const e = (p: string) => `'${p.replace(/'/g, "''")}'`;
-  return (await powershell(`if (-not (Test-Path ${e(dll)})) { Add-Type -Path ${e(src)} -OutputAssembly ${e(dll)} -ErrorAction SilentlyContinue }; `
-    + `try { Add-Type -Path ${e(dll)} -ErrorAction Stop } catch { Remove-Item ${e(dll)} -ErrorAction SilentlyContinue; Add-Type -Path ${e(src)} }; ${call}`, 45_000)).trim();
+  return `if (-not (Test-Path ${e(dll)})) { Add-Type -Path ${e(src)} -OutputAssembly ${e(dll)} -ErrorAction SilentlyContinue }; `
+    + `try { Add-Type -Path ${e(dll)} -ErrorAction Stop } catch { Remove-Item ${e(dll)} -ErrorAction SilentlyContinue; Add-Type -Path ${e(src)} }; ${call}`;
+}
+
+/** Este PC trabalhava com os dois ecrãs iguais? (Quem já usou «Trocar ecrãs» antes desta regra também.) */
+const isMirrorPc = () => { const s = readSettings(); return s.mirrorScreens ?? !!s.cashierDisplay; };
+/** Duplicar; se o Windows recusar, pela mesma ferramenta do Windows + P. */
+const MIRROR = `$r=[LpsEcras]::Topology(0x82); if ($r -ne 0) { Start-Sleep 1; $r=[LpsEcras]::Topology(0x82) }; if ($r -ne 0 -and [Environment]::OSVersion.Version.Build -lt 26100) { Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\\DisplaySwitch.exe') -ArgumentList '/clone' }; $r`;
+
+/** Separar e juntar os ecrãs, sempre um de cada vez (ligar e desligar depressa não se atropela). */
+let layout: Promise<unknown> = Promise.resolve();
+/** A publicidade acabou: os dois ecrãs voltam a mostrar o mesmo, como antes de a app os separar. */
+function mirrorAgain(): Promise<void> {
+  const job = layout.then(async () => {
+    if (process.platform !== 'win32' || wanted || !isMirrorPc() || screen.getAllDisplays().length < 2) return;
+    await helper(MIRROR);
+  }).catch(() => undefined);
+  layout = job;
+  return job;
+}
+/** Igual, mas a app está a fechar: corre num processo à parte, que não morre com ela. */
+function mirrorAfterQuit(): void {
+  if (process.platform !== 'win32' || !isMirrorPc() || screen.getAllDisplays().length < 2) return;
+  try {
+    spawn(path.join(sys32(), 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-Command', helperCommand(MIRROR)],
+      { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  } catch { /* sem PowerShell: fica como está */ }
 }
 
 /** Tentativas de tornar principal o ecrã da caixa (nunca em ciclo, se o Windows recusar). */
@@ -297,13 +338,17 @@ async function primaryRefused(): Promise<void> {
 }
 
 /**
- * Ao abrir a app, mesmo sem publicidade: o ecrã escolhido para a caixa continua a ser o principal do
+ * Ao abrir a app, ainda sem publicidade. PC que trabalha em «Duplicar»: volta a duplicar. PC com os
+ * ecrãs sempre separados: o ecrã escolhido para a caixa continua a ser o principal do
  * Windows. Sem isto, os programas abriam no outro ecrã e o toque fora da app ia para lá.
  */
 export async function keepCashierPrimary(): Promise<void> {
   const saved = readSettings().cashierDisplay;
   const all = screen.getAllDisplays();
-  if (process.platform !== 'win32' || !saved || all.length < 2) return;
+  if (process.platform !== 'win32' || wanted || all.length < 2) return;
+  // A app fechou à força ou faltou a luz com a publicidade ligada: volta ao normal.
+  if (isMirrorPc()) { await mirrorAgain(); return; }
+  if (!saved) return;
   const d = all.find((x) => displayKey(x) === saved) ?? null;
   if (d) await makePrimary(d);
 }
@@ -466,7 +511,15 @@ async function doOpen(auto: boolean): Promise<{ ok: boolean; error?: string }> {
     if (!mirrored) return { ok: false };
   }
   wanted = true;
+  suspended = false;
+  primaryTries = 0; // voltar a separar os ecrãs pode ter mudado o principal
   listen();
+  await layout;
+  if (screen.getAllDisplays().length < 2) mirrored ??= (await activeMonitors()) >= 2;
+  // Fica anotado como este PC trabalhava, para o deixar assim quando a publicidade acabar.
+  const s = readSettings();
+  if (mirrored) { if (!s.mirrorScreens) writeSettings({ mirrorScreens: true }); }
+  else if (s.mirrorScreens === undefined && screen.getAllDisplays().length > 1) writeSettings({ mirrorScreens: !!s.cashierDisplay });
   const two = await extendIfMirrored(mirrored);
   if (!two && screen.getAllDisplays().length < 2) {
     wanted = false;
@@ -481,10 +534,24 @@ async function doOpen(auto: boolean): Promise<{ ok: boolean; error?: string }> {
   return { ok: true };
 }
 
-export function closeCustomerDisplay(): void {
-  wanted = false;
+/** A caixa foi minimizada com a publicidade ligada: sem ela à vista, os ecrãs voltam ao normal. */
+let suspended = false;
+export function suspendCustomerDisplay(): void {
+  if (!wanted || !isMirrorPc()) return;
+  suspended = true; wanted = false;
+  if (win && !win.isDestroyed()) { win.setFullScreen(false); win.hide(); }
+  void mirrorAgain();
+}
+export function resumeCustomerDisplay(): void {
+  if (suspended) { suspended = false; void openCustomerDisplay(); }
+}
+
+export function closeCustomerDisplay(quitting = false): void {
+  const had = wanted;
+  wanted = false; suspended = false;
   if (win && !win.isDestroyed()) win.close();
   win = null;
   const h = deps?.host();
   try { if (h && !h.isDestroyed() && h.webContents.debugger.isAttached()) h.webContents.debugger.detach(); } catch { /* já solto */ }
+  if (quitting) { if (had) mirrorAfterQuit(); } else if (had) void mirrorAgain();
 }

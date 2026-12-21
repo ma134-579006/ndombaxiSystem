@@ -60,7 +60,7 @@ const linhas: string[] = [];
 let erros = 0;
 const log = (t: string) => { linhas.push(t); console.log(t); };
 const fim = () => { log(erros ? `${erros} ERRO(S)` : 'TUDO CERTO'); fs.writeFileSync(path.join(OUT, 'resultado.txt'), linhas.join('\n')); app.exit(erros ? 1 : 0); };
-setTimeout(() => { erros++; log('TEMPO ESGOTADO'); fim(); }, 330_000);
+setTimeout(() => { erros++; log('TEMPO ESGOTADO'); fim(); }, 420_000);
 
 app.whenReady().then(async () => {
   const all = screen.getAllDisplays();
@@ -156,15 +156,33 @@ app.whenReady().then(async () => {
   await toques('3. trocar de volta');
 
   void cd.swapDisplays(); await wait(9000);
-  cd.closeCustomerDisplay(); await wait(1000);
-  await cd.openCustomerDisplay(); await wait(6000);
+  // PC que trabalhava em «Duplicar»: sem publicidade, os dois ecrãs voltam a mostrar o mesmo.
+  store.mirrorScreens = true;
+  const aberto = async () => { for (let i = 0; i < 24 && !(pub()?.isVisible() && screen.getAllDisplays().length > 1); i++) await wait(500); await wait(5000); };
+  cd.closeCustomerDisplay(); await wait(7000);
+  const juntos = screen.getAllDisplays().length === 1;
+  if (juntos) {
+    ok(true, '4. desligar a publicidade: os dois ecrãs voltam a mostrar o mesmo'); foto('4-duplicado');
+    const n0 = screen.getAllDisplays()[0].bounds;
+    await ler('n=0;0'); dedo(`Touch(${ponto({ bounds: n0 } as Electron.Display, 0.7, 0.7)}, ${ponto({ bounds: n0 } as Electron.Display, 0.7, 0.7)})`); await wait(600);
+    ok(await ler('n') === 1, '4. duplicado: o toque carrega na caixa');
+  } else log('     este Windows de teste não duplica os monitores virtuais: NÃO MEDIDO (' + ps(`Add-Type -Path '${path.join(OUT, 'ud', 'ecras', 'ecras-3.dll')}'; [LpsEcras]::Topology(0x82)`) + ')');
+  await cd.openCustomerDisplay(); await aberto();
+  if (juntos) {
+    ok(screen.getAllDisplays().length > 1, '4. ligar a publicidade: volta a separar os ecrãs');
+    host.minimize(); cd.suspendCustomerDisplay(); await wait(7000);
+    ok(screen.getAllDisplays().length === 1, '4. minimizar a caixa: os ecrãs voltam ao normal');
+    host.restore(); cd.resumeCustomerDisplay(); await aberto(); host.setFullScreen(true); host.focus(); await wait(1500);
+    ok(screen.getAllDisplays().length > 1 && !!pub()?.isVisible(), '4. reabrir a caixa: a publicidade volta');
+  }
   await conferir('4. fechar e reabrir (escolha memorizada: ' + store.cashierDisplay + ')', S.id, '4-reabrir');
 
   // Segundo caminho para mudar o principal (quando o Windows recusa o primeiro).
+  store.mirrorScreens = false;
   const outro = screen.getAllDisplays().find((d) => d.id !== screen.getPrimaryDisplay().id)!;
   const pt = screen.dipToScreenPoint({ x: outro.bounds.x, y: outro.bounds.y });
   cd.closeCustomerDisplay(); await wait(500);
-  const mod = ps(`Add-Type -Path '${path.join(OUT, 'ud', 'ecras', 'ecras-2.dll')}'; [LpsEcras]::Modern(${pt.x}, ${pt.y})`); await wait(2500);
+  const mod = ps(`Add-Type -Path '${path.join(OUT, 'ud', 'ecras', 'ecras-3.dll')}'; [LpsEcras]::Modern(${pt.x}, ${pt.y})`); await wait(2500);
   ok(mod === 'ok' && screen.getPrimaryDisplay().id === outro.id, `segundo caminho muda o ecrã principal (${mod})`);
   store.cashierDisplay = cd.displayKey(screen.getAllDisplays().find((d) => d.id !== outro.id)!);
   await cd.keepCashierPrimary(); await wait(3000);

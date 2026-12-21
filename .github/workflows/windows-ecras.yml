@@ -17,7 +17,13 @@ permissions:
 jobs:
   ecras:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix: { duplicar: ['', '1'] }
+    # «Duplicar» depende da placa virtual da máquina: informa, não trava.
+    continue-on-error: ${{ matrix.duplicar == '1' }}
+    env: { DUPLICAR: '${{ matrix.duplicar }}' }
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,10 +46,10 @@ jobs:
         run: |
           Set-Location $env:RUNNER_TEMP\t; $env:OUT = "$PWD\out"
           $p = Start-Process .\node_modules\electron\dist\electron.exe -ArgumentList 'main.js' -PassThru; $null = $p.Handle
-          if (-not $p.WaitForExit(370000)) { $p.Kill() }
+          if (-not $p.WaitForExit(460000)) { $p.Kill() }
           Get-Content out\resultado.txt -Encoding utf8
           Get-Content out\resultado.txt -Encoding utf8 >> $env:GITHUB_STEP_SUMMARY
           exit $p.ExitCode
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: ecras, path: '${{ runner.temp }}/t/out/*.*' }
+        with: { name: 'ecras${{ matrix.duplicar }}', path: '${{ runner.temp }}/t/out/*.*' }
