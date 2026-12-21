@@ -29,7 +29,7 @@ export function AdsToggle() {
     setAdsEnabled(uid, true); setOn(true);
   };
 
-  const swap = async () => { setMsg(null); setMsg(await screenAction('swap')); };
+  const act = async (a: 'swap' | 'touch') => { setMsg(null); setMsg(await screenAction(a)); };
 
   return (
     <>
@@ -39,9 +39,13 @@ export function AdsToggle() {
         <span className={`ads-sw${on ? ' on' : ''}`} aria-hidden="true"><i /></span>
       </button>
       {on && canSwapScreens() ? <>
-        <button type="button" role="menuitem" className="acct2-item ads-tg" onClick={() => void swap()}>
+        <button type="button" role="menuitem" className="acct2-item ads-tg" onClick={() => void act('swap')}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 4L3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7" /></svg>
           <span className="ads-tg-t">Trocar ecrãs<small>A caixa fica sempre no ecrã tátil</small></span>
+        </button>
+        <button type="button" role="menuitem" className="acct2-item ads-tg" onClick={() => void act('touch')}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3" /></svg>
+          <span className="ads-tg-t">Acertar o toque no Windows<small>Se fora da caixa o toque responde noutro ecrã</small></span>
         </button>
       </> : null}
       {msg ? <div className="ads-tg-msg" role="alert">{msg}</div> : null}

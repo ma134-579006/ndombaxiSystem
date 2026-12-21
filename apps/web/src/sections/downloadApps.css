@@ -93,6 +93,12 @@
   .dl-btn { padding: 0 12px; }
   .dl-btn svg { display: none; }
 }
+/* Muito estreito: o botão passa para baixo do texto, a toda a largura (nunca por cima dele). */
+@media (max-width: 380px) {
+  .dl-card { grid-template-columns: 44px minmax(0, 1fr); }
+  .dl-card > .dl-btn { grid-column: 1 / -1; margin-top: 12px; }
+  .dl-changelog { grid-column: 1 / -1; }
+}
 
 /* Aviso para quem já tem a app Android (reinstalar uma única vez) */
 .dl-aviso { margin: 20px auto 0; max-width: 720px; padding: 16px 18px; border: 1px solid #f0c36a; border-radius: 12px; background: #fffaf0; color: #3a2c08; text-align: left; font-size: 15px; line-height: 1.5; }
