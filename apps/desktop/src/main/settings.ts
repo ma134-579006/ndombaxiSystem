@@ -57,6 +57,11 @@ export interface Settings {
    * tátil. A publicidade vai sempre para o OUTRO ecrã.
    */
   cashierDisplay?: string;
+  /**
+   * Este PC trabalha com os dois ecrãs a mostrar o MESMO («Duplicar»): foi a app que os separou para a
+   * publicidade, e volta a juntá-los quando ela acaba.
+   */
+  mirrorScreens?: boolean;
 }
 
 /** API de produção. O instalador não pergunta nada ao lojista. */

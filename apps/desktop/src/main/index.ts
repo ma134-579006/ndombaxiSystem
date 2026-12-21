@@ -26,7 +26,7 @@ import {
 } from './updater';
 import { signInWithGoogle } from './google-auth';
 import { buildMenu } from './menu';
-import { closeCustomerDisplay, initCustomerDisplay, keepCashierPrimary, openCustomerDisplay, openTouchSetup, swapDisplays } from './customer-display';
+import { closeCustomerDisplay, initCustomerDisplay, keepCashierPrimary, openCustomerDisplay, openTouchSetup, resumeCustomerDisplay, suspendCustomerDisplay, swapDisplays } from './customer-display';
 import { getWindowsPosition, openWindows7LocationSettings, stopWindowsPosition } from './geolocation';
 
 registerScheme(); // obrigatoriamente antes de `whenReady`
@@ -564,7 +564,10 @@ function createWindow(): BrowserWindow {
   scheduleUpdateCheck(win);
   scheduleOldCopyCleanup(win);
   // Fechar a caixa fecha também o ecrã do cliente (senão a app ficava aberta no 2.º ecrã).
-  win.on('closed', () => closeCustomerDisplay());
+  win.on('closed', () => closeCustomerDisplay(true));
+  // Minimizar a caixa para usar outro programa: os ecrãs voltam ao normal até ela reabrir.
+  win.on('minimize', suspendCustomerDisplay);
+  win.on('restore', resumeCustomerDisplay);
   return win;
 }
 

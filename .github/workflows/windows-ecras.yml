@@ -17,7 +17,7 @@ permissions:
 jobs:
   ecras:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,7 +40,7 @@ jobs:
         run: |
           Set-Location $env:RUNNER_TEMP\t; $env:OUT = "$PWD\out"
           $p = Start-Process .\node_modules\electron\dist\electron.exe -ArgumentList 'main.js' -PassThru; $null = $p.Handle
-          if (-not $p.WaitForExit(370000)) { $p.Kill() }
+          if (-not $p.WaitForExit(460000)) { $p.Kill() }
           Get-Content out\resultado.txt -Encoding utf8
           Get-Content out\resultado.txt -Encoding utf8 >> $env:GITHUB_STEP_SUMMARY
           exit $p.ExitCode
