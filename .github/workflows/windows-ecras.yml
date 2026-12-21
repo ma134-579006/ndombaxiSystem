@@ -25,7 +25,7 @@ jobs:
       - name: Ligar os monitores virtuais
         shell: pwsh
         run: |
-          Invoke-WebRequest https://www.amyuni.com/downloads/usbmmidd_v2.zip -OutFile $env:RUNNER_TEMP\m.zip
+          Invoke-WebRequest https://www.amyuni.com/downloads/usbmmidd_v2.zip -OutFile $env:RUNNER_TEMP\m.zip -MaximumRetryCount 5 -RetryIntervalSec 10 -ConnectionTimeoutSeconds 20
           Expand-Archive $env:RUNNER_TEMP\m.zip $env:RUNNER_TEMP\m
           $e = Get-ChildItem $env:RUNNER_TEMP\m -Recurse -Filter deviceinstaller64.exe | Select-Object -First 1
           Set-Location $e.DirectoryName
