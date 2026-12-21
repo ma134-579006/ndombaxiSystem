@@ -158,6 +158,8 @@ export const shortShareLink = (path: string) => `${PUBLIC_ORIGIN}${path}`;
  *  e segue logo para o produto no LPS Kwanza com o código do associado. */
 export const shareLink = (companyCode: string, productCode: string, ref: string) =>
   `${PUBLIC_ORIGIN}/kwanza/v/${e(companyCode)}/${e(productCode)}/${e(ref || '-')}`;
+/** Ligação de uma loja: nas redes mostra o logótipo (ou um produto) dessa EMPRESA. */
+export const shopLink = (companyCode: string) => `${PUBLIC_ORIGIN}/kwanza/l/${e(companyCode)}`;
 /** Ligação direta (dentro da app, sem passar pela página das redes). */
 export const directLink = (companyCode: string, productCode: string, ref: string) =>
   `${PUBLIC_ORIGIN}/kwanza#/p/${e(companyCode)}/${e(productCode)}/${ref}`;

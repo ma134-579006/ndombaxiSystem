@@ -3,7 +3,8 @@
   "include": [
     "/papi/*",
     "/kwanza/s/*",
-    "/kwanza/v/*"
+    "/kwanza/v/*",
+    "/kwanza/l/*"
   ],
   "exclude": []
 }

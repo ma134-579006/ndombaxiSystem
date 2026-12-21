@@ -118,3 +118,57 @@
 .kk-dark .kw-rate-login a { color: #93a4ff; }
 .kk-dark .kv-opt { background: #1c2748; color: #a7b2c9; }
 .kk.kk-dark .kk-head .kk-search input { background: transparent; color-scheme: light; }
+
+/* «Menu» da área do associado na barra fixa: só onde o menu lateral não aparece. */
+.kk .kk-backbar-m { margin-left: auto; padding: 0 16px 0 12px; gap: 8px; }
+@media (min-width: 1025px) { .kk .kk-backbar-m { display: none; } }
+
+/* ── Cabeçalho no telemóvel: uma linha limpa, nada cortado ──
+   As mensagens estão no botão flutuante e «Baixar app» no início e no rodapé: assim a pesquisa
+   tem largura para se escrever e o carrinho nunca sai do ecrã. */
+@media (max-width: 640px) {
+  .kk .kk-head .kk-bar { gap: 8px; min-height: 58px; padding-top: 2px; padding-bottom: 10px; }
+  .kk .kk-head .kk-cart { flex: none; width: 42px; height: 42px; padding: 0; display: grid; place-items: center; }
+  .kk .kk-head .kk-cart.kk-h-msgs { display: none; }
+  .kk:not(.kk-home) .kk-head .kk-cart.kap-bar { display: none; }
+  .kk .kk-head .kk-cart svg { width: 24px; height: 24px; }
+}
+@media (max-width: 350px) { .kk .kk-head .kv-logo-t { display: none; } }
+/* Sino: o número fica ao canto, sem tapar o desenho nem sair por cima da faixa. */
+.kk .kk-strip { padding-top: 2px; }
+.kk .kk-bell .kw-head-ic { width: 36px; height: 34px; }
+.kk .kk-bell .kw-head-ic svg { width: 20px; height: 20px; }
+.kk .kk-bell .kw-badge { top: 0; right: -2px; min-width: 17px; height: 17px; padding: 0 4px; border-width: 1px; font-size: 10px; line-height: 15px; box-shadow: none; }
+
+/* Áreas em grelha: a coluna encolhe até ao ecrã (abas e nomes compridos esticavam a página). */
+.kk .kw-dash { grid-template-columns: minmax(0, 1fr); }
+.kk .kw-dash > *, .kk .kk-area-main > * { min-width: 0; }
+
+/* Perfil: o cartão ficou branco e o nome, a foto e as contas continuavam em branco (invisíveis). */
+.kk .kk-area-main .kw-hello { color: var(--kk-ink); }
+.kk .kk-area-main .kw-hello small { opacity: 1; color: var(--kk-ink2); }
+.kk .kk-area-main .kw-hello-ph { background: var(--kk-soft); border-color: var(--kk-line); color: var(--kk-p); }
+.kk .kk-area-main .kw-hello-btn { border-color: var(--kk-line); }
+.kk .kk-area-main .kw-hello-ghost { color: var(--kk-ink); border-color: var(--kk-line); }
+.kk .kk-area-main .kw-hello-ghost:hover:not(:disabled) { background: var(--kk-soft); color: var(--kk-ink); border-color: var(--kk-p); }
+
+/* Abas: deslizam com o dedo, sem barra de deslocamento à vista. */
+.kk .kw-sales-tabs { scrollbar-width: none !important; }
+.kk .kw-sales-tabs::-webkit-scrollbar { display: none !important; }
+/* Filtros fechados: a sombra da gaveta escondida não aparece na borda do ecrã. */
+@media (max-width: 1023px) { .kk .kw-filters:not(.open) { box-shadow: none; visibility: hidden; transition: transform .3s ease, visibility 0s .3s; } .kk .kw-filters.open { visibility: visible; } }
+/* Página da loja no telemóvel: a pesquisa ocupa a linha toda. */
+@media (max-width: 480px) { .kk .kv-shop-act { flex-wrap: wrap; width: 100%; } .kk .kv-shop-act .kv-shop-q { flex: 1 1 100%; } .kk .kv-shop-act > button { flex: 1 1 100%; justify-content: center; } }
+
+/* Vendas e saques: IBAN e referências compridas partem a linha em vez de alargar o cartão. */
+.kk .kk-sale { min-width: 0; max-width: 100%; }
+.kk .kk-sale-m { flex: 1 1 0; overflow-wrap: anywhere; }
+.kk .kk-sale-m > * { min-width: 0; }
+@media (max-width: 480px) { .kk .kk-sale { padding: 14px 12px; } .kk .kw-sla-chip { white-space: normal; } }
+
+/* «Ver mais» das listas compridas. */
+.kk .kk-more-row { display: grid; place-items: center; padding: 8px 0 4px; }
+/* Menu lateral do associado: por baixo do cabeçalho E da barra «Voltar». */
+.kk .kk-side { top: calc(var(--kk-head, 118px) + 74px); max-height: calc(100vh - var(--kk-head, 118px) - 90px); }
+/* Conversa no telemóvel: cabe inteira no ecrã (a caixa de escrever nunca fica por baixo da dobra). */
+@media (max-width: 1024px) { .kk .kk-area-main .kw-chatbox { height: calc(100vh - var(--kk-head, 118px) - 172px); height: calc(100dvh - var(--kk-head, 118px) - 172px); min-height: 300px; } }

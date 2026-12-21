@@ -8,6 +8,7 @@ import type { Response } from 'express';
 import { randomBytes } from 'node:crypto';
 import { Public } from '../auth/decorators/public.decorator';
 import { PrismaService } from '../prisma/prisma.service';
+import { KwanzaMediaService } from './kwanza-media';
 import { KwanzaService } from './kwanza.service';
 
 /*
@@ -67,7 +68,7 @@ interface Row { companyCode: string; productCode: string; name: string; imageUrl
 
 @Injectable()
 export class KwanzaShareService {
-  constructor(private readonly prisma: PrismaService, private readonly kwanza: KwanzaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly kwanza: KwanzaService, private readonly media: KwanzaMediaService) {}
 
   private async listings(items: Item[]): Promise<Row[]> {
     if (!items.length) return [];
@@ -197,11 +198,44 @@ export class KwanzaShareService {
     return ogPage({ title, desc, url, target, img, size: false });
   }
 
+  /** Página de uma LOJA para as redes: o logótipo da empresa (ou a foto de um produto dela). */
+  async shopPage(company: string, originHeader?: string) {
+    const origin = originHeader && OWN_ORIGIN.test(originHeader) ? originHeader : DEFAULT_ORIGIN;
+    const rows = await this.prisma.$queryRaw<{ companyName: string; n: bigint }[]>(Prisma.sql`
+      SELECT max("companyName") AS "companyName", COUNT(*) AS n FROM ${T('kwanza_listings')} WHERE "companyCode" = ${company} AND active = TRUE HAVING COUNT(*) > 0`);
+    const c = rows[0];
+    if (!c) throw new NotFoundException('Loja indisponível.');
+    const seg = encodeURIComponent(company);
+    const hasImg = !!(await this.shopImage(company).catch(() => null));
+    const n = Number(c.n);
+    return ogPage({
+      title: c.companyName, desc: `${n} ${n === 1 ? 'produto' : 'produtos'} à venda no LPS Kwanza, com entrega e pagamento seguro.`,
+      url: `${origin}/kwanza/l/${seg}`, target: `${origin}/kwanza#/loja/${seg}`, img: hasImg ? `${origin}/kwanza/l/${seg}/img` : null, size: false,
+    });
+  }
+
+  async shopImage(company: string) {
+    const logo = await this.media.company(company).catch(() => null);
+    if (logo) return 'redirect' in logo ? this.serve(logo.redirect) : logo;
+    const rows = await this.prisma.$queryRaw<{ imageUrl: string }[]>(Prisma.sql`
+      SELECT "imageUrl" FROM ${T('kwanza_listings')} WHERE "companyCode" = ${company} AND active = TRUE AND coalesce("imageUrl", '') <> '' LIMIT 1`);
+    if (!rows[0]) throw new NotFoundException();
+    return this.serve(rows[0].imageUrl);
+  }
+
   async productImage(company: string, product: string, ref: string) {
     const src = (await this.pics(company, product, ref === '-' ? '' : ref))[0];
     if (!src) throw new NotFoundException();
     return this.serve(src);
   }
+}
+
+/** Página que só reencaminha: o CSP global da API bloquearia o script de reencaminhamento. */
+function sendPage(res: Response, html: string) {
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src https: data:");
+  res.end(html);
 }
 
 /** Envia a imagem; sem foto → 404 (a rede não mostra imagem), NUNCA o logótipo do LPS Kwanza. */
@@ -249,11 +283,20 @@ export class KwanzaShareController {
     let html: string;
     try { html = await this.s.productPage(c, p, ref === '-' ? '' : ref, q, origin); }
     catch { res.redirect(302, `${origin && OWN_ORIGIN.test(origin) ? origin : DEFAULT_ORIGIN}/kwanza#/p/${encodeURIComponent(c)}/${encodeURIComponent(p)}`); return; }
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, max-age=300');
-    res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src https: data:");
-    res.end(html);
+    sendPage(res, html);
   }
+
+  /** Ligação de uma loja («Partilhar» na página da loja). */
+  @Public() @Get('l/:c') @ApiOperation({ summary: 'Ligação de uma loja: Open Graph com o logótipo da empresa e reencaminhamento' })
+  async shop(@Param('c') c: string, @Headers('x-lps-origin') origin: string | undefined, @Res() res: Response) {
+    let html: string;
+    try { html = await this.s.shopPage(c, origin); }
+    catch { res.redirect(302, `${origin && OWN_ORIGIN.test(origin) ? origin : DEFAULT_ORIGIN}/kwanza#/loja/${encodeURIComponent(c)}`); return; }
+    sendPage(res, html);
+  }
+
+  @Public() @Get('l/:c/img') @ApiOperation({ summary: 'Logótipo (ou produto) da loja para a pré-visualização nas redes' })
+  async shopImg(@Param('c') c: string, @Res() res: Response) { sendImage(res, await this.s.shopImage(c).catch(() => null), 'public, max-age=3600'); }
 
   @Public() @Get('v/:c/:p/:ref/img') @ApiOperation({ summary: 'Foto do produto para a pré-visualização nas redes' })
   async productImg(@Param('c') c: string, @Param('p') p: string, @Param('ref') ref: string, @Res() res: Response) {

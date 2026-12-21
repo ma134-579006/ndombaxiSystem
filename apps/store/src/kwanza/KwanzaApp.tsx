@@ -20,7 +20,7 @@ import { HelpBot } from './Help';
 import { CodeBox, TwoFaCard, askLen, codeAsk, leftText, useNow, type CodeAsk } from './Security';
 import { CartDrawer, Checkout, ORDER_LABEL, Orders, cart, useCart } from './Shop';
 import { askTutorialFocus, AdStage, CatStrip, HeroSearch, HowItWorks, KwLogo, LensButton, type LensResult, PHOTOS, PassField, SaveButton, Skeleton, useSaved, PageTools, PosterCard, SecHead, ShopLogo, Shops, ThemeButton, useTheme, type HeroSlide, type Poster, syncSaved, writeLikes, readLikes, useLikes } from './Vitrine';
-import { banners as loadBanners, platformAds as loadPlatformAds, KW_PLATFORM_CODE, KW_PROVINCES, kw, type PlatformAd, session, shareLink, type Affiliation, type Associate, type Dashboard, type KBanner, type Listing, type PayoutAccount } from './api';
+import { banners as loadBanners, platformAds as loadPlatformAds, KW_PLATFORM_CODE, KW_PROVINCES, kw, type PlatformAd, session, shareLink, shopLink, type Affiliation, type Associate, type Dashboard, type KBanner, type Listing, type PayoutAccount } from './api';
 import { KW_TERMS_VERSION, TermsCheck, TermsDialog, useTerms } from './Terms';
 import { useAuthFit } from '../authFit';
 import { GoogleKw, googleOn } from './GoogleKw';
@@ -304,7 +304,7 @@ export function KwanzaApp() {
   return (
     <div className={`kw-root kk${dark ? ' kk-dark' : ''}${route.n === 'home' ? ' kk-home' : ''}`}>
       <Header sess={sess} go={go} q={q} setQ={type} lens={<LensButton cats={catNames} onResult={onLens} onError={flash} paste />} route={route.n === 'search' ? (route.s.promo ? 'promo' : 'search') : route.n} cats={cats} showCats={route.n !== 'home'} onCart={() => setDrawer(true)} unread={unread} theme={canDark ? <ThemeButton theme={theme} onChange={setTheme} /> : null} />
-      {route.n === 'product' ? <BackBar onBack={back} title={list?.find((x) => x.companyCode === route.c && x.productCode === route.p)?.name} /> : null}
+      {route.n !== 'home' && route.n !== 'search' ? <BackBar onBack={back} menu={!!sess && AREA.has(route.n)} title={route.n === 'product' ? list?.find((x) => x.companyCode === route.c && x.productCode === route.p)?.name : route.n === 'shop' ? list?.find((x) => x.companyCode === route.c)?.companyName : undefined} /> : null}
       <main className="kk-main" key={route.n === 'search' ? 'search' : hashOf(route)}>{body}</main>
       {toast ? <div key={toast.id} className="kw-toast" role="status"><span className="kw-toast-ic"><I d={P.check} size={16} /></span>{toast.t}<i className="kw-toast-bar" /></div> : null}
       {drawer ? <CartDrawer onClose={() => setDrawer(false)} onCart={() => go({ n: 'cart' })} /> : null}
@@ -317,13 +317,17 @@ export function KwanzaApp() {
   );
 }
 
-/** Barra «Voltar» da página do produto: fica presa por baixo do cabeçalho enquanto se desce a página. */
-function BackBar({ onBack, title }: { onBack(): void; title?: string }) {
+/** Páginas da área do associado (têm o menu lateral; no telemóvel abre-se pelo botão «Menu» da barra). */
+const AREA = new Set<Route['n']>(['panel', 'sales', 'market', 'affs', 'withdraw', 'accounts', 'profile', 'prefs', 'msgs']);
+
+/** Barra «Voltar» (todas as páginas menos o início e a pesquisa): presa por baixo do cabeçalho enquanto se desce. */
+function BackBar({ onBack, title, menu }: { onBack(): void; title?: string; menu?: boolean }) {
   return (
     <div className="kk-backbar">
       <div className="kk-wrap">
         <button type="button" className="kk-back" onClick={onBack}><I d={P.back} size={18} /> Voltar</button>
         {title ? <span className="kk-backbar-t" aria-hidden="true">{title}</span> : null}
+        {menu ? <button type="button" className="kk-back kk-backbar-m" onClick={() => window.dispatchEvent(new Event('kwanza:menu'))}><I d={P.filter} size={17} /> Menu</button> : null}
       </div>
     </div>
   );
@@ -405,7 +409,7 @@ function Header({ sess, go, q, setQ, lens, route, cats, showCats, onCart, unread
           {lens}
         </form>
         {!sess ? <><button type="button" className="kv-enter" onClick={() => go({ n: 'login' })}><I d={P.user} size={16} /> Entrar</button><button type="button" className="kv-join" onClick={() => go({ n: 'register' })}>Criar conta</button></> : null}
-        {sess ? <button type="button" className="kk-cart" onClick={() => go({ n: 'msgs' })} aria-label={`Mensagens${unread ? ` (${unread} por ler)` : ''}`}><I d={P.chat} size={26} />{unread ? <em>{unread > 99 ? '99+' : unread}</em> : null}</button> : null}
+        {sess ? <button type="button" className="kk-cart kk-h-msgs" onClick={() => go({ n: 'msgs' })} aria-label={`Mensagens${unread ? ` (${unread} por ler)` : ''}`}><I d={P.chat} size={26} />{unread ? <em>{unread > 99 ? '99+' : unread}</em> : null}</button> : null}
         <AppsButton className="kk-cart kap-bar" label="Baixar app"><DownloadIcon /></AppsButton>
         <button type="button" className={`kk-cart kv-saved${route === 'saved' ? ' on' : ''}`} onClick={() => go({ n: 'saved' })} aria-label={`Guardados${nSaved ? ` (${nSaved})` : ''}`}><I d={P.heart} size={25} />{nSaved ? <em>{nSaved > 99 ? '99+' : nSaved}</em> : null}</button>
         <button type="button" className="kk-cart" onClick={onCart} aria-label={`Carrinho${n ? ` (${n})` : ''}`}><I d={P.cart} size={27} />{n ? <em>{n > 99 ? '99+' : n}</em> : null}</button>
@@ -1265,6 +1269,8 @@ function Area({ route, mine, chat, go, token, me, flash, products, ads }: { rout
     window.addEventListener('focus', again);
     return () => { window.clearInterval(t); window.removeEventListener('focus', again); };
   }, [load]);
+  // «Menu» da barra fixa (telemóvel e tablet, onde o menu lateral não cabe).
+  useEffect(() => { const on = () => setDrawer(true); window.addEventListener('kwanza:menu', on); return () => window.removeEventListener('kwanza:menu', on); }, []);
   const banner = ads.find((b) => b.image);
   let body: React.ReactNode;
   if (route === 'panel') body = <Panel d={d} go={go} products={products} banner={banner} />;
@@ -1281,7 +1287,6 @@ function Area({ route, mine, chat, go, token, me, flash, products, ads }: { rout
     <div className="kk-page"><div className="kk-wrap kk-area">
       <aside className="kk-side"><AreaMenu route={route} go={go} /></aside>
       <section className="kk-area-main">
-        <button className="kk-menu-btn" onClick={() => setDrawer(true)}><I d={P.filter} size={18} /> Menu</button>
         <h1 className="kk-ptitle"><span><I d={icon} size={20} /></span>{title}</h1>
         {body}
       </section>
@@ -1582,12 +1587,35 @@ function Market({ products, go, banner, token, me, flash, mine }: { products: MP
   );
 }
 
+/** Listas compridas (vendas, saques, afiliações): mostra 40 de cada vez e carrega as seguintes ao descer. */
+function useChunk(total: number, key: string, step = 40): [number, React.ReactNode] {
+  const [state, setState] = useState({ key, n: step });
+  const n = state.key === key ? state.n : step;
+  const ref = useRef<HTMLDivElement | null>(null);
+  const more = useCallback(() => setState((c) => ({ key, n: (c.key === key ? c.n : step) + step })), [key, step]);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || n >= total || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) more(); }, { rootMargin: '600px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [n, total, more]);
+  const rest = total - n;
+  return [n, rest > 0 ? <div ref={ref} className="kk-more-row"><button type="button" className="kk-ghost" onClick={more}>Ver mais ({rest})</button></div> : null];
+}
+
+function Chunked<T>({ items, k, children }: { items: T[]; k: string; children(x: T): React.ReactNode }) {
+  const [n, more] = useChunk(items.length, k);
+  return <>{items.slice(0, n).map(children)}{more}</>;
+}
+
 function SalesT({ d }: { d: Dashboard | null }) {
   const [f, setF] = useState<'ALL' | 'PENDING' | 'AVAILABLE' | 'CANCELLED'>('ALL');
   const [q, setQ] = useState('');
-  if (!d) return <KLoader overlay={false} />;
   const term = q.trim().toLowerCase();
-  const rows = d.sales.filter((s) => (f === 'ALL' || s.state === f) && (!term || `${s.companyName} ${s.orderNumber} ${s.product}`.toLowerCase().includes(term)));
+  const rows = (d?.sales ?? []).filter((s) => (f === 'ALL' || s.state === f) && (!term || `${s.companyName} ${s.orderNumber} ${s.product}`.toLowerCase().includes(term)));
+  const [n, more] = useChunk(rows.length, `${f}|${term}`);
+  if (!d) return <KLoader overlay={false} />;
   return (
     <div className="kk-dash">
       <div className="kk-filters">
@@ -1596,13 +1624,14 @@ function SalesT({ d }: { d: Dashboard | null }) {
       </div>
       {!rows.length ? <div className="kk-empty">{d.sales.length ? 'Nenhuma venda neste filtro' : 'Ainda sem vendas'}</div> : (
         <div className="kk-rows">
-          {rows.map((s, i) => (
+          {rows.slice(0, n).map((s, i) => (
             <div className="kk-sale" key={`${s.orderNumber}-${i}`}>
               <div className="kk-sale-m"><b>{s.product}</b><small>{s.companyName} · {s.quantity} un. · {formatDateTime(s.date)}</small>
                 <span className="kk-sale-o">{s.orderNumber}{s.orderStatus ? <span className={`kw-ost kw-ost-${s.orderStatus}`}>{s.orderStatus === 'PENDING' && s.paymentClaimed ? 'Pagamento enviado' : ORDER_LABEL[s.orderStatus] ?? s.orderStatus}</span> : null}</span></div>
               <div className="kk-sale-r"><b>{kz(s.amount)}</b><span className={`kw-pill ${STATE[s.state][1]}`}>{STATE[s.state][0]}</span></div>
             </div>
           ))}
+          {more}
         </div>
       )}
     </div>
@@ -1616,6 +1645,7 @@ function Withdraw({ token, d, onDone, go }: { token: string; d: Dashboard | null
   const [ask, setAsk] = useState<CodeAsk | null>(null); const [tf, setTf] = useState('');
   const [claim, setClaim] = useState<string | null>(null); const [claimTx, setClaimTx] = useState(''); const [claimErr, setClaimErr] = useState<string | null>(null);
   const now = useNow();
+  const [wn, wMore] = useChunk(d?.withdrawals.length ?? 0, 'w');
   useEffect(() => { kw.accounts(token).then((r) => { setAccs(r); if (r[0]) setAcc(r[0].id); }).catch(() => setAccs([])); }, [token]);
   useEffect(() => { const c = d?.companies.find((x) => x.balance > 0); if (c && !company) setCompany(c.companyCode); }, [d, company]);
   if (!d) return <KLoader overlay={false} />;
@@ -1665,7 +1695,7 @@ function Withdraw({ token, d, onDone, go }: { token: string; d: Dashboard | null
       ) : null}
       {!d.withdrawals.length ? <div className="kk-empty">Sem transações</div> : (
         <div className="kk-rows">
-          {d.withdrawals.map((w) => {
+          {d.withdrawals.slice(0, wn).map((w) => {
             const waiting = w.status === 'REQUESTED';
             const limit = w.extendedUntil ?? w.dueAt;
             const left = waiting && limit ? leftText(limit, now) : null;
@@ -1702,6 +1732,7 @@ function Withdraw({ token, d, onDone, go }: { token: string; d: Dashboard | null
               </div>
             );
           })}
+          {wMore}
         </div>
       )}
     </div>
@@ -1753,7 +1784,7 @@ function Affs({ token, go, flash }: { token: string; go(r: Route): void; flash(t
       ) : (
         <div className="kw-sales-list kw-list">
           <div className="kw-row kw-row-aff sel head" aria-hidden="true"><span /><span>Produto</span><span className="r">Preço</span><span className="r">Comissão</span><span className="c">Estado</span><span /></div>
-          {list.map((a) => (
+          <Chunked items={list} k={`${f}|${term}`}>{(a) => (
             <div className="kw-row kw-row-aff sel" key={a.id}>
               <span className="kw-sel">{a.status === 'APPROVED' ? <input type="checkbox" checked={sel.has(keyOf(a))} onChange={() => toggle(a)} aria-label={`Escolher ${a.name} para partilhar`} /> : null}</span>
               <button className="kw-row-prod" onClick={() => go({ n: 'product', c: a.companyCode, p: a.productCode })}>
@@ -1765,7 +1796,7 @@ function Affs({ token, go, flash }: { token: string; go(r: Route): void; flash(t
               <div className="c">{a.status === 'APPROVED' && a.published ? <span className="kw-pill kw-st-SHIPPED">Publicado</span> : <span className={`kw-pill ${STATE[a.status][1]}`}>{STATE[a.status][0]}</span>}</div>
               <div className="r">{a.status === 'APPROVED' ? <button className={`kw-btn kw-btn-sm${a.published ? '' : ' kw-btn-primary'}`} onClick={() => setEditing(a)}>{a.published ? 'Editar' : 'Publicar'}</button> : <button className="kw-btn kw-btn-sm" onClick={() => go({ n: 'product', c: a.companyCode, p: a.productCode })}>Ver</button>}</div>
             </div>
-          ))}
+          )}</Chunked>
         </div>
       )}
       {sharing ? <ShareDialog token={token} items={sharing} flash={flash} onClose={() => setSharing(null)} /> : null}
@@ -2007,7 +2038,7 @@ function ShopRoute({ code, products, card, go, flash }: { code: string; products
   const total = useMemo(() => distinct(mine), [mine]);
   const assoc = useMemo(() => new Set(mine.map((p) => p.listing.associate?.code).filter(Boolean)).size, [mine]);
   useEffect(() => { document.title = `${name} — LPS Kwanza`; }, [name]);
-  const share = () => { const url = `${location.origin}${location.pathname}#/loja/${encodeURIComponent(code)}`; void navigator.clipboard?.writeText(url).then(() => flash('Ligação da loja copiada'), () => undefined); };
+  const share = () => { const url = shopLink(code); void navigator.clipboard?.writeText(url).then(() => flash('Ligação da loja copiada'), () => undefined); };
   return (
     <div className="kk-page"><div className="kk-wrap">
       <section className="kv-shop-hero">
