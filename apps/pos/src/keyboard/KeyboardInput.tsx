@@ -112,6 +112,7 @@ export function KeyboardInput({
         {icon}
         <input
           ref={inputRef}
+          data-kbi="1"
           type={type}
           value={value}
           placeholder={placeholder}

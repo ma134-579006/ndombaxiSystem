@@ -1,0 +1,51 @@
+# A app publicada, instalada como na loja, num Windows com dois monitores: atualiza-se sozinha a
+# partir de uma versão anterior e funciona no ecrã duplo.
+name: Windows — testar app publicada
+
+on:
+  workflow_dispatch:
+    inputs:
+      anterior:
+        description: 'Build (run) do Windows com a versão anterior, para testar a atualização'
+        default: '50844011154'
+  pull_request:
+    paths:
+      - 'apps/desktop/teste-ecras/app-publicada.mjs'
+      - '.github/workflows/windows-app.yml'
+      - 'scripts/ci-monitores.ps1'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  app:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Ligar os monitores virtuais
+        shell: pwsh
+        run: ./scripts/ci-monitores.ps1
+      - name: Instalar a versão anterior
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ANTERIOR: ${{ inputs.anterior || '50844011154' }}
+        run: |
+          gh run download $env:ANTERIOR -R $env:GITHUB_REPOSITORY -n lps-vendas-windows -D $env:RUNNER_TEMP\antiga
+          $x = Get-ChildItem $env:RUNNER_TEMP\antiga -Recurse -Filter *.exe | Select-Object -First 1; $x.Name
+          Start-Process $x.FullName -ArgumentList '/S', '/currentuser' -Wait
+      - name: Testar
+        shell: bash
+        run: |
+          export OUT="$(cygpath -w "$RUNNER_TEMP/t")"; mkdir -p "$RUNNER_TEMP/t"
+          export NOVA=$(curl -fsS "https://ndombaxi-api-bwwr.onrender.com/downloads/latest?platform=windows" | grep -oE '"version":"[^"]+"' | cut -d'"' -f4)
+          r=0; node apps/desktop/teste-ecras/app-publicada.mjs || r=$?
+          cat "$RUNNER_TEMP/t/app-resultado.txt" >> "$GITHUB_STEP_SUMMARY"; exit $r
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: app, path: '${{ runner.temp }}/t/app-*' }

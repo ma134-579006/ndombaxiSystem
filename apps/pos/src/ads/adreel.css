@@ -244,3 +244,6 @@ html.ecra-cliente, html.ecra-cliente body { margin: 0; background: #05070f; over
 /* Dentro da área da publicidade (com o carrinho ao lado), o vídeo e a legenda ficam nessa área. */
 .cd-ads .adr-screen { position: absolute; inset: 0; width: 100%; height: 100%; }
 .cd-ads .adr-lower { left: 4%; right: 4%; max-width: none; }
+
+/* Por cima do vídeo que ainda está a carregar. */
+.cd-idle.cd-wait { position: absolute; inset: 0; z-index: 4; }

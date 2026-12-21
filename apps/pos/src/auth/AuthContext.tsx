@@ -13,6 +13,7 @@ import { api, ApiError, configureApi } from '../api/client';
 import type { TenantLoginInput, TokenPair } from '../api/types';
 import { decodeJwt, isExpired, type DecodedJwt } from './jwt';
 import { setTheme } from '../theme';
+import { publishCompany } from '../ads/customerBus';
 import {
   clearPendingUpgrade, getPendingUpgrade, rememberOffline, setPendingUpgrade, vaultTokensRotated, verifyOffline,
 } from '../offline/session';
@@ -171,6 +172,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       refresh: () => doRefresh(),
     });
   }, [clearSession, doRefresh]);
+
+  // O 2.º ecrã mostra a publicidade da empresa que ENTROU: avisa-o à entrada e à saída. No navegador,
+  // outro separador ainda por entrar não apaga a publicidade do que está a trabalhar.
+  const wasIn = useRef(false);
+  useEffect(() => {
+    if (status === 'authed') { wasIn.current = true; publishCompany(companyCode); }
+    else if (status === 'guest' && (wasIn.current || window.location.protocol === 'ndombaxi:')) { wasIn.current = false; publishCompany(null); }
+  }, [status, companyCode]);
 
   // CREDENCIAIS DA EMPRESA no posto + promoção da sessão offline.
   // Sessão provisória → tenta o login verdadeiro (assim que a rede voltar, a

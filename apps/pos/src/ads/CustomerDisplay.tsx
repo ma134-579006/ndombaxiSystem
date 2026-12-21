@@ -3,7 +3,7 @@ import { API_URL } from '../config';
 import { LOGO_WIDE } from '../brand';
 import { formatKz } from '../format';
 import { AdReel } from './AdReel';
-import { onCustomerState, readCustomerState, type CustomerState } from './customerBus';
+import { onCompany, onCustomerState, readCompany, readCustomerState, type CustomerState } from './customerBus';
 
 /**
  * ECRÃ DO CLIENTE (PC tátil com 2 ecrãs: lado da caixa + lado do cliente).
@@ -12,7 +12,9 @@ import { onCustomerState, readCustomerState, type CustomerState } from './custom
  *  • Com produtos no carrinho: a publicidade continua à esquerda e à direita aparece o pedido
  *    em tempo real (linhas, desconto e TOTAL em grande) — a caixa envia cada alteração.
  *  • Venda paga: «Obrigado» com o total pago e o troco; depois volta à publicidade.
- * Não precisa de sessão: lê os anúncios públicos da empresa (código da caixa neste navegador) e ouve a caixa (customerBus).
+ *  • Sem ninguém com sessão na caixa: boas-vindas. Ao entrar, sabe-se a empresa e aparece a publicidade
+ *    DELA; ao sair ou ao entrar outra empresa, muda logo.
+ * Não tem sessão própria: ouve a caixa (customerBus) e lê os anúncios públicos da empresa que entrou.
  * Abre-se com `#/ecra-cliente` (a caixa abre-o no 2.º ecrã com «Ativar publicidade» no perfil).
  */
 interface PublicAd { id: string; slot: string; title: string; subtitle: string; image: string | null; video?: string | null; sortOrder?: number }
@@ -39,6 +41,8 @@ function AdShow({ slides }: { slides: Slide[] }) {
   const clearWait = () => { if (wait.current) { window.clearTimeout(wait.current); wait.current = null; } };
   useEffect(() => clearWait, []);
   const [resting, setResting] = useState(false);
+  // Com internet lenta o 1.º vídeo demora: até lá fica o logótipo, nunca o ecrã preto.
+  const [ready, setReady] = useState(false);
   const [round, setRound] = useState(0);
   const go = () => { clearWait(); fails.current.clear(); setI((x) => (x + 1) % n); };
   const failed = () => {
@@ -60,7 +64,8 @@ function AdShow({ slides }: { slides: Slide[] }) {
   if (resting) return <div className="cd-idle"><img src={LOGO_WIDE} alt="LPS Vendas" /><p>Bem-vindo(a)</p></div>;
   const solo = n < 2;
   return (
-    <div className="cd-show">
+    <div className="cd-show" onPlayingCapture={() => setReady(true)}>
+      {!ready && cur.video && !cur.image ? <div className="cd-idle cd-wait"><img src={LOGO_WIDE} alt="LPS Vendas" /><p>Bem-vindo(a)</p></div> : null}
       <div key={`${cur.id}:${i}:${round}`} className="cd-slide">
         {cur.video ? (
           <AdReel items={[{ id: cur.id, video: cur.video, poster: cur.image, title: cur.title, subtitle: cur.subtitle }]} variant="screen" eyebrow="Publicidade"
@@ -89,8 +94,10 @@ function Ads({ slides }: { slides: Slide[] | null }) {
   );
 }
 
-/** Código da empresa desta caixa (guardado no início de sessão da caixa, no mesmo navegador). */
-const companyCode = () => { try { return localStorage.getItem('nexus.pos.company') || ''; } catch { return ''; } };
+/** Última publicidade conhecida desta empresa: aparece logo ao entrar, mesmo sem internet. */
+const MEMO = 'lps.publicidade.empresa';
+const remembered = (code: string): Slide[] | null => { try { const v = JSON.parse(localStorage.getItem(MEMO) ?? 'null') as { code?: string; slides?: Slide[] } | null; return v?.code === code && Array.isArray(v.slides) ? v.slides : null; } catch { return null; } };
+const remember = (code: string, slides: Slide[]) => { try { localStorage.setItem(MEMO, JSON.stringify({ code, slides })); } catch { /* sem armazenamento */ } };
 
 export function CustomerDisplay() {
   const [slides, setSlides] = useState<Slide[] | null>(null);
@@ -103,14 +110,25 @@ export function CustomerDisplay() {
   const [st, setSt] = useState<CustomerState>(() => readCustomerState() ?? { kind: 'idle' });
   const listRef = useRef<HTMLOListElement | null>(null);
 
-  // Publicidade DA EMPRESA desta caixa (escolhida pelo Super Admin ao carregar o vídeo/imagem).
+  // Empresa com sessão aberta na caixa (null = à espera que alguém entre).
+  const [company, setCompany] = useState<string | null>(() => readCompany());
+  useEffect(() => onCompany(setCompany), []);
+
   useEffect(() => {
     document.title = 'LPS Vendas — Ecrã do cliente';
     document.documentElement.classList.add('ecra-cliente');
+  }, []);
+
+  // Publicidade DA EMPRESA que entrou (escolhida pelo Super Admin ao carregar o vídeo/imagem).
+  useEffect(() => {
+    if (!company) { setSlides([]); return; }
+    const code = company;
     let live = true;
+    let t = 0;
+    // Nunca fica no ecrã a publicidade da empresa anterior.
+    setSlides(remembered(code));
     const load = async () => {
-      const code = companyCode();
-      if (!code) { if (live) setSlides((old) => old ?? []); return; }
+      let next = 5 * 60_000; // novos anúncios entram sozinhos
       try {
         const r = await fetch(`${API_URL}/kwanza/ads/empresa/${encodeURIComponent(code)}`, { cache: 'no-store' });
         if (!r.ok) throw new Error(String(r.status));
@@ -121,12 +139,17 @@ export function CustomerDisplay() {
         if (!live) return;
         const sig = (x: Slide[]) => x.map((o) => `${o.id}|${o.video}|${o.image}`).join(',');
         setSlides((old) => (old && sig(old) === sig(v) ? old : v));
-      } catch { if (live) setSlides((old) => old ?? []); }
+        remember(code, v);
+      } catch {
+        // Sem rede ou servidor a acordar: tenta outra vez daqui a pouco, sem esperar 5 minutos.
+        if (live) setSlides((old) => old ?? []);
+        next = 15_000;
+      }
+      if (live) t = window.setTimeout(() => void load(), next);
     };
     void load();
-    const t = window.setInterval(() => void load(), 5 * 60_000); // novos anúncios entram sozinhos
-    return () => { live = false; window.clearInterval(t); };
-  }, []);
+    return () => { live = false; window.clearTimeout(t); };
+  }, [company]);
 
   // Carrinho da caixa em tempo real.
   useEffect(() => onCustomerState((s) => setSt(s)), []);

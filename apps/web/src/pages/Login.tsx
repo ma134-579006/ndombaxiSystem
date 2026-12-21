@@ -1,3 +1,4 @@
+import { KeyboardToggle } from '../keyboard/AutoKeyboard';
 import { aoPhone } from '../phone';
 import { ResetDeliveryNote, type ResetDelivery } from '../components/ResetDeliveryNote';
 import { TwoFaCodeInput, twoFaLen } from '../components/TwoFaCodeInput';
@@ -220,6 +221,7 @@ export function Login({ onBack, onRegister }: { onBack?: () => void; onRegister?
                     ) : null}
 
                     <label className="va-remember"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Lembrar-me</label>
+                    <KeyboardToggle />
 
                     <button className="va-btn" onClick={() => void (passCode && show2fa ? passLogin(passCode).then((m) => { if (m) setError(m); }) : submit())} disabled={loading}>
                       {loading ? 'A entrar…' : 'Iniciar Sessão'}
@@ -309,6 +311,7 @@ function ForgotView({ initialEmail }: { initialEmail: string }) {
           <input id="va-forgot" className="va-input" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="E-mail ou telemóvel" type="text" autoComplete="username"
             onKeyDown={(e) => { if (e.key === 'Enter') void submit(); }} />
           <ViaPicker via={via} setVia={setVia} chans={chans} />
+          <KeyboardToggle />
           <button className="va-btn" onClick={() => void submit()} disabled={busy}>{busy ? 'A enviar…' : 'Recuperar Password'}</button>
         </>
       )}
@@ -358,6 +361,7 @@ export function ResetView({ token, kind }: { token: string; kind: 'pw' | 'pin' }
       <label className="auth-label">Confirmar</label>
       <PasswordField value={confirm} onChange={setConfirm} placeholder={isPin ? '000000' : '••••••••'}
         digitsOnly={isPin} inputMode={isPin ? 'numeric' : undefined} maxLength={isPin ? 6 : undefined} />
+      <KeyboardToggle />
       {sentTo ? (
         <div className="auth-2fa sent">
           <div className="auth-2fa-h">

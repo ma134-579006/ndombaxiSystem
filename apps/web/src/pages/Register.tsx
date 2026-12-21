@@ -1,3 +1,4 @@
+import { KeyboardToggle } from '../keyboard/AutoKeyboard';
 import { aoPhone } from '../phone';
 import React, { useEffect, useState } from 'react';
 import { api, ApiError } from '../api/client';
@@ -198,6 +199,7 @@ export function Register({ onBack }: { onBack?: () => void }) {
               ) : null}
             </div>
 
+            <KeyboardToggle />
             <div className="va-check">
               <input id="va-optin" type="checkbox" checked={optIn} onChange={(e) => setOptIn(e.target.checked)} />
               <label htmlFor="va-optin">{look?.optInLabel || 'Aceito receber Novidades e Campanhas sobre o LPS Vendas'}</label>

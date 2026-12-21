@@ -5,7 +5,7 @@ import { useAuth } from '../auth/AuthContext';
 import type { BankAccount, PublicPlan } from '../api/types';
 import { IconCard, IconImage, IconLogout, IconCheck } from '../components/Icons';
 import { lookVars, useAuthPublic, useFitHeight } from './vendusAuth';
-import { ScreenKeyboard } from '../components/ScreenKeyboard';
+import { KeyboardToggle } from '../keyboard/AutoKeyboard';
 import { LOGO_WIDE } from '../brand';
 import { formatInt } from '../format';
 
@@ -143,7 +143,7 @@ export function CompanySetup({ onDone }: { onDone(): void }) {
 
   return (
     <div className="va vw" style={lookVars(pub?.look)}>
-      <ScreenKeyboard />
+      <KeyboardToggle className="va-kbd-float" />
       <aside className="vw-side">
         <img className="vw-logo" src={LOGO_WIDE} alt="LPS Vendas" />
         {stepList}

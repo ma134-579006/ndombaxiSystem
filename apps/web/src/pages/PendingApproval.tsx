@@ -5,7 +5,7 @@ import type { SubMessage, Subscription } from '../api/types';
 import { IconLogout, IconReceipt } from '../components/Icons';
 import { LOGO_WIDE } from '../brand';
 import { LoginShowcase } from '../components/LoginShowcase';
-import { ScreenKeyboard } from '../components/ScreenKeyboard';
+import { KeyboardToggle } from '../keyboard/AutoKeyboard';
 
 /**
  * Ecrã de ESPERA: a empresa concluiu o setup/pagamento mas aguarda APROVAÇÃO
@@ -67,7 +67,7 @@ export function PendingApproval({
   // Mesma identidade do login e da ativação: painel escuro à esquerda, vídeo à direita.
   return (
     <div className="auth auth-scroll">
-      <ScreenKeyboard />
+      <KeyboardToggle className="va-kbd-float" />
       <div className="auth-panel">
         <div className="auth-form">
           <img className="auth-logo-wide" src={LOGO_WIDE} alt="LPS Vendas" />

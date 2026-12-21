@@ -1,4 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { AutoKeyboard } from './AutoKeyboard';
 import { VirtualKeyboard, type KeyboardLayout } from './VirtualKeyboard';
 
 export interface ActiveField {
@@ -86,9 +88,11 @@ export function KeyboardProvider({ children }: { children: React.ReactNode }) {
   return (
     <KeyboardContext.Provider value={value}>
       {children}
-      {enabled && active ? (
+      <AutoKeyboard />
+      {enabled && active ? createPortal(
         <div className="kbd-overlay">
           <VirtualKeyboard
+            key={active.id}
             layout={active.layout}
             submitLabel={active.submitLabel}
             onInsert={active.insert}
@@ -97,7 +101,9 @@ export function KeyboardProvider({ children }: { children: React.ReactNode }) {
             onSubmit={active.submit}
             onHide={close}
           />
-        </div>
+        </div>,
+        // Dentro de um <dialog> aberto, só o que está nele se vê e se toca.
+        document.activeElement?.closest('dialog[open]') ?? document.body,
       ) : null}
     </KeyboardContext.Provider>
   );
