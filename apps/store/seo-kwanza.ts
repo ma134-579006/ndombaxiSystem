@@ -79,7 +79,8 @@ export function kwanzaSeo(): Plugin {
       html = html.replace(/<meta name="theme-color"[^>]*>\s*/, '')
         .replace(/<link rel="(icon|apple-touch-icon)"[^>]*>\s*/g, '')
         .replace(/<title>[\s\S]*?<\/title>/, head())
-        .replace('<div id="root"></div>', `<div id="root"></div>\n    ${NOSCRIPT}`);
+        .replace('class="arr"', 'class="arr arr-k"').replace('/loja-icon-192.png" alt=""', '/kwanza-icon-192.png" alt=""')
+        .replace('<script src="/arranque.js"></script>', `${NOSCRIPT}\n    <script src="/arranque.js"></script>`);
       fs.writeFileSync(path.join(outDir, 'kwanza.html'), html);
       const today = new Date().toISOString().slice(0, 10);
       fs.writeFileSync(path.join(outDir, 'robots.txt'), `User-agent: *\nAllow: /\n\nSitemap: ${ORIGIN}/sitemap.xml\n`);

@@ -90,6 +90,7 @@ jobs:
         run: |
           r=0; export QA_SITE="$RUNNER_TEMP/site"
           if [ "${{ matrix.area }}" = cliente ]; then node qa/visual/ecra-cliente.mjs || r=$?; else node qa/visual/percorrer.mjs ${{ matrix.area }} || r=$?; fi
+          if [ "${{ matrix.area }}" = loja ]; then node qa/visual/arranque.mjs || r=$?; fi
           cat qa/out/visual/${{ matrix.area }}.md >> "$GITHUB_STEP_SUMMARY" || true
           exit $r
       - name: Voltar a ligar a internet (para entregar os resultados)
