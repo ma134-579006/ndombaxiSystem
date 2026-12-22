@@ -17,7 +17,7 @@
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { randomUUID, randomBytes } from 'node:crypto';
-import { call, ok, db, Report, sleep } from './lib.mjs';
+import { call, ok, db, Report, sleep, associado } from './lib.mjs';
 
 const require = createRequire(import.meta.url);
 const S = JSON.parse(fs.readFileSync(process.env.QA_CINCO ?? 'qa/.cinco.json', 'utf8'));
@@ -51,7 +51,7 @@ for (const co of CO) {
   await ok('PUT', `${AK}/banks`, { token: co.adm, body: { banks: co.k === 'B' ? ['BFA', 'BAI'] : co.k === 'C' ? ['BIC'] : ['BAI', 'Banco Sol'] } });
   co.code = (await ok('GET', `${K}/market`)).find((l) => co.prods.some((p) => p.code === l.productCode))?.companyCode;
   if (!co.code) {
-    const reg = await ok('POST', `${K}/auth/register`, { body: { name: `Sonda ${co.k}${tag}`, phone: `94${tag}${co.k.charCodeAt(0) % 10}`.slice(0, 9), password: 'segredo123' } });
+    const reg = await ok('POST', `${K}/auth/register`, { body: associado({ name: `Sonda ${co.k}${tag}`, phone: `94${tag}${co.k.charCodeAt(0) % 10}`.slice(0, 9), password: 'segredo123' }) });
     co.code = (await ok('GET', `${K}/market`, { token: reg.token })).find((l) => co.prods.some((p) => p.code === l.productCode))?.companyCode;
   }
 }
@@ -62,7 +62,7 @@ const BANKS = ['BFA', 'BIC', 'BAI', 'Banco Sol'];
 const A = [];
 for (let i = 0; i < 8; i++) {
   const phone = `96${tag}${i}`.slice(0, 9);
-  const r = await ok('POST', `${K}/auth/register`, { body: { name: `Associado Real ${i + 1} ${tag}`, phone, password: 'segredo123' } });
+  const r = await ok('POST', `${K}/auth/register`, { body: associado({ name: `Associado Real ${i + 1} ${tag}`, phone, password: 'segredo123' }) });
   await ok('POST', `${K}/me/accounts`, { token: r.token, body: { method: 'Transferência bancária', bank: BANKS[i % 4], holder: `Associado Real ${i + 1}`, details: `AO06 0040 0000 ${tag}${i}` } });
   const acc = (await ok('GET', `${K}/me/accounts`, { token: r.token }))[0].id;
   for (const co of CO) for (const p of co.prods) await ok('POST', `${K}/me/affiliations`, { token: r.token, body: { companyCode: co.code, productCode: p.code } });

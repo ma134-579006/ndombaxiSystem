@@ -3,7 +3,7 @@
  * Uso: node qa/kwanza-lote.mjs  (empresa B de qa/seed-cinco.mjs; só localhost)
  */
 import fs from 'node:fs';
-import { call, ok, db, Report, sleep } from './lib.mjs';
+import { call, ok, db, Report, sleep, associado } from './lib.mjs';
 
 const S = JSON.parse(fs.readFileSync(process.env.QA_CINCO ?? 'qa/.cinco.json', 'utf8'));
 const R = new Report('kwanza-lote');
@@ -56,7 +56,7 @@ const outros = (await c.query("SELECT COUNT(*) n FROM products WHERE affiliate_p
 R.check('KL-9', '"todos os da pesquisa": aplica a todos os que correspondem e só a esses', b4.status < 300 && Number(arroz.n) > 0 && arroz.n === arroz.p && arroz.n === arroz.e && Number(outros.n) === 0 && b4.body.updated === Number(arroz.n), `${JSON.stringify(b4.body)} arroz=${JSON.stringify(arroz)} outros=${outros.n}`);
 
 // tempo real: associado vê preço e stock novos sem "Atualizar"
-const a = (await ok('POST', '/kwanza/auth/register', { body: { name: 'Associado Lote', phone: `95${String(Date.now()).slice(-7)}`, password: 'segredo123' } }));
+const a = (await ok('POST', '/kwanza/auth/register', { body: associado({ name: 'Associado Lote', phone: `95${String(Date.now()).slice(-7)}`, password: 'segredo123' }) }));
 const mk = async () => (await ok('GET', '/kwanza/market', { token: a.token })).find((x) => x.companyCode === CODE && x.productCode === codes[5]);
 const off5 = (await c.query('SELECT show_online FROM products WHERE code=$1', [codes[5]])).rows[0];
 R.check('KL-9b', 'publicar no LPS Kwanza põe o produto na loja online (onde a compra acontece)', off5.show_online === true, JSON.stringify(off5));

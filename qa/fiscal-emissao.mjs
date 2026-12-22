@@ -8,7 +8,7 @@
  * Uso: node qa/fiscal-emissao.mjs
  */
 import fs from 'node:fs';
-import { call, ok, db, uuid, Report } from './lib.mjs';
+import { call, ok, db, uuid, Report, signup } from './lib.mjs';
 
 const R = new Report('fiscal-emissao');
 const tok = (r) => r.tokens?.accessToken ?? r.accessToken;
@@ -18,7 +18,7 @@ const pass = 'QaTeste#2026x';
 
 // Empresa com NIF real (formato) e setup concluído.
 const nif = `55${tag}02`;
-await ok('POST', '/onboarding/register-simple', { body: { email: `qa-em-${tag}@qa.test`, password: pass, planTier: plan, nif } });
+await ok('POST', '/onboarding/register-simple', { body: signup({ email: `qa-em-${tag}@qa.test`, password: pass, planTier: plan, nif }) });
 let A = tok(await ok('POST', '/auth/login', { body: { email: `qa-em-${tag}@qa.test`, password: pass } }));
 await ok('POST', '/onboarding/complete-setup', { token: A, body: { name: `QA Emissão ${tag} Lda`, nif } });
 A = tok(await ok('POST', '/auth/login', { body: { email: `qa-em-${tag}@qa.test`, password: pass } }));
@@ -76,7 +76,7 @@ R.check('E-12', 'SAF-T do mês sem erros de conteúdo', Array.isArray(v.semantic
 R.check('E-13', 'relatório assinala o que falta configurar (produtor / nº de validação)', Array.isArray(v.configuration), JSON.stringify(v.configuration));
 
 // Emitente com NIF provisório.
-await ok('POST', '/onboarding/register-simple', { body: { email: `qa-em2-${tag}@qa.test`, password: pass, planTier: plan } });
+await ok('POST', '/onboarding/register-simple', { body: signup({ email: `qa-em2-${tag}@qa.test`, password: pass, planTier: plan }) });
 const B = tok(await ok('POST', '/auth/login', { body: { email: `qa-em2-${tag}@qa.test`, password: pass } }));
 const pub = await db('nexus_public');
 const bnif = (await pub.query(`SELECT nif FROM nexus_public.companies WHERE "responsibleEmail" = $1`, [`qa-em2-${tag}@qa.test`])).rows[0]?.nif;

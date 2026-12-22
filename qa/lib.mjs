@@ -6,6 +6,7 @@
  */
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 
 const require = createRequire(path.resolve('apps/local-server/package.json'));
@@ -27,8 +28,15 @@ for (const u of [API, DB]) {
 }
 
 export const uuid = randomUUID;
-/** Registo de empresa: telemóvel e termo são obrigatórios (versão em COMPANY_TERMS_VERSION). */
-export const signup = (b) => ({ phone: `+2449${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`, acceptTerms: true, termsVersion: '2026-12-16', ...b });
+/** Versão do termo em vigor, lida do código: antes estava escrita à mão e os testes deixavam de
+    conseguir registar empresas sempre que o termo mudava. */
+export const TERMS_VERSION = /COMPANY_TERMS_VERSION = '([^']+)'/.exec(fs.readFileSync('apps/api/src/onboarding/onboarding.service.ts', 'utf8'))[1];
+/** Registo de empresa: telemóvel e termo são obrigatórios. */
+export const signup = (b) => ({ phone: `9${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`, acceptTerms: true, termsVersion: TERMS_VERSION, ...b });
+/** Registo de associado do LPS Kwanza: BI, documento de identidade e termo são obrigatórios. */
+const KW_TERMS = /KW_TERMS_VERSION = '([^']+)'/.exec(fs.readFileSync('apps/api/src/ecommerce/kwanza.controller.ts', 'utf8'))[1];
+const DOC_BI = 'data:application/pdf;base64,' + Buffer.from('%PDF-1.4\n% documento de teste (QA)\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n').toString('base64');
+export const associado = (b) => ({ taxId: `00${String(Math.floor(Math.random() * 1e7)).padStart(7, '0')}LA04${Math.floor(Math.random() * 10)}`, document: DOC_BI, province: 'Luanda', acceptTerms: true, termsVersion: KW_TERMS, ...b });
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Pedido HTTP à API local. Devolve { status, body, ms }. */

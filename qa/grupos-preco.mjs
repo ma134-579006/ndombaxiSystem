@@ -5,7 +5,7 @@
  * Uso: node qa/grupos-preco.mjs  (API de QA na 3901)
  */
 import fs from 'node:fs';
-import { call, ok, db, uuid, Report } from './lib.mjs';
+import { call, ok, db, uuid, Report, signup } from './lib.mjs';
 
 const R = new Report('grupos-preco');
 const tok = (r) => r.tokens?.accessToken ?? r.accessToken;
@@ -14,7 +14,7 @@ const pub = await db('nexus_public');
 try {
   const plan = (await ok('GET', '/public/landing')).plans?.[0]?.tier ?? 'STARTER';
   const email = `qa-gp-${tag}@qa.test`;
-  await ok('POST', '/onboarding/register-simple', { body: { email, password: 'QaTeste#2026x', planTier: plan, nif: `56${tag}01` } });
+  await ok('POST', '/onboarding/register-simple', { body: signup({ email, password: 'QaTeste#2026x', planTier: plan, nif: `56${tag}01` }) });
   let A = tok(await ok('POST', '/auth/login', { body: { email, password: 'QaTeste#2026x' } }));
   await ok('POST', '/onboarding/complete-setup', { token: A, body: { name: `QA Grupos ${tag} Lda`, nif: `56${tag}01`, address: 'Rua 1', city: 'Luanda' } });
   A = tok(await ok('POST', '/auth/login', { body: { email, password: 'QaTeste#2026x' } }));

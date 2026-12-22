@@ -1,7 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { createCipheriv, pbkdf2, randomBytes } from 'node:crypto';
 import { promisify } from 'node:util';
-import { IntegrationsService, isSafePublicUrl, type ActiveIntegration } from './integrations.service';
+import { isSafePublicUrl } from '../common/net/safe-request';
+import { IntegrationsService, type ActiveIntegration } from './integrations.service';
 
 const derive = promisify(pbkdf2);
 const SMS_GATE = 'https://api.sms-gate.app/3rdparty/v1';

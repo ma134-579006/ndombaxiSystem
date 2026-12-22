@@ -1,0 +1,111 @@
+# Laboratório: ataca e confere o sistema numa cópia isolada (API e base de dados próprias, dados
+# fictícios, apagadas no fim). Nunca toca na produção: os testes recusam-se a correr fora de localhost.
+name: Laboratório
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'apps/api/**'
+      - 'packages/**'
+      - 'qa/**'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/laboratorio.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: laboratorio-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  provar:
+    name: ${{ matrix.nome }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nome: Pentest, semente: empresa, testes: 'pentest pentest-2 pentest-3' }
+          - { nome: Permissões por perfil, semente: empresa, testes: 'rbac-sweep' }
+          - { nome: Cenários de negócio, semente: empresa, testes: 'agt cenarios multiloja' }
+          - { nome: Contas e valores extremos, semente: cinco, testes: 'auditoria' }
+          - { nome: Fiscal e SAF-T, semente: empresa, testes: 'fiscal-emissao fiscal-imutabilidade' }
+          - { nome: Loja online e Kwanza, semente: cinco, testes: 'loja kwanza-compra kwanza-confianca kwanza-lote' }
+          - { nome: Backup e login, semente: empresa, testes: 'fiscal-emissao reposicao diretorio' }
+          - { nome: Stock e preços, semente: empresa, testes: 'grupos-preco controlar-stock vender-sem-stock' }
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: qa, POSTGRES_DB: nexus_qa }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      NODE_ENV: development
+      PORT: '3901'
+      API_PREFIX: ''
+      DATABASE_URL: postgresql://postgres:qa@127.0.0.1:5432/nexus_qa
+      QA_API: http://127.0.0.1:3901
+      QA_DB: postgresql://postgres:qa@127.0.0.1:5432/nexus_qa
+      QA_SUPER_EMAIL: qa-admin@qa.test
+      QA_SUPER_PASS: Laboratorio-Admin-2026
+      SUPER_ADMIN_EMAIL: qa-admin@qa.test
+      SUPER_ADMIN_PASSWORD: Laboratorio-Admin-2026
+      JWT_ACCESS_SECRET: laboratorio-acesso-0123456789abcdef0123456789
+      JWT_REFRESH_SECRET: laboratorio-refresh-0123456789abcdef0123456789
+      RATE_LIMIT_USER_PER_MIN: '100000'
+      RATE_LIMIT_TENANT_PER_MIN: '100000'
+      AUTH_RATE_LIMIT_PER_MIN: '100000'
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: pnpm }
+      - name: Instalar e construir a API
+        run: |
+          pnpm install --frozen-lockfile --filter "@nexus/api..." --filter "@nexus/local-server..."
+          pnpm --filter @nexus/types build && pnpm --filter @nexus/agt-xml build && pnpm --filter @nexus/replication build
+          pnpm --filter @nexus/api exec prisma generate && pnpm --filter @nexus/api build
+      - name: Cortar a internet (nada sai para as Finanças, e-mail ou WhatsApp)
+        run: |
+          sudo iptables -I OUTPUT 1 -o lo -j ACCEPT
+          sudo iptables -I OUTPUT 2 -m state --state ESTABLISHED,RELATED -j ACCEPT
+          sudo iptables -I OUTPUT 3 -d 172.16.0.0/12 -j ACCEPT
+          sudo iptables -A OUTPUT -j REJECT
+          curl -s -m 5 https://dns.google >/dev/null && { echo "a internet continua ligada"; exit 1; } || echo "sem internet"
+      - name: Base de dados e API
+        run: |
+          (cd apps/api && pnpm exec prisma db push --skip-generate && pnpm prisma:seed)
+          mkdir -p qa/out
+          (cd apps/api && nohup node dist/main.js > ../../qa/out/api.log 2>&1 &)
+          for i in $(seq 1 60); do curl -sf -m 2 http://127.0.0.1:3901/health >/dev/null && { echo "API pronta"; exit 0; }; sleep 1; done
+          tail -50 qa/out/api.log; exit 1
+      - name: Empresas fictícias
+        run: node qa/seed-${{ matrix.semente }}.mjs
+      - name: Provar
+        run: |
+          r=0
+          for t in ${{ matrix.testes }}; do
+            echo "::group::$t"; e=0
+            timeout 900 node "qa/$t.mjs" > "qa/out/$t.log" 2>&1 || e=$?
+            cat "qa/out/$t.log"; echo "::endgroup::"
+            ok=$(grep -cE '^(PASS|OK) ' "qa/out/$t.log" || true); mau=$(grep -cE '^(FAIL|FALHA|ERRO) ' "qa/out/$t.log" || true)
+            [ "$e" = 0 ] && [ "$mau" = 0 ] && s="✅" || { s="❌"; r=1; }
+            echo "- $s **$t**: $ok certas, $mau falhas (saída $e)" >> "$GITHUB_STEP_SUMMARY"
+            grep -E '^(FAIL|FALHA|ERRO) ' "qa/out/$t.log" | cut -c1-300 | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY" || true
+          done
+          exit $r
+      - name: A API caiu durante os testes?
+        if: always()
+        run: curl -sf -m 5 http://127.0.0.1:3901/health && ! grep -nE 'UnhandledPromiseRejection|FATAL ERROR|heap out of memory' qa/out/api.log
+      - name: Voltar a ligar a internet (para entregar os resultados)
+        if: always()
+        run: sudo iptables -F OUTPUT
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'laboratorio-${{ strategy.job-index }}', path: qa/out, retention-days: 14 }

@@ -1,0 +1,27 @@
+# Recalcula o pnpm-lock.yaml quando mudam as dependências (o PC de desenvolvimento tem 4 GB e
+# demora horas). Só leitura: entrega o ficheiro como resultado, quem programa revê e grava.
+name: Lockfile
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['missao/**', 'fix/**', 'feat/**']
+    paths: ['**/package.json']
+
+permissions:
+  contents: read
+
+jobs:
+  lockfile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: pnpm install --lockfile-only --ignore-scripts --no-frozen-lockfile
+      - run: git diff --stat
+      - uses: actions/upload-artifact@v4
+        with: { name: lockfile, path: pnpm-lock.yaml, retention-days: 3 }

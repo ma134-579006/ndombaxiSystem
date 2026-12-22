@@ -15,7 +15,7 @@
  * Uso: QA_CINCO=<.cinco.json> node qa/associados-loja-extra.mjs
  */
 import fs from 'node:fs';
-import { call, ok, db, Report } from './lib.mjs';
+import { call, ok, db, Report, associado } from './lib.mjs';
 
 const S = JSON.parse(fs.readFileSync(process.env.QA_CINCO ?? 'qa/.cinco.json', 'utf8'));
 const R = new Report('associados-loja-extra');
@@ -84,7 +84,7 @@ const aprovar = async (c) => { await ok('POST', st('/my/membership/request'), { 
   R.check('X3', '5 contas de saque em simultâneo → no máximo 3 gravadas', contas.length <= 3, `${add.filter((r) => r.status < 300).length} aceites, ${contas.length} gravadas`);
 
   // Mesmo caso no LPS Kwanza (associado do marketplace).
-  const kr = await ok('POST', '/kwanza/auth/register', { body: { name: `Kwanza contas ${tag}`, phone: `96${tag}0`.slice(0, 9), password: 'segredo123' } });
+  const kr = await ok('POST', '/kwanza/auth/register', { body: associado({ name: `Kwanza contas ${tag}`, phone: `96${tag}0`.slice(0, 9), password: 'segredo123' }) });
   await Promise.all([0, 1, 2, 3, 4].map((i) => call('POST', '/kwanza/me/accounts', { token: kr.token, body: { method: 'Transferência bancária', bank: 'BFA', holder: 'Kwanza contas', details: `AO06 0006 0000 ${2000 + i}` } })));
   const kc = await ok('GET', '/kwanza/me/accounts', { token: kr.token });
   R.check('X3b', 'LPS Kwanza: 5 contas de saque em simultâneo → no máximo 3 gravadas', kc.length <= 3, `${kc.length} gravadas`);

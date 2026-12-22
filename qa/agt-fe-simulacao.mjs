@@ -15,7 +15,7 @@
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { createSign, createVerify, generateKeyPairSync, randomBytes } from 'node:crypto';
-import { call, ok, db, uuid, Report } from './lib.mjs';
+import { call, ok, db, uuid, Report, signup } from './lib.mjs';
 import { startAgtMock } from './agt-fe-mock.mjs';
 
 const require = createRequire(import.meta.url);
@@ -35,7 +35,7 @@ try {
   const SA = tok(await ok('POST', '/auth/super-admin/login', { body: { email: saEmail, password: saPass } }));
   const plan = (await ok('GET', '/public/landing')).plans?.[0]?.tier ?? 'STARTER';
   const nif = `54${tag}01`;
-  const reg = await ok('POST', '/onboarding/register-simple', { body: { email: `qa-fe-${tag}@qa.test`, password: 'QaTeste#2026x', planTier: plan, nif } });
+  const reg = await ok('POST', '/onboarding/register-simple', { body: signup({ email: `qa-fe-${tag}@qa.test`, password: 'QaTeste#2026x', planTier: plan, nif }) });
   let A = tok(reg);
   await ok('POST', '/onboarding/complete-setup', { token: A, body: { name: `QA FE ${tag} Lda`, nif, address: 'Rua 1', city: 'Luanda' } });
   A = tok(await ok('POST', '/auth/login', { body: { email: `qa-fe-${tag}@qa.test`, password: 'QaTeste#2026x' } }));

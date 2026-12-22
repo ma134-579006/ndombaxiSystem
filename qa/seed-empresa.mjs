@@ -14,7 +14,7 @@
  *   node qa/seed-empresa.mjs [nProdutos=1500] [nClientes=1000]
  */
 import fs from 'node:fs';
-import { call, ok, jwtPayload, uuid } from './lib.mjs';
+import { call, ok, jwtPayload, uuid, signup } from './lib.mjs';
 
 const N_PROD = Number(process.argv[2] ?? 1500);
 const N_CLI = Number(process.argv[3] ?? 1000);
@@ -24,7 +24,7 @@ const PASS = 'QaTeste!2026x';
 async function tenant(email, businessType) {
   // Telemóvel obrigatório no registo: número de teste fixo por e-mail (9 dígitos a começar por 9).
   const phone = `9${String([...email].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 1e8, 7)).padStart(8, '0')}`;
-  let r = await call('POST', '/onboarding/register-simple', { body: { email, phone, password: PASS, planTier: 'ENTERPRISE', businessType } });
+  let r = await call('POST', '/onboarding/register-simple', { body: signup({ email, phone, password: PASS, planTier: 'ENTERPRISE', businessType }) });
   if (r.status >= 300) {
     // Já existe: entra com a mesma conta.
     r = await call('POST', '/auth/login', { body: { email, password: PASS } });
@@ -95,7 +95,7 @@ async function main() {
 
   // Fornecedores.
   for (let i = 1; i <= 8; i++) {
-    await call('POST', '/erp/suppliers', { token: A.token, body: { name: `Fornecedor QA ${i}`, nif: `54${String(i).padStart(8, '0')}`, paymentTermsDays: pick([0, 15, 30, 60], i) } });
+    await call('POST', '/erp/suppliers', { token: A.token, body: { code: `F${i}`, name: `Fornecedor QA ${i}`, nif: `54${String(i).padStart(8, '0')}` } });
   }
 
   // Catálogo.

@@ -5,7 +5,7 @@
  */
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { call, ok, Report } from './lib.mjs';
+import { call, ok, Report, associado } from './lib.mjs';
 
 const S = JSON.parse(fs.readFileSync(process.env.QA_CINCO ?? 'qa/.cinco.json', 'utf8'));
 const R = new Report('kwanza-confianca');
@@ -22,7 +22,7 @@ await ok('POST', '/erp/stock/entry', { token: adm, body: { productId: P.id, ware
 
 // produto publicado pela empresa, afiliação e publicação do associado
 await ok('PATCH', `${AK}/products/${P.code}`, { token: adm, body: { published: true, percent: 10, mode: 'OPEN', allowMarkup: true, maxMarkupPct: 30, materials: [] } });
-const a = await ok('POST', `${K}/auth/register`, { body: { name: 'Associada Confiança', phone: `96${tag}`, password: 'segredo123' } });
+const a = await ok('POST', `${K}/auth/register`, { body: associado({ name: 'Associada Confiança', phone: `96${tag}`, password: 'segredo123' }) });
 await ok('POST', `${K}/me/affiliations`, { token: a.token, body: { companyCode: CODE, productCode: P.code } });
 const listing = (await ok('GET', `${K}/market`, { token: a.token })).find((l) => l.companyCode === CODE && l.productCode === P.code);
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';

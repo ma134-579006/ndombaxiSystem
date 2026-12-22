@@ -14,7 +14,7 @@
  */
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { call, ok, db, Report } from './lib.mjs';
+import { call, ok, db, Report, associado } from './lib.mjs';
 
 const S = JSON.parse(fs.readFileSync(process.env.QA_CINCO ?? 'qa/.cinco.json', 'utf8'));
 const R = new Report('associados-real');
@@ -55,7 +55,7 @@ for (const co of COMPANIES) {
 // ── 6 associados ───────────────────────────────────────────────────────────
 const A = [];
 for (let i = 0; i < 6; i++) {
-  const r = await ok('POST', `${K}/auth/register`, { body: { name: `Associado ${i + 1} ${tag}`, phone: `95${tag}${i}`.slice(0, 9), password: 'segredo123' } });
+  const r = await ok('POST', `${K}/auth/register`, { body: associado({ name: `Associado ${i + 1} ${tag}`, phone: `95${tag}${i}`.slice(0, 9), password: 'segredo123' }) });
   const acc = await ok('POST', `${K}/me/accounts`, { token: r.token, body: { method: i % 2 ? 'Multicaixa Express' : 'Transferência bancária', bank: i % 2 ? undefined : 'BFA', holder: `Associado ${i + 1}`, details: i % 2 ? `92${tag}${i}`.slice(0, 9) : `AO06 0006 0000 ${tag}${i}` } });
   A.push({ i, token: r.token, code: r.associate.code, phone: `95${tag}${i}`.slice(0, 9), accountId: acc.id ?? (await ok('GET', `${K}/me/accounts`, { token: r.token }))[0].id });
 }
