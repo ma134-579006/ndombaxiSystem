@@ -26,6 +26,28 @@ export function splitSqlStatements(raw: string, sourceName: string): string[] {
   return stripped.split(';').map((s) => s.trim()).filter((s) => s.length > 0);
 }
 
+/** Instruções por bloco: poucas idas à base sem acumular bloqueios a mais numa só transação. */
+const BATCH_SIZE = 120;
+
+/**
+ * Bloco `DO` que corre as instruções por ordem. Por omissão, a que falhar é registada (em
+ * `lps.lote`) e as outras seguem; com `strict`, o primeiro erro desfaz tudo. As instruções vêm
+ * sempre dos ficheiros do sistema (nunca de utilizadores) e vão como texto entre aspas.
+ */
+export function batchSql(statements: string[], strict = false): string {
+  const list = statements.map((s) => `'${s.replace(/'/g, "''")}'`).join(',\n');
+  const run = strict ? 'EXECUTE s; n := n + 1;' : `BEGIN EXECUTE s; n := n + 1;
+    EXCEPTION WHEN OTHERS THEN errs := errs || to_jsonb(left(split_part(SQLERRM, E'\\n', 1), 160)); END;`;
+  return `DO $lote$
+DECLARE s TEXT; n INT := 0; errs JSONB := '[]'::jsonb;
+BEGIN
+  FOREACH s IN ARRAY ARRAY[${list}]::text[] LOOP
+    ${run}
+  END LOOP;
+  PERFORM set_config('lps.lote', jsonb_build_object('ok', n, 'errs', errs)::text, true);
+END $lote$`;
+}
+
 /**
  * Sobe quando muda a LÓGICA do `ensureSchema` (e não só os .sql): força um novo
  * alinhamento de todas as empresas no arranque seguinte.
@@ -74,13 +96,34 @@ export class TenantProvisioningService implements OnApplicationBootstrap {
     return `tenant_${randomBytes(4).toString('hex')}`;
   }
 
+  /**
+   * Corre várias instruções numa SÓ ida à base de dados, pela ordem dada, cada uma com o seu
+   * próprio tratamento de erro. Criar uma empresa são ~750 instruções: uma a uma, com a base longe
+   * do servidor, quem se registava esperava vários segundos só em idas e voltas.
+   */
+  private async runBatch(statements: string[]): Promise<{ ok: number; errors: string[] }> {
+    let ok = 0;
+    const errors: string[] = [];
+    for (let i = 0; i < statements.length; i += BATCH_SIZE) {
+      const [, rows] = await this.prisma.$transaction([
+        this.prisma.$executeRawUnsafe(batchSql(statements.slice(i, i + BATCH_SIZE))),
+        this.prisma.$queryRawUnsafe<{ r: string }[]>(`SELECT current_setting('lps.lote', true) AS r`),
+      ]);
+      const res = JSON.parse(rows[0]?.r || '{}') as { ok?: number; errs?: string[] };
+      ok += res.ok ?? 0;
+      errors.push(...(res.errs ?? []));
+    }
+    return { ok, errors };
+  }
+
   /** Cria o schema do tenant aplicando o template DDL (atómico). */
   async createTenantSchema(schema: string): Promise<void> {
     assertValidSchemaName(schema);
     const statements = this.statementsFromFile('tenant_template.sql', schema);
+    // Tudo ou nada: um erro no template desfaz a empresa inteira.
     await this.prisma.$transaction(
       async (tx) => {
-        for (const stmt of statements) await tx.$executeRawUnsafe(stmt);
+        for (let i = 0; i < statements.length; i += BATCH_SIZE) await tx.$executeRawUnsafe(batchSql(statements.slice(i, i + BATCH_SIZE), true));
       },
       { timeout: 60_000, maxWait: 10_000 },
     );
@@ -90,23 +133,15 @@ export class TenantProvisioningService implements OnApplicationBootstrap {
     // e funcionalidades como o chat partiam até ao próximo arranque (migrateAllTenants).
     // Best-effort por statement: nunca derruba a criação da empresa.
     const migrations = this.statementsFromFile('tenant_migrations.sql', schema);
-    let migOk = 0;
-    const migSamples: string[] = [];
-    for (const stmt of migrations) {
-      try { await this.prisma.$executeRawUnsafe(stmt); migOk += 1; }
-      catch (err) {
-        const msg = err instanceof Error ? err.message.split('\n')[0].slice(0, 160) : 'erro';
-        if (migSamples.length < 3 && !migSamples.includes(msg)) migSamples.push(msg);
-        this.logger.debug(`migração inicial falhou (${schema}): ${msg}`);
-      }
-    }
-    if (migOk < migrations.length) {
+    const mig = await this.runBatch(migrations);
+    if (mig.errors.length) {
       this.logger.warn(
-        `createTenantSchema(${schema}): ${migrations.length - migOk}/${migrations.length} migração(ões) falharam — ex.: ${migSamples.join(' | ')}`,
+        `createTenantSchema(${schema}): ${mig.errors.length}/${migrations.length} migração(ões) falharam — ex.: ${[...new Set(mig.errors)].slice(0, 3).join(' | ')}`,
       );
     }
-    this.logger.log(`Tenant schema provisioned: ${schema} (${statements.length} template + ${migOk}/${migrations.length} migrações)`);
-    await this.ensureForeignKeyIndexes(schema);
+    this.logger.log(`Tenant schema provisioned: ${schema} (${statements.length} template + ${mig.ok}/${migrations.length} migrações)`);
+    // Tabelas acabadas de criar, vazias e sem ninguém a usá-las: índices sem CONCURRENTLY, num só bloco.
+    await this.ensureForeignKeyIndexes(schema, true);
     await this.ensureFiscalGuards(schema);
     await this.joinUserDirectory(schema);
   }
@@ -117,15 +152,10 @@ export class TenantProvisioningService implements OnApplicationBootstrap {
    */
   async ensureFiscalGuards(schema: string): Promise<number> {
     assertValidSchemaName(schema);
-    let failed = 0;
-    for (const stmt of fiscalGuardStatements(schema)) {
-      try { await this.prisma.$executeRawUnsafe(stmt); }
-      catch (err) {
-        failed += 1;
-        this.logger.warn(`guarda fiscal falhou (${schema}): ${err instanceof Error ? err.message.split('\n')[0].slice(0, 200) : 'erro'}`);
-      }
-    }
-    return failed;
+    const { errors } = await this.runBatch(fiscalGuardStatements(schema))
+      .catch((err) => ({ errors: [err instanceof Error ? err.message.split('\n')[0].slice(0, 200) : 'erro'] }));
+    for (const e of errors) this.logger.warn(`guarda fiscal falhou (${schema}): ${e}`);
+    return errors.length;
   }
 
   /**
@@ -237,7 +267,7 @@ export class TenantProvisioningService implements OnApplicationBootstrap {
    * CONCURRENTLY: não bloqueia vendas enquanto o índice é criado numa tabela grande.
    * Idempotente e best-effort (nunca derruba o arranque).
    */
-  async ensureForeignKeyIndexes(schema: string): Promise<number> {
+  async ensureForeignKeyIndexes(schema: string, novo = false): Promise<number> {
     assertValidSchemaName(schema);
     let criados = 0;
     try {
@@ -251,8 +281,11 @@ export class TenantProvisioningService implements OnApplicationBootstrap {
             AND NOT EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid = c.conrelid AND i.indkey[0] = c.conkey[1])`,
         schema,
       );
-      for (const f of faltam) {
-        if (!/^[a-z_][a-z0-9_]*$/.test(f.tbl) || !/^[a-z_][a-z0-9_]*$/.test(f.col)) continue;
+      const validas = faltam.filter((f) => /^[a-z_][a-z0-9_]*$/.test(f.tbl) && /^[a-z_][a-z0-9_]*$/.test(f.col));
+      if (novo) {
+        return (await this.runBatch(validas.map((f) => `CREATE INDEX IF NOT EXISTS "${`${f.tbl}_${f.col}_fkidx`.slice(0, 63)}" ON "${schema}"."${f.tbl}" ("${f.col}")`))).ok;
+      }
+      for (const f of validas) {
         const nome = `${f.tbl}_${f.col}_fkidx`.slice(0, 63);
         try {
           await this.prisma.$executeRawUnsafe(
