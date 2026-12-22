@@ -128,7 +128,7 @@ html.ecra-cliente, html.ecra-cliente body { margin: 0; background: #05070f; over
   border-radius: clamp(20px, 1.8vw, 32px); overflow: hidden;
   background: #fff; color: var(--cd-ink);
   box-shadow: 0 40px 90px -30px rgba(0, 0, 0, .75), 0 0 0 1px rgba(255, 255, 255, .5);
-  font-family: var(--nx-font, system-ui), system-ui, sans-serif;
+  font-family: var(--nx-font-body, system-ui), system-ui, sans-serif;
   animation: cd-in .6s cubic-bezier(.16, 1, .3, 1) both;
 }
 .cd-cart.out { animation: cd-out .42s cubic-bezier(.7, 0, .84, 0) both; }
@@ -140,11 +140,11 @@ html.ecra-cliente, html.ecra-cliente body { margin: 0; background: #05070f; over
   border-bottom: 1px solid var(--cd-line);
 }
 .cd-cart-who { display: grid; gap: 6px; min-width: 0; }
-.cd-cart-who small { display: flex; align-items: center; gap: 8px; font: 700 clamp(11px, 2.3cqi, 13px)/1 inherit; letter-spacing: .16em; text-transform: uppercase; color: var(--cd-mut); }
+.cd-cart-who small { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: clamp(11px, 2.3cqi, 13px); line-height: 1; letter-spacing: .16em; text-transform: uppercase; color: var(--cd-mut); }
 .cd-cart-who small i { width: 8px; height: 8px; border-radius: 50%; background: #16a34a; box-shadow: 0 0 0 0 rgba(22, 163, 74, .5); animation: cd-live 2s ease-out infinite; }
 @keyframes cd-live { 70% { box-shadow: 0 0 0 8px rgba(22, 163, 74, 0); } 100% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0); } }
 .cd-cart-who b { font: 800 clamp(18px, 5.6cqi, 30px)/1.12 var(--nx-font-title, system-ui); letter-spacing: -.02em; color: var(--cd-navy); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cd-clock { flex: none; padding: 8px 12px; border-radius: 999px; background: #f1f4fa; color: var(--cd-navy); font: 700 clamp(13px, 3.2cqi, 17px)/1 inherit; font-variant-numeric: tabular-nums; }
+.cd-clock { flex: none; padding: 8px 12px; border-radius: 999px; background: #f1f4fa; color: var(--cd-navy); font-weight: 700; font-size: clamp(13px, 3.2cqi, 17px); line-height: 1; font-variant-numeric: tabular-nums; }
 .cd-lines {
   list-style: none; margin: 0; overflow: hidden;
   display: grid; align-content: start;
@@ -154,6 +154,9 @@ html.ecra-cliente, html.ecra-cliente body { margin: 0; background: #05070f; over
 .cd-lines.dense li { padding-block: clamp(7px, 2cqi, 11px); }
 .cd-lines.dense .q { padding-block: clamp(5px, 1.6cqi, 8px); }
 .cd-lines.dense .n b { -webkit-line-clamp: 1; line-clamp: 1; }
+/* Uma unidade: o preço unitário repete o da direita; o nome fica com as duas linhas (antes cortava «Bebidas artigo…»). */
+.cd-lines.dense li.um .n small { display: none; }
+.cd-lines.dense li.um .n b { -webkit-line-clamp: 2; line-clamp: 2; }
 .cd-lines .cd-more { background: #f1f4fa; }
 .cd-lines .cd-more .q { background: var(--cd-navy); color: #fff; }
 .cd-lines .cd-more .n b { color: var(--cd-mut); font-weight: 600; }
@@ -173,16 +176,16 @@ html.ecra-cliente, html.ecra-cliente body { margin: 0; background: #05070f; over
 .cd-lines .q {
   display: inline-flex; align-items: baseline; justify-content: center; gap: 1px;
   min-width: clamp(38px, 10cqi, 52px); padding: clamp(8px, 2.4cqi, 12px) 8px; border-radius: 14px;
-  background: #eef1ff; color: var(--cd-blue); font: 800 clamp(15px, 4cqi, 20px)/1 inherit; font-variant-numeric: tabular-nums;
+  background: #eef1ff; color: var(--cd-blue); font-weight: 800; font-size: clamp(15px, 4cqi, 20px); line-height: 1; font-variant-numeric: tabular-nums;
 }
 .cd-lines .q small { font-size: .7em; opacity: .7; }
 .cd-lines .n { display: grid; gap: 4px; min-width: 0; }
-.cd-lines .n b { font: 700 clamp(15px, 4.1cqi, 21px)/1.25 inherit; color: var(--cd-ink); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-.cd-lines .n small { font: 500 clamp(12px, 3cqi, 15px)/1.2 inherit; color: var(--cd-mut); font-variant-numeric: tabular-nums; }
-.cd-lines .v { font: 800 clamp(15px, 4.2cqi, 22px)/1 inherit; color: var(--cd-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cd-lines .n b { font-weight: 700; font-size: clamp(15px, 4.1cqi, 21px); line-height: 1.25; color: var(--cd-ink); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.cd-lines .n small { font-weight: 500; font-size: clamp(12px, 3cqi, 15px); line-height: 1.2; color: var(--cd-mut); font-variant-numeric: tabular-nums; }
+.cd-lines .v { font-weight: 800; font-size: clamp(15px, 4.2cqi, 22px); line-height: 1; color: var(--cd-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cd-sum { display: grid; gap: clamp(10px, 3cqi, 16px); padding: clamp(14px, 4.4cqi, 24px) clamp(14px, 4.8cqi, 28px) clamp(14px, 4.4cqi, 24px); border-top: 1px solid var(--cd-line); background: linear-gradient(180deg, #fbfcfe, #f4f6fb); }
 .cd-sum-rows { margin: 0; display: grid; gap: 6px; padding: 0 clamp(4px, 1.6cqi, 8px); }
-.cd-sum-rows > div { display: flex; justify-content: space-between; gap: 12px; font: 500 clamp(13px, 3.3cqi, 16px)/1.25 inherit; color: var(--cd-mut); }
+.cd-sum-rows > div { display: flex; justify-content: space-between; gap: 12px; font-weight: 500; font-size: clamp(13px, 3.3cqi, 16px); line-height: 1.25; color: var(--cd-mut); }
 .cd-sum-rows dt, .cd-sum-rows dd { margin: 0; }
 .cd-sum-rows dd { font-weight: 700; color: var(--cd-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cd-sum-rows .d dt, .cd-sum-rows .d dd { color: #15803d; }
@@ -194,7 +197,7 @@ html.ecra-cliente, html.ecra-cliente body { margin: 0; background: #05070f; over
   box-shadow: 0 22px 44px -20px rgba(26, 36, 196, .8);
 }
 .cd-total::after { content: ''; position: absolute; inset: 0; z-index: -1; background: radial-gradient(60% 80% at 0% 100%, rgba(245, 179, 1, .22), transparent 70%); }
-.cd-total small { font: 700 clamp(11px, 2.8cqi, 14px)/1 inherit; letter-spacing: .18em; text-transform: uppercase; color: rgba(255, 255, 255, .72); }
+.cd-total small { font-weight: 700; font-size: clamp(11px, 2.8cqi, 14px); line-height: 1; letter-spacing: .18em; text-transform: uppercase; color: rgba(255, 255, 255, .72); }
 .cd-total strong { display: block; text-align: right; font: 900 clamp(18px, 10.5cqi, 78px)/1 var(--nx-font-title, system-ui); font-variant-numeric: tabular-nums; letter-spacing: -.03em; white-space: nowrap; animation: cd-pop .5s cubic-bezier(.16, 1, .3, 1) both; }
 .cd-total strong .cur { display: inline-block; white-space: nowrap; margin-left: .22em; font-size: .42em; font-weight: 800; letter-spacing: 0; color: var(--cd-gold); vertical-align: .12em; }
 @keyframes cd-pop { from { opacity: .4; transform: translateY(6px); } }
@@ -202,7 +205,7 @@ html.ecra-cliente, html.ecra-cliente body { margin: 0; background: #05070f; over
 .cd-powered img { height: clamp(14px, 4cqi, 22px); width: auto; }
 @media (prefers-reduced-motion: reduce) { .cd-lines li { transition: none; } .cd-cart-who small i, .cd-total strong { animation: none; } @starting-style { .cd-lines li { opacity: 1; translate: none; } } }
 @media (prefers-reduced-motion: reduce) { .cd-lines li { transition: none; } @starting-style { .cd-lines li { opacity: 1; translate: none; } } }
-.cd-paid { position: absolute; inset: 0; z-index: 8; display: grid; place-items: center; padding: 4vh 4vw; background: radial-gradient(60% 60% at 50% 45%, rgba(26, 36, 196, .92), rgba(5, 7, 15, .96)); animation: cd-fade .4s ease both; }
+.cd-paid { position: absolute; inset: 0; z-index: 8; display: grid; place-items: center; padding: 4vh 4vw; background: radial-gradient(60% 60% at 50% 45%, rgba(26, 36, 196, .985), rgba(5, 7, 15, .99)); animation: cd-fade .4s ease both; }
 @keyframes cd-fade { from { opacity: 0; } }
 .cd-paid-box { text-align: center; display: grid; justify-items: center; gap: clamp(12px, 2.2vh, 22px); max-width: 900px; }
 .cd-check svg { width: clamp(70px, 10vh, 110px); height: auto; fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }

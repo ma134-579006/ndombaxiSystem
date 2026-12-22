@@ -113,6 +113,6 @@
 /* Ecrã de bloqueio */
 
 /* Lista de funcionários: botão do pass */
-.emp-pass-btn { display: inline-flex; align-items: center; gap: 5px; margin-left: 8px; padding: 3px 9px; border-radius: 999px; border: 1px solid color-mix(in oklab, var(--nx-brand-600, #1a24c4) 25%, transparent); background: color-mix(in oklab, var(--nx-brand-600, #1a24c4) 7%, #fff); color: var(--nx-brand-600, #1a24c4); font: 600 12px/1.2 inherit; cursor: pointer; vertical-align: middle; }
+.emp-pass-btn { display: inline-flex; align-items: center; gap: 5px; margin-left: 8px; padding: 3px 9px; border-radius: 999px; border: 1px solid color-mix(in oklab, var(--nx-brand-600, #1a24c4) 25%, transparent); background: color-mix(in oklab, var(--nx-brand-600, #1a24c4) 7%, #fff); color: var(--nx-brand-600, #1a24c4); font-weight: 600; font-size: 12px; line-height: 1.2; cursor: pointer; vertical-align: middle; }
 .emp-pass-btn:hover { background: color-mix(in oklab, var(--nx-brand-600, #1a24c4) 14%, #fff); }
 .emp-pass-btn svg { width: 15px; height: 15px; }

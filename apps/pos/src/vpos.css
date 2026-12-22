@@ -199,7 +199,7 @@
 .vtop .topbar-logo { width: 26px; width: clamp(26px, 4.4vh, 40px); height: 26px; height: clamp(26px, 4.4vh, 40px); }
 .vtop .who .name { font-size: 14px; font-size: clamp(14px, 2.4vh, 20px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 30vw; }
 .pos > .pos-footer { flex: none; padding: 2px 8px !important; }
-.pos > .pos-footer .footer-credit { font-size: 10px; }
+.pos > .pos-footer .footer-credit { font-size: 11px; }
 .pos-body.vpos {
   flex: 1 1 auto; min-height: 0; overflow: hidden !important; display: grid !important;
   grid-template-columns: minmax(0, 1fr) clamp(280px, 30vw, 400px);
@@ -420,9 +420,9 @@
 .vsub-ring .trk { stroke: rgba(127, 127, 127, .25); }
 .vsub-ring .val { stroke-linecap: round; transition: stroke-dashoffset .8s cubic-bezier(.075, .82, .165, 1); }
 .vsub-ring b { font-size: 8.5px; font-weight: 700; }
-.vsub.ok { color: #2b8a3e; } .vsub.ok .val { stroke: #2b8a3e; }
-.vsub.warn { color: #f08c00; } .vsub.warn .val { stroke: #f08c00; }
-.vsub.bad { color: #e03131; } .vsub.bad .val { stroke: #e03131; }
+.vsub.ok { color: var(--success); } .vsub.ok .val { stroke: #2b8a3e; }
+.vsub.warn { color: var(--warning); } .vsub.warn .val { stroke: #f08c00; }
+.vsub.bad { color: var(--danger); } .vsub.bad .val { stroke: #e03131; }
 @media (max-width: 900px) { .vsub-tx { display: none; } }
 /* Selo «Vendus · Facturação certificada» (motor fiscal externo activo). */
 .vseal { color: #2b8a3e; }
@@ -440,7 +440,7 @@
 .vtabs::-webkit-scrollbar, .ax-catbar-in::-webkit-scrollbar, .sx-tabs::-webkit-scrollbar, .ax-rail::-webkit-scrollbar { display: none !important; height: 0 !important; }
 
 .vsub-tx { display: grid; line-height: 1.15; text-align: right; }
-.vsub-tx small { font-size: 10.5px; font-weight: 400; opacity: .85; }
+.vsub-tx small { font-size: 11px; font-weight: 400; }
 
 /* Referência do produto na grelha (definição da caixa "Mostrar Referência"). */
 .vt-ref { font-size: 11px; color: var(--muted); letter-spacing: .02em; }

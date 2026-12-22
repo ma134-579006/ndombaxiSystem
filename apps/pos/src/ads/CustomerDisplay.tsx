@@ -44,9 +44,12 @@ function AdShow({ slides }: { slides: Slide[] }) {
   // Com internet lenta o 1.º vídeo demora: até lá fica o logótipo, nunca o ecrã preto.
   const [ready, setReady] = useState(false);
   const [round, setRound] = useState(0);
+  // Anúncio que não carregou: até passar ao seguinte fica o logótipo, nunca o ecrã preto.
+  const [bad, setBad] = useState<string | null>(null);
+  useEffect(() => { setBad(null); }, [i, round]);
   const go = () => { clearWait(); fails.current.clear(); setI((x) => (x + 1) % n); };
   const failed = () => {
-    if (cur) fails.current.add(cur.id);
+    if (cur) { fails.current.add(cur.id); setBad(cur.id); }
     clearWait();
     if (fails.current.size >= n) { setResting(true); return; }
     wait.current = window.setTimeout(() => { wait.current = null; setI((x) => (x + 1) % n); }, 3000);
@@ -64,8 +67,8 @@ function AdShow({ slides }: { slides: Slide[] }) {
   if (resting) return <div className="cd-idle"><img src={LOGO_WIDE} alt="LPS Vendas" /><p>Bem-vindo(a)</p></div>;
   const solo = n < 2;
   return (
-    <div className="cd-show" onPlayingCapture={() => setReady(true)}>
-      {!ready && cur.video && !cur.image ? <div className="cd-idle cd-wait"><img src={LOGO_WIDE} alt="LPS Vendas" /><p>Bem-vindo(a)</p></div> : null}
+    <div className="cd-show" onPlayingCapture={() => { setReady(true); setBad(null); }}>
+      {bad === cur.id || (!ready && cur.video && !cur.image) ? <div className="cd-idle cd-wait"><img src={LOGO_WIDE} alt="LPS Vendas" /><p>Bem-vindo(a)</p></div> : null}
       <div key={`${cur.id}:${i}:${round}`} className="cd-slide">
         {cur.video ? (
           <AdReel items={[{ id: cur.id, video: cur.video, poster: cur.image, title: cur.title, subtitle: cur.subtitle }]} variant="screen" eyebrow="Publicidade"
@@ -228,7 +231,7 @@ export function CustomerDisplay() {
               </li>
             ) : null}
             {cart.lines.map((l, k) => (fold > 0 && k <= fold) ? null : (
-              <li key={`${k}-${l.name}`} className={k === cart.lines.length - 1 ? 'new' : ''}>
+              <li key={`${k}-${l.name}`} className={`${k === cart.lines.length - 1 ? 'new' : ''}${l.qty === 1 ? ' um' : ''}`}>
                 <span className="q">{num(l.qty)}<small>×</small></span>
                 <span className="n"><b>{l.name}</b><small>{formatKz(l.qty ? l.total / l.qty : l.total)} / un.</small></span>
                 <span className="v">{formatKz(l.total)}</span>

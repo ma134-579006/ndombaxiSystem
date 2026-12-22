@@ -71,6 +71,8 @@ R.check('EC-4', 'o cartaz enche o ecrã e a imagem carregou', await cli.esperar(
 await tamanhos('EC-5', 'cartaz');
 R.check('EC-6', 'passa sozinha ao vídeo e o vídeo toca', await cli.esperar(`${titulo}==='QA vídeo ao alto A'&&document.querySelector('.adr-v.on')?.currentTime>.4`, 14_000) !== null);
 await cli.foto(path.join(OUT, 'video-ao-alto.jpg'));
+R.check('EC-6b', 'enquanto o vídeo em falta não passa, vê-se o logótipo e não um ecrã preto', await cli.esperar(`${titulo}==='QA vídeo em falta A'&&document.querySelector('.cd-wait img')?.naturalWidth>0`, 9000) !== null);
+await cli.foto(path.join(OUT, 'video-em-falta.jpg'));
 R.check('EC-7', 'um vídeo em falta é saltado (volta ao cartaz)', await cli.esperar(`${titulo}==='QA cartaz A'`, 16_000) !== null);
 
 /* 3 · Venda em direto */

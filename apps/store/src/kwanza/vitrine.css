@@ -806,7 +806,7 @@
 
 /* Perto de si: botão de localização (GPS só com autorização; a posição fica no aparelho) */
 .kv-near-sec .kv-sec-h { flex-wrap: wrap; row-gap: 8px; }
-.kv-near { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 14px; border-radius: 999px; border: 1px solid color-mix(in oklab, var(--kk-p, #1a24c4) 35%, transparent); background: transparent; color: var(--kk-p, #1a24c4); font: 600 13px/1.2 inherit; cursor: pointer; white-space: nowrap; max-width: 100%; }
+.kv-near { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 14px; border-radius: 999px; border: 1px solid color-mix(in oklab, var(--kk-p, #1a24c4) 35%, transparent); background: transparent; color: var(--kk-p, #1a24c4); font-weight: 600; font-size: 13px; line-height: 1.2; cursor: pointer; white-space: nowrap; max-width: 100%; }
 .kv-near:hover:not(:disabled) { background: color-mix(in oklab, var(--kk-p, #1a24c4) 8%, transparent); }
 .kv-near.on { background: var(--kk-p, #1a24c4); border-color: var(--kk-p, #1a24c4); color: #fff; }
 .kv-near:disabled { opacity: .6; cursor: default; }

@@ -14,14 +14,19 @@
   out.noAlt = imgs.filter((i) => !i.hasAttribute('alt') && vis(i)).length;
   // 3. Elementos clicáveis sobrepostos (não aninhados)
   const inter = all.filter((el) => el.matches('a[href],button,input:not([type=hidden]),select,textarea,[role=button]') && vis(el)).slice(0, 500);
-  const rects = inter.map((el) => el.getBoundingClientRect());
+  // A parte que se vê: dentro de listas que deslizam, o resto está recortado e não tapa nada.
+  const visto = (el) => { const r = el.getBoundingClientRect(); let { left, top, right, bottom } = r; for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { if (getComputedStyle(p).overflowY === 'visible') continue; const q = p.getBoundingClientRect(); left = Math.max(left, q.left); top = Math.max(top, q.top); right = Math.min(right, q.right); bottom = Math.min(bottom, q.bottom); } return { left, top, right, bottom, width: right - left, height: bottom - top }; };
+  const rects = inter.map(visto);
+  // Menus e janelas abrem por cima da página, e o ✕ de uma linha (ou a câmara de um campo) está dentro dela: é de propósito.
+  const camada = (el) => el.closest('[role=menu],[role=dialog],dialog,[popover],.vopts');
+  const dentro = (a, b, ea, eb) => { const [p, g, ep] = a.width * a.height < b.width * b.height ? [a, b, ea] : [b, a, eb]; return p.width * p.height < g.width * g.height * .4 && p.left >= g.left - 1 && p.right <= g.right + 1 && p.top >= g.top - 1 && p.bottom <= g.bottom + 1 && ep.parentElement.contains(ep === ea ? eb : ea); };
   // Elementos flutuantes (cabeçalho fixo, botão de mensagens…) passam por cima do conteúdo ao rolar: não contam.
   const floating = (el) => { for (let p = el; p && p !== document.body; p = p.parentElement) { const s = getComputedStyle(p).position; if (s === 'fixed' || s === 'sticky') return true; } return false; };
   const over = [];
   for (let i = 0; i < inter.length && over.length < 8; i++) for (let j = i + 1; j < inter.length && over.length < 8; j++) {
     const a = rects[i], b = rects[j];
     if (inter[i].contains(inter[j]) || inter[j].contains(inter[i])) continue;
-    if (floating(inter[i]) !== floating(inter[j])) continue;
+    if (floating(inter[i]) !== floating(inter[j]) || camada(inter[i]) !== camada(inter[j]) || dentro(a, b, inter[i], inter[j])) continue;
     const ix = Math.min(a.right, b.right) - Math.max(a.left, b.left), iy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
     if (ix > 6 && iy > 6) {
       // só conta se o de cima tapa mesmo o outro no ponto central da interseção
@@ -35,7 +40,7 @@
   }
   out.overlap = over;
   // 4. Alvos de toque pequenos (telemóvel)
-  out.smallTargets = W < 768 ? inter.filter((el, k) => { const r = rects[k]; if (el.closest('p,li') && el.tagName === 'A' && getComputedStyle(el).display === 'inline') return false; return r.height < 30 || r.width < 30; }).slice(0, 10).map((el) => `${name(el)} ${Math.round(el.getBoundingClientRect().width)}×${Math.round(el.getBoundingClientRect().height)}`) : [];
+  out.smallTargets = W < 768 ? inter.filter((el, k) => { const r = el.getBoundingClientRect(); if (el.closest('p,li') && el.tagName === 'A' && getComputedStyle(el).display === 'inline') return false; return r.height < 30 || r.width < 30; }).slice(0, 10).map((el) => `${name(el)} ${Math.round(el.getBoundingClientRect().width)}×${Math.round(el.getBoundingClientRect().height)}`) : [];
   // 5. Texto minúsculo
   const textEls = all.filter((el) => el.childNodes.length && [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim().length > 1) && vis(el));
   out.tinyText = textEls.filter((el) => parseFloat(getComputedStyle(el).fontSize) < 11).slice(0, 6).map((el) => `${name(el)} ${getComputedStyle(el).fontSize}`);
