@@ -34,6 +34,7 @@ jobs:
           - { nome: Contas e valores extremos, semente: cinco, testes: 'auditoria' }
           - { nome: Fiscal e SAF-T, semente: empresa, testes: 'fiscal-emissao fiscal-imutabilidade' }
           - { nome: Loja online e Kwanza, semente: cinco, testes: 'loja kwanza-compra kwanza-confianca kwanza-lote' }
+          - { nome: Backup e login, semente: empresa, testes: 'fiscal-emissao reposicao diretorio' }
           - { nome: Stock e preços, semente: empresa, testes: 'grupos-preco controlar-stock vender-sem-stock' }
     services:
       postgres:
