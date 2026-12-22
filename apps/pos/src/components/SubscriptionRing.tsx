@@ -22,7 +22,7 @@ export function SubscriptionRing() {
   // Motor Cegid Vendus: a subscrição mostrada é a do Vendus e o toque abre a renovação lá.
   const tip = info.renewUrl ? `Cegid Vendus${info.plan ? ` · Plano ${info.plan}` : ''} · ${tip0}` : tip0;
   return (
-    <span className={`vsub ${tone}`} tabIndex={0} aria-label={tip} role={info.renewUrl ? 'link' : undefined}
+    <span className={`vsub ${tone}`} tabIndex={0} aria-label={tip} role={info.renewUrl ? 'link' : 'img'}
       style={info.renewUrl ? { cursor: 'pointer' } : undefined}
       onClick={info.renewUrl ? () => window.open(info.renewUrl, '_blank', 'noopener') : undefined}
       onKeyDown={info.renewUrl ? (e) => { if (e.key === 'Enter') window.open(info.renewUrl, '_blank', 'noopener'); } : undefined}>

@@ -136,13 +136,13 @@ function OperatorMenu({ photo, name, email, role, unread, custUnread, canCustCha
   return (
     <div ref={ref} className="op-menu acct2">
       <button className={`acct2-btn${open ? ' open' : ''}`} onClick={() => setOpen((v) => !v)} title={shown}
-        aria-label={`Conta de ${shown}`} aria-haspopup="menu" aria-expanded={open}>
+        aria-label={`Conta de ${shown}`} aria-haspopup="dialog" aria-expanded={open}>
         <UserAvatar photo={photo} name={shown} email={email} size={34} />
         {totalBadge > 0 ? <span className="op-badge">{totalBadge > 99 ? '99+' : totalBadge}</span> : null}
         <MenuIcon d={OP_ICONS.chevron} size={15} className="acct2-caret" />
       </button>
       {open ? (
-        <div className="acct2-pop" role="menu" aria-label="Conta">
+        <div className="acct2-pop" role="dialog" aria-label="Conta">
           <div className="acct2-head">
             <UserAvatar photo={photo} name={shown} email={email} size={44} />
             <div className="acct2-who">
@@ -151,7 +151,7 @@ function OperatorMenu({ photo, name, email, role, unread, custUnread, canCustCha
             </div>
           </div>
           <div className="acct2-role">{role}</div>
-          <div className="acct2-group">
+          <div className="acct2-group" role="menu" aria-label="Mensagens">
             <button role="menuitem" className="acct2-item" onClick={go(onChat)}>
               <MenuIcon d={OP_ICONS.chat} /> Chat com gerente
               {unread > 0 ? <span className="op-item-badge">{unread > 99 ? '99+' : unread}</span> : null}
@@ -163,7 +163,7 @@ function OperatorMenu({ photo, name, email, role, unread, custUnread, canCustCha
               </button>
             ) : null}
           </div>
-          <div className="acct2-group">
+          <div className="acct2-group" role="menu" aria-label="Pedidos">
             <button role="menuitem" className="acct2-item" onClick={go(onSelfConsumption)}>
               <MenuIcon d={OP_ICONS.cup} /> Consumo próprio
             </button>
@@ -177,7 +177,7 @@ function OperatorMenu({ photo, name, email, role, unread, custUnread, canCustCha
               <MenuIcon d={OP_ICONS.doc} /> Documento
             </button>
           </div>
-          <div className="acct2-group">
+          <div className="acct2-group" role="menu" aria-label="Loja">
             <button role="menuitem" className="acct2-item" onClick={go(onSwitchStore)}>
               <MenuIcon d={OP_ICONS.store} /> Trocar de loja
             </button>
@@ -187,7 +187,7 @@ function OperatorMenu({ photo, name, email, role, unread, custUnread, canCustCha
             <div className="acct2-lang-h"><IconGlobe size={16} /> Idioma</div>
             <LangChoice compact />
           </div>
-          <div className="acct2-group">
+          <div className="acct2-group" role="menu" aria-label="Ecrã e sessão">
             <AdsToggle />
             <button role="menuitem" className="acct2-item" onClick={go(() => window.dispatchEvent(new Event('ndx-lock')))}>
               <MenuIcon d={OP_ICONS.lock} /> Bloquear ecrã
@@ -1428,7 +1428,7 @@ export function PosPage() {
         <div className="pos-body vpos">
           {/* Catálogo: separadores (pesquisa, todas as categorias, categorias) + grelha */}
           <section className="catalog vcat">
-            <div className="vtabs" role="tablist" aria-label="Categorias">
+            <div className="vtabs" role="toolbar" aria-label="Categorias">
               <button className={`vtab ic${showSearch ? ' on' : ''}`} onClick={() => setShowSearch((v) => !v)} aria-label="Pesquisar" aria-pressed={showSearch}><IconSearch size={18} /></button>
               <div className="vtab-wrap" ref={catMenuRef}>
                 <button className={`vtab ic${catMenu ? ' on' : ''}`} onClick={() => setCatMenu((v) => !v)} aria-label="Todas as categorias" aria-expanded={catMenu}>
@@ -1444,7 +1444,7 @@ export function PosPage() {
                 ) : null}
               </div>
               {catTabs.slice(0, 8).map((c) => (
-                <button key={c.id} role="tab" aria-selected={catFilter === c.id} className={`vtab${catFilter === c.id ? ' sel' : ''}`} onClick={() => setCatFilter((f) => (f === c.id ? '' : c.id))}>{c.name}</button>
+                <button key={c.id} aria-pressed={catFilter === c.id} className={`vtab${catFilter === c.id ? ' sel' : ''}`} onClick={() => setCatFilter((f) => (f === c.id ? '' : c.id))}>{c.name}</button>
               ))}
             </div>
 

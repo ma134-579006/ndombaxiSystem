@@ -54,6 +54,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: loja, path: site }
       - name: Trazer o navegador
+        timeout-minutes: 6
         run: |
           mkdir pw && cd pw && npm init -y >/dev/null && npm i playwright-core@${{ matrix.pw }} --no-audit --no-fund
           if [ -n "${{ matrix.zip }}" ]; then
@@ -64,8 +65,9 @@ jobs:
         shell: powershell
         run: Install-WindowsFeature Server-Media-Foundation | Out-Null
       - name: Provar
+        timeout-minutes: 4
         run: |
-          node qa/servir.mjs site 5175 & sleep 2
+          node qa/visual/serve.mjs site 5175 & sleep 2
           E=""; [ -n "${{ matrix.zip }}" ] && E="$PWD/pw/motor/${{ matrix.exe }}" && ls "$E"
           [ -n "$E" ] && E="$(cygpath -m "$E")"
           r=0; node qa/instalar-antigos.mjs http://localhost:5175 "$PWD/pw" ${{ matrix.motor }} "$E" "${{ matrix.rotulo }}" || r=$?

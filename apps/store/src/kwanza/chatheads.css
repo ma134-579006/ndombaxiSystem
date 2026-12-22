@@ -7,10 +7,10 @@
 .ch-head:focus-visible { outline: 3px solid #3b5bff; outline-offset: 2px; }
 .ch-av { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
 .ch-win-h .ch-av { width: 36px; height: 36px; flex: none; }
-.ch-av-t { display: grid; place-items: center; background: linear-gradient(135deg, #2430e8, #3b5bff); color: #fff; font: 700 18px/1 inherit; }
+.ch-av-t { display: grid; place-items: center; background: linear-gradient(135deg, #2430e8, #3b5bff); color: #fff; font-weight: 700; font-size: 18px; line-height: 1; }
 .ch-win-h .ch-av-t { font-size: 14px; }
 .ch-head em { position: absolute; top: -3px; right: -3px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: #e41e3f; color: #fff;
-  font: 700 11.5px/20px inherit; font-style: normal; text-align: center; box-shadow: 0 0 0 2px #fff; }
+  font-weight: 700; font-size: 11.5px; line-height: 20px; font-style: normal; text-align: center; box-shadow: 0 0 0 2px #fff; }
 .ch-x { position: absolute; top: -8px; left: -8px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: #fff; color: #444;
   display: none; place-items: center; box-shadow: 0 1px 4px rgba(0, 0, 0, .3); cursor: pointer; }
 .ch-head-wrap:hover .ch-x, .ch-head-wrap:focus-within .ch-x { display: grid; }
@@ -61,7 +61,7 @@
 /* Conversa da encomenda (Meus Pedidos). */
 .kw-ochat { display: grid; gap: 8px; margin-top: 10px; min-width: 0; }
 .kw-ochat > .kw-btn { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.kw-ochat-n { margin-left: 6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #e41e3f; color: #fff; font: 700 11px/18px inherit; font-style: normal; display: inline-block; text-align: center; }
+.kw-ochat-n { margin-left: 6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #e41e3f; color: #fff; font-weight: 700; font-size: 11px; line-height: 18px; font-style: normal; display: inline-block; text-align: center; }
 .kw-ochat-box { border: 1px solid #e4e6eb; border-radius: 12px; overflow: hidden; min-width: 0; }
 .kw-ochat-b { max-height: 280px; min-height: 60px; }
 /* «Meus Pedidos» tem estilo próprio para os botões (.kw-orders button): a conversa repõe o seu. */
