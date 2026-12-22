@@ -1,0 +1,89 @@
+# LPS Kwanza simulado de ponta a ponta numa cópia do sistema (API + base de dados próprias, apagadas
+# no fim; nada toca na produção): empresas com milhares de produtos, milhares de associados, vendas,
+# pagamentos, saques e contratempos (API a reiniciar, ligações à base cortadas, pedidos em simultâneo).
+# Sem internet durante a simulação: nada sai para as Finanças, e-mail ou WhatsApp.
+name: LPS Kwanza — simulação
+
+on:
+  workflow_dispatch:
+    inputs:
+      associados:
+        description: 'Quantos associados'
+        default: '1000'
+      vendas:
+        description: 'Quantas compras'
+        default: '600'
+  pull_request:
+    paths:
+      - 'apps/api/src/ecommerce/kwanza*'
+      - 'scripts/kwanza-simulacao.mjs'
+      - '.github/workflows/kwanza-simulacao.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  simular:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: sim, POSTGRES_DB: nexus }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      NODE_ENV: development
+      PORT: '3000'
+      API_PREFIX: ''
+      DATABASE_URL: postgresql://postgres:sim@127.0.0.1:5432/nexus
+      JWT_ACCESS_SECRET: simulacao-acesso-0123456789abcdef0123456789
+      JWT_REFRESH_SECRET: simulacao-refresh-0123456789abcdef0123456789
+      SUPER_ADMIN_EMAIL: admin@simulacao.test
+      SUPER_ADMIN_PASSWORD: Simulacao-Admin-2026
+      RATE_LIMIT_USER_PER_MIN: '100000'
+      RATE_LIMIT_TENANT_PER_MIN: '100000'
+      AUTH_RATE_LIMIT_PER_MIN: '100000'
+      ASSOCIADOS: ${{ inputs.associados || '1000' }}
+      VENDAS: ${{ inputs.vendas || '600' }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: pnpm }
+      - name: Instalar (só a API e a loja)
+        run: pnpm install --frozen-lockfile --filter "@nexus/api..." --filter "@nexus/store..."
+      - name: Construir a API (verifica os tipos)
+        run: |
+          pnpm --filter @nexus/types build && pnpm --filter @nexus/agt-xml build && pnpm --filter @nexus/replication build
+          pnpm --filter @nexus/api exec prisma generate
+          pnpm --filter @nexus/api build
+      - name: Verificar os tipos da loja (LPS Kwanza)
+        run: pnpm --filter @nexus/store exec tsc --noEmit
+      - name: Base de dados
+        working-directory: apps/api
+        run: |
+          pnpm exec prisma db push --skip-generate
+          pnpm prisma:seed
+      - name: Cliente da base para a simulação
+        run: mkdir -p "$RUNNER_TEMP/sim" && cd "$RUNNER_TEMP/sim" && npm init -y >/dev/null && npm i pg@8 >/dev/null
+      - name: Cortar a internet (só a própria máquina)
+        run: |
+          sudo iptables -I OUTPUT 1 -o lo -j ACCEPT
+          sudo iptables -I OUTPUT 2 -m state --state ESTABLISHED,RELATED -j ACCEPT
+          sudo iptables -A OUTPUT -j REJECT
+          curl -s -m 5 https://dns.google >/dev/null && { echo "a internet continua ligada"; exit 1; } || echo "sem internet"
+      - name: Simular
+        env:
+          NODE_PATH: ${{ runner.temp }}/sim/node_modules
+          OUT: ${{ runner.temp }}/out
+        run: |
+          mkdir -p "$OUT"
+          r=0; node scripts/kwanza-simulacao.mjs || r=$?
+          cat "$OUT/resultado.md" >> "$GITHUB_STEP_SUMMARY" || true
+          exit $r
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: kwanza-simulacao, path: '${{ runner.temp }}/out' }
