@@ -17,6 +17,8 @@ const AREA = process.argv[2]; const OUT = path.resolve('qa/out/visual', AREA); f
 const S = JSON.parse(fs.readFileSync(process.env.QA_STATE ?? 'qa/.state.json', 'utf8'));
 const WEB = process.env.QA_WEB ?? 'http://localhost:5173', POS = process.env.QA_POS ?? 'http://localhost:5174', LOJA = process.env.QA_LOJA ?? 'http://localhost:5175';
 const par = (r) => ({ a: r.tokens?.accessToken ?? r.accessToken, r: r.tokens?.refreshToken ?? r.refreshToken });
+/** Código ATUAL da empresa (muda ao concluir a configuração inicial). */
+const CODIGO = (await ok('POST', '/auth/login', { body: { email: 'admin@grupo-kwanza.qa.test', password: S.pass } })).companyCode ?? S.A.code;
 const app = fs.readFileSync('apps/web/src/App.tsx', 'utf8');
 const menu = (de, ate) => [...new Set([...app.slice(app.indexOf(de), ate ? app.indexOf(ate, app.indexOf(de)) : undefined).matchAll(/key: '([a-z0-9-]+)'/g)].map((m) => m[1]))].filter((k) => !k.endsWith('-group'));
 
@@ -25,7 +27,7 @@ async function plano() {
     const t = par(await ok('POST', '/auth/login', { body: { email: 'admin@grupo-kwanza.qa.test', password: S.pass } }));
     // O tema vive no perfil e no aparelho: «Meia-noite» é o escuro.
     if (AREA === 'escuro') await call('PATCH', '/auth/me/preferences', { token: t.a, body: { theme: 'meianoite' } });
-    return { url: `${WEB}/`, sessao: { 'ndombaxi.web.access': t.a, 'ndombaxi.web.refresh': t.r, 'ndombaxi.web.company': S.A.code }, paginas: menu('export const TENANT_NAV', 'function '), larguras: AREA === 'escuro' ? [390, 1366] : [360, 768, 1366], escuro: AREA === 'escuro', local: { 'ndombaxi.theme.v2': AREA === 'escuro' ? 'meianoite' : 'claro' } };
+    return { url: `${WEB}/`, sessao: { 'ndombaxi.web.access': t.a, 'ndombaxi.web.refresh': t.r, 'ndombaxi.web.company': CODIGO }, paginas: menu('export const TENANT_NAV', 'function '), larguras: AREA === 'escuro' ? [390, 1366] : [360, 768, 1366], escuro: AREA === 'escuro', local: { 'ndombaxi.theme.v2': AREA === 'escuro' ? 'meianoite' : 'claro' } };
   }
   if (AREA === 'superadmin') {
     const t = par(await ok('POST', '/auth/super-admin/login', { body: { email: process.env.QA_SUPER_EMAIL, password: process.env.QA_SUPER_PASS } }));
@@ -34,10 +36,10 @@ async function plano() {
   if (AREA === 'caixa') {
     const t = par(await ok('POST', '/auth/login', { body: { email: 'gerente-sup1@grupo-kwanza.qa.test', password: S.pass } }));
     await call('POST', '/cashbox/session/open', { token: t.a, body: { openingFloat: 10000 } });
-    return { url: `${POS}/`, sessao: { 'nexus.pos.access': t.a, 'nexus.pos.refresh': t.r, 'lps.phoneLater': '1' }, local: { 'nexus.pos.company': S.A.code }, paginas: ['venda'], larguras: [360, 390, 768, 1024, 1366, 1920] };
+    return { url: `${POS}/`, sessao: { 'nexus.pos.access': t.a, 'nexus.pos.refresh': t.r, 'lps.phoneLater': '1' }, local: { 'nexus.pos.company': CODIGO }, paginas: ['venda'], larguras: [360, 390, 768, 1024, 1366, 1920] };
   }
   const reg = await ok('POST', '/kwanza/auth/register', { body: associado({ name: 'Associada Visual', phone: `94${String(Date.now()).slice(-7)}`, email: `visual${Date.now()}@qa.test`, password: 'Segredo-2026' }) });
-  const slug = S.A.code;
+  const slug = CODIGO;
   return { url: `${LOJA}/kwanza`, hash: true, local: { 'ndombaxi.kwanza.session': JSON.stringify(reg) }, larguras: [360, 768, 1366],
     paginas: ['#/', '#/busca?q=artigo', '#/painel', '#/vendas', '#/mercado', '#/mercado/meus', '#/afiliacoes', '#/saques', '#/contas', '#/perfil', '#/preferencias', '#/mensagens', '#/compras', '#/guardados', '#/carrinho', '#/reclamacoes', `@${LOJA}/`, `@${LOJA}/${slug}`] };
 }
