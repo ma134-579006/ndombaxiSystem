@@ -701,6 +701,8 @@ export interface OpsAlert {
 
 // ── Dashboard do gestor (visão geral em tempo real) ─────────
 export type SalesRange = 'today' | 'yesterday' | '7d' | '1m' | '3m' | '6m' | '1y';
+/** Previsão do mês: o que ainda se espera vender até ao fim do mês. */
+export interface DashMonthForecast { ready: boolean; readyIn: number | null; daysLeft: number; restNet: number; restGross: number }
 export interface DashSalesSummary {
   invoiceCount: number; netTotal: number; ivaTotal: number; grossTotal: number; averageTicket: number;
 }

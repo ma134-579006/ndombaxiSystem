@@ -42,8 +42,14 @@ export class DashboardController {
   @Get('sales/by-day')
   @ApiOperation({ summary: 'Vendas por dia (série temporal)' })
   @ApiQuery({ name: 'days', required: false, example: 30 })
-  salesByDay(@Query('days', new DefaultValuePipe(30), ParseIntPipe) days: number) {
-    return this.dashboard.salesByDay(this.ctx.requireTenantSchema(), days);
+  salesByDay(@CurrentUser() user: JwtPayload, @Query('days', new DefaultValuePipe(30), ParseIntPipe) days: number, @Query('storeId') storeId?: string) {
+    return this.dashboard.salesByDay(this.ctx.requireTenantSchema(), days, effectiveStoreId(user, storeId));
+  }
+
+  @Get('sales/month-forecast')
+  @ApiOperation({ summary: 'Previsão do mês: o que ainda se espera vender até ao fim do mês' })
+  monthForecast(@CurrentUser() user: JwtPayload, @Query('storeId') storeId?: string) {
+    return this.dashboard.monthForecast(this.ctx.requireTenantSchema(), effectiveStoreId(user, storeId));
   }
 
   @Get('sales/series')
