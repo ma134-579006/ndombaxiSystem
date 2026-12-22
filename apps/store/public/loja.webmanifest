@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "LPS Loja",
+  "short_name": "LPS Loja",
+  "description": "Compre nas lojas do LPS Vendas: catálogo, encomendas e entregas.",
+  "lang": "pt-AO",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0f62fe",
+  "icons": [
+    { "src": "/loja-icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/loja-icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/loja-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

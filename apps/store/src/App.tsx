@@ -11,6 +11,13 @@ import { MembersApp } from './members/MembersApp';
 import { isMembersArea } from './members/area';
 import { KwanzaApp } from './kwanza/KwanzaApp';
 import { KWANZA_APP } from './config';
+import { InstallHost, MigrateToWebApp } from './install/WebAppInstall';
+
+/** App antiga LPS Loja (APK): convida a passar para a app instalada pelo navegador, na mesma loja. */
+function LojaMigrate() {
+  const { code } = useStore();
+  return <MigrateToWebApp app="loja" store={code} />;
+}
 
 function Gate() {
   const { code, setCode, status, error } = useStore();
@@ -61,6 +68,9 @@ export function App() {
       </KeyboardProvider>
       {/* Por cima de tudo: versão antiga da app → bloqueada até atualizar. */}
       <MandatoryUpdate />
+      {/* Loja online instalada pelo navegador (como as apps da Afro) e a passagem da app antiga. */}
+      <InstallHost app="loja" />
+      <LojaMigrate />
     </StoreProvider>
   );
 }

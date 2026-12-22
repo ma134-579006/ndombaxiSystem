@@ -18,6 +18,11 @@ import './downloadApps.css';
 
 interface PlatformMeta {
   id: AppPlatform;
+  /**
+   * App web (LPS Loja e LPS Kwanza): instala-se direto do navegador, como as apps da Afro — sem
+   * ficheiro APK/EXE e sem o aviso de «app desconhecida». O botão abre o site já com os passos.
+   */
+  web?: string;
   label: string;
   tagline: string;
   defaultReq: string;
@@ -66,14 +71,13 @@ const GROUPS: Group[] = [
       { id: 'windows7-32', label: 'Windows 7/8 · 32 bits', tagline: 'Gestão e caixa no computador', defaultReq: 'Windows 7, 8 ou 8.1 · 32-bit', icon: <WinIcon /> },
       { id: 'android', label: 'Android', tagline: 'Gestão e caixa no telemóvel', defaultReq: 'Android 6 ou superior', icon: <AndroidIcon /> },
       { id: 'ios', label: 'iPhone', tagline: 'Gestão e caixa no iPhone', defaultReq: 'iOS 13 ou superior', icon: <AppleIcon /> },
-      { id: 'android-loja', label: 'LPS Loja', tagline: 'Loja online para os clientes', defaultReq: 'Android 6 ou superior', icon: <StoreAppIcon /> },
+      { id: 'android-loja', web: 'https://loja.lpsvendas.com.de/?instalar=1', label: 'LPS Loja', tagline: 'Loja online para os clientes', defaultReq: 'Android · iPhone · Windows · Mac', icon: <StoreAppIcon /> },
     ],
   },
   {
     id: 'kwanza', title: 'LPS Kwanza', brand: <img src={`${import.meta.env.BASE_URL}logo-kwanza.svg`} alt="" width={64} height={64} loading="lazy" />,
     apps: [
-      { id: 'android-kwanza', label: 'Android', tagline: 'Marketplace de associados', defaultReq: 'Android 6 ou superior', icon: <KwanzaAppIcon /> },
-      { id: 'windows-kwanza', label: 'Windows', tagline: 'Marketplace de associados', defaultReq: 'Windows 10 ou 11 · 64-bit', icon: <KwanzaAppIcon /> },
+      { id: 'android-kwanza', web: 'https://loja.lpsvendas.com.de/kwanza?instalar=1', label: 'LPS Kwanza', tagline: 'Marketplace de associados', defaultReq: 'Android · iPhone · Windows · Mac', icon: <KwanzaAppIcon /> },
     ],
   },
 ];
@@ -135,10 +139,23 @@ export function DownloadApps() {
             <div className="dl-group-h">
               <span className="dl-group-logo" aria-hidden="true">{g.brand}</span>
               <h3>{g.title}</h3>
-              <span className="dl-group-n">{g.apps.length} apps</span>
+              <span className="dl-group-n">{g.apps.length === 1 ? '1 app' : `${g.apps.length} apps`}</span>
             </div>
             <div className="dl-grid">
               {g.apps.map((p) => {
+                if (p.web) return (
+                  <article className={`dl-card dl-${p.id} dl-web`} key={p.id}>
+                    <div className="dl-icon" aria-hidden="true">{p.icon}</div>
+                    <div className="dl-ht">
+                      <h4>{p.label}</h4>
+                      <p className="dl-tag">{p.tagline}</p>
+                      <p className="dl-meta">Instala-se pelo navegador · {p.defaultReq}</p>
+                    </div>
+                    <a className="dl-btn" href={p.web} target="_blank" rel="noopener" aria-label={`Instalar ${p.label}`}>
+                      <DlIcon /><span>Instalar</span>
+                    </a>
+                  </article>
+                );
                 const rel = releases?.[p.id] ?? null;
                 const href = rel?.downloadUrl || rel?.downloadPageUrl || undefined;
                 const size = rel ? fmtSize(rel.fileSize) : null;

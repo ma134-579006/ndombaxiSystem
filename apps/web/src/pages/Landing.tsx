@@ -596,7 +596,7 @@ export function Landing({ onGoLogin, onGoRegister }: Props) {
             <div className="lv-badges">
               <a className="lv-badge" href={relHref('android')} target={relHref('android').startsWith('#') ? undefined : '_blank'} rel="noreferrer">{BADGE_ICONS.android}<span><small>{t.availableOn}</small>Android</span></a>
               <a className="lv-badge" href={relHref('windows')} target={relHref('windows').startsWith('#') ? undefined : '_blank'} rel="noreferrer">{BADGE_ICONS.windows}<span><small>{t.availableOn}</small>Windows</span></a>
-              <a className="lv-badge" href={relHref('android-loja')} target={relHref('android-loja').startsWith('#') ? undefined : '_blank'} rel="noreferrer">{BADGE_ICONS.store}<span><small>{t.availableOn}</small>LPS Loja</span></a>
+              <a className="lv-badge" href="https://loja.lpsvendas.com.de/?instalar=1" target="_blank" rel="noopener">{BADGE_ICONS.store}<span><small>{t.availableOn}</small>LPS Loja</span></a>
               <a className="lv-badge" href="#baixar-kwanza">{BADGE_ICONS.kwanza}<span><small>{t.availableOn}</small>LPS Kwanza</span></a>
             </div>
           </div>

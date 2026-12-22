@@ -25,7 +25,7 @@ import { KW_TERMS_VERSION, TermsCheck, TermsDialog, useTerms } from './Terms';
 import { useAuthFit } from '../authFit';
 import { GoogleKw, googleOn } from './GoogleKw';
 import { ChatHeads } from './ChatHeads';
-import { AppsButton, AppsHost, DownloadIcon, useKwanzaManifest } from './Apps';
+import { DownloadIcon, InstallButton, InstallHost, MigrateToWebApp } from '../install/WebAppInstall';
 import { enablePush } from '../pushClient';
 import './acabamento.css'; // a seguir a todas as outras folhas
 
@@ -115,7 +115,6 @@ export function KwanzaApp() {
   const [toast, setToast] = useState<{ id: number; t: string } | null>(null);
   const [drawer, setDrawer] = useState(false);
   const [theme, setTheme] = useTheme();
-  useKwanzaManifest();
   // Voltar ao sítio exato da lista: guarda-se a posição de cada página ao sair dela e repõe-se ao voltar.
   const places = useRef(new Map<string, { y: number; code?: string; top: number }>());
   const forward = useRef(false);
@@ -307,7 +306,8 @@ export function KwanzaApp() {
         </main>
         {toast ? <div key={toast.id} className="kw-toast" role="status"><span className="kw-toast-ic"><I d={P.check} size={16} /></span>{toast.t}<i className="kw-toast-bar" /></div> : null}
         {sess && route.n !== 'msgs' ? <ChatHeads token={sess.token} /> : null}
-        <AppsHost />
+        <InstallHost app="kwanza" />
+        <MigrateToWebApp app="kwanza" />
       </div>
     );
   }
@@ -324,7 +324,8 @@ export function KwanzaApp() {
       {drawer ? <CartDrawer onClose={() => setDrawer(false)} onCart={() => go({ n: 'cart' })} /> : null}
       {route.n !== 'msgs' ? <MsgFab sess={!!sess} unread={unread} go={go} lifted={route.n === 'product'} /> : null}
       {sess && route.n !== 'msgs' ? <ChatHeads token={sess.token} lifted={route.n === 'product'} /> : null}
-      <AppsHost />
+      <InstallHost app="kwanza" />
+      <MigrateToWebApp app="kwanza" />
       {route.n === 'home' || route.n === 'search' ? <PageTools onCopied={() => flash('Ligação copiada')} /> : null}
       <Footer go={go} sess={!!sess} />
     </div>
@@ -420,7 +421,7 @@ function Header({ sess, go, q, setQ, lens, route, cats, showCats, onCart, unread
           <button className={route === 'home' ? 'on' : ''} aria-current={route === 'home' ? 'page' : undefined} onClick={() => go({ n: 'home' })}>Início</button>
           <button className={route === 'search' ? 'on' : ''} aria-current={route === 'search' ? 'page' : undefined} onClick={() => go({ n: 'search', s: { q: '' } })}>Explorar</button>
           <button className={route === 'promo' ? 'on' : ''} aria-current={route === 'promo' ? 'page' : undefined} onClick={() => go({ n: 'search', s: { q: '', promo: true } })}>Promoções</button>
-          <AppsButton className="kap-open kap-nav"><DownloadIcon /> Baixar app</AppsButton>
+          <InstallButton className="kap-open kap-nav"><DownloadIcon /> Instalar app</InstallButton>
         </nav>
         {/* Pesquisa automática ao escrever; a câmara pesquisa por imagem (tirar foto, escolher ou colar). */}
         <form className="kk-search" role="search" onSubmit={(e) => { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur(); }}>
@@ -431,7 +432,7 @@ function Header({ sess, go, q, setQ, lens, route, cats, showCats, onCart, unread
         </form>
         {!sess ? <><button type="button" className="kv-enter" onClick={() => go({ n: 'login' })}><I d={P.user} size={16} /> Entrar</button><button type="button" className="kv-join" onClick={() => go({ n: 'register' })}>Criar conta</button></> : null}
         {sess ? <button type="button" className="kk-cart kk-h-msgs" onClick={() => go({ n: 'msgs' })} aria-label={`Mensagens${unread ? ` (${unread} por ler)` : ''}`}><I d={P.chat} size={26} />{unread ? <em>{unread > 99 ? '99+' : unread}</em> : null}</button> : null}
-        <AppsButton className="kk-cart kap-bar" label="Baixar app"><DownloadIcon /></AppsButton>
+        <InstallButton className="kk-cart kap-bar" label="Instalar app"><DownloadIcon /></InstallButton>
         <button type="button" className={`kk-cart kv-saved${route === 'saved' ? ' on' : ''}`} onClick={() => go({ n: 'saved' })} aria-label={`Guardados${nSaved ? ` (${nSaved})` : ''}`}><I d={P.heart} size={25} />{nSaved ? <em>{nSaved > 99 ? '99+' : nSaved}</em> : null}</button>
         <button type="button" className="kk-cart" onClick={onCart} aria-label={`Carrinho${n ? ` (${n})` : ''}`}><I d={P.cart} size={27} />{n ? <em>{n > 99 ? '99+' : n}</em> : null}</button>
       </div>
@@ -483,7 +484,7 @@ function Footer({ go, sess }: { go(r: Route): void; sess: boolean }) {
         <div><h4>LPS Kwanza</h4><button onClick={() => go({ n: 'home' })}>Marketplace</button><button onClick={() => go({ n: 'search', s: { q: '' } })}>Todos os produtos</button><button onClick={() => go({ n: sess ? 'panel' : 'register' })}>Central do Associado</button></div>
         <div><h4>Consumidor</h4><button onClick={() => go({ n: 'orders' })}>Minhas compras</button><button onClick={() => go({ n: 'claims' })}>Reclamações</button><button onClick={() => go({ n: 'claims' })}>Devoluções e reembolsos</button></div>
         <div><h4>Associados</h4><button onClick={() => go({ n: 'market' })}>Mercado de Associados</button><button onClick={() => go({ n: 'withdraw' })}>Transações (Saques)</button><button onClick={() => go({ n: 'profile' })}>Perfil</button></div>
-        <div><h4>Aplicações</h4><AppsButton className="kap-open" os="windows"><DownloadIcon /> Windows</AppsButton><AppsButton className="kap-open" os="android"><DownloadIcon /> Android</AppsButton><AppsButton className="kap-open" os="ios"><DownloadIcon /> iPhone e iPad</AppsButton><AppsButton className="kap-open" os="mac"><DownloadIcon /> Mac</AppsButton></div>
+        <div><h4>Aplicação</h4><InstallButton className="kap-open"><DownloadIcon /> Instalar o LPS Kwanza</InstallButton><small className="kk-foot-note">Android · iPhone · Windows · Mac, direto do navegador</small></div>
       </div>
     </footer>
   );

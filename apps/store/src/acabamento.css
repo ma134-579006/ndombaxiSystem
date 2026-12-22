@@ -108,3 +108,10 @@ html[data-theme="neon"] .kv-terms.seen .kv-terms-link { color: #7ee2a8; }
 /* Produto sem foto: iniciais discretas, sem quadrado colorido com sombra */
 .ax-card-img.mono { background: var(--surface-2) !important; }
 .ax-mono { background: none; box-shadow: none; color: var(--muted); }
+
+/* «Instalar a app» (app web, como as da Afro): discreto, no rodapé da loja e no escolher-loja. */
+.sf-install { display: inline-flex; align-items: center; gap: 8px; margin: 12px auto 0; padding: 9px 16px; min-height: 40px; border-radius: 999px;
+  border: 1px solid var(--line, #d0d5dd); background: transparent; color: inherit; font: inherit; font-weight: 600; font-size: 14px; cursor: pointer; }
+.sf-install svg { width: 18px; height: 18px; fill: currentColor; }
+.sf-install:hover, .sf-install:focus-visible { background: rgb(127 127 127 / .08); }
+.ax-footer .sf-install { margin: 12px 0 0; }
