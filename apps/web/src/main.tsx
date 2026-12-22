@@ -1,5 +1,6 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
+import { instalarDialogos } from '@nexus/tokens/dialogos';
 import { installModalClose } from './modalClose';
 import { installFieldLabels } from './fieldLabels';
 import { installBigScreen } from './bigScreen';
@@ -46,6 +47,7 @@ window.addEventListener('load', () => {
 }, { once: true });
 
 initSeo(); // canonical e noindex: só o domínio novo aparece no Google
+instalarDialogos(); // Safari anterior ao 15.4: dá-lhe as janelas <dialog> que não tem (telefone, pass, PDF, termos)
 initTheme();
 void startI18n(); // idioma do sistema (PT/EN/FR/ES), partilhado com a Caixa
 initTouchUi(); // ecrãs táteis: comportamento de telemóvel + campos acima do teclado
