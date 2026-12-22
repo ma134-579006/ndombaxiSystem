@@ -26,9 +26,9 @@ const m = (await c.query(`SELECT i.id FROM invoices i JOIN invoice_items ii ON i
 await c.query(`SET session_replication_role = replica`);
 await c.query(`CREATE TEMP TABLE qa_dias AS SELECT gen_random_uuid() AS id, d::date AS dia, row_number() OVER ()::int AS n, CASE WHEN extract(dow FROM d) = 6 THEN 5000 ELSE 1000 END::numeric AS g
   FROM generate_series($1::date - 56, $1::date - 1, '1 day') d WHERE extract(dow FROM d) <> 0`, [hoje]);
-await c.query(`INSERT INTO invoices SELECT (jsonb_populate_record(i, jsonb_build_object('id', q.id, 'number', 'FT QAPREV/' || q.n, 'client_op_id', NULL, 'series', 'QAPREV', 'sequence', q.n, 'store_id', $2::uuid, 'invoice_date', q.dia, 'system_entry_date', (q.dia + time '12:00') AT TIME ZONE 'Africa/Luanda',
+await c.query(`INSERT INTO invoices SELECT (jsonb_populate_record(NULL::invoices, to_jsonb(i) || jsonb_build_object('id', q.id, 'number', 'FT QAPREV/' || q.n, 'client_op_id', NULL, 'series', 'QAPREV', 'sequence', q.n, 'store_id', $2::uuid, 'invoice_date', q.dia, 'system_entry_date', (q.dia + time '12:00') AT TIME ZONE 'Africa/Luanda',
   'created_at', (q.dia + time '12:00') AT TIME ZONE 'Africa/Luanda', 'gross_total', q.g, 'net_total', round(q.g / 1.14, 2), 'iva_total', q.g - round(q.g / 1.14, 2)))).* FROM invoices i CROSS JOIN qa_dias q WHERE i.id = $1`, [m.id, S.stores.SUP1]);
-await c.query(`INSERT INTO invoice_items SELECT (jsonb_populate_record(x, jsonb_build_object('id', gen_random_uuid(), 'invoice_id', q.id, 'gross_amount', q.g, 'net_amount', round(q.g / 1.14, 2), 'iva_amount', q.g - round(q.g / 1.14, 2)))).*
+await c.query(`INSERT INTO invoice_items SELECT (jsonb_populate_record(NULL::invoice_items, to_jsonb(x) || jsonb_build_object('id', gen_random_uuid(), 'invoice_id', q.id, 'gross_amount', q.g, 'net_amount', round(q.g / 1.14, 2), 'iva_amount', q.g - round(q.g / 1.14, 2)))).*
   FROM (SELECT * FROM invoice_items WHERE invoice_id = $1 LIMIT 1) x CROSS JOIN qa_dias q`, [m.id]);
 await c.query(`SET session_replication_role = DEFAULT`);
 

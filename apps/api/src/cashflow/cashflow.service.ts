@@ -1,7 +1,7 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { round2 } from '@nexus/agt-xml';
-import { luandaDate } from '../common/luanda-date';
+import { luandaDate, luandaRange } from '../common/luanda-date';
 import { PrismaService } from '../prisma/prisma.service';
 
 export interface CashflowSummary {
@@ -38,20 +38,6 @@ export interface CashflowForecast {
 export class CashflowService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Período em dias de LUANDA: das 00:00 do primeiro dia às 23:59 do último, seja qual for o fuso do servidor. */
-  private range(from?: string, to?: string): { from: Date; to: Date; fromDay: string; toDay: string } {
-    const day = (v: string | undefined, fallback: string): string => {
-      if (!v) return fallback;
-      const d = v.slice(0, 10);
-      const at = new Date(`${d}T00:00:00Z`);
-      if (Number.isNaN(at.getTime()) || at.toISOString().slice(0, 10) !== d) throw new BadRequestException('Data inválida (use AAAA-MM-DD).');
-      return d;
-    };
-    const toDay = day(to, luandaDate());
-    const fromDay = day(from, luandaDate(Date.parse(`${toDay}T12:00:00+01:00`) - 29 * 86400000));
-    return { from: new Date(`${fromDay}T00:00:00+01:00`), to: new Date(`${toDay}T23:59:59.999+01:00`), fromDay, toDay };
-  }
-
   private async tableExists(tx: Prisma.TransactionClient, name: string): Promise<boolean> {
     const r = await tx.$queryRaw<{ reg: string | null }[]>(
       Prisma.sql`SELECT to_regclass(${name})::text AS reg`,
@@ -60,7 +46,7 @@ export class CashflowService {
   }
 
   async summary(schema: string, from?: string, to?: string): Promise<CashflowSummary> {
-    const { from: f, to: t, fromDay, toDay } = this.range(from, to);
+    const { from: f, to: t, fromDay, toDay } = luandaRange(from, to);
     return this.prisma.runInTenant(schema, async (tx) => {
       const sales = await tx.$queryRaw<{ total: string }[]>(
         Prisma.sql`SELECT COALESCE(SUM(gross_total),0) AS total FROM invoices
@@ -116,7 +102,7 @@ export class CashflowService {
   /** Série diária de entradas vs saídas (para o gráfico). O dia é texto, já na hora de Luanda (fuso da sessão):
    *  passar pela data do Node punha cada venda no dia ANTERIOR (meia-noite de Luanda = 23h UTC da véspera). */
   async series(schema: string, from?: string, to?: string): Promise<CashflowPoint[]> {
-    const { from: f, to: t, fromDay, toDay } = this.range(from, to);
+    const { from: f, to: t, fromDay, toDay } = luandaRange(from, to);
     return this.prisma.runInTenant(schema, async (tx) => {
       const map = new Map<string, { inflow: number; outflow: number }>();
       const bump = (day: string, key: 'inflow' | 'outflow', v: number) => {
