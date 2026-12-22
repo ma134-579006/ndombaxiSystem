@@ -63,6 +63,13 @@ jobs:
           pnpm install --frozen-lockfile --filter "@nexus/api..." --filter "@nexus/local-server..."
           pnpm --filter @nexus/types build && pnpm --filter @nexus/agt-xml build && pnpm --filter @nexus/replication build
           pnpm --filter @nexus/api exec prisma generate && pnpm --filter @nexus/api build
+      - name: Cortar a internet (nada sai para as Finanças, e-mail ou WhatsApp)
+        run: |
+          sudo iptables -I OUTPUT 1 -o lo -j ACCEPT
+          sudo iptables -I OUTPUT 2 -m state --state ESTABLISHED,RELATED -j ACCEPT
+          sudo iptables -I OUTPUT 3 -d 172.16.0.0/12 -j ACCEPT
+          sudo iptables -A OUTPUT -j REJECT
+          curl -s -m 5 https://dns.google >/dev/null && { echo "a internet continua ligada"; exit 1; } || echo "sem internet"
       - name: Base de dados e API
         run: |
           # Sem esperar pelo disco em cada gravação: mede-se o sistema, não o disco do servidor de testes.
@@ -78,6 +85,9 @@ jobs:
           cat qa/out/mundo.md >> "$GITHUB_STEP_SUMMARY" || true
           grep -aE 'ERROR|WARN' qa/out/api.log | sed -E 's/\x1b\[[0-9;]*m//g; s/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/:id/g; s/tenant_[0-9a-f]+/tenant_x/g; s/^.*(ERROR|WARN)/\1/' | cut -c1-200 | sort | uniq -c | sort -rn | head -15 > qa/out/erros-api.txt; cat qa/out/erros-api.txt
           exit $r
+      - name: Voltar a ligar a internet (para entregar os resultados)
+        if: always()
+        run: sudo iptables -F OUTPUT
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'mundo-${{ matrix.empresas }}', path: qa/out, retention-days: 30 }

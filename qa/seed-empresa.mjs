@@ -95,7 +95,7 @@ async function main() {
 
   // Fornecedores.
   for (let i = 1; i <= 8; i++) {
-    await call('POST', '/erp/suppliers', { token: A.token, body: { name: `Fornecedor QA ${i}`, nif: `54${String(i).padStart(8, '0')}`, paymentTermsDays: pick([0, 15, 30, 60], i) } });
+    await call('POST', '/erp/suppliers', { token: A.token, body: { code: `F${i}`, name: `Fornecedor QA ${i}`, nif: `54${String(i).padStart(8, '0')}` } });
   }
 
   // Catálogo.

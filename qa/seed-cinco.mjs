@@ -60,7 +60,7 @@ for (const d of DEFS) {
     }
     users[nick] = { id: u.id, email, role, pin };
   }
-  const forn = await pool(d.nSup, 6, (i) => call('POST', '/erp/suppliers', { token: t.token, body: { code: `F${d.k}${String(i).padStart(3, '0')}`, name: `Fornecedor ${d.k} ${i}`, nif: `54${d.k.charCodeAt(0)}${String(i).padStart(6, '0')}`, paymentTermsDays: pick([0, 15, 30, 60], i) } }));
+  const forn = await pool(d.nSup, 6, (i) => call('POST', '/erp/suppliers', { token: t.token, body: { code: `F${d.k}${String(i).padStart(3, '0')}`, name: `Fornecedor ${d.k} ${i}`, nif: `54${d.k.charCodeAt(0)}${String(i).padStart(6, '0')}` } }));
   const recusado = forn.find((r) => r.status >= 300); if (recusado) console.log(`fornecedor recusado: ${recusado.status} ${JSON.stringify(recusado.body).slice(0, 200)}`);
   const products = (await pool(d.nProd, 8, async (i) => {
     const iva = i % 7 === 0 ? 'ISE' : 'NOR';

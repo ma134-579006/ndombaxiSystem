@@ -70,6 +70,13 @@ jobs:
           pnpm install --frozen-lockfile --filter "@nexus/api..." --filter "@nexus/local-server..."
           pnpm --filter @nexus/types build && pnpm --filter @nexus/agt-xml build && pnpm --filter @nexus/replication build
           pnpm --filter @nexus/api exec prisma generate && pnpm --filter @nexus/api build
+      - name: Cortar a internet (nada sai para as Finanças, e-mail ou WhatsApp)
+        run: |
+          sudo iptables -I OUTPUT 1 -o lo -j ACCEPT
+          sudo iptables -I OUTPUT 2 -m state --state ESTABLISHED,RELATED -j ACCEPT
+          sudo iptables -I OUTPUT 3 -d 172.16.0.0/12 -j ACCEPT
+          sudo iptables -A OUTPUT -j REJECT
+          curl -s -m 5 https://dns.google >/dev/null && { echo "a internet continua ligada"; exit 1; } || echo "sem internet"
       - name: Base de dados e API
         run: |
           (cd apps/api && pnpm exec prisma db push --skip-generate && pnpm prisma:seed)
@@ -95,6 +102,9 @@ jobs:
       - name: A API caiu durante os testes?
         if: always()
         run: curl -sf -m 5 http://127.0.0.1:3901/health && ! grep -nE 'UnhandledPromiseRejection|FATAL ERROR|heap out of memory' qa/out/api.log
+      - name: Voltar a ligar a internet (para entregar os resultados)
+        if: always()
+        run: sudo iptables -F OUTPUT
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'laboratorio-${{ strategy.job-index }}', path: qa/out, retention-days: 14 }

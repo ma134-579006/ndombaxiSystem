@@ -111,7 +111,7 @@ try {
       const r = await pedir('POST', '/pos/products', { ...o, corpo: { code: `P${k}`, name: `${bem} ${k + 1}`, ivaCode: iva, ...(iva === 'ISE' ? { exemptionCode: 'M10' } : {}), unitPrice: Math.round(custo * 1.35), costPrice: custo, stockQty: 100, unit: 'UN' } });
       if (r.s < 300) { nProd++; e.produtos.push({ id: r.j.id, code: `P${k}`, preco: Math.round(custo * 1.35), iva }); } else conta(rel.motivos, `produto: ${diz(r)}`);
     }
-    const f = await pedir('POST', '/erp/suppliers', { ...o, corpo: { code: 'F1', name: `Fornecedor ${e.i}`, nif: `54${String(e.i).padStart(8, '0')}`, paymentTermsDays: 30 } }); if (f.s < 300) nForn++;
+    const f = await pedir('POST', '/erp/suppliers', { ...o, corpo: { code: 'F1', name: `Fornecedor ${e.i}`, nif: `54${String(e.i).padStart(8, '0')}` } }); if (f.s < 300) nForn++;
     const c = await pedir('POST', '/pos/customers', { ...o, corpo: { name: `Cliente ${e.i}`, phone: `92${String(1000000 + e.i).padStart(7, '0')}` } }); if (c.s < 300) { nCli++; e.cliente = c.j.id; }
   });
   prova('N-2', 'cada empresa contrata um gerente e um caixa', nFunc === vivas.length * 2, `${nFunc} funcionários`);
