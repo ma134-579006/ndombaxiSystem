@@ -1,0 +1,90 @@
+# LPS Vendas simulado numa cópia do sistema (API + base de dados próprias, apagadas no fim; nada
+# toca na produção): uma empresa com 3 lojas e 8 caixas a vender ao mesmo tempo, anulações,
+# devoluções, sangrias, fechos de turno a meio de vendas, API a reiniciar e ligações à base cortadas.
+# Sem internet durante a simulação: nada sai para as Finanças, e-mail ou WhatsApp.
+name: LPS Vendas — simulação
+
+on:
+  workflow_dispatch:
+    inputs:
+      vendas:
+        description: 'Quantas vendas'
+        default: '1500'
+  pull_request:
+    paths:
+      - 'apps/api/src/pos/**'
+      - 'apps/api/src/cashbox/**'
+      - 'apps/api/src/dashboard/**'
+      - 'apps/api/src/erp/stock.service.ts'
+      - 'scripts/vendas-simulacao.mjs'
+      - '.github/workflows/vendas-simulacao.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  simular:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: sim, POSTGRES_DB: nexus }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      NODE_ENV: development
+      PORT: '3000'
+      API_PREFIX: ''
+      DATABASE_URL: postgresql://postgres:sim@127.0.0.1:5432/nexus
+      JWT_ACCESS_SECRET: simulacao-acesso-0123456789abcdef0123456789
+      JWT_REFRESH_SECRET: simulacao-refresh-0123456789abcdef0123456789
+      SUPER_ADMIN_EMAIL: admin@simulacao.test
+      SUPER_ADMIN_PASSWORD: Simulacao-Admin-2026
+      RATE_LIMIT_USER_PER_MIN: '100000'
+      RATE_LIMIT_TENANT_PER_MIN: '100000'
+      AUTH_RATE_LIMIT_PER_MIN: '100000'
+      VENDAS: ${{ inputs.vendas || '1500' }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: pnpm }
+      - name: Instalar (só a API)
+        run: pnpm install --frozen-lockfile --filter "@nexus/api..."
+      - name: Construir a API (verifica os tipos)
+        run: |
+          pnpm --filter @nexus/types build && pnpm --filter @nexus/agt-xml build && pnpm --filter @nexus/replication build
+          pnpm --filter @nexus/api exec prisma generate
+          pnpm --filter @nexus/api build
+      - name: Base de dados
+        working-directory: apps/api
+        run: |
+          pnpm exec prisma db push --skip-generate
+          pnpm prisma:seed
+      - name: Cliente da base para a simulação
+        run: mkdir -p "$RUNNER_TEMP/sim" && cd "$RUNNER_TEMP/sim" && npm init -y >/dev/null && npm i pg@8 >/dev/null
+      - name: Cortar a internet (só a própria máquina)
+        run: |
+          sudo iptables -I OUTPUT 1 -o lo -j ACCEPT
+          sudo iptables -I OUTPUT 2 -m state --state ESTABLISHED,RELATED -j ACCEPT
+          sudo iptables -I OUTPUT 3 -d 172.16.0.0/12 -j ACCEPT  # o Postgres de teste (rede interna do Docker)
+          sudo iptables -A OUTPUT -j REJECT
+          curl -s -m 5 https://dns.google >/dev/null && { echo "a internet continua ligada"; exit 1; } || echo "sem internet"
+      - name: Simular
+        env:
+          NODE_PATH: ${{ runner.temp }}/sim/node_modules
+          OUT: ${{ runner.temp }}/out
+        run: |
+          mkdir -p "$OUT"
+          r=0; node scripts/vendas-simulacao.mjs || r=$?
+          cat "$OUT/resultado.md" >> "$GITHUB_STEP_SUMMARY" || true
+          exit $r
+      - name: Voltar a ligar a internet (para entregar os resultados)
+        if: always()
+        run: sudo iptables -F OUTPUT
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: vendas-simulacao, path: '${{ runner.temp }}/out' }

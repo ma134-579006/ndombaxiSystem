@@ -224,7 +224,7 @@ export class DashboardService {
                           COUNT(i.id) FILTER (WHERE i.status = 'N')::int AS count,
                           COALESCE(SUM(i.gross_total) FILTER (WHERE i.status = 'N'), 0) AS gross
                    FROM stores s
-                   LEFT JOIN invoices i ON i.store_id = s.id AND i.invoice_date >= ${since}
+                   LEFT JOIN invoices i ON i.store_id = s.id AND i.invoice_date >= ${since} AND i.doc_type IN ('FT','FS')
                    WHERE s.is_active = TRUE${store}
                    GROUP BY s.id, s.name, s.is_default
                    ORDER BY s.is_default DESC, s.name`,
@@ -268,7 +268,8 @@ export class DashboardService {
   async topProducts(schema: string, limit = 10, storeId?: string, period?: string): Promise<TopProduct[]> {
     const n = Math.min(Math.max(limit, 1), 100);
     const store = storeId ? Prisma.sql` AND i.store_id = ${storeId}::uuid` : Prisma.empty;
-    const when = period === 'today' ? Prisma.sql` AND i.invoice_date = CURRENT_DATE AND i.doc_type IN ('FT','FS')` : Prisma.empty;
+    // Só vendas (FT/FS): as notas de crédito não são produtos vendidos.
+    const when = period === 'today' ? Prisma.sql` AND i.invoice_date = CURRENT_DATE` : Prisma.empty;
     return this.prisma.runInTenant(schema, async (tx) => {
       const rows = await tx.$queryRaw<
         { product_code: string; description: string; qty: string; gross: string }[]
@@ -276,7 +277,7 @@ export class DashboardService {
         Prisma.sql`SELECT ii.product_code, MAX(ii.description) AS description,
                           SUM(ii.quantity) AS qty, SUM(ii.gross_amount) AS gross
                    FROM invoice_items ii
-                   JOIN invoices i ON i.id = ii.invoice_id AND i.status = 'N'${store}${when}
+                   JOIN invoices i ON i.id = ii.invoice_id AND i.status = 'N' AND i.doc_type IN ('FT','FS')${store}${when}
                    GROUP BY ii.product_code
                    ORDER BY gross DESC
                    LIMIT ${n}`,

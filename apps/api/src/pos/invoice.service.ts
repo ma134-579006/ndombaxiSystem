@@ -1,5 +1,5 @@
 import { sellWithoutStock } from '../common/stock-policy';
-import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
   AgtDocumentSigner,
@@ -65,6 +65,12 @@ export interface EmitInvoiceInput {
    * fica `false` (o caixa tem sempre o seu turno), pelo que nada muda lá.
    */
   allowAnyOpenSession?: boolean;
+  /**
+   * Venda do POS com rede: o turno TEM de estar aberto quando a venda grava o seu
+   * movimento. Se o turno fechou entretanto (fecho no mesmo instante), a venda é
+   * recusada por inteiro em vez de ficar fora de qualquer fecho.
+   */
+  requireOpenSession?: boolean;
   /** PAGAMENTO MISTO: parcelas por meio (ex.: parte numerário + parte TPA). Soma = total; sem crédito. */
   payments?: { type: 'CASH' | 'CARD' | 'TRANSFER' | 'REFERENCE' | 'EXPRESS'; amount: number }[] | null;
   /** Farmácia: nº da receita médica apresentada (obrigatório para medicamentos sujeitos a receita). */
@@ -755,11 +761,17 @@ export class InvoiceService {
       // no turno (com tipo de pagamento, dinheiro entregue e troco). Best-effort
       // dentro da tx — não bloqueia a emissão se não houver turno.
       if (input.cashierId) {
+        // FOR SHARE: o fecho do turno (FOR UPDATE) espera que esta venda termine, ou
+        // esta venda espera pelo fecho e já não vê o turno. Sem o bloqueio, o fecho
+        // somava os movimentos e esta venda entrava depois num turno já fechado.
         let open = await tx.$queryRaw<{ id: string }[]>(
           Prisma.sql`SELECT id FROM cash_sessions
                      WHERE status = 'OPEN' AND opened_by = ${input.cashierId}::uuid
-                     ORDER BY opened_at DESC LIMIT 1`,
+                     ORDER BY opened_at DESC LIMIT 1 FOR SHARE`,
         );
+        if (!open[0] && input.requireOpenSession && input.offline !== true) {
+          throw new ConflictException('Caixa fechada: abra o turno antes de vender.');
+        }
         // Faturação fora do POS (OS/consulta/reserva no painel): o gestor não tem
         // turno próprio → regista na caixa ABERTA da loja para o dinheiro entrar
         // no Caixa. Só quando explicitamente permitido (nunca afeta o POS).
@@ -1262,10 +1274,18 @@ export class InvoiceService {
                  ORDER BY cm.created_at DESC LIMIT 1`,
     );
     const paymentType = orig[0]?.payment_type ?? 'CASH';
+    // Bloqueia o turno de origem enquanto o reembolso entra (ver venda: FOR SHARE);
+    // se fechou entretanto, o reembolso vai para o turno aberto de quem o faz.
+    if (orig[0]?.status === 'OPEN') {
+      const still = await tx.$queryRaw<{ id: string }[]>(
+        Prisma.sql`SELECT id FROM cash_sessions WHERE id = ${orig[0].session_id}::uuid AND status = 'OPEN' FOR SHARE`,
+      );
+      if (!still[0]) orig[0].status = 'CLOSED';
+    }
     let sessionId = orig[0]?.status === 'OPEN' ? orig[0].session_id : null;
     if (!sessionId && actorId) {
       const open = await tx.$queryRaw<{ id: string }[]>(
-        Prisma.sql`SELECT id FROM cash_sessions WHERE status = 'OPEN' AND opened_by = ${actorId}::uuid ORDER BY opened_at DESC LIMIT 1`,
+        Prisma.sql`SELECT id FROM cash_sessions WHERE status = 'OPEN' AND opened_by = ${actorId}::uuid ORDER BY opened_at DESC LIMIT 1 FOR SHARE`,
       );
       sessionId = open[0]?.id ?? null;
     }
