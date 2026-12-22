@@ -156,7 +156,15 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
 
   // ── Configuração global ──────────────────────────────────────────────────
   async settings(): Promise<FiscalEngineSettings> {
-    return this.prisma.fiscalEngineSettings.upsert({ where: { id: 'default' }, update: {}, create: { id: 'default' } });
+    const s = await this.prisma.fiscalEngineSettings.findUnique({ where: { id: 'default' } });
+    if (s) return s;
+    // Primeira venda num sistema novo: várias caixas ao mesmo tempo criavam a linha e
+    // uma delas falhava («Unique constraint») — a venda dava erro. Quem perde, relê.
+    try {
+      return await this.prisma.fiscalEngineSettings.create({ data: { id: 'default' } });
+    } catch {
+      return this.prisma.fiscalEngineSettings.findUniqueOrThrow({ where: { id: 'default' } });
+    }
   }
 
   /** URL base efectivo: VENDUS_BASE_URL só fora de produção (simulador local nos testes). */

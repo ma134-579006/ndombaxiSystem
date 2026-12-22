@@ -102,7 +102,7 @@ export function MailSettings() {
       <div className="card">
         <h3>Testar envio</h3>
         <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
-          <input style={{ flex: 1, minWidth: 200 }} value={testTo} onChange={(e) => setTestTo(e.target.value)} placeholder="e-mail para receber o teste" inputMode="email" />
+          <input style={{ flex: 1, minWidth: 200 }} value={testTo} onChange={(e) => setTestTo(e.target.value)} type="email" autoComplete="email" aria-label="E-mail para receber o teste" placeholder="e-mail para receber o teste" inputMode="email" />
           <button className="btn ghost" onClick={() => void test()} disabled={testing}>{testing ? 'A enviar…' : 'Enviar e-mail de teste'}</button>
         </div>
       </div>

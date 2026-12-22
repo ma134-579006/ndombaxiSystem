@@ -367,13 +367,13 @@ function useOutside(open: boolean, close: () => void) {
   }, [open, close]);
   return ref;
 }
-function Drop({ label, icon, children, align = 'right', className = '' }: { label: React.ReactNode; icon?: string; children(close: () => void): React.ReactNode; align?: 'left' | 'right'; className?: string }) {
+function Drop({ label, icon, children, align = 'right', className = '', name }: { label: React.ReactNode; icon?: string; children(close: () => void): React.ReactNode; align?: 'left' | 'right'; className?: string; name?: string }) {
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   const ref = useOutside(open, close);
   return (
     <div className={`kk-drop ${className}`} ref={ref}>
-      <button type="button" className="kk-strip-btn" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{icon ? <I d={icon} size={17} /> : null}{label}</button>
+      <button type="button" className="kk-strip-btn" aria-expanded={open} aria-label={name} onClick={() => setOpen((o) => !o)}>{icon ? <I d={icon} size={17} /> : null}{label}</button>
       {open ? <div className={`kk-menu ${align}`} role="menu">{children(close)}</div> : null}
     </div>
   );
@@ -396,12 +396,12 @@ function Header({ sess, go, q, setQ, lens, route, cats, showCats, onCart, unread
           <span className="kk-strip-r">
             {theme}
             {sess ? <span className="kk-bell"><NotesBell token={sess.token} /><span className="kk-hide-sm">Notificações</span></span> : null}
-            <Drop icon={P.help} label={<span className="kk-hide-xs">Ajuda</span>}>{(close) => <>
+            <Drop icon={P.help} name="Ajuda" label={<span className="kk-hide-xs">Ajuda</span>}>{(close) => <>
               <button role="menuitem" onClick={() => { close(); go({ n: 'orders' }); }}>Minhas compras</button>
               <button role="menuitem" onClick={() => { close(); go({ n: 'claims' }); }}>Reclamações</button>
               <button role="menuitem" onClick={() => { close(); go({ n: 'claims' }); }}>Devoluções e reembolsos</button>
             </>}</Drop>
-            <Drop icon={P.globe} label={<><span className="kk-hide-xs">Português (AO)</span><span className="kk-caret" aria-hidden="true">▾</span></>}>{(close) => <button role="menuitem" className="on" onClick={close}>Português (AO)</button>}</Drop>
+            <Drop icon={P.globe} name="Idioma: Português (AO)" label={<><span className="kk-hide-xs">Português (AO)</span><span className="kk-caret" aria-hidden="true">▾</span></>}>{(close) => <button role="menuitem" className="on" onClick={close}>Português (AO)</button>}</Drop>
             {sess ? (
               <Drop className="kk-me" label={<span className="kk-avatar">{sess.associate.photoUrl ? <img src={sess.associate.photoUrl} alt="" /> : <b>{sess.associate.name.slice(0, 1).toUpperCase()}</b>}</span>}>{(close) => <>
                 <button role="menuitem" onClick={() => { close(); go({ n: 'panel' }); }}>Minha conta</button>
@@ -426,7 +426,7 @@ function Header({ sess, go, q, setQ, lens, route, cats, showCats, onCart, unread
         {/* Pesquisa automática ao escrever; a câmara pesquisa por imagem (tirar foto, escolher ou colar). */}
         <form className="kk-search" role="search" onSubmit={(e) => { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur(); }}>
           <I d={P.search} size={18} />
-          <input id="kk-q" type="search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && q) { e.preventDefault(); setQ(''); } }} placeholder="Buscar produtos, marcas e muito mais…" aria-label="Pesquisar" enterKeyHint="search" autoComplete="off" />
+          <input id="kk-q" type="search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && q) { e.preventDefault(); setQ(''); } }} placeholder="Buscar produtos…" aria-label="Pesquisar produtos, marcas e muito mais" enterKeyHint="search" autoComplete="off" />
           {q ? <button type="button" className="kv-q-clear" onClick={() => { setQ(''); document.getElementById('kk-q')?.focus(); }} aria-label="Limpar pesquisa"><I d={P.close} size={16} /></button> : null}
           {lens}
         </form>
@@ -1397,7 +1397,10 @@ function Panel({ d, go, products, banner }: { d: Dashboard | null; go(r: Route):
       <Sec className="kk-bal">
         <div className="kk-bal-main">
           <div className="kk-stat"><span className="kk-stat-ic green"><I d={P.card} size={20} /></span><div><small>Saldo disponível</small><b>{kz(d?.balance ?? 0)}</b></div></div>
-          <button className="kk-btn-primary" onClick={() => go({ n: 'withdraw' })}>Solicitar saque</button>
+          {/* Sem saldo, «Solicitar saque» convidava a um pedido impossível: mostra o histórico. */}
+          {(d?.balance ?? 0) > 0
+            ? <button className="kk-btn-primary" onClick={() => go({ n: 'withdraw' })}>Solicitar saque</button>
+            : <button className="kk-btn-primary kk-btn-quiet" onClick={() => go({ n: 'withdraw' })}>Ver transações</button>}
         </div>
         <div className="kk-bal-row">
           <div className="kk-stat"><span className="kk-stat-ic blue"><I d={P.clock} size={20} /></span><div><small>Vendas em processo</small><b>{kz(d?.pending ?? 0)}</b></div></div>

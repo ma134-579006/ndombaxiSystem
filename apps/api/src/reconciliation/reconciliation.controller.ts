@@ -36,7 +36,7 @@ class MatchDto {
 }
 
 function actor(u: JwtPayload) {
-  return { id: u?.sub ?? null, name: u?.email ?? null };
+  return { id: u?.sub ?? null, name: u?.name || u?.email || null };
 }
 
 /** Conciliação bancária — gestor da loja (STORE_MANAGER+). */

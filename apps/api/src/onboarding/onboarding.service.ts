@@ -465,7 +465,19 @@ export class OnboardingService {
     // (slug único). Mantém-se aceitar um código explícito (compatibilidade/API).
     let code: string;
     const explicit = (dto.companyCode ?? '').trim().toLowerCase();
-    if (explicit) {
+    // Empresa JÁ EM USO (funcionários, vendas ou postos registados): o código não muda.
+    // Mudar o código a meio deixava os caixas sem entrar («palavra-passe incorreta») e
+    // partia as ligações da loja online e do LPS Kwanza com o código antigo.
+    const current = await this.prisma.company.findUnique({ where: { id: tenantId }, select: { code: true } });
+    const inUse = current ? await this.prisma.runInTenant(schema, async (tx) => {
+      const r = await tx.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT ((SELECT COUNT(*) FROM users) > 1
+        OR EXISTS (SELECT 1 FROM invoices) OR EXISTS (SELECT 1 FROM devices))::int AS n`);
+      return Number(r[0]?.n) === 1;
+    }).catch(() => false) : false;
+    if (inUse && current) {
+      if (explicit && explicit !== current.code) throw new BadRequestException(`O código «${current.code}» já é usado pelos seus funcionários e postos de venda e não pode ser alterado.`);
+      code = current.code;
+    } else if (explicit) {
       if (!/^[a-z0-9-]{2,40}$/.test(explicit)) {
         throw new BadRequestException('Código inválido (use minúsculas, dígitos e hífens).');
       }
@@ -512,6 +524,21 @@ export class OnboardingService {
         await tx.$executeRaw(
           Prisma.sql`INSERT INTO site_settings (brand_name, logo_url, address, contact_phone, company_profile, setup_completed)
                      VALUES (${dto.name.trim()}, ${dto.logoUrl ?? null}, ${dto.address?.trim() || null}, ${dto.responsiblePhone?.trim() || null}, ${JSON.stringify(profile)}::jsonb, TRUE)`,
+        );
+      }
+      // A loja principal nasce no registo com o nome do e-mail («joao.silva — Loja Principal»),
+      // que depois aparecia nos turnos, relatórios e recibos. Com o nome da empresa definido,
+      // passa a «<Empresa> — Loja Principal» — só se ainda tiver o nome automático.
+      await tx.$executeRaw(
+        Prisma.sql`UPDATE stores SET name = ${`${dto.name.trim()} — Loja Principal`}
+                   WHERE is_default = TRUE AND code = 'LOJA-001' AND name LIKE '% — Loja Principal'`,
+      );
+      // O nome do dono também nasce do e-mail («joao.silva»): com o nome do responsável
+      // indicado aqui, passa a ser esse (só enquanto ainda for o automático).
+      if (dto.responsibleName?.trim()) {
+        await tx.$executeRaw(
+          Prisma.sql`UPDATE users SET name = ${dto.responsibleName.trim().slice(0, 120)}
+                     WHERE role = 'COMPANY_ADMIN' AND name = split_part(email, '@', 1)`,
         );
       }
     });

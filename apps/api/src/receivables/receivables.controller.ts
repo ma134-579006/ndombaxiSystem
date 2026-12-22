@@ -9,7 +9,7 @@ import { ReceivablesService } from './receivables.service';
 import { CreateReceivableDto, RecordPaymentDto } from './dto/receivable.dto';
 
 function actor(u: JwtPayload) {
-  return { id: u?.sub ?? null, name: u?.email ?? null };
+  return { id: u?.sub ?? null, name: u?.name || u?.email || null };
 }
 
 /** Contas a receber (venda a crédito) — gestor da loja (STORE_MANAGER+). */

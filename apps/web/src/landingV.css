@@ -282,7 +282,7 @@
 .lv-badge { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px 0 10px; border-radius: 7px; background: #000; border: 1px solid #a6a6a6; color: #fff; transition: transform .25s var(--lv-ease), border-color .25s; }
 .lv-badge:hover { transform: translateY(-2px); border-color: #fff; }
 .lv-badge span { display: flex; flex-direction: column; line-height: 1.05; font-size: 17px; font-weight: 600; }
-.lv-badge small { font-size: 8.5px; font-weight: 500; letter-spacing: .02em; }
+.lv-badge small { font-size: 10px; font-weight: 500; letter-spacing: .02em; }
 .lv-copy { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px 30px; margin-top: 60px; font-size: 11px; font-weight: 600; color: #fff; }
 .lv-copy strong { font-weight: 700; }
 

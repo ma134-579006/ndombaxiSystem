@@ -124,6 +124,8 @@
   /* Em mosaicos estreitos a quantidade fica por cima do preço: ao lado tapava o nome. */
   .pos .vt-qty { top: auto; right: auto; left: 9px; bottom: 27px; padding: 0; line-height: 15px; background: none; }
   .pos .vt-qty.alert, .pos .vt-qty.no { left: 9px; bottom: 27px; padding: 0 5px; }
+  /* Solta por cima do preço, «100.000» lia-se como um valor: leva «un.» (o esgotado já diz «Esgotado»). */
+  .pos .vt-qty:not(.no)::after { content: " un."; }
   .pos .vtile.img img { height: 34px; margin-bottom: 4px; }
   .pos .vtile.img .vt-name { -webkit-line-clamp: 1; max-height: 18px; }
   .pos .vtile.img .vt-qty { left: auto; right: 7px; top: 7px; bottom: auto; }

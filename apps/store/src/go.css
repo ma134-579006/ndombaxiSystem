@@ -123,7 +123,8 @@
   .go-mbar strong { margin: 0 auto 0 16px; font-weight: 800; }
   .go { padding-bottom: 80px; }
 }
-@media (max-width: 360px) { .go-grid { grid-template-columns: minmax(0, 1fr); } }
+/* 360 px é a largura mais comum dos Android: aí continuam 2 por linha (1 só obrigava a rolar um produto de cada vez). */
+@media (max-width: 330px) { .go-grid { grid-template-columns: minmax(0, 1fr); } }
 
 /* Página de produto (mesmo modelo) */
 .go-pdp { display: flex; align-items: flex-start; }

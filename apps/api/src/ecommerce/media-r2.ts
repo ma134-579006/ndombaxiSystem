@@ -106,7 +106,12 @@ export class MediaR2Service {
   constructor(private readonly prisma: PrismaService, private readonly config: ConfigService<Env, true>, private readonly audit: AuditService) {}
 
   private key(): string { return this.config.get('CONFIG_ENCRYPTION_KEY', { infer: true }) as string; }
-  private row() { return this.prisma.mediaStorageSettings.upsert({ where: { id: 'default' }, update: {}, create: { id: 'default' } }); }
+  // Várias imagens a chegar ao mesmo tempo num sistema novo: só uma cria a linha; as outras releem.
+  private async row() {
+    const s = await this.prisma.mediaStorageSettings.findUnique({ where: { id: 'default' } });
+    if (s) return s;
+    try { return await this.prisma.mediaStorageSettings.create({ data: { id: 'default' } }); } catch { return this.prisma.mediaStorageSettings.findUniqueOrThrow({ where: { id: 'default' } }); }
+  }
 
   async view() {
     const s = await this.row();

@@ -5,6 +5,27 @@ import { TenantAuditService } from '../cashbox/tenant-audit.service';
 
 export type MovementType = 'IN' | 'OUT' | 'ADJUST' | 'TRANSFER';
 
+/**
+ * Stock que a LOJA ONLINE e o LPS KWANZA podem vender. A fatura online sai sempre da
+ * loja principal (ver emissão: `resolveLine` sem loja do operador), por isso:
+ *  - stock partilhado → o global (`products.stock_qty`), como no caixa;
+ *  - stock por loja   → o saldo da LOJA PRINCIPAL (não a soma de todas as lojas);
+ *  - «Controlar stock: Não» → sem limite.
+ * Antes a montra mostrava a soma de todas as lojas: o cliente pagava um artigo que só
+ * existia numa loja secundária e a fatura falhava com «Stock insuficiente».
+ */
+export const onlineStockSql = (alias = 'p'): Prisma.Sql => {
+  const a = Prisma.raw(alias);
+  return Prisma.sql`(CASE
+    WHEN COALESCE((to_jsonb(${a}) ->> 'track_stock')::boolean, TRUE) = FALSE THEN 999999
+    WHEN COALESCE((to_jsonb(${a}) ->> 'shared_stock')::boolean, TRUE) THEN COALESCE(${a}.stock_qty, 0)
+    ELSE COALESCE((SELECT si.quantity FROM stock_items si
+                    WHERE si.product_id = ${a}.id
+                      AND si.warehouse_id = (SELECT st.id FROM stores st WHERE st.is_active = TRUE
+                                             ORDER BY st.is_default DESC, st.created_at ASC LIMIT 1)), 0)
+  END)`;
+};
+
 export interface MovementInput {
   productId: string;
   warehouseId: string;

@@ -350,6 +350,7 @@ export class PosController {
         operationDate: dto.operationDate ?? null,
         clientOpId: dto.clientOpId ?? null,
         offline: dto.offline === true,
+        requireOpenSession: dto.offline !== true && !localSeries(),
         prescriptionRef: dto.prescriptionRef ?? null,
         payments: dto.payments ?? null,
         lines: dto.lines,

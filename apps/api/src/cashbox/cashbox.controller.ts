@@ -16,7 +16,7 @@ import {
 } from './dto/cashbox.dto';
 
 function actor(u: JwtPayload) {
-  return { id: u?.sub ?? null, name: u?.email ?? null };
+  return { id: u?.sub ?? null, name: u?.name || u?.email || null };
 }
 
 /** Caixa / turnos — operador de caixa (CASHIER) e acima. */

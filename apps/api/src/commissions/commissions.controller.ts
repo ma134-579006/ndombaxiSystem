@@ -36,6 +36,6 @@ export class CommissionsController {
   @Post(':userId/rate')
   @ApiOperation({ summary: 'Define a % de comissão de um vendedor' })
   setRate(@Param('userId') userId: string, @Body() dto: SetRateDto, @CurrentUser() u: JwtPayload) {
-    return this.commissions.setRate(this.ctx.requireTenantSchema(), userId, dto.rate, { id: u?.sub ?? null, name: u?.email ?? null });
+    return this.commissions.setRate(this.ctx.requireTenantSchema(), userId, dto.rate, { id: u?.sub ?? null, name: u?.name || u?.email || null });
   }
 }

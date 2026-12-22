@@ -2,6 +2,25 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 
+/**
+ * VENDAS LÍQUIDAS DE DEVOLUÇÕES — a mesma regra dos Relatórios e dos Lucros:
+ * faturas FT/FS não anuladas (+) e notas de crédito das devoluções PARCIAIS (−).
+ * As notas de crédito de uma anulação total não entram: a venda já sai por estar anulada.
+ * Antes o dashboard somava só as faturas: com devoluções, «Faturação Hoje» (Lucros)
+ * e o gráfico/«Vendas por loja»/«Mais vendidos» mostravam valores diferentes.
+ * `sale` = 1 por venda (conta faturas), 0 nas devoluções.
+ */
+const NET_SALES = Prisma.sql`(
+  SELECT i.id, i.store_id, i.invoice_date, i.system_entry_date,
+         i.net_total AS net, i.iva_total AS iva, i.gross_total AS gross, 1 AS sale
+    FROM invoices i WHERE i.status = 'N' AND i.doc_type IN ('FT','FS')
+  UNION ALL
+  SELECT nc.id, nc.store_id, nc.invoice_date, nc.system_entry_date,
+         -nc.net_total, -nc.iva_total, -nc.gross_total, 0
+    FROM invoices nc JOIN invoices src ON src.id = nc.source_invoice_id
+   WHERE nc.doc_type = 'NC' AND nc.status = 'N' AND src.status <> 'A' AND src.doc_type IN ('FT','FS')
+)`;
+
 export interface SalesSummary {
   invoiceCount: number;
   netTotal: number;
@@ -116,17 +135,19 @@ export class DashboardService {
       const rows = await tx.$queryRaw<
         { bucket: Date; gross: string; iva: string; net: string; count: number; cancelled: string }[]
       >(
-        Prisma.sql`SELECT date_trunc(${cfg.granularity}, system_entry_date) AS bucket,
-                          COALESCE(SUM(gross_total) FILTER (WHERE status = 'N'), 0) AS gross,
-                          COALESCE(SUM(iva_total) FILTER (WHERE status = 'N'), 0) AS iva,
-                          COALESCE(SUM(net_total) FILTER (WHERE status = 'N'), 0) AS net,
-                          COUNT(*) FILTER (WHERE status = 'N')::int AS count,
-                          COALESCE(SUM(gross_total) FILTER (WHERE status = 'A'), 0) AS cancelled
-                   FROM invoices
-                   WHERE status IN ('N','A') AND doc_type IN ('FT','FS')
-                     AND system_entry_date >= ${Prisma.raw(cfg.start)}
-                     AND system_entry_date < ${Prisma.raw(cfg.end)}
-                     ${store}
+        Prisma.sql`SELECT bucket, COALESCE(SUM(gross), 0) AS gross, COALESCE(SUM(iva), 0) AS iva,
+                          COALESCE(SUM(net), 0) AS net, COALESCE(SUM(sale), 0)::int AS count,
+                          COALESCE(SUM(cancelled), 0) AS cancelled
+                   FROM (
+                     SELECT date_trunc(${cfg.granularity}, system_entry_date) AS bucket, gross, iva, net, sale, 0 AS cancelled
+                       FROM ${NET_SALES} s
+                      WHERE system_entry_date >= ${Prisma.raw(cfg.start)} AND system_entry_date < ${Prisma.raw(cfg.end)}${store}
+                     UNION ALL
+                     SELECT date_trunc(${cfg.granularity}, system_entry_date), 0, 0, 0, 0, gross_total
+                       FROM invoices
+                      WHERE status = 'A' AND doc_type IN ('FT','FS')
+                        AND system_entry_date >= ${Prisma.raw(cfg.start)} AND system_entry_date < ${Prisma.raw(cfg.end)}${store}
+                   ) x
                    GROUP BY bucket
                    ORDER BY bucket`,
       );
@@ -194,12 +215,12 @@ export class DashboardService {
       const rows = await tx.$queryRaw<
         { count: number; net: string; iva: string; gross: string }[]
       >(
-        Prisma.sql`SELECT COUNT(*)::int AS count,
-                          COALESCE(SUM(net_total), 0) AS net,
-                          COALESCE(SUM(iva_total), 0) AS iva,
-                          COALESCE(SUM(gross_total), 0) AS gross
-                   FROM invoices
-                   WHERE invoice_date = CURRENT_DATE AND status = 'N' AND doc_type IN ('FT','FS')${store}`,
+        Prisma.sql`SELECT COALESCE(SUM(sale), 0)::int AS count,
+                          COALESCE(SUM(net), 0) AS net,
+                          COALESCE(SUM(iva), 0) AS iva,
+                          COALESCE(SUM(gross), 0) AS gross
+                   FROM ${NET_SALES} s
+                   WHERE invoice_date = CURRENT_DATE${store}`,
       );
       return this.toSummary(rows[0]);
     });
@@ -221,10 +242,10 @@ export class DashboardService {
         { store_id: string; store_name: string; is_default: boolean; count: number; gross: string }[]
       >(
         Prisma.sql`SELECT s.id AS store_id, s.name AS store_name, s.is_default,
-                          COUNT(i.id) FILTER (WHERE i.status = 'N')::int AS count,
-                          COALESCE(SUM(i.gross_total) FILTER (WHERE i.status = 'N'), 0) AS gross
+                          COALESCE(SUM(i.sale), 0)::int AS count,
+                          COALESCE(SUM(i.gross), 0) AS gross
                    FROM stores s
-                   LEFT JOIN invoices i ON i.store_id = s.id AND i.invoice_date >= ${since}
+                   LEFT JOIN ${NET_SALES} i ON i.store_id = s.id AND i.invoice_date >= ${since}
                    WHERE s.is_active = TRUE${store}
                    GROUP BY s.id, s.name, s.is_default
                    ORDER BY s.is_default DESC, s.name`,
@@ -247,11 +268,10 @@ export class DashboardService {
         { day: Date; gross: string; count: number }[]
       >(
         Prisma.sql`SELECT invoice_date AS day,
-                          COALESCE(SUM(gross_total), 0) AS gross,
-                          COUNT(*)::int AS count
-                   FROM invoices
-                   WHERE status = 'N' AND doc_type IN ('FT','FS')
-                     AND invoice_date >= CURRENT_DATE - (${span}::int - 1) * INTERVAL '1 day'
+                          COALESCE(SUM(gross), 0) AS gross,
+                          COALESCE(SUM(sale), 0)::int AS count
+                   FROM ${NET_SALES} s
+                   WHERE invoice_date >= CURRENT_DATE - (${span}::int - 1) * INTERVAL '1 day'
                    GROUP BY invoice_date
                    ORDER BY invoice_date`,
       );
@@ -267,17 +287,26 @@ export class DashboardService {
   /** `period=today`: só as vendas de hoje ("Mais Vendidos | Hoje", como no Vendus). Sem período: de sempre. */
   async topProducts(schema: string, limit = 10, storeId?: string, period?: string): Promise<TopProduct[]> {
     const n = Math.min(Math.max(limit, 1), 100);
-    const store = storeId ? Prisma.sql` AND i.store_id = ${storeId}::uuid` : Prisma.empty;
-    const when = period === 'today' ? Prisma.sql` AND i.invoice_date = CURRENT_DATE AND i.doc_type IN ('FT','FS')` : Prisma.empty;
+    const store = (a: string) => (storeId ? Prisma.sql` AND ${Prisma.raw(a)}.store_id = ${storeId}::uuid` : Prisma.empty);
+    const when = (a: string) => (period === 'today' ? Prisma.sql` AND ${Prisma.raw(a)}.invoice_date = CURRENT_DATE` : Prisma.empty);
     return this.prisma.runInTenant(schema, async (tx) => {
       const rows = await tx.$queryRaw<
         { product_code: string; description: string; qty: string; gross: string }[]
       >(
-        Prisma.sql`SELECT ii.product_code, MAX(ii.description) AS description,
-                          SUM(ii.quantity) AS qty, SUM(ii.gross_amount) AS gross
-                   FROM invoice_items ii
-                   JOIN invoices i ON i.id = ii.invoice_id AND i.status = 'N'${store}${when}
-                   GROUP BY ii.product_code
+        // Vendido − devolvido (devoluções parciais), como nos Relatórios.
+        Prisma.sql`SELECT product_code, MAX(description) AS description, SUM(qty) AS qty, SUM(gross) AS gross
+                   FROM (
+                     SELECT ii.product_code, ii.description, ii.quantity AS qty, ii.gross_amount AS gross
+                       FROM invoice_items ii
+                       JOIN invoices i ON i.id = ii.invoice_id AND i.status = 'N' AND i.doc_type IN ('FT','FS')${store('i')}${when('i')}
+                     UNION ALL
+                     SELECT nii.product_code, NULL, -nii.quantity, -nii.gross_amount
+                       FROM invoice_items nii
+                       JOIN invoices nc ON nc.id = nii.invoice_id AND nc.doc_type = 'NC' AND nc.status = 'N'${store('nc')}${when('nc')}
+                       JOIN invoices src ON src.id = nc.source_invoice_id AND src.status <> 'A'
+                   ) x
+                   GROUP BY product_code
+                   HAVING SUM(qty) > 0
                    ORDER BY gross DESC
                    LIMIT ${n}`,
       );
