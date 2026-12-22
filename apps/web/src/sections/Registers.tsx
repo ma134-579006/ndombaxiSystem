@@ -48,7 +48,7 @@ export function Registers() {
   return (
     <div className="vd-page">
       <div className="vd-head">
-        <p className="vd-crumb"><span style={{ color: 'var(--primary)' }}>Caixas</span><span className="sep">/</span><span>Lojas</span></p>
+        <p className="vd-crumb"><span style={{ color: 'var(--primary-text, var(--primary))' }}>Caixas</span><span className="sep">/</span><span>Lojas</span></p>
       </div>
       {error ? <div className="vd-err" role="alert">{error}</div> : null}
       {loading ? <div className="vd-card vd-empty">A carregar caixas…</div>

@@ -193,7 +193,7 @@ export function Restaurant({ onGo }: { onGo?: (section: string) => void }) {
   return (
     <div className="vd-page">
       <div className="vd-head">
-        <p className="vd-crumb"><span style={{ color: 'var(--primary)' }}>Restauração</span><span className="sep">/</span><span>{TABS.find(([k]) => k === tab)?.[1].replace(/ \(\d+\)$/, '')}</span></p>
+        <p className="vd-crumb"><span style={{ color: 'var(--primary-text, var(--primary))' }}>Restauração</span><span className="sep">/</span><span>{TABS.find(([k]) => k === tab)?.[1].replace(/ \(\d+\)$/, '')}</span></p>
         <span className="spacer" />
         {tab === 'mesas' ? <button className="vd-btn outline" onClick={() => setQrOpen(true)}>QR do cardápio</button> : null}
         {tab === 'mesas' ? <button className="vd-btn" onClick={() => setNewTable(true)}><IconPlus size={16} /> Adicionar Mesa</button> : null}

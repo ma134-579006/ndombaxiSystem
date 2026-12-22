@@ -65,7 +65,7 @@ export function StockMovements() {
   return (
     <div className="vd-page">
       <div className="vd-head">
-        <p className="vd-crumb"><span style={{ color: 'var(--primary)' }}>Produtos</span><span className="sep">/</span><span>Movimentos de Stock</span></p>
+        <p className="vd-crumb"><span style={{ color: 'var(--primary-text, var(--primary))' }}>Produtos</span><span className="sep">/</span><span>Movimentos de Stock</span></p>
         <span className="spacer" />
         <button className="vd-btn outline no-print" onClick={exportCsv} disabled={shown.length === 0}>Exportar CSV</button>
         <button className="vd-btn outline no-print" onClick={() => void printSectionReport()}>Imprimir</button>

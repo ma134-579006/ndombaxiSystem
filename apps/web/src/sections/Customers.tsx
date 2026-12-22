@@ -178,7 +178,7 @@ export function Customers() {
   return (
     <div className="vd-page">
       <div className="vd-head">
-        <p className="vd-crumb"><span style={{ color: 'var(--primary)' }}>Clientes</span><span className="sep">/</span><span>Listagem</span></p>
+        <p className="vd-crumb"><span style={{ color: 'var(--primary-text, var(--primary))' }}>Clientes</span><span className="sep">/</span><span>Listagem</span></p>
         <span className="spacer" />
         <button className="vd-btn" onClick={openCreate}><IconPlus size={16} /> Adicionar Cliente</button>
         <button className="vd-btn outline" onClick={exportCsv} disabled={filtered.length === 0}>Exportar Clientes</button>

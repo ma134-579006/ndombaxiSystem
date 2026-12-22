@@ -33,7 +33,7 @@ export function ClinicHome({ onGo }: { onGo(section: string): void }) {
   return (
     <div className="vd-page vd-home">
       <div className="vd-head">
-        <p className="vd-crumb"><span style={{ color: 'var(--primary)' }}>Clínica</span><span className="sep">/</span><span>Centro de comando</span></p>
+        <p className="vd-crumb"><span style={{ color: 'var(--primary-text, var(--primary))' }}>Clínica</span><span className="sep">/</span><span>Centro de comando</span></p>
         <span className="spacer" />
         <button className="vd-btn" onClick={() => goClinic('agenda')}>Ver agenda</button>
       </div>

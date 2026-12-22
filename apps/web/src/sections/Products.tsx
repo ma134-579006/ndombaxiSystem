@@ -784,7 +784,7 @@ export function Products() {
   return (
     <div className="vd-page">
       <div className="vd-head">
-        <p className="vd-crumb"><span style={{ color: 'var(--primary)' }}>Produtos</span><span className="sep">/</span><span>Listagem</span></p>
+        <p className="vd-crumb"><span style={{ color: 'var(--primary-text, var(--primary))' }}>Produtos</span><span className="sep">/</span><span>Listagem</span></p>
         <span className="spacer" />
         <div className="vd-split" ref={headMenuRef}>
           <button className="vd-btn" onClick={openCreate}><IconPlus size={16} /> Adicionar produto</button>

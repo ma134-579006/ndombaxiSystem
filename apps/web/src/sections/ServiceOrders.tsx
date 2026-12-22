@@ -164,7 +164,7 @@ function AgendaTab({ onOpen }: { onOpen(id: string): void }) {
           {items.map((r) => (
             <button key={r.id} className="list-row" onClick={() => onOpen(r.id)}
               style={{ width: '100%', textAlign: 'left', background: 'transparent', border: 'none', borderBottom: '1px solid var(--border)', padding: '11px 16px', cursor: 'pointer', display: 'flex', gap: 10, alignItems: 'center' }}>
-              <span style={{ fontWeight: 800, fontSize: 14, width: 52, color: 'var(--primary)' }}>{new Date(r.scheduled_at).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}</span>
+              <span style={{ fontWeight: 800, fontSize: 14, width: 52, color: 'var(--primary-text, var(--primary))' }}>{new Date(r.scheduled_at).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}</span>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <strong style={{ fontSize: 13.5 }}>{r.number} · {r.customer_name || 'Cliente'}</strong>
                 <div className="muted" style={{ fontSize: 12 }}>{r.equipment_label || '—'}{r.equipment_ref ? ` · ${r.equipment_ref}` : ''}{r.assigned_to ? ` · ${r.assigned_to}` : ''}</div>

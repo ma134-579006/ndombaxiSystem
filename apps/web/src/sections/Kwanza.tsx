@@ -85,7 +85,7 @@ export function Kwanza({ onGo }: { onGo?(section: string): void } = {}) {
   return (
     <div className="vd-page">
       <div className="vd-head">
-        <p className="vd-crumb"><span style={{ color: 'var(--primary)' }}>LPS Kwanza</span><span className="sep">/</span><span>{TABS.find((t) => t[0] === tab)?.[1]}</span></p>
+        <p className="vd-crumb"><span style={{ color: 'var(--primary-text, var(--primary))' }}>LPS Kwanza</span><span className="sep">/</span><span>{TABS.find((t) => t[0] === tab)?.[1]}</span></p>
         <span className="spacer" />
         <a className="vd-btn" href={`${base}/kwanza`} target="_blank" rel="noopener noreferrer">Abrir o marketplace</a>
         {companyCode ? <a className="vd-btn outline" href={`${base}/${companyCode}/associados`} target="_blank" rel="noopener noreferrer">Abrir a loja de associados</a> : null}

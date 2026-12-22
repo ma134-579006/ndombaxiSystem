@@ -143,7 +143,7 @@ export function Orders() {
   return (
     <div className="vd-page">
       <div className="vd-head">
-        <p className="vd-crumb"><span style={{ color: 'var(--primary)' }}>Encomendas online</span><span className="sep">/</span><span>{trash ? 'Eliminadas' : 'Todas'}</span></p>
+        <p className="vd-crumb"><span style={{ color: 'var(--primary-text, var(--primary))' }}>Encomendas online</span><span className="sep">/</span><span>{trash ? 'Eliminadas' : 'Todas'}</span></p>
         {!trash && unseen ? <span className="vd-badge warn">{unseen} nova(s)</span> : null}
         <span className="spacer" />
         <button className="vd-btn outline" onClick={() => switchTrash(!trash)}>{trash ? 'Voltar às encomendas' : 'Eliminadas'}</button>

@@ -50,7 +50,7 @@ export function Leave() {
   return (
     <div className="vd-page">
       <div className="vd-head no-print">
-        <p className="vd-crumb"><span style={{ color: 'var(--primary)' }}>Férias</span><span className="sep">/</span><span>Listagem</span></p>
+        <p className="vd-crumb"><span style={{ color: 'var(--primary-text, var(--primary))' }}>Férias</span><span className="sep">/</span><span>Listagem</span></p>
         <span className="spacer" />
         <button className="vd-btn outline" onClick={() => void printSectionReport()}>Imprimir</button>
         <button className="vd-btn" onClick={() => setCreating(true)}><IconPlus size={16} /> Adicionar Pedido</button>

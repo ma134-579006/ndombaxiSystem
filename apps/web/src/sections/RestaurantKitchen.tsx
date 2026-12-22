@@ -210,7 +210,7 @@ export function RestaurantKitchen({ onGo }: { onGo?: (section: string) => void }
                       </div>
                     ) : (
                       <div className="row" style={{ gap: 8, alignItems: 'center' }}>
-                        <span style={{ flex: 1, fontSize: 13, fontWeight: 700, color: 'var(--primary)' }}>Em preparação{t.etaMin ? ` · ~${t.etaMin} min` : ''}</span>
+                        <span style={{ flex: 1, fontSize: 13, fontWeight: 700, color: 'var(--primary-text, var(--primary))' }}>Em preparação{t.etaMin ? ` · ~${t.etaMin} min` : ''}</span>
                         <button className="btn sm" onClick={() => void markOnlineReady(t)}>Pronto ✓</button>
                       </div>
                     )}
@@ -247,7 +247,7 @@ export function RestaurantKitchen({ onGo }: { onGo?: (section: string) => void }
                 {/* Cozinha dá o tempo estimado (útil sobretudo no balcão/takeaway). */}
                 <div className="row" style={{ gap: 8, alignItems: 'center', padding: '8px 14px', borderBottom: '1px solid var(--border, #0002)' }}>
                   {t.eta ? (
-                    <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--primary)' }}>Tempo dado: ~{t.eta} min</span>
+                    <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--primary-text, var(--primary))' }}>Tempo dado: ~{t.eta} min</span>
                   ) : (
                     <>
                       <input value={etaDraft[t.orderId] ?? ''} onChange={(e) => setEtaDraft((d) => ({ ...d, [t.orderId]: e.target.value.replace(/[^\d]/g, '') }))}

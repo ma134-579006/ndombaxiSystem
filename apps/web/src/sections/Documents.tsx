@@ -94,7 +94,7 @@ export function Documents({ onGo }: { onGo?: (section: string) => void } = {}) {
   return (
     <div className="vd-page">
       <div className="vd-head">
-        <p className="vd-crumb"><span style={{ color: 'var(--primary)' }}>Documentos</span><span className="sep">/</span><span>Faturação</span></p>
+        <p className="vd-crumb"><span style={{ color: 'var(--primary-text, var(--primary))' }}>Documentos</span><span className="sep">/</span><span>Faturação</span></p>
         <span className="spacer" />
         <button className="vd-btn outline" onClick={exportCsv} disabled={list.length === 0}>Exportar CSV</button>
         {onGo ? <button className="vd-btn" onClick={() => onGo('documents-new')}><IconPlus size={16} /> Criar documento</button> : null}

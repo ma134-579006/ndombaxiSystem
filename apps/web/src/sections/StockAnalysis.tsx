@@ -82,7 +82,7 @@ export function StockAnalysis({ onGo }: { onGo?: (s: string) => void } = {}) {
   return (
     <div className="vd-page sa-page">
       <div className="vd-head no-print">
-        <p className="vd-crumb"><span style={{ color: 'var(--primary)' }}>Produtos</span><span className="sep">/</span><span>Análise de Stock</span></p>
+        <p className="vd-crumb"><span style={{ color: 'var(--primary-text, var(--primary))' }}>Produtos</span><span className="sep">/</span><span>Análise de Stock</span></p>
         <span className="spacer" />
         {onGo ? <button className="vd-btn ok" onClick={() => onGo('inventory')}>Atualizar Stock</button> : null}
       </div>

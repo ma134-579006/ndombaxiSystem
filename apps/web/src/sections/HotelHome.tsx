@@ -37,7 +37,7 @@ export function HotelHome({ onGo }: { onGo(section: string): void }) {
   return (
     <div className="vd-page vd-home">
       <div className="vd-head">
-        <p className="vd-crumb"><span style={{ color: 'var(--primary)' }}>Hotelaria</span><span className="sep">/</span><span>Centro de comando</span></p>
+        <p className="vd-crumb"><span style={{ color: 'var(--primary-text, var(--primary))' }}>Hotelaria</span><span className="sep">/</span><span>Centro de comando</span></p>
         <span className="spacer" />
         <button className="vd-btn" onClick={() => goHotel('rooms')}>Ver quartos</button>
       </div>

@@ -80,7 +80,7 @@ export function Payables() {
   return (
     <div className="vd-page">
       <div className="vd-head no-print">
-        <p className="vd-crumb"><span style={{ color: 'var(--primary)' }}>Faturas</span><span className="sep">/</span><span>Listagem</span></p>
+        <p className="vd-crumb"><span style={{ color: 'var(--primary-text, var(--primary))' }}>Faturas</span><span className="sep">/</span><span>Listagem</span></p>
         <span className="spacer" />
         <button className="vd-btn" onClick={() => setCreating(true)}><IconPlus size={16} /> Adicionar Fatura</button>
         <button className="vd-btn outline" onClick={exportCsv} disabled={list.length === 0}>Exportar</button>

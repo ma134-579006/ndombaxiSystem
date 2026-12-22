@@ -49,7 +49,7 @@ export function ServicesHome({ onGo }: { onGo(section: string): void }) {
   return (
     <div className="vd-page vd-home">
       <div className="vd-head">
-        <p className="vd-crumb"><span style={{ color: 'var(--primary)' }}>Serviços</span><span className="sep">/</span><span>Centro de comando</span></p>
+        <p className="vd-crumb"><span style={{ color: 'var(--primary-text, var(--primary))' }}>Serviços</span><span className="sep">/</span><span>Centro de comando</span></p>
         <span className="spacer" />
         <button className="vd-btn" onClick={() => goOrders()}>Abrir ordens de serviço</button>
       </div>
