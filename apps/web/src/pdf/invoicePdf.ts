@@ -41,6 +41,7 @@ export async function buildInvoicePdf(sale: SaleDetail, identity?: DocumentIdent
     customerName: sale.customerName,
     operatorName: sale.cashierName,
     reprint: true,
+    issueDate: sale.operationDate ?? sale.date,
     items: sale.items.map((it) => ({ code: it.productCode, description: it.description, quantity: it.quantity, unitPrice: it.unitPrice, total: it.total })),
   });
   if (sale.status === 'A') {

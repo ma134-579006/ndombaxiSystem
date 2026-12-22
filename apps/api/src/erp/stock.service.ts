@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantAuditService } from '../cashbox/tenant-audit.service';
+import { luandaDate } from '../common/luanda-date';
 
 export type MovementType = 'IN' | 'OUT' | 'ADJUST' | 'TRANSFER';
 
@@ -299,10 +300,10 @@ export class StockService {
     summary: { stockValue: number; products: number; positive: number; unitsSold: number; forecastValue: number };
     period: { from: string; to: string; days: number };
   }> {
-    const to = filters.to && /^\d{4}-\d{2}-\d{2}$/.test(filters.to) ? filters.to : new Date().toISOString().slice(0, 10);
+    const to = filters.to && /^\d{4}-\d{2}-\d{2}$/.test(filters.to) ? filters.to : luandaDate();
     const from = filters.from && /^\d{4}-\d{2}-\d{2}$/.test(filters.from)
       ? filters.from
-      : new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
+      : luandaDate(Date.now() - 30 * 86400000);
     const days = Math.max(1, Math.round((new Date(to).getTime() - new Date(from).getTime()) / 86400000) + 1);
 
     return this.prisma.runInTenant(schema, async (tx) => {

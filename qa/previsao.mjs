@@ -26,7 +26,7 @@ const m = (await c.query(`SELECT i.id FROM invoices i JOIN invoice_items ii ON i
 await c.query(`SET session_replication_role = replica`);
 await c.query(`CREATE TEMP TABLE qa_dias AS SELECT gen_random_uuid() AS id, d::date AS dia, row_number() OVER ()::int AS n, CASE WHEN extract(dow FROM d) = 6 THEN 5000 ELSE 1000 END::numeric AS g
   FROM generate_series($1::date - 56, $1::date - 1, '1 day') d WHERE extract(dow FROM d) <> 0`, [hoje]);
-await c.query(`INSERT INTO invoices SELECT (jsonb_populate_record(i, jsonb_build_object('id', q.id, 'number', 'FT QAPREV/' || q.n, 'series', 'QAPREV', 'sequence', q.n, 'store_id', $2::uuid, 'invoice_date', q.dia, 'system_entry_date', (q.dia + time '12:00') AT TIME ZONE 'Africa/Luanda',
+await c.query(`INSERT INTO invoices SELECT (jsonb_populate_record(i, jsonb_build_object('id', q.id, 'number', 'FT QAPREV/' || q.n, 'client_op_id', NULL, 'series', 'QAPREV', 'sequence', q.n, 'store_id', $2::uuid, 'invoice_date', q.dia, 'system_entry_date', (q.dia + time '12:00') AT TIME ZONE 'Africa/Luanda',
   'created_at', (q.dia + time '12:00') AT TIME ZONE 'Africa/Luanda', 'gross_total', q.g, 'net_total', round(q.g / 1.14, 2), 'iva_total', q.g - round(q.g / 1.14, 2)))).* FROM invoices i CROSS JOIN qa_dias q WHERE i.id = $1`, [m.id, S.stores.SUP1]);
 await c.query(`INSERT INTO invoice_items SELECT (jsonb_populate_record(x, jsonb_build_object('id', gen_random_uuid(), 'invoice_id', q.id, 'gross_amount', q.g, 'net_amount', round(q.g / 1.14, 2), 'iva_amount', q.g - round(q.g / 1.14, 2)))).*
   FROM (SELECT * FROM invoice_items WHERE invoice_id = $1 LIMIT 1) x CROSS JOIN qa_dias q`, [m.id]);
@@ -43,4 +43,9 @@ R.check('PM-4', 'sem IVA é menor do que com IVA', a.restNet > 0 ? a.restNet < a
 const x = await ver(armazem); R.check('PM-5', 'gerente de outra loja não vê a previsão desta', x.restGross === 0, JSON.stringify(x));
 const soma = async (t) => (await ok('GET', '/dashboard/sales/by-day?days=60', { token: t })).reduce((s, d) => s + d.grossTotal, 0); const [sa, sb, sc] = [await soma(adm), await soma(sup1), await soma(armazem)];
 R.check('PM-6', 'vendas por dia: cada gerente só recebe a sua loja', sb >= 60_000 && sc < 60_000 && sa >= sb, `todas ${Math.round(sa)}, SUP1 ${Math.round(sb)}, armazém ${Math.round(sc)}`);
+/* Fluxo de Caixa: cada venda no SEU dia (saía um dia antes) — a loja SUP1 vende ao sábado 5 000 e fecha ao domingo. */
+const dia = (n) => new Date(Date.parse(`${hoje}T12:00:00Z`) - n * 864e5).toISOString().slice(0, 10); const serie = new Map((await ok('GET', `/cashflow/series?from=${dia(56)}&to=${dia(8)}`, { token: adm })).map((d) => [d.day, d.inflow]));
+const errados = Array.from({ length: 49 }, (_, i) => dia(8 + i)).filter((d) => (serie.get(d) ?? 0) !== valor(Date.parse(`${d}T00:00:00Z`)));
+R.check('PM-7', 'fluxo de caixa: as vendas aparecem no dia em que foram feitas', serie.size > 0 && errados.length === 0, errados.length ? `${errados.length} dias errados, ex.: ${errados[0]} = ${serie.get(errados[0]) ?? 0}` : `${serie.size} dias certos`);
+R.check('PM-8', 'fluxo de caixa: data que não existe é recusada com aviso', (await call('GET', '/cashflow/series?from=2026-02-31', { token: adm })).status === 400);
 await c.end(); process.exit(R.summary().failed ? 1 : 0);

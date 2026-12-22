@@ -6,7 +6,7 @@ import { confirmDialog, runBulk, toast } from '../components/feedback';
 import { IconPlus, IconReceipt, IconSearch, IconTrash, IconTrendUp, IconUser, IconUsers } from '../components/Icons';
 import { Modal } from '../components/ui';
 import { takeQuickCreate } from '../components/TopStatus';
-import { formatKz, formatDate } from '../format';
+import { formatKz, formatDate, localIso } from '../format';
 import { isNetworkError, queueCustomer } from '../offline/writes';
 
 /** Contas rápidas da loja online sem email usam um endereço interno — não se mostra. */
@@ -171,7 +171,7 @@ export function Customers() {
     const head = ['Nome', 'NIF', 'Telemóvel', 'E-mail', 'Morada', 'Município', 'Província'];
     const lines = filtered.map((c) => [c.name, c.tax_id ?? '', c.phone ?? '', shownEmail(c.email), c.address ?? '', c.municipality ?? '', c.province ?? ''].map(esc).join(';'));
     const blob = new Blob(['\ufeff' + [head.join(';'), ...lines].join('\r\n')], { type: 'text/csv;charset=utf-8' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `clientes-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `clientes-${localIso()}.csv`; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   };
 

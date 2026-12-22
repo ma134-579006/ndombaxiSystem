@@ -5,7 +5,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { allocateDocumentNumber, formatCounterNumber } from '../common/document-counter';
 import { TenantAuditService } from '../cashbox/tenant-audit.service';
 import { CreateReceivableDto, RecordPaymentDto } from './dto/receivable.dto';
-import { luandaYear } from '../common/luanda-date';
+import { luandaDate, luandaYear } from '../common/luanda-date';
 
 export interface ReceivableRow {
   id: string;
@@ -107,7 +107,7 @@ export class ReceivablesService {
   async create(schema: string, dto: CreateReceivableDto, actor: Actor): Promise<{ id: string }> {
     const due = (dto.dueDate && /^\d{4}-\d{2}-\d{2}$/.test(dto.dueDate))
       ? dto.dueDate
-      : new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+      : luandaDate(Date.now() + 30 * 86400000);
     return this.prisma.runInTenant(schema, async (tx) => {
       const rows = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`
         INSERT INTO receivables

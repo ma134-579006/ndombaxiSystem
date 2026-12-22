@@ -1,6 +1,7 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { round2 } from '@nexus/agt-xml';
+import { luandaDate } from '../common/luanda-date';
 import { PrismaService } from '../prisma/prisma.service';
 
 export interface CashflowSummary {
@@ -37,12 +38,18 @@ export interface CashflowForecast {
 export class CashflowService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private range(from?: string, to?: string): { from: Date; to: Date } {
-    const toD = to ? new Date(to) : new Date();
-    toD.setHours(23, 59, 59, 999);
-    const fromD = from ? new Date(from) : new Date(toD.getTime() - 29 * 86400000);
-    fromD.setHours(0, 0, 0, 0);
-    return { from: fromD, to: toD };
+  /** Período em dias de LUANDA: das 00:00 do primeiro dia às 23:59 do último, seja qual for o fuso do servidor. */
+  private range(from?: string, to?: string): { from: Date; to: Date; fromDay: string; toDay: string } {
+    const day = (v: string | undefined, fallback: string): string => {
+      if (!v) return fallback;
+      const d = v.slice(0, 10);
+      const at = new Date(`${d}T00:00:00Z`);
+      if (Number.isNaN(at.getTime()) || at.toISOString().slice(0, 10) !== d) throw new BadRequestException('Data inválida (use AAAA-MM-DD).');
+      return d;
+    };
+    const toDay = day(to, luandaDate());
+    const fromDay = day(from, luandaDate(Date.parse(`${toDay}T12:00:00+01:00`) - 29 * 86400000));
+    return { from: new Date(`${fromDay}T00:00:00+01:00`), to: new Date(`${toDay}T23:59:59.999+01:00`), fromDay, toDay };
   }
 
   private async tableExists(tx: Prisma.TransactionClient, name: string): Promise<boolean> {
@@ -53,7 +60,7 @@ export class CashflowService {
   }
 
   async summary(schema: string, from?: string, to?: string): Promise<CashflowSummary> {
-    const { from: f, to: t } = this.range(from, to);
+    const { from: f, to: t, fromDay, toDay } = this.range(from, to);
     return this.prisma.runInTenant(schema, async (tx) => {
       const sales = await tx.$queryRaw<{ total: string }[]>(
         Prisma.sql`SELECT COALESCE(SUM(gross_total),0) AS total FROM invoices
@@ -82,7 +89,7 @@ export class CashflowService {
       if (await this.tableExists(tx, 'expenses')) {
         const ex = await tx.$queryRaw<{ total: string }[]>(
           Prisma.sql`SELECT COALESCE(SUM(amount),0) AS total FROM expenses
-                     WHERE expense_date BETWEEN ${f}::date AND ${t}::date`,
+                     WHERE expense_date BETWEEN ${fromDay}::date AND ${toDay}::date`,
         );
         outflows += Number(ex[0].total);
       }
@@ -106,9 +113,10 @@ export class CashflowService {
     });
   }
 
-  /** Série diária de entradas vs saídas (para o gráfico). */
+  /** Série diária de entradas vs saídas (para o gráfico). O dia é texto, já na hora de Luanda (fuso da sessão):
+   *  passar pela data do Node punha cada venda no dia ANTERIOR (meia-noite de Luanda = 23h UTC da véspera). */
   async series(schema: string, from?: string, to?: string): Promise<CashflowPoint[]> {
-    const { from: f, to: t } = this.range(from, to);
+    const { from: f, to: t, fromDay, toDay } = this.range(from, to);
     return this.prisma.runInTenant(schema, async (tx) => {
       const map = new Map<string, { inflow: number; outflow: number }>();
       const bump = (day: string, key: 'inflow' | 'outflow', v: number) => {
@@ -117,40 +125,40 @@ export class CashflowService {
         map.set(day, cur);
       };
 
-      const sales = await tx.$queryRaw<{ day: Date; total: string }[]>(
-        Prisma.sql`SELECT date_trunc('day', system_entry_date) AS day, COALESCE(SUM(gross_total),0) AS total
+      const sales = await tx.$queryRaw<{ day: string; total: string }[]>(
+        Prisma.sql`SELECT to_char(system_entry_date,'YYYY-MM-DD') AS day, COALESCE(SUM(gross_total),0) AS total
                    FROM invoices WHERE status <> 'A' AND doc_type IN ('FT','FS')
                      AND system_entry_date BETWEEN ${f} AND ${t} GROUP BY 1`,
       );
-      for (const r of sales) bump(r.day.toISOString().slice(0, 10), 'inflow', Number(r.total));
+      for (const r of sales) bump(r.day, 'inflow', Number(r.total));
 
       if (await this.tableExists(tx, 'receivables')) {
-        const cc = await tx.$queryRaw<{ day: Date; total: string }[]>(
-          Prisma.sql`SELECT date_trunc('day', created_at) AS day, COALESCE(SUM(original_amount),0) AS total
+        const cc = await tx.$queryRaw<{ day: string; total: string }[]>(
+          Prisma.sql`SELECT to_char(created_at,'YYYY-MM-DD') AS day, COALESCE(SUM(original_amount),0) AS total
                      FROM receivables WHERE created_at BETWEEN ${f} AND ${t} GROUP BY 1`,
         );
-        for (const r of cc) bump(r.day.toISOString().slice(0, 10), 'inflow', -Number(r.total));
+        for (const r of cc) bump(r.day, 'inflow', -Number(r.total));
       }
       if (await this.tableExists(tx, 'receivable_payments')) {
-        const dc = await tx.$queryRaw<{ day: Date; total: string }[]>(
-          Prisma.sql`SELECT date_trunc('day', paid_at) AS day, COALESCE(SUM(amount),0) AS total
+        const dc = await tx.$queryRaw<{ day: string; total: string }[]>(
+          Prisma.sql`SELECT to_char(paid_at,'YYYY-MM-DD') AS day, COALESCE(SUM(amount),0) AS total
                      FROM receivable_payments WHERE paid_at BETWEEN ${f} AND ${t} GROUP BY 1`,
         );
-        for (const r of dc) bump(r.day.toISOString().slice(0, 10), 'inflow', Number(r.total));
+        for (const r of dc) bump(r.day, 'inflow', Number(r.total));
       }
       if (await this.tableExists(tx, 'expenses')) {
         const ex = await tx.$queryRaw<{ day: string; total: string }[]>(
           Prisma.sql`SELECT to_char(expense_date,'YYYY-MM-DD') AS day, COALESCE(SUM(amount),0) AS total
-                     FROM expenses WHERE expense_date BETWEEN ${f}::date AND ${t}::date GROUP BY 1`,
+                     FROM expenses WHERE expense_date BETWEEN ${fromDay}::date AND ${toDay}::date GROUP BY 1`,
         );
         for (const r of ex) bump(r.day, 'outflow', Number(r.total));
       }
       if (await this.tableExists(tx, 'payable_payments')) {
-        const pp = await tx.$queryRaw<{ day: Date; total: string }[]>(
-          Prisma.sql`SELECT date_trunc('day', paid_at) AS day, COALESCE(SUM(amount),0) AS total
+        const pp = await tx.$queryRaw<{ day: string; total: string }[]>(
+          Prisma.sql`SELECT to_char(paid_at,'YYYY-MM-DD') AS day, COALESCE(SUM(amount),0) AS total
                      FROM payable_payments WHERE paid_at BETWEEN ${f} AND ${t} GROUP BY 1`,
         );
-        for (const r of pp) bump(r.day.toISOString().slice(0, 10), 'outflow', Number(r.total));
+        for (const r of pp) bump(r.day, 'outflow', Number(r.total));
       }
 
       return [...map.entries()]
@@ -162,9 +170,7 @@ export class CashflowService {
   /** Previsão para os próximos 30 dias (médias dos últimos 30 + dívidas a vencer). */
   async forecast(schema: string): Promise<CashflowForecast> {
     const basisDays = 30;
-    const to = new Date();
-    const from = new Date(to.getTime() - (basisDays - 1) * 86400000);
-    const s = await this.summary(schema, from.toISOString().slice(0, 10), to.toISOString().slice(0, 10));
+    const s = await this.summary(schema, luandaDate(Date.now() - (basisDays - 1) * 86400000), luandaDate());
 
     let receivablesDueSoon = 0;
     await this.prisma.runInTenant(schema, async (tx) => {
