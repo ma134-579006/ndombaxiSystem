@@ -327,7 +327,7 @@ function ManagerMenu({ photo, name, email, role, unread, custUnread, canCustChat
                   <span aria-hidden style={{ width: 22, height: 22, borderRadius: 999, flex: 'none',
                     background: t.swatch, boxShadow: '0 0 0 2px var(--border)' }} />
                   <span style={{ flex: 1, textAlign: 'left', fontWeight: 700 }}>{t.label}</span>
-                  {on ? <span style={{ color: 'var(--primary)', fontWeight: 800 }}>✓</span> : null}
+                  {on ? <span style={{ color: 'var(--primary-text, var(--primary))', fontWeight: 800 }}>✓</span> : null}
                 </button>
               );
             })}

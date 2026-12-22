@@ -82,7 +82,7 @@ export function Purchasing({ view = 'orders', onGo }: { view?: 'orders' | 'suppl
   return (
     <div className="vd-page">
       <div className="vd-head">
-        <p className="vd-crumb"><span style={{ color: 'var(--primary)' }}>{isSup ? 'Fornecedores' : 'Encomendas'}</span><span className="sep">/</span><span>Listagem</span></p>
+        <p className="vd-crumb"><span style={{ color: 'var(--primary-text, var(--primary))' }}>{isSup ? 'Fornecedores' : 'Encomendas'}</span><span className="sep">/</span><span>Listagem</span></p>
         <span className="spacer" />
         {isSup ? (
           <>

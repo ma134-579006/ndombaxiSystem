@@ -81,7 +81,7 @@ export function Team() {
   return (
     <div className="vd-page us-page">
       <div className="vd-head">
-        <p className="vd-crumb"><span style={{ color: 'var(--primary)' }}>Configuração</span><span className="sep">/</span><span>Utilizadores</span></p>
+        <p className="vd-crumb"><span style={{ color: 'var(--primary-text, var(--primary))' }}>Configuração</span><span className="sep">/</span><span>Utilizadores</span></p>
         <span className="spacer" />
         <button className="vd-btn ok" onClick={() => setCreating(true)}><IconPlus size={16} /> Adicionar Utilizador</button>
         <button className="vd-btn outline" onClick={() => void openPerms()}>Perfis de Utilizadores</button>

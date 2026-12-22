@@ -193,7 +193,7 @@ export function Restaurant({ onGo }: { onGo?: (section: string) => void }) {
   return (
     <div className="vd-page">
       <div className="vd-head">
-        <p className="vd-crumb"><span style={{ color: 'var(--primary)' }}>Restauração</span><span className="sep">/</span><span>{TABS.find(([k]) => k === tab)?.[1].replace(/ \(\d+\)$/, '')}</span></p>
+        <p className="vd-crumb"><span style={{ color: 'var(--primary-text, var(--primary))' }}>Restauração</span><span className="sep">/</span><span>{TABS.find(([k]) => k === tab)?.[1].replace(/ \(\d+\)$/, '')}</span></p>
         <span className="spacer" />
         {tab === 'mesas' ? <button className="vd-btn outline" onClick={() => setQrOpen(true)}>QR do cardápio</button> : null}
         {tab === 'mesas' ? <button className="vd-btn" onClick={() => setNewTable(true)}><IconPlus size={16} /> Adicionar Mesa</button> : null}
@@ -209,11 +209,11 @@ export function Restaurant({ onGo }: { onGo?: (section: string) => void }) {
         <>
           <div className="vd-card vd-filters">
             <div className="vd-frow" style={{ alignItems: 'center' }}>
-              <div className="vd-seg" role="tablist" aria-label="Sala">
+              <div className="vd-seg" role="group" aria-label="Sala">
                 <button type="button" className={area === 'ALL' ? 'on' : ''} aria-selected={area === 'ALL'} onClick={() => setArea('ALL')}>Todas as salas</button>
                 {areas.map((a) => <button key={a} type="button" className={area === a ? 'on' : ''} aria-selected={area === a} onClick={() => setArea(a)}>{a}</button>)}
               </div>
-              <div className="vd-seg" role="tablist" aria-label="Estado">
+              <div className="vd-seg" role="group" aria-label="Estado">
                 {([['ALL', 'Todas'], ['FREE', 'Livres'], ['BUSY', 'Ocupadas']] as const).map(([k, l]) => (
                   <button key={k} type="button" className={tableState === k ? 'on' : ''} aria-selected={tableState === k} onClick={() => setTableState(k)}>{l}</button>
                 ))}

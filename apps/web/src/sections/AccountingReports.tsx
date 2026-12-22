@@ -107,7 +107,7 @@ export function AccountingReports({ tab }: { tab: AccTab }) {
   return (
     <div className="vd-page acc-page">
       <div className="vd-head no-print">
-        <p className="vd-crumb"><span style={{ color: 'var(--primary)' }}>Contabilidade</span><span className="sep">/</span><span style={{ color: 'var(--primary)' }}>{label}</span><span className="sep">/</span><span>{crumbTail}</span></p>
+        <p className="vd-crumb"><span style={{ color: 'var(--primary-text, var(--primary))' }}>Contabilidade</span><span className="sep">/</span><span style={{ color: 'var(--primary-text, var(--primary))' }}>{label}</span><span className="sep">/</span><span>{crumbTail}</span></p>
       </div>
 
       <form className="vd-card rp-search acc-search no-print" onSubmit={(e) => { e.preventDefault(); void load(); }}>

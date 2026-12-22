@@ -49,7 +49,7 @@
   // 7. Campos sem nome acessível
   out.unlabeled = [...document.querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]),select,textarea')].filter((el) => vis(el) && !el.labels?.length && !el.getAttribute('aria-label') && !el.getAttribute('aria-labelledby') && !el.getAttribute('title')).slice(0, 6).map(name);
   // 8. Botões sem texto nem nome
-  out.unnamedBtn = [...document.querySelectorAll('button,[role=button],a[href]')].filter((el) => vis(el) && !(el.innerText || '').trim() && !el.getAttribute('aria-label') && !el.getAttribute('title') && !el.querySelector('img[alt]:not([alt=""]),svg title')).slice(0, 6).map(name);
+  out.unnamedBtn = [...document.querySelectorAll('button,[role=button],a[href]')].filter((el) => vis(el) && !(el.textContent || '').trim() && !el.getAttribute('aria-label') && !el.getAttribute('title') && !el.querySelector('img[alt]:not([alt=""]),svg title')).slice(0, 6).map(name);
   // 9. Texto (palavras) para procurar erros de português / placeholders
   const txt = document.body.innerText || '';
   out.suspeitos = [...new Set([...(txt.match(/\b(undefined|null|NaN|lorem ipsum|Invalid Date)\b/gi) || []), ...(txt.match(/\bTODO\b|\[object Object\]/g) || [])])];

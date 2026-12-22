@@ -223,7 +223,7 @@ export function Employees() {
       {perms ? <PermissionsTable areas={perms} onClose={() => setPerms(null)} /> : null}
       <div className="sticky-top">
         <div className="vd-head" style={{ marginBottom: 16 }}>
-          <p className="vd-crumb"><span style={{ color: 'var(--primary)' }}>Funcionários</span><span className="sep">/</span><span>Listagem</span></p>
+          <p className="vd-crumb"><span style={{ color: 'var(--primary-text, var(--primary))' }}>Funcionários</span><span className="sep">/</span><span>Listagem</span></p>
           <span className="spacer" />
           <button className="vd-btn outline" onClick={() => void openPerms()}>Tabela de Permissões</button>
           <button className="vd-btn" onClick={openCreate}><IconPlus size={16} /> Adicionar Funcionário</button>
@@ -645,7 +645,7 @@ function AccessModal({
 export function SelfConsumption() {
   return (
     <div className="vd-page">
-      <div className="vd-head"><p className="vd-crumb"><span style={{ color: 'var(--primary)' }}>Configuração</span><span className="sep">/</span><span>Autoconsumo</span></p></div>
+      <div className="vd-head"><p className="vd-crumb"><span style={{ color: 'var(--primary-text, var(--primary))' }}>Configuração</span><span className="sep">/</span><span>Autoconsumo</span></p></div>
       <p className="muted" style={{ margin: '0 0 12px' }}>Produtos consumidos pelos funcionários (registados no terminal como consumo próprio) e descontados no salário.</p>
       <ConsumptionsPanel page />
     </div>

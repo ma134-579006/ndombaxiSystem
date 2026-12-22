@@ -85,7 +85,7 @@ export function Kwanza({ onGo }: { onGo?(section: string): void } = {}) {
   return (
     <div className="vd-page">
       <div className="vd-head">
-        <p className="vd-crumb"><span style={{ color: 'var(--primary)' }}>LPS Kwanza</span><span className="sep">/</span><span>{TABS.find((t) => t[0] === tab)?.[1]}</span></p>
+        <p className="vd-crumb"><span style={{ color: 'var(--primary-text, var(--primary))' }}>LPS Kwanza</span><span className="sep">/</span><span>{TABS.find((t) => t[0] === tab)?.[1]}</span></p>
         <span className="spacer" />
         <a className="vd-btn" href={`${base}/kwanza`} target="_blank" rel="noopener noreferrer">Abrir o marketplace</a>
         {companyCode ? <a className="vd-btn outline" href={`${base}/${companyCode}/associados`} target="_blank" rel="noopener noreferrer">Abrir a loja de associados</a> : null}
@@ -160,7 +160,7 @@ function Products({ onChange, onGo }: { onChange(): void; onGo?(section: string)
     <>
       <form className="vd-card vd-filters" onSubmit={(e) => e.preventDefault()}>
         <div className="vd-frow" style={{ alignItems: 'center' }}>
-          <div className="vd-seg" role="tablist" aria-label="Estado">
+          <div className="vd-seg" role="group" aria-label="Estado">
             {([['all', 'Todos'], ['pub', 'Publicados'], ['off', 'Não publicados']] as const).map(([k, l]) => <button type="button" key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{l}</button>)}
           </div>
           <label className="vd-f grow"><input className="vd-in" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Pesquisar por nome ou código" aria-label="Pesquisar produtos" /></label>

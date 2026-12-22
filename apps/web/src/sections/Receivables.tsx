@@ -86,7 +86,7 @@ export function Receivables() {
   return (
     <div className="vd-page">
       <div className="vd-head no-print">
-        <p className="vd-crumb"><span style={{ color: 'var(--primary)' }}>Conta Corrente</span><span className="sep">/</span><span>Listagem</span></p>
+        <p className="vd-crumb"><span style={{ color: 'var(--primary-text, var(--primary))' }}>Conta Corrente</span><span className="sep">/</span><span>Listagem</span></p>
         <span className="spacer" />
         <button className="vd-btn" onClick={exportCsv} disabled={byClient.length === 0}>Exportar</button>
         <button className="vd-btn outline" onClick={() => void printSectionReport()}>Imprimir</button>

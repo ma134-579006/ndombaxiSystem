@@ -30,7 +30,7 @@
 .pos .vtab:first-child { border-top-left-radius: 8px; }
 .pos .vtab:hover { filter: none; background: var(--vp-a2); }
 .pos .vtab.sel:hover, .pos .vtab.on:hover { background: var(--surface); }
-.pos .vtab.sel, .pos .vtab.on { background: var(--surface); color: var(--primary); font-weight: 600; }
+.pos .vtab.sel, .pos .vtab.on { background: var(--surface); color: var(--primary-text, var(--primary)); font-weight: 600; }
 .pos .vcat-body { padding: 14px; border-radius: 0 8px 8px 8px; }
 
 /* ── Produtos: enchem a largura toda; nome em cima, preço em baixo, à esquerda, para
@@ -103,7 +103,7 @@
 .vfin-close:hover { filter: none; background: var(--border) !important; }
 .vfin-list { border: 1px solid var(--border); border-radius: 8px; }
 .vfin-list button:hover { background: var(--primary-soft) !important; color: var(--text) !important; }
-.vfin-list button.on { font-weight: 600; color: var(--primary); }
+.vfin-list button.on { font-weight: 600; color: var(--primary-text, var(--primary)); }
 .vfin-back { border-radius: 8px; }
 
 /* ── Caixa fechada ── */
@@ -111,7 +111,7 @@
 .vclosed-in input { border-radius: 8px 0 0 8px; }
 .vclosed-calc { background: var(--surface-2); color: #475467; border: 1px solid #ccc; border-radius: 0 8px 8px 0; }
 .vclosed-notes button { border-radius: 6px; background: #fff; font-variant-numeric: tabular-nums; }
-.vclosed-notes button:hover { background: var(--primary-soft); color: var(--primary); border-color: var(--primary); }
+.vclosed-notes button:hover { background: var(--primary-soft); color: var(--primary-text, var(--primary)); border-color: var(--primary); }
 .vclosed-open { background: var(--primary); border-radius: 8px; font-size: 16px; font-weight: 600; }
 
 /* ── Telemóvel ── */

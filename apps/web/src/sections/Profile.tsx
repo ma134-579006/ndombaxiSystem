@@ -104,7 +104,7 @@ export function Profile() {
 
       {canOpenCash ? (
         <div className="card" style={{ marginBottom: 16, display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
-          <div style={{ width: 40, height: 40, borderRadius: 8, flex: 'none', display: 'grid', placeItems: 'center', background: 'var(--primary-soft)', color: 'var(--primary)' }}><UiIcon e="cart" size={20} /></div>
+          <div style={{ width: 40, height: 40, borderRadius: 8, flex: 'none', display: 'grid', placeItems: 'center', background: 'var(--primary-soft)', color: 'var(--primary-text, var(--primary))' }}><UiIcon e="cart" size={20} /></div>
           <div style={{ flex: 1, minWidth: 200 }}>
             <h3 style={{ margin: '0 0 2px' }}>Abrir caixa</h3>
             <p className="muted" style={{ margin: 0, fontSize: 13 }}>

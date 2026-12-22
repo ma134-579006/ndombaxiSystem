@@ -159,7 +159,7 @@ export function Storefront() {
   return (
     <div className="vd-page">
       <div className="vd-head">
-        <p className="vd-crumb"><span style={{ color: 'var(--primary)' }}>Loja online</span><span className="sep">/</span><span>Definições</span></p>
+        <p className="vd-crumb"><span style={{ color: 'var(--primary-text, var(--primary))' }}>Loja online</span><span className="sep">/</span><span>Definições</span></p>
         {settings ? <span className={`vd-badge${isPublished ? '' : ' mute'}`}>{isPublished ? 'Publicada' : 'Oculta'}</span> : null}
         <span className="spacer" />
         {storeLink ? <a className="vd-btn outline" href={storeLink} target="_blank" rel="noreferrer">Abrir a loja</a> : null}

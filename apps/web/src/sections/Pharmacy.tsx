@@ -38,7 +38,7 @@ export function Pharmacy() {
   return (
     <div className="vd-page">
       <div className="vd-head">
-        <p className="vd-crumb"><span style={{ color: 'var(--primary)' }}>Farmácia</span><span className="sep">/</span><span>Validade e lotes</span></p>
+        <p className="vd-crumb"><span style={{ color: 'var(--primary-text, var(--primary))' }}>Farmácia</span><span className="sep">/</span><span>Validade e lotes</span></p>
         <span className="spacer" />
       </div>
 

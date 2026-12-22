@@ -598,6 +598,11 @@ export class StorefrontController {
       const owner = await this.customers.verify(tenant.schema, auth).catch(() => null);
       if (owner) dto.customerEmail = owner.email.toLowerCase();
     }
+    // Sem telefone no pedido, vai o da conta: a equipa liga ao cliente na entrega e ele recebe o SMS.
+    if (!dto.customerPhone?.trim() && auth) {
+      const owner = await this.customers.verify(tenant.schema, auth).catch(() => null);
+      if (owner) dto.customerPhone = (await this.customers.getProfile(tenant.schema, owner.email.toLowerCase()).catch(() => null))?.phone ?? undefined;
+    }
     const markups = dto.affiliateCode ? await this.kwanza.markupsFor(tenant.companyId, dto.affiliateCode).catch(() => ({})) : {};
     const result = await this.storefront.checkout(tenant.schema, dto, couponEmail, markups);
     if (dto.affiliateCode) {

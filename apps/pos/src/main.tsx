@@ -1,5 +1,6 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
+import { instalarDialogos } from '@nexus/tokens/dialogos';
 import { installModalClose } from './modalClose';
 import { installFieldLabels } from './fieldLabels';
 import { installBigScreen } from './bigScreen';
@@ -33,6 +34,7 @@ window.addEventListener('load', () => {
   document.head.appendChild(l);
 }, { once: true });
 
+instalarDialogos(); // Safari anterior ao 15.4: dá-lhe as janelas <dialog> que não tem (telefone, pass, PDF, termos)
 initTheme();
 void startI18n(); // idioma do sistema (PT/EN/FR/ES), o mesmo da gestão
 initTouchUi(); // ecrãs táteis: comportamento de telemóvel + campos acima do teclado

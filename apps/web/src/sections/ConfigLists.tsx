@@ -50,7 +50,7 @@ export function ConfigList({ kind }: { kind: Kind }) {
   return (
     <div className="vd-page cl-page">
       <div className="vd-head">
-        <p className="vd-crumb"><span style={{ color: 'var(--primary)' }}>Configuração</span><span className="sep">/</span><span>{m.title}</span></p>
+        <p className="vd-crumb"><span style={{ color: 'var(--primary-text, var(--primary))' }}>Configuração</span><span className="sep">/</span><span>{m.title}</span></p>
       </div>
       <p className="muted" style={{ margin: '0 0 12px' }}>{m.intro}</p>
       {error ? <div className="vd-err" role="alert">{error}</div> : null}

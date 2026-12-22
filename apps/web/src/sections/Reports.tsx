@@ -253,7 +253,7 @@ export function Reports({ tab = 'product' }: { tab?: Tab } = {}) {
   return (
     <div className="vd-page reports-page">
       <div className="vd-head no-print">
-        <p className="vd-crumb"><span style={{ color: 'var(--primary)' }}>Relatórios</span><span className="sep">/</span><span>{label}</span></p>
+        <p className="vd-crumb"><span style={{ color: 'var(--primary-text, var(--primary))' }}>Relatórios</span><span className="sep">/</span><span>{label}</span></p>
       </div>
 
       <form className="vd-card rp-search no-print" onSubmit={(e) => { e.preventDefault(); void load(); }}>

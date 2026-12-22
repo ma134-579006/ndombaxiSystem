@@ -33,7 +33,7 @@ export function Complaints({ onChange, onFreeze }: { onChange(): void; onFreeze(
   const rows = (data ?? []).filter((c) => filter === 'ALL' || c.status !== 'RESOLVED');
   return (
     <>
-      <div className="vd-card vd-filters"><div className="vd-frow"><div className="vd-seg" role="tablist" aria-label="Estado">
+      <div className="vd-card vd-filters"><div className="vd-frow"><div className="vd-seg" role="group" aria-label="Estado">
         {([['OPEN', 'Em aberto'], ['ALL', 'Todas']] as const).map(([k, l]) => <button type="button" key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{l}</button>)}
       </div></div></div>
       {error ? <div className="vd-err" role="alert">{error}</div> : null}
