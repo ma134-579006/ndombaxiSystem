@@ -21,3 +21,13 @@ Para isto funcionar, ao lançar qualquer versão nova:
 - **Depois de cada entrega, confirmar** em `GET /downloads/latest?platform=<p>` (as 7 plataformas) que a versão nova tem `sha256` e `fileSize`. Se faltar, corrigir ANTES de dar a entrega por concluída.
 - **Nunca** voltar ao fluxo «abrir a página de downloads e fechar», nem tornar a instalação manual, nem exigir administrador.
 - Não cancelar builds a meio de uma entrega sem confirmar o que chegou a ser publicado.
+
+## REGRA PERMANENTE — VER E MEXER NO COMPUTADOR (decisão do dono do produto)
+
+Aplica-se automaticamente a qualquer pedido que implique fazer alguma coisa, sem ser preciso lembrar. O Claude faz ele próprio, em vez de só dar instruções.
+
+- **Olhos:** ver o ecrã, as janelas e as páginas; confirmar o resultado com uma captura antes de dizer que está feito.
+- **Mãos:** rato (clicar, arrastar, deslocar), teclado (escrever, editar) e ficheiros (criar, editar, mover, apagar), também em grande quantidade.
+- **Ouvidos:** não há escuta em direto; ficheiros de áudio ou vídeo podem ser transcritos com um CLI.
+- **Ordem das ferramentas:** 1) CLI do programa ([CLI-Anything](https://github.com/HKUDS/CLI-Anything): `cli-hub search <programa>`) ou terminal; 2) controlo do computador da app do Claude, para programas de Windows; 3) navegador integrado ou [Playwright MCP](https://github.com/microsoft/playwright-mcp), para sites. Usar só o que existir na sessão: no GitHub (Actions) não há ecrã nem rato.
+- **Limites que esta regra não altera:** palavras-passe e códigos são escritos pelo utilizador; pedir confirmação antes de pagar, enviar, publicar ou apagar de vez (mostrar primeiro quantos e quais ficheiros); não contornar bloqueios nem permissões.
