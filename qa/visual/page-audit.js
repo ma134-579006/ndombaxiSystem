@@ -1,0 +1,55 @@
+(() => {
+  const W = innerWidth;
+  const vis = (el) => { const s = getComputedStyle(el); if (s.visibility === 'hidden' || s.display === 'none' || Number(s.opacity) === 0) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const name = (el) => { let s = el.tagName.toLowerCase(); if (el.id) s += '#' + el.id; const c = (typeof el.className === 'string' ? el.className : '').trim().split(/\s+/).filter(Boolean).slice(0, 2); if (c.length) s += '.' + c.join('.'); const t = (el.innerText || el.getAttribute('aria-label') || el.getAttribute('placeholder') || '').trim().replace(/\s+/g, ' ').slice(0, 40); return t ? `${s} «${t}»` : s; };
+  const inScroller = (el) => { for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { const s = getComputedStyle(p); if (/(auto|scroll|hidden|clip)/.test(s.overflowX) && p.getBoundingClientRect().right <= W + 1) return true; } return false; };
+  const out = { title: document.title, scrollW: document.documentElement.scrollWidth, W };
+  // 1. Scroll horizontal e culpados
+  const all = [...document.body.querySelectorAll('*')];
+  out.overflow = out.scrollW > W + 1;
+  out.culprits = all.filter((el) => { if (!vis(el)) return false; const r = el.getBoundingClientRect(); return (r.right > W + 2 || r.left < -2) && getComputedStyle(el).position !== 'fixed' && !inScroller(el); }).slice(0, 8).map((el) => `${name(el)} [${Math.round(el.getBoundingClientRect().left)}→${Math.round(el.getBoundingClientRect().right)}]`);
+  // 2. Imagens partidas / sem alt
+  const imgs = [...document.images].filter((i) => i.getAttribute('src'));
+  out.brokenImg = imgs.filter((i) => i.complete && i.naturalWidth === 0 && vis(i)).slice(0, 6).map((i) => i.src.slice(0, 120));
+  out.noAlt = imgs.filter((i) => !i.hasAttribute('alt') && vis(i)).length;
+  // 3. Elementos clicáveis sobrepostos (não aninhados)
+  const inter = all.filter((el) => el.matches('a[href],button,input:not([type=hidden]),select,textarea,[role=button]') && vis(el)).slice(0, 500);
+  const rects = inter.map((el) => el.getBoundingClientRect());
+  // Elementos flutuantes (cabeçalho fixo, botão de mensagens…) passam por cima do conteúdo ao rolar: não contam.
+  const floating = (el) => { for (let p = el; p && p !== document.body; p = p.parentElement) { const s = getComputedStyle(p).position; if (s === 'fixed' || s === 'sticky') return true; } return false; };
+  const over = [];
+  for (let i = 0; i < inter.length && over.length < 8; i++) for (let j = i + 1; j < inter.length && over.length < 8; j++) {
+    const a = rects[i], b = rects[j];
+    if (inter[i].contains(inter[j]) || inter[j].contains(inter[i])) continue;
+    if (floating(inter[i]) !== floating(inter[j])) continue;
+    const ix = Math.min(a.right, b.right) - Math.max(a.left, b.left), iy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+    if (ix > 6 && iy > 6) {
+      // só conta se o de cima tapa mesmo o outro no ponto central da interseção
+      const cx = Math.max(a.left, b.left) + ix / 2, cy = Math.max(a.top, b.top) + iy / 2;
+      if (cy < 0 || cy > innerHeight) continue;
+      const top = document.elementFromPoint(cx, cy);
+      // Só conta se os DOIS se veem de facto (cada um recebe o clique no seu próprio centro): menus fechados não contam.
+      const hit = (el, r) => { const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!t && (el.contains(t) || t.contains(el)); };
+      if (top && (inter[i].contains(top) || inter[j].contains(top)) && hit(inter[i], a) && hit(inter[j], b)) over.push(`${name(inter[i])} × ${name(inter[j])}`);
+    }
+  }
+  out.overlap = over;
+  // 4. Alvos de toque pequenos (telemóvel)
+  out.smallTargets = W < 768 ? inter.filter((el, k) => { const r = rects[k]; if (el.closest('p,li') && el.tagName === 'A' && getComputedStyle(el).display === 'inline') return false; return r.height < 30 || r.width < 30; }).slice(0, 10).map((el) => `${name(el)} ${Math.round(el.getBoundingClientRect().width)}×${Math.round(el.getBoundingClientRect().height)}`) : [];
+  // 5. Texto minúsculo
+  const textEls = all.filter((el) => el.childNodes.length && [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim().length > 1) && vis(el));
+  out.tinyText = textEls.filter((el) => parseFloat(getComputedStyle(el).fontSize) < 11).slice(0, 6).map((el) => `${name(el)} ${getComputedStyle(el).fontSize}`);
+  // 6. Texto cortado sem reticências
+  out.clipped = textEls.filter((el) => { const s = getComputedStyle(el); return el.scrollWidth > el.clientWidth + 2 && /(hidden|clip)/.test(s.overflowX) && s.textOverflow !== 'ellipsis' && el.clientWidth > 0; }).slice(0, 6).map(name);
+  // 7. Campos sem nome acessível
+  out.unlabeled = [...document.querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]),select,textarea')].filter((el) => vis(el) && !el.labels?.length && !el.getAttribute('aria-label') && !el.getAttribute('aria-labelledby') && !el.getAttribute('title')).slice(0, 6).map(name);
+  // 8. Botões sem texto nem nome
+  out.unnamedBtn = [...document.querySelectorAll('button,[role=button],a[href]')].filter((el) => vis(el) && !(el.innerText || '').trim() && !el.getAttribute('aria-label') && !el.getAttribute('title') && !el.querySelector('img[alt]:not([alt=""]),svg title')).slice(0, 6).map(name);
+  // 9. Texto (palavras) para procurar erros de português / placeholders
+  const txt = document.body.innerText || '';
+  out.suspeitos = [...new Set((txt.match(/\b(undefined|null|NaN|lorem ipsum|TODO|\[object Object\]|Invalid Date)\b/gi) || []))];
+  out.english = [...new Set((txt.match(/\b(Loading|Submit|Cancel|Search|Sign in|Sign up|Error|Settings|Password|Welcome|Next|Back)\b/g) || []))];
+  out.h1 = [...document.querySelectorAll('h1')].filter(vis).length;
+  out.textLen = txt.length;
+  return out;
+})()
