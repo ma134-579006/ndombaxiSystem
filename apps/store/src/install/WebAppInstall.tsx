@@ -275,8 +275,8 @@ function InstallDialog({ app }: { app: WebApp }) {
     setWaiting(true); show();
     const ready = await promptReady(3000);
     if (ready) { dialogRef.current?.close(); setWaiting(false); await install(); return; }
+    setWaiting(false); // mostra já os passos: a pergunta seguinte vai à rede e pode demorar
     if (await alreadyInstalled()) setDone('antes');
-    setWaiting(false);
   };
   startRef.current = () => { void start(); };
   // Sem toque na página o navegador não deixa abrir a janela dele: mostra-se o botão «Instalar».
