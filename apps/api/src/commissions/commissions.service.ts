@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { round2 } from '@nexus/agt-xml';
+import { luandaRange } from '../common/luanda-date';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantAuditService } from '../cashbox/tenant-audit.service';
 
@@ -34,14 +35,6 @@ export class CommissionsService {
     private readonly audit: TenantAuditService,
   ) {}
 
-  private range(from?: string, to?: string): { from: Date; to: Date } {
-    const toD = to ? new Date(to) : new Date();
-    toD.setHours(23, 59, 59, 999);
-    const fromD = from ? new Date(from) : new Date(toD.getTime() - 29 * 86400000);
-    fromD.setHours(0, 0, 0, 0);
-    return { from: fromD, to: toD };
-  }
-
   private async hasRateColumn(tx: Prisma.TransactionClient): Promise<boolean> {
     const r = await tx.$queryRaw<{ ok: number }[]>(
       Prisma.sql`SELECT 1 AS ok FROM pg_attribute WHERE attrelid = to_regclass(quote_ident(current_schema()) || '.users') AND attname = 'commission_rate' AND NOT attisdropped LIMIT 1`,
@@ -50,7 +43,7 @@ export class CommissionsService {
   }
 
   async report(schema: string, from?: string, to?: string): Promise<CommissionReport> {
-    const { from: f, to: t } = this.range(from, to);
+    const { from: f, to: t } = luandaRange(from, to);
     return this.prisma.runInTenant(schema, async (tx) => {
       const hasRate = await this.hasRateColumn(tx);
       const rateExpr = hasRate ? Prisma.sql`COALESCE(u.commission_rate, 0)` : Prisma.sql`0`;

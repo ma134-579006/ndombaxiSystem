@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { FORECAST_WINDOW, monthForecast, type MonthForecast } from './month-forecast';
 
 /**
  * VENDAS LÍQUIDAS DE DEVOLUÇÕES — a mesma regra dos Relatórios e dos Lucros:
@@ -261,8 +262,9 @@ export class DashboardService {
   }
 
   /** Vendas dos últimos `days` dias, agrupadas por dia (para o gráfico). */
-  async salesByDay(schema: string, days = 30): Promise<SalesByDay[]> {
+  async salesByDay(schema: string, days = 30, storeId?: string): Promise<SalesByDay[]> {
     const span = Math.min(Math.max(days, 1), 365);
+    const store = storeId ? Prisma.sql` AND store_id = ${storeId}::uuid` : Prisma.empty;
     return this.prisma.runInTenant(schema, async (tx) => {
       const rows = await tx.$queryRaw<
         { day: Date; gross: string; count: number }[]
@@ -271,7 +273,7 @@ export class DashboardService {
                           COALESCE(SUM(gross), 0) AS gross,
                           COALESCE(SUM(sale), 0)::int AS count
                    FROM ${NET_SALES} s
-                   WHERE invoice_date >= CURRENT_DATE - (${span}::int - 1) * INTERVAL '1 day'
+                   WHERE invoice_date >= CURRENT_DATE - (${span}::int - 1) * INTERVAL '1 day'${store}
                    GROUP BY invoice_date
                    ORDER BY invoice_date`,
       );
@@ -280,6 +282,21 @@ export class DashboardService {
         grossTotal: Number(r.gross),
         invoiceCount: r.count,
       }));
+    });
+  }
+
+  /** Previsão do mês (ver month-forecast.ts), em dias de Luanda como os cartões de faturação. */
+  async monthForecast(schema: string, storeId?: string): Promise<MonthForecast> {
+    const store = storeId ? Prisma.sql` AND store_id = ${storeId}::uuid` : Prisma.empty;
+    const start = Prisma.sql`((((now() AT TIME ZONE 'Africa/Luanda')::date - ${FORECAST_WINDOW}::int)::timestamp) AT TIME ZONE 'Africa/Luanda')`;
+    return this.prisma.runInTenant(schema, async (tx) => {
+      const rows = await tx.$queryRaw<{ day: string; net: string; gross: string }[]>(
+        Prisma.sql`SELECT ((system_entry_date AT TIME ZONE 'Africa/Luanda')::date)::text AS day, SUM(net) AS net, SUM(gross) AS gross
+                   FROM ${NET_SALES} s WHERE system_entry_date >= ${start}${store} GROUP BY 1`);
+      const [meta] = await tx.$queryRaw<{ today: string; older: boolean }[]>(
+        Prisma.sql`SELECT ((now() AT TIME ZONE 'Africa/Luanda')::date)::text AS today,
+                          EXISTS (SELECT 1 FROM invoices WHERE doc_type IN ('FT','FS') AND status = 'N' AND system_entry_date < ${start}${store}) AS older`);
+      return monthForecast(rows.map((r) => ({ day: r.day, net: Number(r.net), gross: Number(r.gross) })), meta.today, meta.older);
     });
   }
 

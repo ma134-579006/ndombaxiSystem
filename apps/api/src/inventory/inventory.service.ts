@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { luandaDate } from '../common/luanda-date';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantAuditService } from '../cashbox/tenant-audit.service';
 import { StockService } from '../erp/stock.service';
@@ -40,8 +41,8 @@ export class InventoryService {
     schema: string,
     f: { from?: string; to?: string; storeId?: string } = {},
   ): Promise<{ rows: Array<Record<string, unknown>>; summary: Record<string, unknown>; period: { from: string; to: string } }> {
-    const to = isDate(f.to) ? f.to! : new Date().toISOString().slice(0, 10);
-    const from = isDate(f.from) ? f.from! : new Date(Date.now() - 90 * 86400000).toISOString().slice(0, 10);
+    const to = isDate(f.to) ? f.to! : luandaDate();
+    const from = isDate(f.from) ? f.from! : luandaDate(Date.now() - 90 * 86400000);
     const storeCond = f.storeId ? Prisma.sql` AND i.store_id = ${f.storeId}::uuid` : Prisma.empty;
     return this.prisma.runInTenant(schema, async (tx) => {
       // CATÁLOGOS GRANDES: as vendas do período agregam-se UMA vez (GROUP BY), em

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../api/client';
-import type { DashLowStock, DashSalesSeries, DashTopProduct, ManagerStore, OpsAlert, ProfitProduct, ProfitSummary, ReportCategoryRow, ReportUserRow } from '../api/types';
+import type { DashLowStock, DashMonthForecast, DashSalesSeries, DashTopProduct, ManagerStore, OpsAlert, ProfitProduct, ProfitSummary, ReportCategoryRow, ReportUserRow } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { VdArea, VdBars, VdDonut, VdEmpty, VdMiniBars, VdSpark, type VdPoint } from '../components/VdCharts';
 import { IconBars, IconCalendar, IconCart, IconLayers, IconStar, IconStore, IconTrendUp, IconUserGroup } from '../components/Icons';
@@ -49,7 +49,7 @@ function Var({ cur, prev, label }: { cur: number; prev: number; label: string })
 }
 
 /** Mosaico «Faturação Hoje/Mensal/Anual» — componente estável (ver Var). */
-function Kpi({ icon, period, cur, prev, prevLabel }: { icon: React.ReactNode; period: string; cur: number; prev: number; prevLabel: string }) {
+function Kpi({ icon, period, cur, prev, prevLabel, children }: { icon: React.ReactNode; period: string; cur: number; prev: number; prevLabel: string; children?: React.ReactNode }) {
   return (
     <div className="vd-kpi">
       <span className="vd-kpi-ic">{icon}</span>
@@ -57,7 +57,19 @@ function Kpi({ icon, period, cur, prev, prevLabel }: { icon: React.ReactNode; pe
         <div className="vd-kpi-lb">Faturação <b>{period}</b></div>
         <div className="vd-kpi-vl">{formatKz(cur)}</div>
         <Var cur={cur} prev={prev} label={prevLabel} />
+        {children}
       </div>
+    </div>
+  );
+}
+
+/** Previsão do mês: o que já se vendeu mais o que se espera até ao fim. Sem 2 semanas de vendas não
+ *  mostra nenhum valor, só quantos dias faltam. */
+function Forecast({ cur, f, withVat }: { cur: number; f: DashMonthForecast | null; withVat: boolean }) {
+  if (!f || (!f.ready && f.readyIn === null)) return null;
+  return (
+    <div className="vd-kpi-cmp" title="Estimativa: o que já vendeu este mês mais a média de cada dia da semana nas últimas 8 semanas.">
+      <span><b>Previsão do mês:</b> {f.ready ? formatKz(cur + (withVat ? f.restGross : f.restNet)) : f.readyIn === 1 ? 'amanhã' : `daqui a ${f.readyIn} dias`}</span>
     </div>
   );
 }
@@ -109,6 +121,7 @@ export function Overview() {
   const [byBrand, setByBrand] = useState<ReportCategoryRow[]>([]);
   const [topCust, setTopCust] = useState<ReportUserRow[]>([]);
   const [alerts, setAlerts] = useState<OpsAlert[]>([]);
+  const [forecast, setForecast] = useState<DashMonthForecast | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -151,13 +164,14 @@ export function Overview() {
       setLow(l); setAlerts(a);
       if (heavy) {
         lastHeavy.current = Date.now();
-        const [s6, cat, brand, cust] = await Promise.all([
+        const [s6, cat, brand, cust, fc] = await Promise.all([
           api.dashboard.series('6m').catch(() => null),
           api.reports.salesByCategory(d30, p.day[1]).catch(() => [] as ReportCategoryRow[]),
           api.reports.salesByBrand(d30, p.day[1]).catch(() => [] as ReportCategoryRow[]),
           api.reports.salesByCustomer(d30, p.day[1]).catch(() => [] as ReportUserRow[]),
+          api.dashboard.monthForecast().catch(() => null),
         ]);
-        setSeries6(s6); setByCat(cat); setByBrand(brand);
+        setForecast((old) => fc ?? old); setSeries6(s6); setByCat(cat); setByBrand(brand);
         setTopCust([...cust].sort((x, y) => y.gross - x.gross).slice(0, 10));
       }
     } catch (e) {
@@ -224,7 +238,9 @@ export function Overview() {
       <div className="vd-card vd-dash-main">
         <div className="vd-kpis">
           <Kpi icon={<IconCart size={30} />} period="Hoje" cur={val(sums?.day)} prev={val(sums?.dayPrev)} prevLabel="Ontem" />
-          <Kpi icon={<IconCalendar size={30} />} period="Mensal" cur={val(sums?.month)} prev={val(sums?.monthPrev)} prevLabel="Anterior" />
+          <Kpi icon={<IconCalendar size={30} />} period="Mensal" cur={val(sums?.month)} prev={val(sums?.monthPrev)} prevLabel="Anterior">
+            <Forecast cur={val(sums?.month)} f={forecast} withVat={withVat} />
+          </Kpi>
           <Kpi icon={<IconBars size={30} />} period="Anual" cur={val(sums?.year)} prev={val(sums?.yearPrev)} prevLabel="Anterior" />
         </div>
         <div className="vd-dash-chart">

@@ -79,7 +79,7 @@ async function main() {
         try {
           if (step === 0) rec('GET products?q', await call('GET', `/pos/products?q=${encodeURIComponent(p.code)}&limit=20`, { token: post.token }));
           else if (step === 1) rec('GET customers', await call('GET', '/pos/customers?limit=20', { token: post.token }));
-          else if (step === 4) rec('GET invoices', await call('GET', '/pos/invoices?from=' + new Date().toISOString().slice(0, 10), { token: post.token }));
+          else if (step === 4) rec('GET invoices', await call('GET', '/pos/invoices?from=' + new Date(Date.now() + 3_600_000).toISOString().slice(0, 10), { token: post.token }));
           else {
             const q = post.prods[(i + n * 3) % post.prods.length];
             const r = await call('POST', '/pos/invoices', { token: post.token, body: {

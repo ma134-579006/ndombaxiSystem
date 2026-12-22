@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import type { DocumentIdentity, EmittedInvoice, ReceiptFiscalInfo } from '../api/types';
-import { formatDateTime, formatKz } from '../format';
+import { formatDateTime, formatKz, issueDay } from '../format';
 import { IconCheck } from './Icons';
 import { PaperSizeToggle } from './PaperSizeToggle';
 import { buildInvoicePdf, invoiceFileName } from '../pdf/invoicePdf';
@@ -68,6 +68,8 @@ interface Props {
   reprint?: boolean;
   /** Data a mostrar (na 2ª via, a data ORIGINAL do documento). */
   dateLabel?: string;
+  /** Data de emissão ORIGINAL (2ª via): vai no PDF e no QR. Sem ela, é a venda de agora. */
+  issueDate?: string;
   onClose(): void;
 }
 
@@ -84,7 +86,7 @@ export function ReceiptModal(props: Props) {
   return <LpsReceiptModal {...props} />;
 }
 
-function LpsReceiptModal({ invoice, info, identity, customerName, operatorName, items, provisional, reprint, dateLabel, pay, onClose }: Props) {
+function LpsReceiptModal({ invoice, info, identity, customerName, operatorName, items, provisional, reprint, dateLabel, issueDate, pay, onClose }: Props) {
   // AGT: 4 caracteres da assinatura nas posições 1.ª, 11.ª, 21.ª e 31.ª.
   const hashShort = invoice.hash ? [0, 10, 20, 30].map((i) => invoice.hash[i] ?? '').join('') : '----';
   const shownDate = dateLabel ?? formatDateTime();
@@ -98,7 +100,7 @@ function LpsReceiptModal({ invoice, info, identity, customerName, operatorName, 
     identity?.companyName || identity?.brandName || 'Documento', invoice.number,
     identity?.nif ? `NIF:${identity.nif}` : '',
     `Total:${invoice.grossTotal}`, `IVA:${invoice.ivaTotal}`,
-    new Date().toISOString().slice(0, 10),
+    issueDay(issueDate),
     invoice.hash ? `H:${invoice.hash.slice(0, 16)}` : '',
   ].filter(Boolean).join('|');
   const companyMeta = identity
@@ -156,7 +158,7 @@ function LpsReceiptModal({ invoice, info, identity, customerName, operatorName, 
   };
 
   const [pdfBusy, setPdfBusy] = useState(false);
-  const makePdf = () => buildInvoicePdf({ invoice, identity, info, customerName, operatorName, items, provisional, reprint, payments: payLines });
+  const makePdf = () => buildInvoicePdf({ invoice, identity, info, customerName, operatorName, items, provisional, reprint, issueDate, payments: payLines });
 
   // ── Impressão: tenta a TÉRMICA DIRETA (ESC/POS via USB, sem driver) e só
   // se não houver impressora emparelhada/compatível cai no diálogo do sistema.

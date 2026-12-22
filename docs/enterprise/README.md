@@ -5,21 +5,21 @@ Regra do dono do produto: **não fugir da lógica do sistema e, no design, ser f
 | Fase | Estado | Evidência |
 |---|---|---|
 | 1. Reconhecimento | Feita | [Mapa do sistema](01-MAPA-DO-SISTEMA.md) |
-| 2. Exploração visual | Em curso | `qa/visual/percorrer.mjs` · workflow «Percurso visual» |
-| 3. Design | Por fazer | Aperfeiçoar o visual atual, sem o trocar |
-| 4. Segurança | Em curso | Pentest 62/62; bibliotecas: 68 avisos graves → 0 por tratar |
-| 5. Mundo simulado | Em curso | `qa/mundo.mjs` · workflow «Mundo LPS» |
-| 6. Carga | Em curso | Mesmo workflow, 10 → 1 000 utilizadores |
-| 7. Offline | Em curso | Isolamento por empresa (PR #462) |
-| 8. Fiscal | Em curso | Suítes fiscais no laboratório; regras no backup |
-| 9. GPS, lojas, caixa | Em curso | `qa/gps.mjs` (23 provas), `qa/loja.mjs`, `ecra-cliente.mjs` |
-| 10. Novas funcionalidades | Por fazer | |
-| 11. Testes automáticos | Em curso | Workflows «Qualidade» e «Laboratório» |
-| 12. Correções | Em curso | Tabela abaixo |
-| 13. Painel do laboratório | Por fazer | |
-| 14. Relatório final | Por fazer | |
-| Pedido · ecrã duplo da caixa com publicidade | Em curso | «Windows — testar app publicada» na 3.5.716: tudo certo; `qa/visual/ecra-cliente.mjs` |
-| Pedido · instalar o LPS Kwanza e a Loja online com um clique | Em curso | `qa/instalar`: 17 combinações de aparelho e navegador |
+| 2. Exploração visual | Feita | 382 páginas, 0 falhas graves · «Percurso visual» |
+| 3. Design | Feita | Aperfeiçoado sobre o visual atual: leitura, ecrã do cliente, tema escuro |
+| 4. Segurança | Feita | 100 provas de pentest, 626 chamadas por perfil, 0 bibliotecas graves por tratar |
+| 5. Mundo simulado | Feita | 1 000 empresas, 17/17, duas corridas |
+| 6. Carga | Feita | 10 → 1 000 utilizadores, 0 % de erros; rápida até 250 |
+| 7. Offline | Feita | «Visual · offline» 15/15; motor offline 32 |
+| 8. Fiscal | Feita | 28 provas; SAF-T no esquema oficial. Certificação cabe à AGT |
+| 9. GPS, lojas, caixa | Feita | `qa/gps.mjs` 24 provas, `qa/loja.mjs`, `ecra-cliente.mjs` 21 |
+| 10. Novas funcionalidades | Propostas | No [relatório final](14-RELATORIO-FINAL.md#16-funcionalidades-novas) |
+| 11. Testes automáticos | Feita | «Qualidade», «Laboratório», «Percurso visual», «Instalar…» |
+| 12. Correções | Feita | Tabela abaixo; Electron planeado |
+| 13. Painel do laboratório | Feita | [painel](painel/index.html) |
+| 14. Relatório final | Feita | [relatório](14-RELATORIO-FINAL.md) |
+| Pedido · ecrã duplo da caixa com publicidade | Feita | Windows com dois monitores: 21/21 com a app publicada; ecrã do cliente 21/21 |
+| Pedido · instalar o LPS Kwanza e a Loja online com um clique | Feita, menos Apple | 1 clique em Chrome, Edge, Samsung e Opera; no iPhone e no Safari a Apple obriga aos passos dela |
 
 ## Problemas encontrados
 

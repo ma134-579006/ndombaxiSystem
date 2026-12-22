@@ -72,7 +72,7 @@ async function main() {
   R.check('ML-VENDA-2', 'venda do caixa2 fica na SUP2', iv2?.store_id === ST.SUP2);
 
   // ── Histórico e 2.ª via ──
-  const hoje = new Date().toISOString().slice(0, 10);
+  const hoje = new Date(Date.now() + 3_600_000).toISOString().slice(0, 10); // o dia é o de Luanda (UTC+1)
   const h1 = await ok('GET', `/pos/invoices?from=${hoje}&to=${hoje}`, { token: cx1.token });
   const h2 = await ok('GET', `/pos/invoices?from=${hoje}&to=${hoje}`, { token: cx2.token });
   const hA = await ok('GET', `/pos/invoices?from=${hoje}&to=${hoje}`, { token: A });

@@ -1,3 +1,5 @@
+import { BadRequestException } from '@nestjs/common';
+
 /**
  * Datas de negócio na hora LOCAL de Angola (Africa/Luanda, UTC+1, sem hora de
  * verão). O servidor corre em UTC: `toISOString()` dava o dia ANTERIOR às
@@ -35,4 +37,21 @@ export function luandaDateTime(at: Date | number = Date.now()): string {
 export function signedEntryDate(signable: string | null | undefined, fallback: Date): string {
   const part = signable?.split(';')[1];
   return part && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(part) ? part : luandaDateTime(fallback).slice(0, 19);
+}
+
+/**
+ * Período escolhido num relatório, em dias de Luanda: das 00:00 do primeiro dia às 23:59 do último, seja qual for
+ * o fuso do servidor. Sem datas são os últimos `days` dias, com hoje. Data que não existe é recusada com aviso.
+ */
+export function luandaRange(from?: string, to?: string, days = 30): { from: Date; to: Date; fromDay: string; toDay: string } {
+  const day = (v: string | undefined, fallback: string): string => {
+    if (!v) return fallback;
+    const d = v.slice(0, 10);
+    const at = new Date(`${d}T00:00:00Z`);
+    if (Number.isNaN(at.getTime()) || at.toISOString().slice(0, 10) !== d) throw new BadRequestException('Data inválida (use AAAA-MM-DD).');
+    return d;
+  };
+  const toDay = day(to, luandaDate());
+  const fromDay = day(from, luandaDate(Date.parse(`${toDay}T12:00:00+01:00`) - (days - 1) * 86_400_000));
+  return { from: new Date(`${fromDay}T00:00:00+01:00`), to: new Date(`${toDay}T23:59:59.999+01:00`), fromDay, toDay };
 }

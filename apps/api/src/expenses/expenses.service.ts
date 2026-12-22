@@ -91,7 +91,7 @@ export class ExpensesService {
 
   /** Regista uma despesa (auditada). */
   async create(schema: string, dto: CreateExpenseDto, actor: Actor): Promise<ExpenseRow> {
-    const date = (dto.expenseDate ?? new Date().toISOString().slice(0, 10)).slice(0, 10);
+    const date = (dto.expenseDate ?? luandaDate()).slice(0, 10);
     return this.prisma.runInTenant(schema, async (tx) => {
       const rows = await tx.$queryRaw<ExpenseRow[]>(Prisma.sql`
         INSERT INTO expenses

@@ -836,7 +836,7 @@ export class InvoiceService {
       if (input.paymentType === 'CREDIT' && input.customerId) {
         const due = (input.dueDate && /^\d{4}-\d{2}-\d{2}$/.test(input.dueDate))
           ? input.dueDate
-          : new Date(now.getTime() + 30 * 86400000).toISOString().slice(0, 10);
+          : luandaDate(now.getTime() + 30 * 86400000);
         const recRows = await tx.$queryRaw<{ id: string }[]>(
           Prisma.sql`INSERT INTO receivables
               (customer_id, customer_name, invoice_id, invoice_number,
