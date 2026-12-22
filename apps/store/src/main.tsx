@@ -1,5 +1,6 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
+import { instalarDialogos } from '@nexus/tokens/dialogos';
 import { installModalClose } from './modalClose';
 import { installBigScreen } from './bigScreen';
 import { App } from './App';
@@ -20,6 +21,7 @@ import { initNativeApp, isNativeApp } from './native';
   const q = new URLSearchParams(location.search);
   if (q.get('instalar') === 'kwanza') { q.set('instalar', '1'); history.replaceState(null, '', `/kwanza?${q}`); }
 }
+instalarDialogos(); // iPhone e Mac antigos (Safari < 15.4): dá-lhes as janelas <dialog> que não têm
 initTheme();
 initTouchUi(); // ecrãs táteis: comportamento de telemóvel + campos acima do teclado
 initNativeApp(); // app Android: ligações diretas e botão voltar
