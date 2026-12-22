@@ -189,7 +189,7 @@ function guideFor(env: Env): { at: Spot; steps: React.ReactNode[] } | null {
           : ios26 ? <>Toque em <MoreGlyph /> (<b>Mais</b>), em baixo à direita, e depois em <b>Partilhar</b> <ShareGlyph /></>
             : <>Toque em <b>Partilhar</b> <ShareGlyph />, na barra de baixo</>,
         add,
-        ios26 ? <>Deixe <b>Abrir como app web</b> ligado e toque em <b>Adicionar</b></> : <>Toque em <b>Adicionar</b>, em cima à direita</>,
+        ios26 ? <>Deixe <b>Abrir como app web</b> ligado e toque em <b>Adicionar</b>. O ícone pode ficar na página ao lado do ecrã principal</> : <>Toque em <b>Adicionar</b>, em cima à direita. O ícone pode ficar na página ao lado do ecrã principal</>,
       ],
     };
   }
@@ -327,7 +327,7 @@ function InstallDialog({ app }: { app: WebApp }) {
   </>;
   else if (have) body = <>
     <p className="kap-ok">Já deve ter o {a.name} neste aparelho.</p>
-    <p className="kap-lead">Procure o ícone no ecrã principal e abra por lá. Se adicionar outra vez, fica com dois ícones iguais.</p>
+    <p className="kap-lead">Procure o ícone no ecrã principal: se a primeira página estiver cheia, fica na página ao lado (deslize para a esquerda). Se adicionar outra vez, fica com dois ícones iguais.</p>
     {acts(<button key="k" type="button" className="kap-btn" onClick={() => dialogRef.current?.close()}><span>Vou abrir pelo ícone</span></button>,
       <button key="o" type="button" className="kap-btn ghost" onClick={() => { noteIcon(app, false); point(); }}><span>Não vejo o ícone</span><small>mostrar os passos outra vez</small></button>)}
   </>;

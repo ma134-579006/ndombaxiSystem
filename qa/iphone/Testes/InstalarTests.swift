@@ -28,7 +28,7 @@ final class InstalarTests: XCTestCase {
     let linhas = t.split(separator: "\n").filter { $0.contains("label: '") || $0.contains("identifier: '") }.map { l -> String in
       let tipo = l.trimmingCharacters(in: .whitespaces).prefix(while: { $0 != "," }); let r = l.range(of: "identifier: '") ?? l.range(of: "label: '")
       return "\(tipo) \(r.map { String(l[$0.lowerBound...].prefix(90)) } ?? "")" }
-    nota("  [\(nome)] " + linhas.prefix(45).joined(separator: " | "))
+    nota("  [\(nome)] " + linhas.prefix(18).joined(separator: " | "))
   }
   /// Endereço do site: o publicado, ou o que o workflow serve no próprio Mac.
   var site: String { (try? String(contentsOfFile: "/tmp/lps-site.txt", encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "https://loja.lpsvendas.com.de" }
@@ -92,6 +92,9 @@ final class InstalarTests: XCTestCase {
     // Abrir pelo ícone
     let ic = casa.icons.matching(NSPredicate(format: "label == %@", app)).firstMatch
     guard ic.exists else { nota("\(chave): ERRO não há ícone chamado «\(app)»"); XCTFail("sem ícone \(app)"); return }
+    var virou = 0 // sem lugar na 1.ª página, o iPhone põe o ícone na seguinte: vira-se a página, como uma pessoa
+    while !ic.isHittable && virou < 6 { casa.swipeLeft(); virou += 1; Thread.sleep(forTimeInterval: 1) }
+    nota("\(chave): o ícone está na página \(virou + 1) do ecrã principal"); foto("\(chave)-icone")
     ic.tap(); for t in [2.0, 6.0, 10.0] { Thread.sleep(forTimeInterval: t == 2 ? 2 : 4); foto("\(chave)-app-aberta-\(Int(t))s") }
     let clip = XCUIApplication(bundleIdentifier: "com.apple.webapp"); arvore(clip, "\(chave)-app")
     nota("\(chave): app aberta mostra \(clip.staticTexts.count) textos e \(clip.buttons.count) botões")
