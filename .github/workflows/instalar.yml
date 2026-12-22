@@ -41,7 +41,7 @@ jobs:
         include:
           - { rotulo: Safari 14, motor: webkit, pw: 1.12.3, zip: builds/webkit/1492/webkit-win64.zip, exe: Playwright.exe }
           - { rotulo: Chrome 93, motor: chromium, pw: 1.12.3, zip: builds/chromium/888113/chromium-win64.zip, exe: chrome-win/chrome.exe }
-          - { rotulo: Firefox 89, motor: firefox, pw: 1.12.3, zip: builds/firefox/1264/firefox-win64.zip, exe: firefox/firefox.exe }
+          - { rotulo: Firefox 89, motor: firefox, pw: 1.12.3, zip: builds/firefox/1271/firefox-win64.zip, exe: firefox/firefox.exe }
           - { rotulo: Safari atual, motor: webkit, pw: latest }
           - { rotulo: Chrome atual, motor: chromium, pw: latest }
           - { rotulo: Firefox atual, motor: firefox, pw: latest }
