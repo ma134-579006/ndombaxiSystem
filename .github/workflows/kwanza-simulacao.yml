@@ -73,6 +73,7 @@ jobs:
         run: |
           sudo iptables -I OUTPUT 1 -o lo -j ACCEPT
           sudo iptables -I OUTPUT 2 -m state --state ESTABLISHED,RELATED -j ACCEPT
+          sudo iptables -I OUTPUT 3 -d 172.16.0.0/12 -j ACCEPT  # o Postgres de teste (rede interna do Docker)
           sudo iptables -A OUTPUT -j REJECT
           curl -s -m 5 https://dns.google >/dev/null && { echo "a internet continua ligada"; exit 1; } || echo "sem internet"
       - name: Simular
