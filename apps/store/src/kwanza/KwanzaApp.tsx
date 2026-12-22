@@ -1809,7 +1809,7 @@ function Affs({ token, go, flash }: { token: string; go(r: Route): void; flash(t
             <div className="kw-row kw-row-aff sel" key={a.id}>
               <span className="kw-sel">{a.status === 'APPROVED' ? <input type="checkbox" checked={sel.has(keyOf(a))} onChange={() => toggle(a)} aria-label={`Escolher ${a.name} para partilhar`} /> : null}</span>
               <button className="kw-row-prod" onClick={() => go({ n: 'product', c: a.companyCode, p: a.productCode })}>
-                <span className="kw-row-pic">{a.imageUrl ? <img src={a.imageUrl} alt="" /> : null}</span>
+                <span className="kw-row-pic" data-letra={a.name.slice(0, 1).toUpperCase()} data-sem={a.imageUrl ? undefined : "1"}>{a.imageUrl ? <img src={a.imageUrl} alt="" loading="lazy" onError={(e) => { const p = e.currentTarget.parentElement; if (p) p.dataset.sem = "1"; }} /> : null}</span>
                 <span className="kw-row-main"><b>{a.name}</b><small>{a.companyName}{a.markupPct ? ` · preço próprio +${a.markupPct}%` : ''}</small></span>
               </button>
               <div className="r"><small className="lbl">Preço</small>{kz(a.price ?? a.grossPrice)}{a.price > a.grossPrice ? <small className="kw-muted"> base {kz(a.grossPrice)}</small> : null}</div>

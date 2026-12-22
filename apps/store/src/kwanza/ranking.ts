@@ -135,7 +135,17 @@ export function km(a: [number, number], b: [number, number]): number {
 }
 
 /** Nome normalizado: agrupa o mesmo produto vendido por várias lojas/associados. */
+const keyCache = new Map<string, string>();
 export function sameKey(name: string): string {
+  // Guardado: com milhares de produtos o mesmo nome era normalizado a cada atualização da lista.
+  const hit = keyCache.get(name);
+  if (hit !== undefined) return hit;
+  if (keyCache.size > 20_000) keyCache.clear();
+  const k = sameKeyRaw(name);
+  keyCache.set(name, k);
+  return k;
+}
+function sameKeyRaw(name: string): string {
   return name.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ').replace(/\b(de|da|do|das|dos|e|com|para|o|a|os|as)\b/g, ' ').replace(/\s+/g, ' ').trim();
 }
@@ -183,13 +193,25 @@ export function rankFeed<T extends Item & { name: string }>(list: T[], ctx: Rank
   const seen = new Set<string>();
   const first: typeof scored = [], rest: typeof scored = [];
   for (const x of scored) { const k = sameKey(x.p.name); if (k && seen.has(k)) rest.push(x); else { seen.add(k); first.push(x); } }
+  // Diversidade: depois de 2 seguidos da mesma loja, vai buscar o primeiro de outra loja entre os 8
+  // seguintes. Marca os já usados em vez de os tirar da lista (tirar e procurar na lista inteira
+  // crescia ao quadrado: com 2000+ produtos de uma loja a página parava).
   const out: T[] = [];
-  const pool = [...first];
-  while (pool.length) {
+  const used = new Uint8Array(first.length);
+  let head = 0;
+  while (out.length < first.length) {
+    while (used[head]) head++;
     const a = out[out.length - 1]?.listing.companyCode, b = out[out.length - 2]?.listing.companyCode;
-    let i = 0;
-    if (a && a === b) { const j = pool.findIndex((x) => x.p.listing.companyCode !== a); if (j > 0 && j < 8) i = j; }
-    out.push(pool.splice(i, 1)[0].p);
+    let i = head;
+    if (a && a === b) {
+      for (let k = head, seen8 = 0; k < first.length && seen8 < 8; k++) {
+        if (used[k]) continue;
+        if (first[k].p.listing.companyCode !== a) { if (seen8 > 0) i = k; break; }
+        seen8++;
+      }
+    }
+    used[i] = 1;
+    out.push(first[i].p);
   }
   return [...out, ...rest.map((x) => x.p)];
 }

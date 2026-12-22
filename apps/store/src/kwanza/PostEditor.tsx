@@ -57,7 +57,7 @@ export function PostEditor({ token, a, onClose, onSaved }: { token: string; a: A
       <div className="kw-scrim" onClick={onClose} />
       <div className="kw-post kw-pop" role="dialog" aria-modal="true" aria-label={`Publicar ${a.name}`}>
         <header className="kw-post-h">
-          <span className="kw-row-pic">{a.imageUrl ? <img src={a.imageUrl} alt="" /> : null}</span>
+          <span className="kw-row-pic" data-letra={a.name.slice(0, 1).toUpperCase()} data-sem={a.imageUrl ? undefined : "1"}>{a.imageUrl ? <img src={a.imageUrl} alt="" loading="lazy" onError={(e) => { const p = e.currentTarget.parentElement; if (p) p.dataset.sem = "1"; }} /> : null}</span>
           <div className="kw-row-main"><b>{a.name}</b><small>{a.companyName}</small></div>
           {a.published ? <span className="kw-pill kw-st-PAID">Publicado</span> : null}
           <button className="kw-x" onClick={onClose} aria-label="Fechar"><I d={P.close} size={18} /></button>
