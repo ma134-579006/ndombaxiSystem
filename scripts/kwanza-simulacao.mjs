@@ -147,7 +147,7 @@ try {
     log(`     publicados ${pubN} · no mercado ${live} · sem preço ${semPreco} · resposta ${JSON.stringify(pub.j?.marketplace ?? null)}`);
     ok(live >= pubN - semPreco - (pub.j?.marketplace?.failed ?? 0) && live > 0, `«${e.nome}»: todos os publicados com preço estão no mercado (${live} de ${pubN})`);
     ok(live > 500 || pubN <= 500, `«${e.nome}»: passa dos 500 (o defeito da Loja da Mulher)`);
-    e.codes = (await q(`SELECT "productCode" AS c, "grossPrice" AS g, "imageUrl" AS i FROM nexus_public.kwanza_listings WHERE "companyId" = $1 AND active`, [e.id])).map((r) => ({ c: r.c, g: Number(r.g), img: !!r.i }));
+    e.codes = (await q(`SELECT "productCode" AS c, "grossPrice" AS g, "imageUrl" AS i FROM nexus_public.kwanza_listings WHERE "companyId" = $1 AND active`, [e.id])).map((r) => ({ c: r.c, g: Number(r.g), img: !!r.i, url: r.i ?? null }));
   }
   const grande = empresas[0];
 
@@ -215,7 +215,10 @@ try {
   ok(!faltam.length, `minhas associações: todos os produtos com imagem da empresa aparecem com ela (${faltam.length} sem)`);
   ok(!(minhas.txt ?? '').includes('data:image'), 'minhas associações sem base64');
   // O associado junta as suas imagens: as da empresa continuam.
-  const alvo = rows.find((r) => comImg.has(r.productCode));
+  // Produto com imagem da empresa num endereço (não a imagem de teste igual à que o associado envia:
+  // imagens iguais mostram-se uma só vez, e o teste falhava quando calhava esse produto).
+  const comUrl = new Set(grande.codes.filter((p) => typeof p.url === 'string' && p.url.startsWith('https')).map((p) => p.c));
+  const alvo = rows.find((r) => comUrl.has(r.productCode));
   if (alvo) {
     const sp = await req('PUT', '/kwanza/me/posts', { companyCode: alvo.companyCode, productCode: alvo.productCode, price: null, images: [PNG], videoUrl: null, caption: 'Promoção', published: true }, { token: tudo.tok, ip: tudo.ip });
     ok(sp.s < 300, `o associado publica com a sua imagem (${msg(sp)})`);
