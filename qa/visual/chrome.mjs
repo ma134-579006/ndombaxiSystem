@@ -21,7 +21,7 @@ export async function abrirChrome() {
   const contexto = async () => (await mandar('Target.createBrowserContext')).result.browserContextId;
 
   /** Página nova. `sessao`/`local`: memória posta antes de a página arrancar. */
-  async function pagina({ w, h, movel = false, escuro = false, calmo = true, sessao = {}, local = {}, browserContextId }) {
+  async function pagina({ w, h, movel = false, escuro = false, calmo = true, sessao = {}, local = {}, inicio = '', browserContextId }) {
     const { result: { targetId } } = await mandar('Target.createTarget', { url: 'about:blank', browserContextId, newWindow: true });
     const { result: { sessionId } } = await mandar('Target.attachToTarget', { targetId, flatten: true });
     const erros = [], rede = [];
@@ -39,10 +39,12 @@ export async function abrirChrome() {
     await s('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: escuro ? 'dark' : 'light' }, { name: 'prefers-reduced-motion', value: calmo ? 'reduce' : 'no-preference' }] });
     if (movel) await s('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     const por = (onde, o) => Object.entries(o).map(([k, v]) => `${onde}.setItem(${JSON.stringify(k)},${JSON.stringify(v)});`).join('');
-    await s('Page.addScriptToEvaluateOnNewDocument', { source: `try{${por('sessionStorage', sessao)}${por('localStorage', local)}}catch(e){}` });
+    await s('Page.addScriptToEvaluateOnNewDocument', { source: `try{${por('sessionStorage', sessao)}${por('localStorage', local)}}catch(e){}${inicio}` });
     const ev = async (expression) => { const r = await s('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true }); return r.result?.exceptionDetails ? undefined : r.result?.result?.value; };
     return {
       s, ev, tamanho, erros, rede,
+      /** Avisa quando o navegador emite este acontecimento nesta página. */
+      quando: (metodo, fn) => { const h2 = (m) => { if (m.sessionId === sessionId && m.method === metodo) fn(m.params); }; ouvir.add(h2); return () => ouvir.delete(h2); },
       ir: (url) => s('Page.navigate', { url }),
       /** Espera até a condição ser verdade; devolve os ms que levou, ou null se nunca foi. */
       esperar: async (cond, ms = 10_000, passo = 60) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(`!!(${cond})`)) return Date.now() - t; await sleep(passo); } return null; },

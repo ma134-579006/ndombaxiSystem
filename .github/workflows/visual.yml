@@ -29,6 +29,7 @@ jobs:
           - { area: caixa, app: pos, porta: 5174 }
           - { area: loja, app: store, porta: 5175 }
           - { area: cliente, app: pos, porta: 5174 }
+          - { area: offline, app: pos, porta: 5174 }
     services:
       postgres:
         image: postgres:16
@@ -89,7 +90,11 @@ jobs:
       - name: Percorrer
         run: |
           r=0; export QA_SITE="$RUNNER_TEMP/site"
-          if [ "${{ matrix.area }}" = cliente ]; then node qa/visual/ecra-cliente.mjs || r=$?; else node qa/visual/percorrer.mjs ${{ matrix.area }} || r=$?; fi
+          case "${{ matrix.area }}" in
+            cliente) node qa/visual/ecra-cliente.mjs || r=$? ;;
+            offline) node qa/visual/caixa-offline.mjs || r=$? ;;
+            *) node qa/visual/percorrer.mjs ${{ matrix.area }} || r=$? ;;
+          esac
           cat qa/out/visual/${{ matrix.area }}.md >> "$GITHUB_STEP_SUMMARY" || true
           exit $r
       - name: Voltar a ligar a internet (para entregar os resultados)
