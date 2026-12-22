@@ -205,12 +205,14 @@ function guideFor(env: Env): { at: Spot; steps: React.ReactNode[] } | null {
 
 /** Uma só janela por página; os botões só a abrem. */
 let openInstall: (() => void) | null = null;
-export const showInstall = () => openInstall?.();
+/** Toque em «Instalar» mal a página abre, antes de a janela estar pronta: guarda-se, não se perde. */
+let cedo = false;
+export const showInstall = () => { if (openInstall) openInstall(); else cedo = true; };
 
 /** Botão «Instalar app» (some quando já está instalada ou na app antiga, que tem o aviso de migração). */
 export function InstallButton({ className, children, label }: { className?: string; children: React.ReactNode; label?: string }) {
   if (isInstalledWebApp() || isOldNativeApp()) return null;
-  return <button type="button" className={className} aria-label={label} title={label} onClick={() => openInstall?.()}>{children}</button>;
+  return <button type="button" className={className} aria-label={label} title={label} onClick={showInstall}>{children}</button>;
 }
 
 /** Monta a janela de instalação (e abre-a sozinha quando a página vem com ?instalar=1). */
@@ -235,6 +237,7 @@ function InstallDialog({ app }: { app: WebApp }) {
   const autoRef = useRef<() => void>(() => undefined);
   useEffect(() => {
     openInstall = () => startRef.current();
+    if (cedo) { cedo = false; startRef.current(); }
     // Ligação «Instalar» da página de transferências ou da app antiga: abre logo.
     const q = new URLSearchParams(location.search);
     let t = 0;
