@@ -62,22 +62,26 @@ const BENS = { Mercearia: ['Arroz 5 kg', 'Óleo 1 L', 'Massa', 'Açúcar', 'Leit
 const lista = Array.from({ length: EMPRESAS }, (_, i) => { const [ramo, tipo] = RAMOS[i % RAMOS.length]; return { i, ramo, tipo, nome: `${ramo} ${LUGARES[(i * 7) % LUGARES.length]} ${i + 1}`, dono: `dono${i}@mundo.test`, gerente: `gerente${i}@mundo.test`, caixa: `caixa${i}@mundo.test` }; });
 
 /* ── medidor de recursos: API (/proc), ligações, bloqueios e esperas da base ── */
-const c0 = await db(); const q = (sql, p) => c0.query(sql, p).then((r) => r.rows);
+// Se a base cair a meio, regista-se e volta-se a ligar: queremos saber que caiu, não morrer com ela.
+let c0 = await db(); let quedas = 0;
+const ligar = (c) => { c.on('error', (e) => { quedas++; rel.motivos[`base caiu: ${e.message}`] = quedas; c0 = null; }); return c; }; ligar(c0);
+const q = async (sql, p) => { for (let i = 0; ; i++) { try { c0 ??= ligar(await db()); return (await c0.query(sql, p)).rows; } catch (e) { if (i >= 20 || !/terminat|ECONN|starting up|recovery|shutting|not queryable|closed/i.test(e.message)) throw e; c0 = null; await sleep(1500); } } };
 const pidApi = (() => { try { return fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d)).find((d) => { try { return fs.readFileSync(`/proc/${d}/cmdline`, 'utf8').includes('dist/main.js'); } catch { return false; } }) ?? null; } catch { return null; } })();
 const cpuTicks = () => { if (!pidApi) return 0; try { const s = fs.readFileSync(`/proc/${pidApi}/stat`, 'utf8').split(') ')[1].split(' '); return Number(s[11]) + Number(s[12]); } catch { return 0; } };
 const memApi = () => { try { return Number(/VmRSS:\s+(\d+)/.exec(fs.readFileSync(`/proc/${pidApi}/status`, 'utf8'))[1]) / 1024; } catch { return 0; } };
 function medidor() {
   let vivo = true; const a = []; let tk0 = cpuTicks(), tt = Date.now(); let dl0 = null;
   const corre = (async () => {
-    const m = await db();
+    let m = await db(); m.on('error', () => { m = null; });
     while (vivo) {
       await sleep(1000); const agora = Date.now(); const t1 = cpuTicks();
+      m ??= await db().catch(() => null); if (!m) continue;
       const r = (await m.query(`SELECT (SELECT COUNT(*) FROM pg_stat_activity WHERE datname = current_database())::int AS lig,
         (SELECT COUNT(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock')::int AS esperas, (SELECT COUNT(*) FROM pg_locks)::int AS bloqueios,
         (SELECT deadlocks FROM pg_stat_database WHERE datname = current_database())::int AS dl`).catch(() => ({ rows: [{}] }))).rows[0];
       dl0 ??= r.dl; a.push({ cpu: ((t1 - tk0) / 100) / ((agora - tt) / 1000) * 100, mem: memApi(), ...r }); tk0 = t1; tt = agora;
     }
-    await m.end();
+    await m?.end().catch(() => undefined);
   })();
   return async () => { vivo = false; await corre; const max = (k) => Math.max(0, ...a.map((x) => x[k] ?? 0)); return { cpu: Math.round(a.reduce((s, x) => s + x.cpu, 0) / (a.length || 1)), mem: Math.round(max('mem')), ligacoes: max('lig'), esperas: max('esperas'), bloqueios: max('bloqueios'), deadlocks: (a.at(-1)?.dl ?? 0) - (dl0 ?? 0) }; };
 }
@@ -85,14 +89,14 @@ const gravar = () => fs.writeFileSync(`${OUT}/mundo.json`, JSON.stringify({ ...r
 
 try {
   /* ═══ 1. NASCER ═══ */
-  let t = Date.now(); let marco = Date.now(); const ritmo = [];
+  let t = Date.now(); let marco = Date.now(); const ritmo = []; let feitas = 0;
   await varios(lista, 6, async (e) => {
     const r = await pedir('POST', '/onboarding/register-simple', { corpo: signup({ email: e.dono, password: PASS, planTier: 'ENTERPRISE', businessType: e.tipo }), de: 1000 + e.i, espera: 180_000 });
     if (!(r.s < 300 && tk(r))) { conta(rel.motivos, `registo: ${diz(r)}`); return; }
     e.token = tk(r); e.schema = jwtPayload(e.token).tenantSchema; e.code = r.j.companyCode; e.viva = true;
     const s = await pedir('POST', '/onboarding/complete-setup', { token: e.token, corpo: { name: e.nome, nif: `5${String(400000000 + e.i)}` }, de: 1000 + e.i });
     if (s.s >= 300) conta(rel.motivos, `arranque: ${diz(s)}`);
-    const feitas = lista.filter((x) => x.viva).length; if (feitas % 100 === 0) { ritmo.push([feitas, round2((Date.now() - marco) / 100)]); console.log(`     ${feitas} empresas (${round2((Date.now() - marco) / 100)} ms cada)`); marco = Date.now(); }
+    feitas++; if (feitas % 100 === 0) { ritmo.push([feitas, round2((Date.now() - marco) / 100)]); console.log(`     ${feitas} empresas (${round2((Date.now() - marco) / 100)} ms cada)`); marco = Date.now(); }
   });
   let vivas = lista.filter((e) => e.viva);
   rel.fases.empresas = { ms: Date.now() - t, ritmo };
@@ -215,11 +219,12 @@ try {
   const boa = rel.carga.filter((x) => x.erros < 1 && x.p95 < 2000).at(-1);
   rel.numeros.capacidade = boa?.vus ?? 0;
   prova('C-1', 'a carga não deixa documentos repetidos nem deadlocks', rel.carga.every((x) => x.deadlocks === 0), `capacidade confortável (p95 < 2 s, < 1 % de erros): ${boa?.vus ?? 0} utilizadores`);
+  prova('C-3', 'a base de dados nunca caiu', quedas === 0, `${quedas} quedas`);
   const vivo = await pedir('GET', '/health'); prova('C-2', 'a API continua de pé depois da carga', vivo.s === 200, diz(vivo).slice(0, 80));
 } catch (e) { prova('X', 'a simulação chegou ao fim', false, e.stack); }
 
 console.log(`\nmotivos de recusa: ${JSON.stringify(rel.motivos, null, 1)}`);
-gravar(); await c0.end();
+gravar(); await c0?.end().catch(() => undefined);
 const N = rel.numeros; const md = [`## Mundo LPS (dados fictícios) — ${seg(t0)}`, '', `${N.empresas ?? 0} empresas · ${N.funcionarios ?? 0} funcionários · ${N.associados ?? 0} associados · ${N.produtos ?? 0} produtos · ${N.vendas ?? 0} vendas · ${N.tabelas ?? '?'} tabelas · ${N.baseMB ?? '?'} MB`, '', '| | Prova | Detalhe |', '|---|---|---|', ...rel.provas.map((p) => `| ${p.ok ? '✅' : '❌'} | ${p.id} ${p.desc} | ${p.extra.replace(/\|/g, '/').replace(/\n/g, ' ')} |`), '', '| Utilizadores | Pedidos/s | Vendas/s | Erros | p50 | p95 | p99 | Login p95 | CPU API | Memória | Ligações | Bloqueios |', '|---|---|---|---|---|---|---|---|---|---|---|---|', ...rel.carga.map((c) => `| ${c.vus} | ${c.pedidosS} | ${c.vendasS} | ${c.erros} % | ${c.p50} ms | ${c.p95} ms | ${c.p99} ms | ${c.loginP95} ms | ${c.cpu} % | ${c.mem} MB | ${c.ligacoes} | ${c.bloqueios} |`)].join('\n');
 fs.writeFileSync(`${OUT}/mundo.md`, md);
 process.exit(rel.provas.every((p) => p.ok) ? 0 : 1);

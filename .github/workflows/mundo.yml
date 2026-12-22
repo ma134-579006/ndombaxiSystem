@@ -34,6 +34,7 @@ jobs:
         env: { POSTGRES_PASSWORD: qa, POSTGRES_DB: nexus_qa }
         ports: ['5432:5432']
         options: >-
+          --name base --shm-size 1g
           --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
@@ -73,7 +74,7 @@ jobs:
       - name: Base de dados e API
         run: |
           # Sem esperar pelo disco em cada gravação: mede-se o sistema, não o disco do servidor de testes.
-          docker exec "$(docker ps -q --filter ancestor=postgres:16)" psql -U postgres -c "ALTER SYSTEM SET synchronous_commit = off" -c "SELECT pg_reload_conf()"
+          docker exec base psql -U postgres -c "ALTER SYSTEM SET synchronous_commit = off" -c "SELECT pg_reload_conf()"
           (cd apps/api && pnpm exec prisma db push --skip-generate && pnpm prisma:seed)
           mkdir -p qa/out
           (cd apps/api && nohup node dist/main.js > ../../qa/out/api.log 2>&1 &)
@@ -81,7 +82,12 @@ jobs:
           tail -50 qa/out/api.log; exit 1
       - name: Mundo
         run: |
+          # Memória e disco da base ao longo da corrida (cada ligação guarda na memória as tabelas que já abriu).
+          (while sleep 10; do echo "$(date +%T) $(docker stats --no-stream --format '{{.MemUsage}} {{.CPUPerc}}' base) livre: $(free -m | awk '/Mem:/{print $7}') MB disco: $(df -m / | awk 'NR==2{print $4}') MB"; done > qa/out/recursos.txt 2>&1) & M=$!
           r=0; node qa/mundo.mjs || r=$?
+          kill $M || true; sed -n '1p;$p' qa/out/recursos.txt; sort -t: -k4 -n qa/out/recursos.txt | head -1
+          docker inspect base --format 'base: a correr={{.State.Running}} sem memória={{.State.OOMKilled}} reinícios={{.RestartCount}}'
+          docker logs base 2>&1 | grep -E 'FATAL|PANIC|terminated by signal|out of memory|out of shared|No space' | sed -E 's/^[0-9: .-]+UTC //' | sort | uniq -c | sort -rn | head -12 | tee qa/out/base.txt
           cat qa/out/mundo.md >> "$GITHUB_STEP_SUMMARY" || true
           grep -aE 'ERROR|WARN' qa/out/api.log | sed -E 's/\x1b\[[0-9;]*m//g; s/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/:id/g; s/tenant_[0-9a-f]+/tenant_x/g; s/^.*(ERROR|WARN)/\1/' | cut -c1-200 | sort | uniq -c | sort -rn | head -15 > qa/out/erros-api.txt; cat qa/out/erros-api.txt
           exit $r
