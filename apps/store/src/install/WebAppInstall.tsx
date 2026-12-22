@@ -10,8 +10,11 @@ import '../kwanza/apps.css';
  * instalar apps: o próprio navegador instala, mete o ícone no ecrã principal / menu Iniciar / Dock,
  * e a app abre em janela própria. Atualiza-se sozinha (é sempre a versão do site).
  *  • Android, Windows, Mac e Linux com Chrome ou Edge: «Instalar» com um toque.
- *  • iPhone e iPad (Safari): Partilhar ▸ Adicionar ao ecrã principal.
- *  • Mac com Safari (macOS 14+): Ficheiro ▸ Adicionar ao Dock.
+ *  • iPhone e iPad: nenhum navegador deixa um site instalar-se com um botão (regra da Apple). Damos os
+ *    passos certos para CADA navegador e versão (Safari 26 tem o Partilhar dentro de «···»; Chrome,
+ *    Edge e Firefox do iOS 16.4+ também adicionam ao ecrã principal) e o botão «Mostrar onde tocar».
+ *  • Mac: Safari 17+ «Adicionar ao Dock»; Chrome/Edge «Instalar»; Firefox e Safari antigo → outro navegador.
+ *  • Navegador dentro de outra app (Instagram, Facebook, TikTok…): «Abrir no Safari/Chrome» ou copiar a ligação.
  */
 export type WebApp = 'kwanza' | 'loja';
 type Os = 'android' | 'ios' | 'windows' | 'mac';
@@ -38,6 +41,46 @@ export function detectOs(): Os {
   return 'windows';
 }
 const isSafari = () => /^((?!chrome|android|crios|fxios|edg).)*safari/i.test(navigator.userAgent);
+
+/** Navegador e versões, para dar os passos certos a cada pessoa. */
+type Browser = 'safari' | 'chrome' | 'edge' | 'firefox' | 'samsung' | 'opera' | 'inapp' | 'other';
+interface Env { os: Os; ipad: boolean; browser: Browser; inApp: string | null; ios: number; safari: number }
+const IN_APP: [RegExp, string][] = [
+  [/Instagram/i, 'Instagram'], [/FBAN|FBAV|FB_IAB|FBIOS/i, 'Facebook'], [/musical_ly|Bytedance|TikTok/i, 'TikTok'],
+  [/Snapchat/i, 'Snapchat'], [/LinkedInApp/i, 'LinkedIn'], [/Twitter/i, 'X'], [/Pinterest/i, 'Pinterest'], [/Line\//i, 'LINE'],
+  [/\bGSA\//i, 'Google'], [/; wv\)/i, 'outra app'],
+];
+export function detectEnv(): Env {
+  const ua = navigator.userAgent;
+  const os = detectOs();
+  const ipad = os === 'ios' && (/ipad/i.test(ua) || /macintosh/i.test(ua));
+  const inApp = IN_APP.find(([re]) => re.test(ua))?.[1] ?? null;
+  const ver = (re: RegExp) => Number(ua.match(re)?.[1] ?? 0);
+  const safari = ver(/Version\/(\d+)/);
+  // O Safari 26 continua a dizer «OS 18_6» no endereço do navegador: a versão real vem em «Version/26».
+  // iOS com a versão menor (16.4 = 16.04): só a partir do 16.4 o Chrome/Edge/Firefox adicionam ao ecrã principal.
+  const m = ua.match(/OS (\d+)[_.](\d+)/);
+  const osVer = m ? Number(m[1]) + Number(m[2]) / 100 : 0;
+  const ios = os === 'ios' ? Math.max(osVer, /CriOS|EdgiOS|FxiOS|OPiOS/.test(ua) ? 0 : safari) : 0;
+  let browser: Browser = 'other';
+  if (inApp) browser = 'inapp';
+  else if (/EdgiOS|EdgA|Edg\//.test(ua)) browser = 'edge';
+  else if (/SamsungBrowser/.test(ua)) browser = 'samsung';
+  else if (/OPiOS|OPR\/|Opera/.test(ua)) browser = 'opera';
+  else if (/FxiOS|Firefox\//.test(ua)) browser = 'firefox';
+  else if (/CriOS|Chrome\//.test(ua)) browser = 'chrome';
+  else if (/Safari\//.test(ua) && safari) browser = 'safari';
+  else if (os === 'ios') browser = 'inapp'; // vista web sem «Safari» no nome: está dentro de outra app
+  return { os, ipad, browser, inApp: inApp ?? (browser === 'inapp' ? 'outra app' : null), ios, safari };
+}
+
+/** Ícones como aparecem no navegador, para a pessoa os reconhecer. */
+const ShareGlyph = () => <svg className="kap-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l4.2 4.2-1.4 1.4L13 6.3V15h-2V6.3L9.2 8.1 7.8 6.7zM5 10h3v2H6v8h12v-8h-2v-2h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V11a1 1 0 0 1 1-1" /></svg>;
+const MoreGlyph = () => <svg className="kap-glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>;
+const DotsV = () => <svg className="kap-glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="12" cy="19" r="2" /></svg>;
+
+/** Onde fica o botão a tocar (para a seta do «Mostrar onde tocar»). */
+type Spot = 'bottom' | 'bottom-right' | 'top-right' | 'top-left';
 
 /** Evento do Chrome/Edge para instalar com um toque (guardado cedo: só dispara uma vez por página). */
 interface InstallEvent extends Event { prompt(): Promise<void>; userChoice: Promise<{ outcome: string }> }
@@ -136,20 +179,85 @@ function InstallDialog({ dialogRef, app }: { dialogRef: React.RefObject<HTMLDial
   }, [dialogRef]);
 
   const install = async () => { if (await promptInstall()) setDone(true); };
-  const steps = (items: React.ReactNode[]) => <ol className="kap-steps">{items.map((s, i) => <li key={i}>{s}</li>)}</ol>;
+  // Cada passo dentro de <span>: o texto corre seguido (antes partia em colunas: «Toque em | Partilh-ar | …»).
+  const steps = (items: React.ReactNode[]) => <ol className="kap-steps">{items.map((s, i) => <li key={i}><span>{s}</span></li>)}</ol>;
   const one = <button type="button" className="kap-btn" onClick={() => void install()}><span>Instalar {a.name}</span><small>1 toque · sem ficheiros</small></button>;
+  const env = typeof navigator === 'undefined' ? null : detectEnv();
+  const link = typeof location === 'undefined' ? a.url : `${location.origin}${location.pathname}?instalar=1${location.hash}`;
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(link); } catch { window.prompt('Copie a ligação:', link); }
+    setCopied(true); window.setTimeout(() => setCopied(false), 2500);
+  };
+  const [spot, setSpot] = useState<{ at: Spot; text: React.ReactNode } | null>(null);
+  const point = (at: Spot, text: React.ReactNode) => { dialogRef.current?.close(); setSpot({ at, text }); };
+  const copyBtn = <button type="button" className="kap-btn ghost" onClick={() => void copy()}><span>{copied ? 'Ligação copiada ✓' : 'Copiar ligação'}</span><small>para colar noutro navegador</small></button>;
+  const acts = (...b: React.ReactNode[]) => <div className="kap-mig-acts">{b}</div>;
+  const other = (names: string) => <p className="kap-lead">Este navegador não instala apps. Abra esta página no <b>{names}</b> e siga os passos que lá aparecem.</p>;
 
   let body: React.ReactNode;
   if (done) body = <p className="kap-ok">Instalada. Encontra o {a.name} no ecrã principal (ou no menu Iniciar / Dock).</p>;
-  else if (os === 'ios') body = isSafari()
-    ? steps([<>Toque em <b>Partilhar</b> (o quadrado com a seta, em baixo)</>, <>Escolha <b>Adicionar ao ecrã principal</b></>, <>Toque em <b>Adicionar</b></>])
-    : steps([<>Abra esta página no <b>Safari</b></>, <>Partilhar ▸ <b>Adicionar ao ecrã principal</b></>]);
-  else if (can) body = one;
-  else if (os === 'mac' && isSafari()) body = steps([<>Menu <b>Ficheiro</b> ▸ <b>Adicionar ao Dock</b></>, <>Toque em <b>Adicionar</b></>]);
-  else if (os === 'android') body = steps([<>Abra esta página no <b>Chrome</b></>, <>Menu <b>⋮</b> ▸ <b>Instalar app</b> (ou «Adicionar ao ecrã principal»)</>]);
-  else body = steps([<>Abra esta página no <b>Chrome</b> ou no <b>Edge</b></>, <>Menu <b>⋮</b> ▸ <b>Instalar {a.name}</b> (ou o ícone de instalar na barra do endereço)</>]);
+  // iPhone/iPad primeiro: lá nenhum navegador oferece o «Instalar» com um toque.
+  else if (env?.os === 'ios') {
+    const safariHttps = `x-safari-${link}`;
+    if (env.browser === 'inapp') body = <>
+      <p className="kap-lead">Está a ver dentro do <b>{env.inApp}</b>, que não instala apps. Abra no <b>Safari</b>:</p>
+      {steps([<>Toque em <b>Abrir no Safari</b> (ou copie a ligação e cole-a no Safari)</>, <>No Safari, siga os passos que aparecem</>])}
+      {acts(<a key="s" className="kap-btn" href={safariHttps}><span>Abrir no Safari</span><small>recomendado</small></a>, <React.Fragment key="c">{copyBtn}</React.Fragment>)}
+    </>;
+    else if (env.browser !== 'safari' && env.ios > 0 && env.ios < 16.04) body = <>
+      <p className="kap-lead">Nesta versão do iPhone só o <b>Safari</b> adiciona apps ao ecrã principal.</p>
+      {acts(<a key="s" className="kap-btn" href={safariHttps}><span>Abrir no Safari</span></a>, <React.Fragment key="c">{copyBtn}</React.Fragment>)}
+    </>;
+    else if (env.browser === 'safari') {
+      const ios26 = env.ios >= 26;
+      const at: Spot = env.ipad ? 'top-right' : ios26 ? 'bottom-right' : 'bottom';
+      const first = env.ipad
+        ? <>Toque em <b>Partilhar</b> <ShareGlyph /> em cima, à direita{ios26 ? <> (ou em <MoreGlyph /> ▸ <b>Partilhar</b>)</> : null}</>
+        : ios26 ? <>Toque em <MoreGlyph /> (<b>Mais</b>), em baixo à direita, e depois em <b>Partilhar</b> <ShareGlyph /></>
+          : <>Toque em <b>Partilhar</b> <ShareGlyph />, na barra de baixo</>;
+      body = <>
+        {steps([first, <>Deslize e toque em <b>Adicionar ao ecrã principal</b></>, ios26 ? <>Deixe <b>Abrir como app web</b> ligado e toque em <b>Adicionar</b></> : <>Toque em <b>Adicionar</b>, em cima à direita</>])}
+        {acts(<button key="p" type="button" className="kap-btn" onClick={() => point(at, first)}><span>Mostrar onde tocar</span><small>a seta aponta o botão</small></button>)}
+      </>;
+    } else if (env.browser === 'chrome') {
+      const first = <>Toque em <b>Partilhar</b> <ShareGlyph /> na barra do endereço, à direita (ou <MoreGlyph /> ▸ <b>Partilhar</b>)</>;
+      body = <>
+        {steps([first, <>Toque em <b>Adicionar ao ecrã principal</b></>, <>Toque em <b>Adicionar</b></>])}
+        {acts(<button key="p" type="button" className="kap-btn" onClick={() => point('top-right', first)}><span>Mostrar onde tocar</span><small>a seta aponta o botão</small></button>, <a key="s" className="kap-btn ghost" href={safariHttps}><span>Abrir no Safari</span><small>também funciona</small></a>)}
+      </>;
+    } else {
+      const menu = env.browser === 'firefox' ? <>o menu <b>≡</b></> : <>o menu <MoreGlyph /></>;
+      const first = <>Abra {menu} e toque em <b>Partilhar</b> <ShareGlyph /></>;
+      body = <>
+        {steps([first, <>Toque em <b>Adicionar ao ecrã principal</b></>, <>Toque em <b>Adicionar</b></>])}
+        {acts(<button key="p" type="button" className="kap-btn" onClick={() => point('bottom-right', first)}><span>Mostrar onde tocar</span><small>a seta aponta o menu</small></button>, <a key="s" className="kap-btn ghost" href={safariHttps}><span>Abrir no Safari</span><small>também funciona</small></a>)}
+      </>;
+    }
+  } else if (can) body = one;
+  else if (env?.os === 'mac') {
+    if (env.browser === 'safari' && env.safari >= 17) body = steps([<>Menu <b>Ficheiro</b> ▸ <b>Adicionar ao Dock…</b> (ou <b>Partilhar</b> <ShareGlyph /> ▸ <b>Adicionar ao Dock</b>)</>, <>Clique em <b>Adicionar</b>: a app fica no Dock e no Launchpad</>]);
+    else if (env.browser === 'safari') body = <>{other('Chrome ou no Edge')}<p className="kap-lead">(O Safari só instala apps a partir do macOS 14 Sonoma.)</p>{acts(<React.Fragment key="c">{copyBtn}</React.Fragment>)}</>;
+    else if (env.browser === 'chrome') body = steps([<>Clique no ícone <b>Instalar</b> na barra do endereço, à direita</>, <>Ou menu <DotsV /> ▸ <b>Transmitir, guardar e partilhar</b> ▸ <b>Instalar página como app</b></>]);
+    else if (env.browser === 'edge') body = steps([<>Menu <MoreGlyph /> ▸ <b>Apps</b> ▸ <b>Instalar este site como app</b></>, <>Clique em <b>Instalar</b></>]);
+    else body = <>{other('Safari, Chrome ou Edge')}{acts(<React.Fragment key="c">{copyBtn}</React.Fragment>)}</>;
+  } else if (env?.os === 'android') {
+    const chromeIntent = `intent://${link.replace(/^https?:\/\//, '')}#Intent;scheme=https;package=com.android.chrome;end`;
+    if (env.browser === 'inapp') body = <>
+      <p className="kap-lead">Está a ver dentro do <b>{env.inApp}</b>, que não instala apps. Abra no <b>Chrome</b>:</p>
+      {acts(<a key="c" className="kap-btn" href={chromeIntent}><span>Abrir no Chrome</span><small>recomendado</small></a>, <React.Fragment key="l">{copyBtn}</React.Fragment>)}
+    </>;
+    else if (env.browser === 'samsung') body = steps([<>Menu <b>≡</b> (em baixo) ▸ <b>Adicionar página a</b></>, <>Escolha <b>Ecrã inicial</b> e toque em <b>Adicionar</b></>]);
+    else if (env.browser === 'firefox') body = steps([<>Menu <DotsV /> ▸ <b>Instalar</b> (ou «Adicionar ao ecrã principal»)</>, <>Toque em <b>Adicionar</b></>]);
+    else if (env.browser === 'edge') body = steps([<>Menu <MoreGlyph /> (em baixo) ▸ <b>Adicionar ao telemóvel</b></>, <>Toque em <b>Instalar</b></>]);
+    else if (env.browser === 'opera') body = steps([<>Menu <DotsV /> ▸ <b>Ecrã inicial</b></>, <>Toque em <b>Adicionar</b></>]);
+    else body = steps([<>Menu <DotsV /> ▸ <b>Instalar app</b> (ou «Adicionar ao ecrã principal»)</>, <>Toque em <b>Instalar</b></>]);
+  } else if (env?.browser === 'chrome') body = steps([<>Clique no ícone <b>Instalar</b> na barra do endereço, à direita</>, <>Ou menu <DotsV /> ▸ <b>Transmitir, guardar e partilhar</b> ▸ <b>Instalar página como app</b></>]);
+  else if (env?.browser === 'edge') body = steps([<>Menu <MoreGlyph /> ▸ <b>Apps</b> ▸ <b>Instalar este site como app</b></>, <>Clique em <b>Instalar</b></>]);
+  else body = <>{other('Chrome ou no Edge')}{acts(<React.Fragment key="c">{copyBtn}</React.Fragment>)}</>;
 
   return (
+    <>
     <dialog ref={dialogRef} className="kap" aria-labelledby="kap-title" {...({ closedby: 'any' } as Record<string, string>)}>
       <div className="kap-head">
         <img src={a.icon} alt="" width={56} height={56} />
@@ -161,6 +269,13 @@ function InstallDialog({ dialogRef, app }: { dialogRef: React.RefObject<HTMLDial
         {body}
       </div>
     </dialog>
+    {spot ? (
+      <div className={`kap-point at-${spot.at}`} role="status" onClick={() => setSpot(null)}>
+        <div className="kap-point-card"><p>{spot.text}</p><small>Toque aqui para fechar</small></div>
+        <svg className="kap-point-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20l-7-7h4.5V4h5v9H19z" /></svg>
+      </div>
+    ) : null}
+    </>
   );
 }
 
@@ -200,9 +315,9 @@ export function MigrateToWebApp({ app, store }: { app: WebApp; store?: string | 
       <div className="kap-body">
         <p className="kap-lead">O {a.name} passa a instalar-se direto do navegador. Funciona em qualquer telemóvel ou computador, sem avisos de «app desconhecida», e atualiza-se sozinho.</p>
         <ol className="kap-steps">
-          <li>Toque em <b>Instalar a nova versão</b>: abre o {os === 'windows' || os === 'mac' ? 'navegador' : 'Chrome'} com o botão <b>Instalar</b>.</li>
-          <li>Entre com a sua conta na nova app (os dados ficam no servidor: nada se perde).</li>
-          <li>Desinstale esta app antiga ({os === 'android' ? 'mantenha o dedo no ícone ▸ Desinstalar' : 'Definições ▸ Aplicações ▸ ' + a.name + ' ▸ Desinstalar'}).</li>
+          <li><span>Toque em <b>Instalar a nova versão</b>: abre o {os === 'windows' || os === 'mac' ? 'navegador' : 'Chrome'} com o botão <b>Instalar</b>.</span></li>
+          <li><span>Entre com a sua conta na nova app (os dados ficam no servidor: nada se perde).</span></li>
+          <li><span>Desinstale esta app antiga ({os === 'android' ? 'mantenha o dedo no ícone ▸ Desinstalar' : 'Definições ▸ Aplicações ▸ ' + a.name + ' ▸ Desinstalar'}).</span></li>
         </ol>
         <div className="kap-mig-acts">
           <button type="button" className="kap-btn" onClick={open}><span>Instalar a nova versão</span><small>abre o navegador</small></button>
