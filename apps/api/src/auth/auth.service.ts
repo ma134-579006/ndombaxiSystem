@@ -507,27 +507,14 @@ export class AuthService {
       take: 10,
     });
     for (const c of byResponsible) { seen.add(c.id); out.push(c); }
-    // procura também nos utilizadores de cada empresa (operadores/equipa)
-    const all = await this.prisma.company.findMany({
-      where: { status: { notIn: ['SUSPENDED', 'CANCELLED'] } },
-      take: 100,
-    });
-    const remaining = all.filter((c) => !seen.has(c.id));
-    try {
-      // Sonda em LOTE: UMA query UNION ALL para todos os schemas (elimina o
-      // N+1 que abria uma transacção por empresa em cada login).
-      const hits = await this.tenantUsers.schemasWithEmail(remaining.map((c) => c.schemaName), v);
-      for (const c of remaining) {
-        if (hits.has(c.schemaName)) { seen.add(c.id); out.push(c); }
-      }
-    } catch {
-      // Fallback (deriva de schema: uma tabela em falta chumba a query em lote):
-      // sonda antiga, uma a uma, tolerante a schemas indisponíveis.
-      for (const c of remaining) {
-        try {
-          if (await this.tenantUsers.emailExists(c.schemaName, v)) { seen.add(c.id); out.push(c); }
-        } catch { /* schema indisponível — ignora */ }
-      }
+    // E nos utilizadores de TODAS as empresas (operadores/equipa), pelo diretório global.
+    const schemas = await this.tenantUsers.tenantsWithEmail(v);
+    if (schemas.length > 0) {
+      const byUser = await this.prisma.company.findMany({
+        where: { schemaName: { in: schemas }, status: { notIn: ['SUSPENDED', 'CANCELLED'] } },
+        orderBy: { createdAt: 'asc' },
+      });
+      for (const c of byUser) if (!seen.has(c.id)) { seen.add(c.id); out.push(c); }
     }
     return out;
   }
@@ -583,15 +570,11 @@ export class AuthService {
 
   /** Contas (e-mail + empresa) com este telemóvel, em todas as empresas ativas ou só na indicada. */
   private async accountsByPhone(phone: string, companyCode?: string): Promise<{ email: string; companyCode: string }[]> {
-    const all = companyCode
+    const hits = companyCode
       ? await this.prisma.company.findMany({ where: { code: companyCode.toLowerCase() }, select: { code: true, schemaName: true } })
-      : await this.prisma.company.findMany({ where: { status: { notIn: ['SUSPENDED', 'CANCELLED'] } }, select: { code: true, schemaName: true } });
-    const hits = new Set<string>();
-    for (let i = 0; i < all.length; i += 200) {
-      (await this.tenantUsers.schemasWithPhone(all.slice(i, i + 200).map((c) => c.schemaName), phone)).forEach((s) => hits.add(s));
-    }
+      : await this.prisma.company.findMany({ where: { schemaName: { in: await this.tenantUsers.tenantsWithPhone(phone) }, status: { notIn: ['SUSPENDED', 'CANCELLED'] } }, select: { code: true, schemaName: true } });
     const out: { email: string; companyCode: string }[] = [];
-    for (const c of all.filter((x) => hits.has(x.schemaName))) {
+    for (const c of hits) {
       for (const em of await this.tenantUsers.emailsByPhone(c.schemaName, phone)) out.push({ email: em.toLowerCase(), companyCode: c.code });
       if (out.length > 1) break;
     }
@@ -768,17 +751,8 @@ export class AuthService {
       if (!c) throw notFound();
       companies = [c];
     } else {
-      // Todas as empresas ativas, em lotes de 200 (uma query por lote, sem teto de empresas).
-      const all = await this.prisma.company.findMany({ where: { status: { notIn: ['SUSPENDED', 'CANCELLED'] } }, select: { id: true, code: true, name: true, schemaName: true } });
-      const hits = new Set<string>();
-      for (let i = 0; i < all.length; i += 200) {
-        const part = await this.tenantUsers.schemasWithPhone(all.slice(i, i + 200).map((c) => c.schemaName), phone).catch((e) => {
-          this.logger.warn(`login por telemóvel: lote ${i / 200 + 1} falhou (${(e as Error).message})`);
-          return new Set<string>();
-        });
-        part.forEach((s) => hits.add(s));
-      }
-      companies = all.filter((c) => hits.has(c.schemaName)) as typeof companies;
+      // Em todas as empresas ativas, pelo diretório global (sem abrir cada uma).
+      companies = await this.prisma.company.findMany({ where: { schemaName: { in: await this.tenantUsers.tenantsWithPhone(phone) }, status: { notIn: ['SUSPENDED', 'CANCELLED'] } } });
     }
     if (companies.length === 0) throw notFound();
     if (companies.length > 1) {

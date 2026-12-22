@@ -9,7 +9,7 @@ const CHUNK = 40;
  * Unicidade GLOBAL de e-mail: um e-mail identifica uma única pessoa em toda a
  * plataforma — responsável de empresa, funcionário de qualquer empresa ou
  * Super Admin. Os utilizadores vivem em schemas isolados por empresa, por isso
- * a verificação percorre os schemas dos tenants (em blocos).
+ * a verificação usa o diretório global (`tenancy/user-directory.ts`).
  */
 @Injectable()
 export class EmailRegistryService {
@@ -31,7 +31,17 @@ export class EmailRegistryService {
     });
     if (platform) return true;
 
-    const schemas = (await this.prisma.company.findMany({ select: { schemaName: true } }))
+    // Procura direta no diretório de utilizadores; só as empresas ainda fora dele se percorrem.
+    let pending: { schemaName: string }[];
+    try {
+      const hit = await this.prisma.$queryRaw<{ x: number }[]>(Prisma.sql`SELECT 1 AS x FROM public.user_directory WHERE lower(email) = ${e} LIMIT 1`);
+      if (hit.length > 0) return true;
+      pending = await this.prisma.$queryRaw<{ schemaName: string }[]>(Prisma.sql`SELECT c."schemaName" FROM nexus_public.companies c
+        WHERE NOT EXISTS (SELECT 1 FROM public.user_directory_ready r WHERE r.schema_name = c."schemaName")`);
+    } catch {
+      pending = await this.prisma.company.findMany({ select: { schemaName: true } });
+    }
+    const schemas = pending
       .map((c) => c.schemaName)
       .filter((s) => SCHEMA_RE.test(s));
 

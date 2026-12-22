@@ -89,6 +89,48 @@ export class TenantUserRepository {
     return new Set(rows.map((r) => r.schema_name));
   }
 
+  /**
+   * Empresas (esquemas) onde este e-mail é de um utilizador ATIVO, entre TODAS as empresas:
+   * procura direta no diretório global (ver `user-directory.ts`), sem abrir cada uma.
+   */
+  async tenantsWithEmail(email: string): Promise<string[]> {
+    return this.findTenants(Prisma.sql`d.email = ${email}`, (s) => this.schemasWithEmail(s, email), (s) => this.emailExists(s, email));
+  }
+
+  /** O mesmo pelo telemóvel (9 dígitos). */
+  async tenantsWithPhone(phone: string): Promise<string[]> {
+    return this.findTenants(Prisma.sql`d.phone9 = ${phone}`, (s) => this.schemasWithPhone(s, phone));
+  }
+
+  private async findTenants(
+    where: Prisma.Sql, batch: (schemas: string[]) => Promise<Set<string>>, one?: (schema: string) => Promise<boolean>,
+  ): Promise<string[]> {
+    const hits = new Set<string>();
+    let pending: { s: string }[];
+    try {
+      const rows = await this.prisma.$queryRaw<{ s: string }[]>(Prisma.sql`SELECT DISTINCT d.schema_name AS s FROM public.user_directory d WHERE ${where} AND d.is_active`);
+      for (const r of rows) hits.add(r.s);
+      pending = await this.prisma.$queryRaw<{ s: string }[]>(Prisma.sql`SELECT c."schemaName" AS s FROM nexus_public.companies c
+        WHERE NOT EXISTS (SELECT 1 FROM public.user_directory_ready r WHERE r.schema_name = c."schemaName")`);
+    } catch {
+      // Diretório ainda por criar (primeiro arranque desta versão): procura em todas, como antes.
+      pending = await this.prisma.$queryRaw<{ s: string }[]>(Prisma.sql`SELECT "schemaName" AS s FROM nexus_public.companies`);
+    }
+    // Empresas ainda fora do diretório: diretamente, em lotes; um lote que falhe vai uma a uma.
+    const names = pending.map((r) => r.s).filter((s) => { try { assertValidSchemaName(s); return true; } catch { return false; } });
+    for (let i = 0; i < names.length; i += 100) {
+      const part = names.slice(i, i + 100);
+      try { (await batch(part)).forEach((s) => hits.add(s)); }
+      catch {
+        for (const s of part) {
+          const found = await (one ? one(s) : batch([s]).then((r) => r.has(s))).catch(() => false);
+          if (found) hits.add(s);
+        }
+      }
+    }
+    return [...hits];
+  }
+
   /** Em que tenants existe um utilizador ATIVO com este telemóvel (9 dígitos)? Uma só query. */
   async schemasWithPhone(schemas: string[], phone9: string): Promise<Set<string>> {
     if (schemas.length === 0) return new Set();

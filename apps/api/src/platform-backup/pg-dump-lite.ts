@@ -13,7 +13,7 @@ export interface Queryable {
  * com consultas ao catálogo do PostgreSQL:
  *   extensões → esquemas → tipos ENUM → sequências → funções → tabelas → DADOS →
  *   valores das sequências → chaves primárias/únicas/CHECK → índices → chaves
- *   estrangeiras → vistas → triggers.
+ *   estrangeiras → vistas → triggers → regras.
  * As chaves estrangeiras e os triggers só entram DEPOIS dos dados, por isso a ordem
  * das tabelas não importa e os triggers de imutabilidade fiscal não bloqueiam a reposição.
  *
@@ -245,6 +245,15 @@ export async function* dumpDatabase(db: Queryable, stats: DumpStats, opts: { bat
       WHERE NOT t.tgisinternal AND t.tgrelid = ANY($1::oid[]) ORDER BY 1`, [tableOids]);
   if (trg.rows.length) yield '\n';
   for (const t of trg.rows) yield `${t.def};\n`;
+
+  // 12. REGRAS (CREATE RULE). São elas que impedem apagar e alterar faturas emitidas: sem isto,
+  // uma base reposta de um backup ficava com os documentos fiscais desprotegidos, e nada o
+  // corrigia depois (a empresa constava como «alinhada»). As vistas já trazem a sua (_RETURN).
+  const rules = await db.query<{ def: string }>(
+    `SELECT pg_get_ruledef(r.oid) AS def FROM pg_rewrite r
+      WHERE r.rulename <> '_RETURN' AND r.ev_class = ANY($1::oid[]) ORDER BY 1`, [tableOids]);
+  if (rules.rows.length) yield '\n';
+  for (const r of rules.rows) yield `${r.def.trim().replace(/;$/, '')};\n`;
 
   yield `\n-- Fim do backup: ${stats.schemas} esquemas, ${stats.tables} tabelas, ${stats.rows} linhas.\n`;
   if (stats.skipped.length) yield `-- Não incluído (rever à mão): ${stats.skipped.join('; ')}\n`;

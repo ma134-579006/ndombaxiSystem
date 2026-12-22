@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import { PrismaService, assertValidSchemaName } from '../prisma/prisma.service';
 import { fiscalGuardStatements } from './fiscal-guards';
+import { USER_DIRECTORY_GLOBAL, USER_DIRECTORY_PENDING, userDirectoryDrop, userDirectoryTenant } from './user-directory';
 
 /**
  * Divide um ficheiro SQL em statements (parser SIMPLES: strip de comentários
@@ -107,6 +108,7 @@ export class TenantProvisioningService implements OnApplicationBootstrap {
     this.logger.log(`Tenant schema provisioned: ${schema} (${statements.length} template + ${migOk}/${migrations.length} migrações)`);
     await this.ensureForeignKeyIndexes(schema);
     await this.ensureFiscalGuards(schema);
+    await this.joinUserDirectory(schema);
   }
 
   /**
@@ -304,7 +306,46 @@ export class TenantProvisioningService implements OnApplicationBootstrap {
   async dropTenantSchema(schema: string): Promise<void> {
     assertValidSchemaName(schema);
     await this.prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+    for (const stmt of userDirectoryDrop(schema)) await this.prisma.$executeRawUnsafe(stmt).catch(() => undefined);
     this.logger.warn(`Tenant schema dropped: ${schema}`);
+  }
+
+  private directoryGlobal: Promise<void> | null = null;
+  /** Tabelas e função do diretório (uma vez por processo; o bloqueio serve para várias réplicas). */
+  private ensureUserDirectory(): Promise<void> {
+    this.directoryGlobal ??= this.prisma.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe(`SELECT pg_advisory_xact_lock(hashtext('user_directory'))`);
+      for (const stmt of USER_DIRECTORY_GLOBAL) await tx.$executeRawUnsafe(stmt);
+    }, { timeout: 60_000, maxWait: 30_000 }).catch((e) => { this.directoryGlobal = null; throw e; });
+    return this.directoryGlobal;
+  }
+
+  /** Liga a empresa ao diretório de utilizadores. Se falhar, o login procura nela diretamente. */
+  async joinUserDirectory(schema: string): Promise<boolean> {
+    assertValidSchemaName(schema);
+    try {
+      await this.ensureUserDirectory();
+      await this.prisma.$transaction(async (tx) => {
+        for (const stmt of userDirectoryTenant(schema)) await tx.$executeRawUnsafe(stmt);
+      }, { timeout: 60_000, maxWait: 30_000 });
+      return true;
+    } catch (err) {
+      this.logger.warn(`${schema}: fora do diretório de utilizadores: ${err instanceof Error ? err.message.split('\n')[0].slice(0, 160) : 'erro'}`);
+      return false;
+    }
+  }
+
+  /** No arranque: liga ao diretório as empresas que ainda não estão. */
+  async syncUserDirectory(): Promise<void> {
+    try {
+      await this.ensureUserDirectory();
+      const pend = await this.prisma.$queryRawUnsafe<{ schema_name: string }[]>(USER_DIRECTORY_PENDING);
+      let ok = 0;
+      for (const p of pend) if (await this.joinUserDirectory(p.schema_name).catch(() => false)) ok += 1;
+      if (pend.length) this.logger.log(`Diretório de utilizadores: ${ok}/${pend.length} empresa(s) ligadas.`);
+    } catch (err) {
+      this.logger.warn(`Diretório de utilizadores indisponível: ${err instanceof Error ? err.message.split('\n')[0] : 'erro'}`);
+    }
   }
 
   /** Lista todos os schemas de tenant. */
@@ -315,6 +356,26 @@ export class TenantProvisioningService implements OnApplicationBootstrap {
     return rows.map((r) => r.schema_name);
   }
 
+  /**
+   * Empresas cujas faturas estão SEM as regras/gatilhos que as tornam imutáveis. Os backups
+   * feitos até 12/2026 não incluíam as regras: uma base reposta deles ficava desprotegida e,
+   * como a versão do esquema também era reposta, constava como alinhada.
+   */
+  private async schemasWithoutFiscalGuards(): Promise<Set<string>> {
+    try {
+      const rows = await this.prisma.$queryRawUnsafe<{ s: string }[]>(
+        `SELECT n.nspname AS s FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+          WHERE c.relname = 'invoices' AND c.relkind = 'r' AND n.nspname LIKE 'tenant\\_%'
+            AND (NOT EXISTS (SELECT 1 FROM pg_rewrite r WHERE r.ev_class = c.oid AND r.rulename = 'fiscal_no_delete_invoices')
+              OR NOT EXISTS (SELECT 1 FROM pg_rewrite r WHERE r.ev_class = c.oid AND r.rulename = 'fiscal_no_update_invoices')
+              OR NOT EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgrelid = c.oid AND t.tgname = 'fiscal_guard_invoice_update'))`);
+      return new Set(rows.map((r) => r.s));
+    } catch (err) {
+      this.logger.warn(`Não consegui verificar as proteções fiscais: ${err instanceof Error ? err.message.split('\n')[0] : 'erro'}`);
+      return new Set();
+    }
+  }
+
   /** Migra TODOS os tenants para o template atual (auto-cura da deriva de schema). */
   async migrateAllTenants(): Promise<void> {
     let schemas: string[];
@@ -323,7 +384,12 @@ export class TenantProvisioningService implements OnApplicationBootstrap {
     this.logger.log(`Auto-migração de ${schemas.length} tenant(s)…`);
     let ok = 0;
     let saltados = 0;
+    const semProtecao = await this.schemasWithoutFiscalGuards();
     for (const schema of schemas) {
+      if (semProtecao.has(schema)) {
+        this.logger.warn(`${schema}: sem as proteções fiscais da base (reposto de um backup antigo?) — a repor.`);
+        await this.ensureSchema(schema).catch((err) => this.logger.warn(`Reposição das proteções falhou em ${schema}: ${err instanceof Error ? err.message : 'erro'}`));
+      }
       try { if (!(await this.ensureSchemaIfOutdated(schema))) saltados += 1; ok += 1; }
       catch (err) { this.logger.warn(`Migração falhou em ${schema}: ${err instanceof Error ? err.message : 'erro'}`); }
     }
@@ -349,6 +415,7 @@ export class TenantProvisioningService implements OnApplicationBootstrap {
 
   /** No arranque, alinha os tenants em segundo plano (não bloqueia o boot). */
   onApplicationBootstrap(): void {
-    setTimeout(() => { void this.migrateAllTenants(); void this.backfillTrialFlags(); }, 3_000);
+    // O diretório vem DEPOIS da migração: a coluna `phone` tem de existir em todas as empresas.
+    setTimeout(() => { void this.migrateAllTenants().then(() => this.syncUserDirectory()); void this.backfillTrialFlags(); }, 3_000);
   }
 }
