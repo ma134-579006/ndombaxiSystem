@@ -776,13 +776,13 @@
   background: conic-gradient(var(--vs-ring-c) calc(var(--vs-p, 0) * 1%), #ddd 0);
   -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
           mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px)); }
-.vsub .vsub-ring b, .vsub.ok .vsub-ring b { position: relative; display: block; font: 400 11px/1 Roboto, 'DM Sans', Arial, sans-serif; letter-spacing: -.6px; color: #999; font-variant-numeric: tabular-nums; text-align: center; white-space: nowrap; }
+.vsub .vsub-ring b, .vsub.ok .vsub-ring b { position: relative; display: block; font: 400 11px/1 Roboto, 'DM Sans', Arial, sans-serif; letter-spacing: -.6px; color: var(--muted); font-variant-numeric: tabular-nums; text-align: center; white-space: nowrap; }
 .vsub-ring b small { font-size: 9px; }
 .vsub.warn .vsub-ring b { color: #f56e34; }
 .vsub.bad .vsub-ring b { color: #f20740; }
-.vsub.ok { color: #777; }
-.vsub.warn { color: #f56e34; }
-.vsub.bad { color: #f20740; }
+.vsub.ok { color: var(--muted); }
+.vsub.warn { color: var(--warning); }
+.vsub.bad { color: var(--danger); }
 @media (prefers-reduced-motion: reduce) { .vsub-ring { transition: none; } }
 
 /* Opções da venda (missão QA F3): título + ⊗ no painel do carrinho; em ecrã pequeno abrem na janela da Caixa. */

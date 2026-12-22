@@ -178,7 +178,7 @@ html.ecra-cliente, html.ecra-cliente body { margin: 0; background: #05070f; over
   min-width: clamp(38px, 10cqi, 52px); padding: clamp(8px, 2.4cqi, 12px) 8px; border-radius: 14px;
   background: #eef1ff; color: var(--cd-blue); font-weight: 800; font-size: clamp(15px, 4cqi, 20px); line-height: 1; font-variant-numeric: tabular-nums;
 }
-.cd-lines .q small { font-size: .7em; opacity: .7; }
+.cd-lines .q small { font-size: .75em; opacity: .7; }
 .cd-lines .n { display: grid; gap: 4px; min-width: 0; }
 .cd-lines .n b { font-weight: 700; font-size: clamp(15px, 4.1cqi, 21px); line-height: 1.25; color: var(--cd-ink); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .cd-lines .n small { font-weight: 500; font-size: clamp(12px, 3cqi, 15px); line-height: 1.2; color: var(--cd-mut); font-variant-numeric: tabular-nums; }
