@@ -1,4 +1,5 @@
 import { sellWithoutStock } from '../common/stock-policy';
+import { onlineStockSql } from '../erp/stock.service';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, OnModuleInit, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
@@ -53,7 +54,8 @@ export interface AssociateRow {
 /** Quantidade a mostrar no marketplace: -1 no retrato = a empresa vende sem stock (o número não aparece). */
 const shownQty = (v: unknown): number | undefined => (num(v) < 0 ? undefined : num(v));
 
-const STOCK = Prisma.sql`COALESCE((SELECT SUM(si.quantity) FROM stock_items si WHERE si.product_id = p.id), p.stock_qty, 0)`;
+// Stock que se pode mesmo faturar online (ver `onlineStockSql`): antes somava todas as lojas.
+const STOCK = onlineStockSql('p');
 
 /** Resultado de uma sincronização: publicados na empresa, no marketplace, fora do catálogo e recusados. */
 export interface SyncResult { published: number; live: number; notInCatalog: number; failed: { code: string; error: string }[] }

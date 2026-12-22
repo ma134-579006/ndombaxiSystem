@@ -9,7 +9,7 @@ import { PayablesService } from './payables.service';
 import { CreatePayableDto, RecordPayablePaymentDto } from './dto/payable.dto';
 
 function actor(u: JwtPayload) {
-  return { id: u?.sub ?? null, name: u?.email ?? null };
+  return { id: u?.sub ?? null, name: u?.name || u?.email || null };
 }
 
 /** Contas a pagar (fornecedores) — gestor da loja (STORE_MANAGER+). */

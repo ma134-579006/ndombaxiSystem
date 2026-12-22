@@ -1,6 +1,7 @@
 import { ensureGeoSource } from './geo-source';
 import { MANUAL_ACCURACY, manualJumpLimit, metersBetween } from './geo-fix';
 import { onStockPolicyChange, sellWithoutStock } from '../common/stock-policy';
+import { onlineStockSql } from '../erp/stock.service';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { computeInvoice, InvoiceLineInput, IvaCode, requiresExemptionReason, resolveRate, round2 } from '@nexus/agt-xml';
@@ -203,7 +204,7 @@ export class StorefrontService {
         : [];
       const revBy = new Map(revs.map((x) => [x.product_id, x]));
       const list = await tx.$queryRaw<CatalogRow[]>(
-        Prisma.sql`SELECT p.id, p.code, p.name, p.description, p.iva_code, p.unit_price, p.stock_qty,
+        Prisma.sql`SELECT p.id, p.code, p.name, p.description, p.iva_code, p.unit_price, ${onlineStockSql('p')} AS stock_qty,
                           p.image_url, p.gallery, pc.name AS category, p.category_id::text AS category_id, COALESCE(p.view_count, 0) AS view_count,
                           ${hasRecipeExpr} AS has_recipe, p.is_production, ${inProdExpr} AS in_production,
                           ${reservedExpr} AS reserved
@@ -284,7 +285,7 @@ export class StorefrontService {
       // FOR UPDATE serializa checkouts simultâneos do MESMO produto: o 2.º espera
       // pelo 1.º, vê a reserva já criada e não promete a última unidade duas vezes.
       const products = await tx.$queryRaw<CatalogRow[]>(
-        Prisma.sql`SELECT id, code, name, description, iva_code, exemption_reason, exemption_code, unit_price, stock_qty, is_production
+        Prisma.sql`SELECT id, code, name, description, iva_code, exemption_reason, exemption_code, unit_price, ${onlineStockSql('products')} AS stock_qty, is_production
                    FROM products WHERE code IN (${Prisma.join(codes)}) AND is_active = TRUE
                      AND show_online = TRUE AND COALESCE(is_ingredient, FALSE) = FALSE AND unit_price > 0
                    FOR UPDATE`,

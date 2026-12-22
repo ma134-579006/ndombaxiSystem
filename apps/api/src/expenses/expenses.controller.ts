@@ -9,7 +9,7 @@ import { ExpensesService } from './expenses.service';
 import { CreateExpenseDto } from './dto/expense.dto';
 
 function actor(u: JwtPayload) {
-  return { id: u?.sub ?? null, name: u?.email ?? null };
+  return { id: u?.sub ?? null, name: u?.name || u?.email || null };
 }
 
 /** Despesas operacionais — só o gestor da empresa (STORE_MANAGER+). */

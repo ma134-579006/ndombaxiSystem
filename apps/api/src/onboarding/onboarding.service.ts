@@ -514,6 +514,13 @@ export class OnboardingService {
                      VALUES (${dto.name.trim()}, ${dto.logoUrl ?? null}, ${dto.address?.trim() || null}, ${dto.responsiblePhone?.trim() || null}, ${JSON.stringify(profile)}::jsonb, TRUE)`,
         );
       }
+      // A loja principal nasce no registo com o nome do e-mail («joao.silva — Loja Principal»),
+      // que depois aparecia nos turnos, relatórios e recibos. Com o nome da empresa definido,
+      // passa a «<Empresa> — Loja Principal» — só se ainda tiver o nome automático.
+      await tx.$executeRaw(
+        Prisma.sql`UPDATE stores SET name = ${`${dto.name.trim()} — Loja Principal`}
+                   WHERE is_default = TRUE AND code = 'LOJA-001' AND name LIKE '% — Loja Principal'`,
+      );
     });
 
     await this.audit.record({

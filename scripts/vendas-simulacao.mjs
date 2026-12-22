@@ -371,6 +371,27 @@ try {
   const via = await req('GET', `/pos/invoices/${emitidas[5].r.j.id}`, undefined, { token: emitidas[5].cx.tok });
   ok(via.s === 200, `2.ª via de uma venda (${via.s})`);
 
+  // ── 12. Cliente na loja online: só se vende o que a fatura online pode tirar (loja principal) ──
+  const outra = lojas.find((l) => l.id !== principal.id);
+  const soOutra = (await q(`INSERT INTO ${S}.products (code, name, iva_code, exemption_reason, unit_price, stock_qty, shared_stock, show_online) VALUES ('ONL-OUTRA', 'Só noutra loja', 'OUT', 'Isento', 3000, 7, FALSE, TRUE) RETURNING id`))[0];
+  await q(`INSERT INTO ${S}.stock_items (product_id, warehouse_id, quantity) VALUES ($1, $2, 7)`, [soOutra.id, outra.id]);
+  const naPrincipal = (await q(`INSERT INTO ${S}.products (code, name, iva_code, exemption_reason, unit_price, stock_qty, shared_stock, show_online) VALUES ('ONL-PRINC', 'Na loja principal', 'OUT', 'Isento', 3000, 4, FALSE, TRUE) RETURNING id`))[0];
+  await q(`INSERT INTO ${S}.stock_items (product_id, warehouse_id, quantity) VALUES ($1, $2, 4)`, [naPrincipal.id, principal.id]);
+  await q(`UPDATE ${S}.products SET show_online = TRUE WHERE code IN ('M0001','M0002')`);
+  const cat = await req('GET', `/store/${emp.code}/catalog`);
+  if (ok(cat.s === 200, `cliente abre a montra da loja online (${msg(cat)})`)) {
+    const by = new Map((cat.j?.products ?? []).map((p) => [p.code, p]));
+    ok(by.get('ONL-OUTRA')?.inStock === false, `artigo que só existe numa loja secundária aparece esgotado online (${JSON.stringify(by.get('ONL-OUTRA')?.inStock)})`);
+    ok(by.get('ONL-PRINC')?.inStock === true && by.get('ONL-PRINC')?.stockQty === 4, `artigo da loja principal aparece com 4 em stock (${by.get('ONL-PRINC')?.stockQty})`);
+    const geo = { geoLat: -8.8383, geoLng: 13.2344, geoConsent: true, customerName: 'Cliente Simulado', customerPhone: '923000999' };
+    const enc = await req('POST', `/store/${emp.code}/checkout`, { ...geo, lines: [{ productCode: 'ONL-OUTRA', quantity: 1 }] });
+    ok(enc.s === 400, `encomendar o artigo que a loja principal não tem é recusado antes de pagar (${msg(enc)})`);
+    const enc2 = await req('POST', `/store/${emp.code}/checkout`, { ...geo, lines: [{ productCode: 'ONL-PRINC', quantity: 5 }] });
+    ok(enc2.s === 400, `encomendar mais do que há é recusado (${msg(enc2)})`);
+    const enc3 = await req('POST', `/store/${emp.code}/checkout`, { ...geo, lines: [{ productCode: 'ONL-PRINC', quantity: 2 }] });
+    ok(enc3.s < 300, `encomenda válida aceite (${msg(enc3)})`);
+  }
+
   // Auditoria e SAF-T.
   const ver = await req('GET', '/audit/verify', undefined, { token: T });
   ok(ver.s === 200 && ver.j?.valid === true, `cadeia de auditoria íntegra (${msg(ver)})`);
