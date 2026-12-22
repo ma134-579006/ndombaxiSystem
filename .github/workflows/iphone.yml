@@ -1,0 +1,53 @@
+# iPhone de verdade (simulador oficial da Apple, com o Safari): instala o LPS Kwanza e a Loja como uma
+# pessoa, conta os ícones que ficam no ecrã principal e abre a app pelo ícone. Só lê o site publicado.
+name: iPhone — instalar o Kwanza e a Loja
+
+on:
+  workflow_dispatch: {}
+  pull_request:
+    paths: ['qa/iphone/**', '.github/workflows/iphone.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iphone-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  iphone:
+    name: iPhone · ${{ matrix.nome }}
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nome: iOS 18, mac: macos-15, ios: 'iOS-18' }
+          - { nome: iOS 26, mac: macos-26, ios: 'iOS-26' }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: Preparar o iPhone em português
+        run: |
+          brew install xcodegen >/dev/null 2>&1 & B=$!
+          xcodebuild -version; xcrun simctl list devices available -j > d.json
+          ID=$(python3 -c "
+          import json;d=json.load(open('d.json'))['devices']
+          k=sorted([x for x in d if '${{ matrix.ios }}' in x],key=lambda x:[int(n) for n in x.split('iOS-')[1].split('-')])
+          c=[e for r in reversed(k) for e in d[r] if e['name'].startswith('iPhone 1') and 'Pro' not in e['name'] and 'e' not in e['name'][7:]] or [e for r in reversed(k) for e in d[r] if 'iPhone' in e['name']]
+          print(c[0]['udid'])")
+          echo "ID=$ID" >> "$GITHUB_ENV"; grep -n "$ID" d.json | head -1
+          xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" >/dev/null
+          xcrun simctl spawn "$ID" defaults write "Apple Global Domain" AppleLanguages -array pt-PT
+          xcrun simctl spawn "$ID" defaults write "Apple Global Domain" AppleLocale -string pt_PT
+          xcrun simctl shutdown "$ID"; xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" >/dev/null
+          wait $B; which xcodegen
+      - name: Instalar como uma pessoa
+        run: |
+          rm -rf /tmp/lps-iphone; mkdir -p /tmp/lps-iphone; cd qa/iphone && xcodegen generate >/dev/null
+          r=0; xcodebuild test -project Prova.xcodeproj -scheme Prova -destination "id=$ID" -resultBundlePath /tmp/r.xcresult > /tmp/lps-iphone/xcodebuild.log 2>&1 || r=$?
+          grep -E "PROVA|error:|Test Case.*(passed|failed)" /tmp/lps-iphone/xcodebuild.log | sort -u | tail -50 | tee -a "$GITHUB_STEP_SUMMARY"; ls /tmp/lps-iphone; exit $r
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'iphone-${{ matrix.nome }}', path: /tmp/lps-iphone, retention-days: 14 }
