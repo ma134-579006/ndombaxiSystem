@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { PrismaService } from '../prisma/prisma.service';
+import { readUpTo, safeGet } from '../common/net/safe-request';
 
 /**
  * GRAVADOR de câmaras por INSTANTÂNEOS: para cada câmara ativa com
@@ -54,24 +55,44 @@ export class CameraRecorderService implements OnApplicationBootstrap, OnModuleDe
     if (this.purgeTimer) clearInterval(this.purgeTimer);
   }
 
-  /** Câmaras a gravar, em todas as empresas ativas (com tolerância a falhas). */
+  /** Empresas com câmaras a gravar (procuradas de 10 em 10 min) e por qual começar da próxima vez. */
+  private withCameras: { at: number; schemas: string[] } = { at: 0, schemas: [] };
+  private next = 0;
+
+  /**
+   * Em que empresas há câmaras a gravar? Vê TODAS as ativas, em lotes de uma só consulta. (Antes
+   * parava nas primeiras 100: as câmaras das empresas seguintes nunca gravavam.)
+   */
+  private async schemasWithCameras(): Promise<string[]> {
+    if (Date.now() - this.withCameras.at < 600_000) return this.withCameras.schemas;
+    const companies = await this.prisma.company.findMany({ where: { status: 'ACTIVE' }, select: { schemaName: true }, orderBy: { createdAt: 'asc' } });
+    const names = companies.map((c) => c.schemaName).filter((n) => /^tenant_[a-z0-9]{8,}$/.test(n));
+    const found: string[] = [];
+    const probe = async (part: string[]): Promise<string[]> => (await this.prisma.$queryRaw<{ s: string }[]>(Prisma.join(
+      part.map((n) => Prisma.sql`SELECT ${n}::text AS s WHERE EXISTS (SELECT 1 FROM ${Prisma.raw(`"${n}"`)}.cameras WHERE is_active = TRUE AND record = TRUE AND snapshot_url IS NOT NULL)`), ' UNION ALL '))).map((r) => r.s);
+    for (let i = 0; i < names.length; i += 100) {
+      const part = names.slice(i, i + 100);
+      // Uma empresa ainda sem a tabela chumba o lote inteiro: repete-se uma a uma.
+      found.push(...await probe(part).catch(async () => { const ok: string[] = []; for (const n of part) ok.push(...await probe([n]).catch(() => [])); return ok; }));
+    }
+    this.withCameras = { at: Date.now(), schemas: found };
+    return found;
+  }
+
+  /** Câmaras a gravar neste minuto. Roda pelas empresas: com muitas, nenhuma fica sempre de fora. */
   private async camerasToRecord(): Promise<RecCam[]> {
-    const companies = await this.prisma.company.findMany({
-      where: { status: 'ACTIVE' },
-      select: { schemaName: true },
-      take: 100,
-    });
+    const schemas = await this.schemasWithCameras();
     const out: RecCam[] = [];
-    for (const c of companies) {
+    for (let i = 0; i < schemas.length && out.length < MAX_CAMERAS_PER_TICK; i++) {
+      const schema = schemas[this.next++ % schemas.length];
       try {
-        const rows = await this.prisma.runInTenant(c.schemaName, (tx) =>
+        const rows = await this.prisma.runInTenant(schema, (tx) =>
           tx.$queryRaw<{ id: string; snapshot_url: string }[]>(
             Prisma.sql`SELECT id, snapshot_url FROM cameras WHERE is_active = TRUE AND record = TRUE AND snapshot_url IS NOT NULL LIMIT 4`,
           ),
         );
-        for (const r of rows) out.push({ schema: c.schemaName, id: r.id, snapshot_url: r.snapshot_url });
+        for (const r of rows) out.push({ schema, id: r.id, snapshot_url: r.snapshot_url });
       } catch { /* tenant sem tabela ainda — auto-heal trata */ }
-      if (out.length >= MAX_CAMERAS_PER_TICK) break;
     }
     return out;
   }
@@ -80,10 +101,10 @@ export class CameraRecorderService implements OnApplicationBootstrap, OnModuleDe
     const cams = await this.camerasToRecord();
     for (const cam of cams) {
       try {
-        const res = await fetch(cam.snapshot_url, { signal: AbortSignal.timeout(10_000) });
-        if (!res.ok) continue;
-        const buf = Buffer.from(await res.arrayBuffer());
-        if (buf.length < 200 || buf.length > 5_000_000) continue; // sanidade
+        const res = await safeGet(cam.snapshot_url, { timeoutMs: 10_000 });
+        if (!res.ok || !/^image\/|octet-stream|^$/.test(res.type)) { res.body.destroy(); continue; }
+        const buf = await readUpTo(res.body, 5_000_000);
+        if (buf.length < 200) continue; // sanidade
         const now = new Date();
         const day = now.toISOString().slice(0, 10);
         const dir = join(this.dir, cam.schema, cam.id, day);
