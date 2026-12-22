@@ -78,6 +78,9 @@ async function pool(items, n, fn) {
   return out;
 }
 
+/** Envia em blocos de 500, como a app faz; devolve o primeiro erro (ou a última resposta). */
+async function emBlocos(items, fn) { let r = { s: 200 }; for (let i = 0; i < items.length; i += 500) { r = await fn(items.slice(i, i + 500)); if (!(r.s < 300)) return r; } return r; }
+
 /* ── base de dados ── */
 const db = new Client({ connectionString: process.env.DATABASE_URL });
 const q = (sql, p) => db.query(sql, p).then((r) => r.rows);
@@ -128,9 +131,9 @@ try {
     }
     for (let k = 0; k < vals.length; k += 500) {
       const chunk = vals.slice(k, k + 500);
-      const params = []; const rows = chunk.map((v, j) => { params.push(...v); const b = j * 5; return `($${b + 1}, $${b + 2}, 'OUT', 'Isento', $${b + 3}, $${b + 4}, $${b + 5})`; });
-      await q(`INSERT INTO ${S}.products (code, name, iva_code, exemption_reason, unit_price, stock_qty, image_url) VALUES ${rows.join(',')} ON CONFLICT (code) DO NOTHING`, params)
-        .catch(async (err) => { log(`     produtos: bloco recusado (${err.message}); um a um`); for (const v of chunk) await q(`INSERT INTO ${S}.products (code, name, iva_code, exemption_reason, unit_price, stock_qty, image_url) VALUES ($1,$2,'OUT','Isento',$3,$4,$5) ON CONFLICT DO NOTHING`, v).catch(() => undefined); });
+      const params = []; const rows = chunk.map((v, j) => { params.push(...v); const b = j * 5; return `($${b + 1}, $${b + 2}, 'OUT', 'Isento', $${b + 3}, $${b + 4}, $${b + 5}, TRUE)`; });
+      await q(`INSERT INTO ${S}.products (code, name, iva_code, exemption_reason, unit_price, stock_qty, image_url, shared_stock) VALUES ${rows.join(',')} ON CONFLICT (code) DO NOTHING`, params)
+        .catch(async (err) => { log(`     produtos: bloco recusado (${err.message}); um a um`); for (const v of chunk) await q(`INSERT INTO ${S}.products (code, name, iva_code, exemption_reason, unit_price, stock_qty, image_url, shared_stock) VALUES ($1,$2,'OUT','Isento',$3,$4,$5,TRUE) ON CONFLICT DO NOTHING`, v).catch(() => undefined); });
     }
     const n = (await q(`SELECT COUNT(*)::int AS n FROM ${S}.products`))[0].n;
     ok(n >= e.nProd * 0.98, `«${e.nome}»: ${n} produtos criados`);
@@ -195,12 +198,12 @@ try {
     const n = i % 10 === 0 ? e.codes.length : 20 + rnd(200); // alguns afiliam-se a TUDO
     const items = [...e.codes].sort(() => Math.random() - 0.5).slice(0, n).map((p) => ({ companyCode: e.code, productCode: p.c }));
     a.items = items; a.emp = e;
-    return req('POST', '/kwanza/me/affiliations/bulk', { items }, { token: a.tok, ip: a.ip, timeout: 180_000 });
+    return emBlocos(items, (b) => req('POST', '/kwanza/me/affiliations/bulk', { items: b }, { token: a.tok, ip: a.ip, timeout: 180_000 }));
   });
   const afErr = afil.filter((r) => !(r.s < 300));
   ok(!afErr.length, `${live.length} associados afiliam-se (até ${grande.codes.length} produtos cada) em ${secs(ta)}${afErr.length ? ' — ' + afErr.map((r) => r.erro ?? msg(r)).slice(0, 3).join(' | ') : ''}`);
   const tpb = Date.now();
-  const pubs = await pool(live, 20, (a) => req('POST', '/kwanza/me/affiliations/publish', { items: a.items, published: true }, { token: a.tok, ip: a.ip, timeout: 180_000 }));
+  const pubs = await pool(live, 20, (a) => emBlocos(a.items, (b) => req('POST', '/kwanza/me/affiliations/publish', { items: b, published: true }, { token: a.tok, ip: a.ip, timeout: 180_000 })));
   ok(pubs.every((r) => r.s < 300), `publicam tudo em ${secs(tpb)} ${pubs.filter((r) => !(r.s < 300)).map((r) => r.erro ?? msg(r)).slice(0, 2).join(' | ')}`);
   // Um associado com TODOS os produtos: «Minhas associações» tem de os mostrar todos, com imagem quando a empresa a tem.
   const tudo = live.find((a, i) => i % 10 === 0 && a.emp === grande) ?? live[0];
@@ -266,7 +269,7 @@ try {
     const lista = porEmp[e.code] ?? [];
     const res = await pool(lista, 6, async (v, i) => {
       const id = v.r.j?.id ?? v.r.j?.orderId;
-      if (!id) return { s: 0, erro: 'sem id da encomenda: ' + JSON.stringify(v.r.j).slice(0, 120) };
+      if (!id) return { s: 0, erro: 'sem id da encomenda: ' + String(JSON.stringify(v.r.j ?? null)).slice(0, 120) };
       v.orderId = id;
       if (i % 9 === 0) return req('POST', `/ecommerce/orders/${id}/cancel`, { reason: 'Cliente desistiu' }, { token: e.tok });
       return req('POST', `/ecommerce/orders/${id}/pay`, {}, { token: e.tok, timeout: 120_000 });
