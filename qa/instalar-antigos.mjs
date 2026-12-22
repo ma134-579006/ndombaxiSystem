@@ -34,7 +34,7 @@ async function aparelho([nome, w, h, ua, toque]) {
     const ctx = await b.newContext({ viewport: { width: w, height: h }, hasTouch: !!toque && MOTOR !== 'firefox', ...(ua ? { userAgent: ua } : {}) });
     // Nada sai para a produção; o WebKit conta um pedido recusado como erro da página, e isso não é uma falha.
     await ctx.route(/onrender\.com|railway\.app|lpsvendas\.com|googleapis|gstatic/, (r) => r.abort());
-    const pg = await ctx.newPage(); const erros = []; pg.on('pageerror', (e) => { if (!/access control checks|Load failed|Failed to fetch|NetworkError|onrender\.com|railway\.app/i.test(e.message)) erros.push(String(e.message).split('\n')[0]); });
+    const pg = await ctx.newPage(); const erros = []; pg.on('pageerror', (e) => { if (!/access control checks|Load failed|Failed to fetch|NetworkError|^\/[\w-]+(\.[\w-]+)+\//i.test(e.message)) erros.push(String(e.message).split('\n')[0]); });
     const id = `${nome} · ${app}`;
     try {
       await pg.goto(SITE + url, { waitUntil: 'load' });
