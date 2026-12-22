@@ -28,7 +28,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { nome: Pentest, semente: empresa, testes: 'pentest pentest-2' }
+          - { nome: Pentest, semente: empresa, testes: 'pentest pentest-2 pentest-3' }
           - { nome: Permissões por perfil, semente: empresa, testes: 'rbac-sweep' }
           - { nome: Cenários de negócio, semente: empresa, testes: 'agt cenarios multiloja' }
           - { nome: Contas e valores extremos, semente: cinco, testes: 'auditoria' }
