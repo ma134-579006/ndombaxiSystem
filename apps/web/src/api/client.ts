@@ -1246,7 +1246,7 @@ export const api = {
     freezes: () => request<{ associateId: string; reason: string; date: string }[]>('GET', '/ecommerce/kwanza/freezes'),
     freeze: (associateId: string, reason: string) => request<{ ok: true }>('POST', `/ecommerce/kwanza/associates/${encodeURIComponent(associateId)}/freeze`, { reason }),
     unfreeze: (associateId: string) => request<{ ok: true }>('POST', `/ecommerce/kwanza/associates/${encodeURIComponent(associateId)}/unfreeze`),
-    saveProducts: (dto: { codes?: string[]; all?: boolean; q?: string; published?: boolean; percent?: number | null; mode?: 'OPEN' | 'RESTRICTED'; allowMarkup?: boolean; maxMarkupPct?: number | null }) =>
+    saveProducts: (dto: { codes?: string[]; all?: boolean; q?: string; published?: boolean; percent?: number | null; mode?: 'OPEN' | 'RESTRICTED'; allowMarkup?: boolean; maxMarkupPct?: number | null }): Promise<{ ok: true; updated: number; skipped: number; skippedNoCommission?: number; skippedNoStock?: number; skippedNoPrice?: number }> =>
       request<{ ok: true; updated: number; skipped: number }>('POST', '/ecommerce/kwanza/products/bulk', dto),
     sync: () => request<{ ok: true }>('POST', '/ecommerce/kwanza/sync'),
     requests: () => request<unknown[]>('GET', '/ecommerce/kwanza/requests'),

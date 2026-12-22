@@ -879,10 +879,17 @@ export class KwanzaService implements OnModuleInit {
       : Prisma.sql`is_active = TRUE AND code = ANY(${codes}::text[])`;
     const res = await this.prisma.runInTenant(tenant.schema, async (tx) => {
       const updated = await tx.$executeRaw(Prisma.sql`UPDATE products p SET ${Prisma.join(sets, ', ')}, updated_at = now() WHERE ${where}`);
-      const skipped = p.published
-        ? await tx.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT COUNT(*)::int AS n FROM products WHERE ${where} AND kwanza_published = FALSE`)
-        : [{ n: 0 }];
-      return { updated: Number(updated), skipped: skipped[0]?.n ?? 0 };
+      // Quantos ficaram FORA e porquê (antes só «X não foram publicados», sem dizer a causa).
+      const why = p.published
+        ? await tx.$queryRaw<{ n: number; nopct: number; nostock: number; noprice: number }[]>(Prisma.sql`
+            SELECT COUNT(*)::int AS n,
+                   COUNT(*) FILTER (WHERE p.unit_price <= 0)::int AS noprice,
+                   COUNT(*) FILTER (WHERE p.unit_price > 0 AND COALESCE(p.affiliate_percent, 0) <= 0)::int AS nopct,
+                   COUNT(*) FILTER (WHERE p.unit_price > 0 AND COALESCE(p.affiliate_percent, 0) > 0 AND NOT (${STOCK} > 0 OR ${mto}))::int AS nostock
+            FROM products p WHERE ${where} AND kwanza_published = FALSE`)
+        : [{ n: 0, nopct: 0, nostock: 0, noprice: 0 }];
+      const w = why[0] ?? { n: 0, nopct: 0, nostock: 0, noprice: 0 };
+      return { updated: Number(updated), skipped: w.n, skippedNoCommission: w.nopct, skippedNoStock: w.nostock, skippedNoPrice: w.noprice };
     });
     this.storefront.forgetCatalog(tenant.schema);
     const sync = await this.syncCompany(tenant.companyId);

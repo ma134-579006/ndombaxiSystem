@@ -29,7 +29,8 @@ const ST: Record<string, [string, string]> = { PENDING: ['Pendente', 'warn'], AP
 export function Kwanza({ onGo }: { onGo?(section: string): void } = {}) {
   const { companyCode } = useAuth();
   const [tab, setTab] = useState<Tab>(() => { try { return (sessionStorage.getItem('ndombaxi.kwanza.tab') as Tab) || 'products'; } catch { return 'products'; } });
-  const [stats, setStats] = useState<{ pub: number; req: number; assoc: number; pay: number; unread: number } | null>(null);
+  const [stats, setStats] = useState<{ pub: number; ready: number; total: number; missing: string[]; missingNoPct: number; req: number; assoc: number; pay: number; unread: number } | null>(null);
+  const [publishing, setPublishing] = useState(false);
   const [banned, setBanned] = useState<{ reason: string } | null>(null);
   const [posterBusy, setPosterBusy] = useState(false);
   const printMembers = async () => {
@@ -48,9 +49,23 @@ export function Kwanza({ onGo }: { onGo?(section: string): void } = {}) {
       api.kwanza.associates().catch(() => []) as Promise<KAssociate[]>, api.kwanza.withdrawals().catch(() => []) as Promise<KWithdrawal[]>,
       api.kwanza.chats().catch(() => []) as Promise<KChat[]>,
     ]);
-    setStats({ pub: p.filter((x) => x.published).length, req: r.filter((x) => x.status === 'PENDING').length, assoc: a.length, pay: w.filter((x) => x.status === 'REQUESTED').reduce((s, x) => s + x.amount, 0), unread: c.reduce((s, x) => s + x.unread, 0) });
+    // Prontos = com preço e com stock (ou venda sem stock). Os prontos que não estão publicados não aparecem
+    // aos associados: o cartão mostra-os, para o «520» não parecer o total de produtos da empresa.
+    const missing = p.filter((x) => x.canPublish && !x.published);
+    setStats({ pub: p.filter((x) => x.published).length, ready: p.filter((x) => x.canPublish).length, total: p.length,
+      missing: missing.filter((x) => (x.percent ?? 0) > 0).map((x) => x.code), missingNoPct: missing.filter((x) => !((x.percent ?? 0) > 0)).length, req: r.filter((x) => x.status === 'PENDING').length, assoc: a.length, pay: w.filter((x) => x.status === 'REQUESTED').reduce((s, x) => s + x.amount, 0), unread: c.reduce((s, x) => s + x.unread, 0) });
   }, []);
   useEffect(() => { void loadStats(); }, [loadStats, tab]);
+  const publishMissing = async () => {
+    if (!stats?.missing.length || publishing) return;
+    if (!(await confirmDialog({ message: `Publicar no LPS Kwanza os ${stats.missing.length.toLocaleString('pt-PT')} produtos prontos que ainda não estão no marketplace? Ficam com a comissão que já têm.` }))) return;
+    setPublishing(true);
+    try {
+      const r = await api.kwanza.saveProducts({ codes: stats.missing, published: true });
+      toast.success(`${(stats.missing.length - (r.skipped ?? 0)).toLocaleString('pt-PT')} produto(s) publicados no marketplace`);
+      await loadStats();
+    } catch (e) { toast.error(e instanceof ApiError ? e.message : 'Não foi possível publicar.'); } finally { setPublishing(false); }
+  };
   // Notificação com ligação direta (ref "requests", "withdrawals" ou "chat:<associado>") abre o separador certo.
   const [chatWith, setChatWith] = useState<string | null>(null);
   const [freezeCode, setFreezeCode] = useState<string | null>(null);
@@ -78,11 +93,20 @@ export function Kwanza({ onGo }: { onGo?(section: string): void } = {}) {
       </div>
       {banned ? <div className="kz-ban" role="alert"><b>Empresa banida do LPS Kwanza</b><span>{banned.reason}. Os produtos estão fora do marketplace até a equipa do LPS Kwanza readmitir a empresa.</span></div> : null}
       <div className="kz-kpis">
-        <button className="vd-card kz-kpi" onClick={() => go('products')}><span>Produtos no marketplace</span><b>{stats?.pub ?? '—'}</b></button>
+        <button className="vd-card kz-kpi" onClick={() => go('products')}><span>Produtos no marketplace</span><b>{stats ? stats.pub.toLocaleString('pt-PT') : '—'}</b>{stats ? <small className="kz-kpi-sub">de {stats.ready.toLocaleString('pt-PT')} prontos · {stats.total.toLocaleString('pt-PT')} produtos</small> : null}</button>
         <button className="vd-card kz-kpi" onClick={() => go('requests')}><span>Pedidos pendentes</span><b className={stats?.req ? 'warn' : ''}>{stats?.req ?? '—'}</b></button>
         <button className="vd-card kz-kpi" onClick={() => go('associates')}><span>Associados a vender</span><b>{stats?.assoc ?? '—'}</b></button>
         <button className="vd-card kz-kpi" onClick={() => go('withdrawals')}><span>Saques por pagar</span><b className={stats?.pay ? 'warn' : ''}>{stats ? kz(stats.pay) : '—'}</b></button>
       </div>
+      {stats && (stats.missing.length > 0 || stats.missingNoPct > 0) ? (
+        <div className="vd-card kz-missing" role="status">
+          <div>
+            <b>{(stats.missing.length + stats.missingNoPct).toLocaleString('pt-PT')} produto(s) prontos não estão no marketplace</b>
+            <span>Os associados não os veem.{stats.missingNoPct ? ` ${stats.missingNoPct.toLocaleString('pt-PT')} não têm comissão: defina-a em «Configurar».` : ''}</span>
+          </div>
+          {stats.missing.length ? <button className="vd-btn" disabled={publishing} onClick={() => void publishMissing()}>{publishing ? 'A publicar…' : `Publicar os ${stats.missing.length.toLocaleString('pt-PT')}`}</button> : null}
+        </div>
+      ) : null}
       <div className="vd-card vd-filters">
         <div className="vd-seg kz-seg" role="tablist" aria-label="LPS Kwanza">
           {TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => go(k)}>{l}{k === 'requests' && stats?.req ? <i className="kz-dot">{stats.req}</i> : null}{k === 'chat' && stats?.unread ? <i className="kz-dot">{stats.unread}</i> : null}</button>)}
@@ -190,7 +214,10 @@ function BulkEditor({ codes, q, total, onClose, onSaved }: { codes: string[] | n
         ...(f.published ? { published: f.published === 'yes' } : {}), ...(pct !== undefined ? { percent: pct } : {}), ...(f.mode ? { mode: f.mode } : {}),
         ...(f.markup ? { allowMarkup: f.markup === 'yes' } : {}), ...(max !== undefined ? { maxMarkupPct: max } : {}),
       });
-      if (r.skipped) toast.error(`${r.skipped} produto(s) não foram publicados (sem comissão, sem stock ou sem preço)`); else toast.success(`${r.updated} produto(s) configurados`);
+      if (r.skipped) {
+        const why = [r.skippedNoCommission ? `${r.skippedNoCommission} sem comissão` : '', r.skippedNoStock ? `${r.skippedNoStock} sem stock` : '', r.skippedNoPrice ? `${r.skippedNoPrice} sem preço` : ''].filter(Boolean).join(', ');
+        toast.warning(`${(r.updated - r.skipped).toLocaleString('pt-PT')} publicados; ${r.skipped.toLocaleString('pt-PT')} ficaram fora${why ? ` (${why})` : ''}.`);
+      } else toast.success(f.published === 'yes' ? `${r.updated.toLocaleString('pt-PT')} produto(s) publicados no marketplace` : `${r.updated.toLocaleString('pt-PT')} produto(s) configurados`);
       onSaved();
     } catch (e) { setErr(e instanceof ApiError ? e.message : 'Não foi possível guardar.'); } finally { setBusy(false); }
   };
@@ -199,6 +226,8 @@ function BulkEditor({ codes, q, total, onClose, onSaved }: { codes: string[] | n
       {err ? <div className="vd-err" style={{ marginBottom: 10 }} role="alert">{err}</div> : null}
       <div className="kz-form">
         <label className="vd-f"><span>Marketplace</span><select className="vd-in" value={f.published} onChange={(e) => setF({ ...f, published: e.target.value as typeof f.published })}><option value="">Não alterar</option><option value="yes">Publicar</option><option value="no">Retirar</option></select></label>
+        {/* «Não alterar» com comissão nova parecia publicar: só mudava a %; os não publicados continuavam fora. */}
+        {!f.published ? <p className="kz-note warn">«Não alterar»: os produtos que não estão publicados continuam fora do marketplace. Para os associados os verem, escolha «Publicar».</p> : null}
         <label className="vd-f"><span>Comissão do associado (%)</span><input className="vd-in" inputMode="decimal" value={f.percent} onChange={(e) => setF({ ...f, percent: e.target.value.replace(/[^\d.,]/g, '') })} placeholder="Não alterar" /></label>
         <label className="vd-f"><span>Afiliação</span><select className="vd-in" value={f.mode} onChange={(e) => setF({ ...f, mode: e.target.value as typeof f.mode })}><option value="">Não alterar</option><option value="OPEN">Aberta (qualquer associado)</option><option value="RESTRICTED">Restrita (a empresa aprova)</option></select></label>
         <label className="vd-f"><span>Venda no preço do associado</span><select className="vd-in" value={f.markup} onChange={(e) => setF({ ...f, markup: e.target.value as typeof f.markup })}><option value="">Não alterar</option><option value="yes">Permitir</option><option value="no">Não permitir</option></select></label>
