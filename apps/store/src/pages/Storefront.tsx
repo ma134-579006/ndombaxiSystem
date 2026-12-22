@@ -1,3 +1,4 @@
+import { DownloadIcon, InstallButton } from '../install/WebAppInstall';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { readFileProgress } from '../transfer';
 import { ProgressiveGrid } from '../components/ProgressiveGrid';
@@ -372,6 +373,7 @@ export function Storefront() {
           {s?.contact_phone ? <div>{s.contact_phone}</div> : null}
           {s?.contact_email ? <div>{s.contact_email}</div> : null}
           {s?.address ? <div>{s.address}</div> : null}
+          <InstallButton className="sf-install"><DownloadIcon /> Instalar a app da loja</InstallButton>
           <div className="sig">{copyrightLine()}</div>
         </div>
       </footer>

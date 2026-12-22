@@ -1,3 +1,4 @@
+import { DownloadIcon, InstallButton } from '../install/WebAppInstall';
 import React, { useState } from 'react';
 import { copyrightLine } from '../brand';
 import { KeyboardInput } from '../keyboard/KeyboardInput';
@@ -45,6 +46,7 @@ export function StorePicker({ onOpen, error }: { onOpen(code: string): void; err
           <img className="sp-logo" src={LOGO} alt="LPS Vendas" width={132} height={76} />
           <h1>{isNativeApp ? 'As suas lojas, num só lugar' : 'Abrir loja'}</h1>
           <p>Escreva o código da loja, cole o link que recebeu ou leia o QR da loja.</p>
+          <InstallButton className="sf-install"><DownloadIcon /> Instalar a app LPS Loja</InstallButton>
         </header>
 
         <form className="sp-card" aria-label="Entrar numa loja" noValidate onSubmit={(e) => { e.preventDefault(); submit(); }}>
