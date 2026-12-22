@@ -3,9 +3,11 @@
 name: iPhone — instalar o Kwanza e a Loja
 
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      site: { description: 'Site a testar (vazio: o desta versão, servido no Mac)', default: 'https://loja.lpsvendas.com.de' }
   pull_request:
-    paths: ['qa/iphone/**', '.github/workflows/iphone.yml']
+    paths: ['apps/store/**', 'qa/iphone/**', '.github/workflows/iphone.yml']
 
 permissions:
   contents: read
@@ -28,6 +30,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - name: Construir a loja e servi-la neste Mac
+        run: |
+          S="${{ inputs.site }}"
+          if [ -z "$S" ]; then
+            pnpm install --frozen-lockfile --filter "@nexus/store..." --ignore-scripts >/dev/null
+            (cd apps/store && pnpm exec vite build --outDir /tmp/site --emptyOutDir | tail -1)
+            nohup node qa/visual/serve.mjs /tmp/site 5175 >/tmp/site.log 2>&1 & S=http://localhost:5175
+          fi
+          echo "$S" > /tmp/lps-site.txt; cat /tmp/lps-site.txt
       - name: Preparar o iPhone em português
         run: |
           brew install xcodegen >/dev/null 2>&1 & B=$!
@@ -47,7 +61,11 @@ jobs:
         run: |
           rm -rf /tmp/lps-iphone; mkdir -p /tmp/lps-iphone; cd qa/iphone && xcodegen generate >/dev/null
           r=0; xcodebuild test -project Prova.xcodeproj -scheme Prova -destination "id=$ID" -resultBundlePath /tmp/r.xcresult > /tmp/lps-iphone/xcodebuild.log 2>&1 || r=$?
-          grep -E "PROVA|error:|Test Case.*(passed|failed)" /tmp/lps-iphone/xcodebuild.log | sort -u | tail -50 | tee -a "$GITHUB_STEP_SUMMARY"; ls /tmp/lps-iphone; exit $r
+          grep -E "PROVA|error:|Test Case.*(passed|failed)" /tmp/lps-iphone/xcodebuild.log | tee -a "$GITHUB_STEP_SUMMARY" | cut -c1-4000
+          mkdir -p /tmp/pequenas; for f in /tmp/lps-iphone/*.png; do sips -Z 620 -s format jpeg -s formatOptions 35 "$f" --out "/tmp/pequenas/$(basename "$f" .png).jpg" >/dev/null; done; du -sh /tmp/pequenas; exit $r
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'iphone-${{ matrix.nome }}', path: /tmp/lps-iphone, retention-days: 14 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'pequenas-${{ matrix.nome }}', path: /tmp/pequenas, retention-days: 14 }
