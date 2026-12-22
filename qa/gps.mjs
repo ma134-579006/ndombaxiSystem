@@ -24,6 +24,7 @@ const onde = async (t = adm) => call('GET', `/ecommerce/orders/${id}/location`, 
 const mover = (corpo, token = b1) => call('POST', `${ST}/orders/${id}/location`, { token, body: corpo });
 const perto = (a, b, m = 3) => Math.hypot((a.lat - b.lat) * 111_320, (a.lng - b.lng) * 110_000) <= m;
 const l0 = (await onde()).body; R.check('G-5', 'o gerente vê o ponto e a precisão', perto(l0, CASA) && Number(l0.accuracy) === 40 && l0.consent === true, JSON.stringify(l0).slice(0, 160));
+R.check('G-5b', 'a equipa tem o telefone da conta do cliente para lhe ligar', /^(\+?244)?93\d{7}$/.test(String(l0.customerPhone ?? '').replace(/\s/g, '')), l0.customerPhone);
 const ls = await onde(sup); R.check('G-6', 'o supervisor (que faz a entrega) também', ls.status === 200 && perto(ls.body, CASA), ls.status);
 const lc = await onde(cx); R.check('G-7', 'o caixa não vê onde está o cliente', lc.status === 403, lc.status);
 const lo = await onde(outra); R.check('G-8', 'outra empresa não vê a encomenda', lo.status === 404 || lo.status === 403, lo.status);

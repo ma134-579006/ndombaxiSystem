@@ -39,3 +39,5 @@ Regra do dono do produto: **não fugir da lógica do sistema e, no design, ser f
 | E-12 | P0 | No Safari anterior ao 15.4 (iPhone e Mac antigos) o LPS Kwanza e a Loja não abriam: «Ocorreu um erro inesperado» | Janelas próprias para esses navegadores (PR #471) | «Instalar em todos os navegadores»: Safari 14, Chrome 93, Firefox 89 e atuais |
 | E-13 | P1 | No mesmo Safari, a caixa e a gestão falhavam ao abrir as janelas do telefone, do pass e dos PDF | A mesma peça | tipos e percurso visual |
 | E-14 | P3 | Letras do pedido no ecrã do cliente mais pequenas do que o desenho (regra de estilo inválida) | Corrigida (PR #468) | EC-9, EC-11 |
+| E-15 | P2 | A encomenda chegava à equipa sem telefone quando o cliente já tinha conta e o pedido não o trazia | Vai o telefone da conta (PR #472) | `gps.mjs` G-5b |
+| E-16 | P3 | Texto azul da marca ilegível no tema escuro (contraste 2,9) e cores de estado fracas nos temas claros | Tom próprio para texto (PR #468, #472) | percurso visual (axe) |
