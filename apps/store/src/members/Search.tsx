@@ -126,7 +126,7 @@ export function Search({ products, state, card, onState, popularity, group, catM
             <div className="kw-results-tools">
               <button className="kw-btn kw-filter-btn" onClick={() => setDrawer(true)}><I d={P.filter} size={16} /> Filtros{active ? <i>{active}</i> : null}</button>
               <label className="kw-sort"><span>Ordenar por</span>
-                <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
+                <select value={sort} aria-label="Ordenar por" onChange={(e) => setSort(e.target.value as typeof sort)}>
                   <option value="rel">Mais relevantes</option>{popularity ? <option value="pop">Mais populares</option> : null}<option value="sold">Mais vendidos</option>
                   <option value="off">Maior desconto</option><option value="asc">Menor preço</option><option value="desc">Maior preço</option>
                 </select>

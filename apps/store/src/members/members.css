@@ -3,7 +3,7 @@
 
 .kw-root {
   --kw-p: #1a24c4; --kw-p2: #3a4bff; --kw-p-dark: #10178a; --kw-soft: #eef0ff; --kw-line: #eeeeee;
-  --kw-ink: #333333; --kw-mut: #999999; --kw-bg: #f7f9fa; --kw-green: #00a650; --kw-red: #ff2a00;
+  --kw-ink: #333333; --kw-mut: #6b6b6b; --kw-bg: #f7f9fa; --kw-green: #00a650; --kw-red: #ff2a00;
   --kw-grad: linear-gradient(-180deg, #10178a, #2f3fff);
   min-height: 100vh; min-height: 100dvh; background: var(--kw-bg); color: var(--kw-ink);
   font-family: Roboto, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 14px;
