@@ -1397,7 +1397,10 @@ function Panel({ d, go, products, banner }: { d: Dashboard | null; go(r: Route):
       <Sec className="kk-bal">
         <div className="kk-bal-main">
           <div className="kk-stat"><span className="kk-stat-ic green"><I d={P.card} size={20} /></span><div><small>Saldo disponível</small><b>{kz(d?.balance ?? 0)}</b></div></div>
-          <button className="kk-btn-primary" onClick={() => go({ n: 'withdraw' })}>Solicitar saque</button>
+          {/* Sem saldo, «Solicitar saque» convidava a um pedido impossível: mostra o histórico. */}
+          {(d?.balance ?? 0) > 0
+            ? <button className="kk-btn-primary" onClick={() => go({ n: 'withdraw' })}>Solicitar saque</button>
+            : <button className="kk-btn-primary kk-btn-quiet" onClick={() => go({ n: 'withdraw' })}>Ver transações</button>}
         </div>
         <div className="kk-bal-row">
           <div className="kk-stat"><span className="kk-stat-ic blue"><I d={P.clock} size={20} /></span><div><small>Vendas em processo</small><b>{kz(d?.pending ?? 0)}</b></div></div>
