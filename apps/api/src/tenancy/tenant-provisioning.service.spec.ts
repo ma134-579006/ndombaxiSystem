@@ -1,4 +1,4 @@
-import { splitSqlStatements } from './tenant-provisioning.service';
+import { batchSql, splitSqlStatements } from './tenant-provisioning.service';
 
 describe('splitSqlStatements', () => {
   it('divide statements simples e ignora comentários', () => {
@@ -47,6 +47,7 @@ describe('ensureSchemaIfOutdated (arranque rápido)', () => {
         executed.push({ sql, args });
         if (failEverything && !sql.includes('_schema_version')) throw new Error('falhou');
       }),
+      $transaction: jest.fn(async (ops: Promise<unknown>[]) => Promise.all(ops)),
     };
     return { svc: new TenantProvisioningService(prisma as never), prisma, executed };
   }
@@ -72,5 +73,18 @@ describe('ensureSchemaIfOutdated (arranque rápido)', () => {
     const { svc, executed } = fake(null, true);
     await svc.ensureSchemaIfOutdated('tenant_abcd1234');
     expect(executed.some((e) => e.sql.includes('INSERT INTO "tenant_abcd1234"."_schema_version"'))).toBe(false);
+  });
+});
+
+describe('batchSql (várias instruções numa só ida à base)', () => {
+  it('leva as instruções por ordem, com as aspas protegidas', () => {
+    const sql = batchSql([`INSERT INTO t VALUES ('d''água')`, 'SELECT 2']);
+    expect(sql).toContain(`'INSERT INTO t VALUES (''d''''água'')'`);
+    expect(sql.indexOf('INSERT INTO t')).toBeLessThan(sql.indexOf('SELECT 2'));
+  });
+
+  it('por omissão tolera a instrução que falhar; em modo estrito o erro desfaz tudo', () => {
+    expect(batchSql(['SELECT 1'])).toContain('EXCEPTION WHEN OTHERS');
+    expect(batchSql(['SELECT 1'], true)).not.toContain('EXCEPTION');
   });
 });
