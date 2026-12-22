@@ -8,6 +8,7 @@ import { isOfflineToken } from '../offline/credentials';
 import { canQueue, enqueueWrite, newOpId, replayOutbox, withSnake, type OutboxOp, type SendResult } from '../offline/outbox';
 import { anotarFalhaDaLoja, anotarSucessoDaLoja, baseParaPedido } from '../offline/shopLink';
 import { sharedGet, sharedSet } from '../sharedCache';
+import { decodeJwt } from '../auth/jwt';
 import { applyToCatalog, queryCatalog } from '../offline/catalog';
 import { customersStore } from '../offline/indexedList';
 import type {
@@ -228,6 +229,12 @@ import type {
 } from './types';
 
 /** IVA dos produtos importados (migração). */
+
+/** Sessão do super admin (token de PLATAFORMA): não há empresa nem dados fiscais. */
+function platformSession(): boolean {
+  const t = hooks?.getAccessToken();
+  return !!t && decodeJwt(t)?.subjectType === 'PLATFORM';
+}
 export interface MigrationTax { ivaCode: 'NOR' | 'INT' | 'RED' | 'ISE' | 'OUT'; exemptionCode?: string; pricesIncludeIva: boolean }
 
 /** Constrói uma query string a partir de pares definidos (?from=…&to=…). */
@@ -1209,7 +1216,11 @@ export const api = {
     update: (dto: UpdateSiteSettingsInput) =>
       request<SiteSettings>('PATCH', '/site/settings', dto),
   },
-  branding: () => request<DocumentIdentity>('GET', '/fiscal/document-identity'),
+  // Identidade fiscal da EMPRESA: o super admin (plataforma) não tem empresa — o pedido dava
+  // sempre 403 e repetia-se em cada página (cabeçalho de impressão). Recusa-se sem ir à rede.
+  branding: () => (platformSession()
+    ? Promise.reject(new Error('Sem empresa (plataforma).'))
+    : request<DocumentIdentity>('GET', '/fiscal/document-identity')),
   firstSteps: () => request<Record<string, number>>('GET', '/onboarding/first-steps'),
   // ── Promoções + Alertas (gerente) ──────────────────────────
   promotions: {

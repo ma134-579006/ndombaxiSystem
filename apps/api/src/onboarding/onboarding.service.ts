@@ -533,6 +533,14 @@ export class OnboardingService {
         Prisma.sql`UPDATE stores SET name = ${`${dto.name.trim()} — Loja Principal`}
                    WHERE is_default = TRUE AND code = 'LOJA-001' AND name LIKE '% — Loja Principal'`,
       );
+      // O nome do dono também nasce do e-mail («joao.silva»): com o nome do responsável
+      // indicado aqui, passa a ser esse (só enquanto ainda for o automático).
+      if (dto.responsibleName?.trim()) {
+        await tx.$executeRaw(
+          Prisma.sql`UPDATE users SET name = ${dto.responsibleName.trim().slice(0, 120)}
+                     WHERE role = 'COMPANY_ADMIN' AND name = split_part(email, '@', 1)`,
+        );
+      }
     });
 
     await this.audit.record({

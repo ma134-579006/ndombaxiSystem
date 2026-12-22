@@ -102,6 +102,7 @@ export function Overview() {
   const [series6, setSeries6] = useState<DashSalesSeries | null>(null);
   const [top, setTop] = useState<DashTopProduct[]>([]);
   const [rent, setRent] = useState<ProfitProduct[]>([]);
+  const [noCost, setNoCost] = useState(false);
   const [low, setLow] = useState<DashLowStock[]>([]);
   const [storeRows, setStoreRows] = useState<StoreRow[]>([]);
   const [byCat, setByCat] = useState<ReportCategoryRow[]>([]);
@@ -143,7 +144,10 @@ export function Overview() {
         api.alerts().catch(() => [] as OpsAlert[]),
       ]);
       setSums(s); setSeries30(s30); setTop(t);
-      setRent([...r].filter((x) => x.profit > 0).sort((x, y) => y.profit - x.profit).slice(0, 5));
+      // Só produtos com CUSTO registado: sem custo o lucro é o preço todo («100 %»), o que
+      // punha no topo os artigos de que nada se sabe e enganava o dono.
+      setRent([...r].filter((x) => x.profit > 0 && x.cost > 0).sort((x, y) => y.profit - x.profit).slice(0, 5));
+      setNoCost(r.length > 0 && r.every((x) => !(x.cost > 0)));
       setLow(l); setAlerts(a);
       if (heavy) {
         lastHeavy.current = Date.now();
@@ -211,7 +215,7 @@ export function Overview() {
       <div className="vd-head">
         <label className="vd-toggle">
           <span>Valores c/IVA</span>
-          <button type="button" role="switch" aria-checked={withVat} className={`vd-sw${withVat ? ' on' : ''}`} onClick={() => setWithVat((v) => !v)}><span /></button>
+          <button type="button" role="switch" aria-checked={withVat} aria-label="Valores com IVA" className={`vd-sw${withVat ? ' on' : ''}`} onClick={() => setWithVat((v) => !v)}><span /></button>
         </label>
       </div>
 
@@ -246,7 +250,7 @@ export function Overview() {
         </div>
         <div className="vd-card vd-panel">
           <h3 className="vd-panel-h"><IconStar size={20} /> Mais <b>Rentáveis</b> <small>| Hoje</small></h3>
-          {rent.length === 0 ? <VdEmpty /> : (
+          {rent.length === 0 ? <VdEmpty>{noCost ? 'Registe o custo dos produtos para ver o que dá mais lucro' : undefined}</VdEmpty> : (
             <ol className="vd-rank">
               {rent.map((p, i) => (
                 <li key={p.productCode} style={{ animationDelay: `${i * 40}ms` }}>

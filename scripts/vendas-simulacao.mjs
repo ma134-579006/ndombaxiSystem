@@ -353,17 +353,28 @@ try {
 
   // Painel do dono = base de dados.
   const hoje = await req('GET', '/dashboard/sales/today', undefined, { token: T });
-  const dbHoje = (await q(`SELECT COUNT(*)::int AS n, COALESCE(SUM(gross_total),0)::float AS g FROM ${S}.invoices WHERE status = 'N' AND doc_type IN ('FT','FS')`))[0];
+  // Vendas líquidas de devoluções parciais (a regra dos Relatórios e dos Lucros).
+  const dbHoje = (await q(`SELECT (SELECT COUNT(*) FROM ${S}.invoices WHERE status = 'N' AND doc_type IN ('FT','FS'))::int AS n,
+      ((SELECT COALESCE(SUM(gross_total),0) FROM ${S}.invoices WHERE status = 'N' AND doc_type IN ('FT','FS'))
+     - (SELECT COALESCE(SUM(nc.gross_total),0) FROM ${S}.invoices nc JOIN ${S}.invoices src ON src.id = nc.source_invoice_id WHERE nc.doc_type = 'NC' AND src.status <> 'A'))::float AS g`))[0];
+  const lucros = await req('GET', `/profit/summary?from=${new Date().toISOString().slice(0, 10)}&to=${new Date().toISOString().slice(0, 10)}`, undefined, { token: T });
   const g1 = Number(hoje.j?.grossTotal ?? hoje.j?.gross ?? NaN);
-  ok(hoje.s === 200 && Math.abs(g1 - dbHoje.g) < 0.01, `painel «Vendas de hoje» = base de dados (${g1} / ${dbHoje.g})`);
+  ok(hoje.s === 200 && Math.abs(g1 - dbHoje.g) < 0.01, `painel «Vendas de hoje» = vendas − devoluções na base de dados (${g1} / ${r2(dbHoje.g)})`);
+  const serie = await req('GET', '/dashboard/sales/series?range=today', undefined, { token: T });
+  ok(serie.s === 200 && Math.abs(Number(serie.j?.summary?.grossTotal) - dbHoje.g) < 0.01, `gráfico do dia = «Vendas de hoje» (${serie.j?.summary?.grossTotal} / ${r2(dbHoje.g)})`);
+  if (lucros.s === 200) log(`     Lucros (resumo do dia): ${JSON.stringify(lucros.j).slice(0, 200)}`);
   const porLoja = await req('GET', '/dashboard/sales/by-store', undefined, { token: T });
   const somaLojas = (porLoja.j ?? []).reduce((s, l) => s + Number(l.grossTotal), 0);
   ok(porLoja.s === 200 && Math.abs(somaLojas - dbHoje.g) < 0.01, `«Vendas por loja» somadas = «Vendas de hoje» (${r2(somaLojas)} / ${dbHoje.g})`);
   const top = await req('GET', '/dashboard/top-products?limit=100', undefined, { token: T });
   if (top.s === 200) {
-    const dbTop = new Map((await q(`SELECT ii.product_code, SUM(ii.quantity)::float AS q FROM ${S}.invoices i JOIN ${S}.invoice_items ii ON ii.invoice_id = i.id WHERE i.status = 'N' AND i.doc_type IN ('FT','FS') GROUP BY 1`)).map((r) => [r.product_code, r.q]));
+    const dbTop = new Map((await q(`SELECT code, SUM(q)::float AS q FROM (
+        SELECT ii.product_code AS code, ii.quantity AS q FROM ${S}.invoices i JOIN ${S}.invoice_items ii ON ii.invoice_id = i.id WHERE i.status = 'N' AND i.doc_type IN ('FT','FS')
+        UNION ALL
+        SELECT nii.product_code, -nii.quantity FROM ${S}.invoices nc JOIN ${S}.invoice_items nii ON nii.invoice_id = nc.id JOIN ${S}.invoices src ON src.id = nc.source_invoice_id WHERE nc.doc_type = 'NC' AND src.status <> 'A'
+      ) x GROUP BY code`)).map((r) => [r.code, r.q]));
     const topErr = (top.j ?? []).filter((t) => Math.abs((dbTop.get(t.productCode) ?? 0) - t.quantity) > 1e-6);
-    ok(topErr.length === 0, `«Mais vendidos» não conta devoluções como vendas (${topErr.length} diferenças)`);
+    ok(topErr.length === 0, `«Mais vendidos» = vendido − devolvido (${topErr.length} diferenças)`);
   }
   // Lista de vendas do caixa (só as suas da loja) e 2.ª via.
   const lista = await req('GET', '/pos/invoices', undefined, { token: caixas[3].tok });

@@ -240,7 +240,7 @@ export function Employees() {
           <div className="row">
             <IconSearch size={18} />
             <input style={{ flex: 1, background: 'transparent', border: 'none', outline: 'none', padding: '13px 0', color: 'var(--text)' }}
-              value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Procurar por nome ou nº…" />
+              value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Procurar por nome ou nº…" aria-label="Procurar funcionário por nome ou nº" />
             {filtered.length > 0 ? (
               <label className="row" style={{ gap: 6, fontSize: 12.5, whiteSpace: 'nowrap', cursor: 'pointer' }}>
                 <input type="checkbox" checked={allSel} onChange={toggleAll} aria-label="Selecionar todos" /> Todos
