@@ -84,8 +84,8 @@ export class DownloadsService {
    * Essas apps não enviam `chave=1`; sem SHA-256 mostram o botão «Atualizar Agora», que abre a página
    * oficial com a explicação (desinstalar e instalar de novo, só desta vez).
    */
-  async latestForApp(platform: string, chaveFixa: boolean): Promise<PublicRelease | null> {
-    const web = webAppRelease(DownloadsService.assertPlatform(platform));
+  async latestForApp(platform: string, chaveFixa: boolean, userAgent?: string): Promise<PublicRelease | null> {
+    const web = webAppRelease(DownloadsService.assertPlatform(platform), userAgent);
     if (web) return web;
     const rel = await this.latest(platform);
     if (!rel || chaveFixa || !platform.startsWith('android')) return rel;

@@ -4,7 +4,7 @@ Ver `PROJECT-CONTEXT.md`, `STACK.md` e `AGENT-HANDOFF.md`.
 - Estilos novos usam tokens `--nx-*`; não remover temas legados sem decisão.
 - Novo pacote workspace ⇒ atualizar `pnpm-lock.yaml`.
 - Nunca inserir credenciais reais em formulários.
-- REGRA PERMANENTE (atualizações): cada app publicada (Windows, Windows 7/8, Android LPS Vendas, Android LPS Loja, LPS Kwanza Android e Windows) bloqueia automaticamente as versões anteriores. A versão de cada build é `maior.menor.<nº de commits>` (`scripts/ci-version.mjs`); o servidor lê as releases do GitHub (`ReleaseSyncService`, a cada 2 min e em `POST /downloads/sync`) e publica-as como obrigatórias. Não remover nem tornar manual. Só o LPS Kwanza é diferente (desde 22/12/2026): instala-se pelo navegador, e as apps antigas dele são bloqueadas pelo servidor (`apps/api/src/downloads/web-apps.ts`) e mandadas para a instalação nova; já não se publicam APK/EXE do Kwanza.
+- REGRA PERMANENTE (atualizações): cada app publicada (Windows, Windows 7/8, Android LPS Vendas, Android LPS Loja, LPS Kwanza Android e Windows) bloqueia automaticamente as versões anteriores. A versão de cada build é `maior.menor.<nº de commits>` (`scripts/ci-version.mjs`); o servidor lê as releases do GitHub (`ReleaseSyncService`, a cada 2 min e em `POST /downloads/sync`) e publica-as como obrigatórias. Não remover nem tornar manual. Só o LPS Kwanza e a app LPS Loja (loja online) são diferentes (desde 22/12/2026): instalam-se pelo navegador, e as apps antigas delas são bloqueadas pelo servidor (`apps/api/src/downloads/web-apps.ts`) e mandadas para a instalação nova; já não se publicam APK/EXE delas. O LPS Vendas não muda.
 
 ## REGRA PERMANENTE — ATUALIZAÇÃO 100 % AUTOMÁTICA (decisão do dono do produto)
 

@@ -163,7 +163,8 @@ export function useWebAppManifest(app: WebApp): void {
     meta('apple-mobile-web-app-capable', 'yes');
     meta('mobile-web-app-capable', 'yes');
     meta('apple-mobile-web-app-title', a.name);
-    // iPhone: o Kwanza ocupa o ecrã até ao topo (o cabeçalho azul passa por baixo das horas).
+    // iPhone: o Kwanza ocupa o ecrã até ao topo (o cabeçalho azul passa por baixo das horas). Na Loja o
+    // topo é branco: com esse modo as horas, brancas, deixavam de se ver.
     if (app === 'kwanza') meta('apple-mobile-web-app-status-bar-style', 'black-translucent');
     // O service worker (o mesmo das notificações) torna a app instalável no Chrome/Edge.
     void navigator.serviceWorker?.register('/push-sw.js', { scope: '/' }).catch(() => undefined);
@@ -215,7 +216,7 @@ export function InstallButton({ className, children, label }: { className?: stri
 /** Monta a janela de instalação (e abre-a sozinha quando a página vem com ?instalar=1). */
 export function InstallHost({ app }: { app: WebApp }) {
   useWebAppManifest(app);
-  useEffect(() => { if (app === 'kwanza') coverScreen(); }, [app]);
+  useEffect(coverScreen, []);
   if (isInstalledWebApp() || isOldNativeApp()) return null;
   return createPortal(<InstallDialog app={app} />, document.body);
 }
@@ -267,9 +268,9 @@ function InstallDialog({ app }: { app: WebApp }) {
   const install = async () => { if (await promptInstall()) { setDone('agora'); show(); } };
   /** O TOQUE em «Instalar»: abre logo a janela do navegador; onde não existe, aponta o botão certo. */
   const start = async () => {
-    if (done || app !== 'kwanza') { show(); return; } // instalar ao primeiro toque: só o LPS Kwanza
+    if (done) { show(); return; }
+    if (guide) { setSpot(guide); return; } // Apple primeiro, como na janela
     if (deferred) { await install(); return; }
-    if (guide) { setSpot(guide); return; }
     if (!oneTapBrowser()) { show(); return; }
     setWaiting(true); show();
     const ready = await promptReady(3000);
@@ -279,7 +280,7 @@ function InstallDialog({ app }: { app: WebApp }) {
   };
   startRef.current = () => { void start(); };
   // Sem toque na página o navegador não deixa abrir a janela dele: mostra-se o botão «Instalar».
-  autoRef.current = () => { if (guide && app === 'kwanza') setSpot(guide); else { show(); void promptReady(3000).then(async (r) => { if (!r && await alreadyInstalled()) setDone('antes'); }); } };
+  autoRef.current = () => { if (guide) setSpot(guide); else { show(); void promptReady(3000).then(async (r) => { if (!r && await alreadyInstalled()) setDone('antes'); }); } };
   // Cada passo dentro de <span>: o texto corre seguido (antes partia em colunas: «Toque em | Partilh-ar | …»).
   const steps = (items: React.ReactNode[]) => <ol className="kap-steps">{items.map((s, i) => <li key={i}><span>{s}</span></li>)}</ol>;
   const one = <button type="button" className="kap-btn" onClick={() => void install()}><span>Instalar {a.name}</span><small>1 toque · sem ficheiros</small></button>;
@@ -372,15 +373,16 @@ function InstallDialog({ app }: { app: WebApp }) {
 }
 
 /**
- * APP ANTIGA DO KWANZA (APK Android ou programa Windows): deixa de abrir e passa OBRIGATORIAMENTE para a app nova,
+ * APP ANTIGA DO KWANZA OU DA LOJA (APK Android ou programa Windows): deixa de abrir e passa OBRIGATORIAMENTE para a app nova,
  * instalada pelo navegador. O botão abre o site no navegador do sistema, já na instalação.
  * As apps Android antigas trazem o site dentro delas e não recebem este ecrã: nelas é o servidor que
  * manda para o mesmo sítio, pelo aviso de atualização que todas têm (API: downloads/web-apps.ts).
  */
-export function OldKwanzaGate() {
-  const a = APPS.kwanza;
+export function OldAppGate({ app, store }: { app: WebApp; store?: string | null }) {
+  const a = APPS[app];
   const os = detectOs();
-  const target = `${a.url}?instalar=1&antiga=1`;
+  // Loja: abre na mesma loja (o navegador memoriza-a e a app instalada abre nela).
+  const target = `${a.url}${app === 'loja' && store ? encodeURIComponent(store) : ''}?instalar=1&antiga=1`;
   const open = () => {
     // Programa Windows: abre no navegador do sistema. Android: sair do domínio da app abre o Chrome.
     if (KWANZA_APP) window.open(target, '_blank', 'noopener'); else window.location.href = target;
@@ -405,56 +407,6 @@ export function OldKwanzaGate() {
         </div>
       </section>
     </main>
-  );
-}
-
-/**
- * APP ANTIGA DA LOJA (APK Android): convida a passar para a app instalada pelo navegador.
- * Abre o site no navegador do sistema já com os passos de instalação; depois de instalada, a app antiga
- * pode ser desinstalada. Volta a aparecer ao fim de 3 dias se o utilizador escolher «Mais tarde».
- */
-const LATER = 'lps.migrar.depois';
-export function MigrateToWebApp({ app, store }: { app: WebApp; store?: string | null }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const a = APPS[app];
-  useEffect(() => {
-    if (!isOldNativeApp()) return;
-    const t = Number(localStorage.getItem(LATER) || 0);
-    if (Date.now() - t < 3 * 86400_000) return;
-    const id = window.setTimeout(() => ref.current?.showModal(), 2500);
-    return () => window.clearTimeout(id);
-  }, []);
-  if (!isOldNativeApp()) return null;
-  const os = detectOs();
-  // Loja: abre na mesma loja (o navegador memoriza-a e a app instalada abre nela).
-  const target = `${a.url}${app === 'loja' && store ? encodeURIComponent(store) : ''}?instalar=1`;
-  const open = () => {
-    try { localStorage.setItem(LATER, String(Date.now())); } catch { /* sem armazenamento */ }
-    // Programa Windows: abre no navegador do sistema. Android: sair do domínio da app abre o Chrome.
-    if (KWANZA_APP) window.open(target, '_blank', 'noopener'); else window.location.href = target;
-    ref.current?.close();
-  };
-  const later = () => { try { localStorage.setItem(LATER, String(Date.now())); } catch { /* sem armazenamento */ } ref.current?.close(); };
-  return createPortal(
-    <dialog ref={ref} className="kap kap-mig" aria-labelledby="kap-mig-t">
-      <div className="kap-head">
-        <img src={a.icon} alt="" width={56} height={56} />
-        <div><h1 id="kap-mig-t">Nova forma de instalar</h1><p>{a.name} · mais leve e sem ficheiros</p></div>
-      </div>
-      <div className="kap-body">
-        <p className="kap-lead">O {a.name} passa a instalar-se direto do navegador. Funciona em qualquer telemóvel ou computador, sem avisos de «app desconhecida», e atualiza-se sozinho.</p>
-        <ol className="kap-steps">
-          <li><span>Toque em <b>Instalar a nova versão</b>: abre o {os === 'windows' || os === 'mac' ? 'navegador' : 'Chrome'} com o botão <b>Instalar</b>.</span></li>
-          <li><span>Entre com a sua conta na nova app (os dados ficam no servidor: nada se perde).</span></li>
-          <li><span>Desinstale esta app antiga ({os === 'android' ? 'mantenha o dedo no ícone ▸ Desinstalar' : 'Definições ▸ Aplicações ▸ ' + a.name + ' ▸ Desinstalar'}).</span></li>
-        </ol>
-        <div className="kap-mig-acts">
-          <button type="button" className="kap-btn" onClick={open}><span>Instalar a nova versão</span><small>abre o navegador</small></button>
-          <button type="button" className="kap-btn ghost" onClick={later}><span>Mais tarde</span></button>
-        </div>
-      </div>
-    </dialog>,
-    document.body,
   );
 }
 
