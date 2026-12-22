@@ -112,6 +112,8 @@ const api = {
     /** Abre o assistente do Windows que acerta o toque com o monitor. */
     touch: (): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('ndombaxi:customer-display', 'touch'),
     close: (): Promise<void> => ipcRenderer.invoke('ndombaxi:customer-display', 'close'),
+    /** A caixa bloqueou / desbloqueou (inatividade): os ecrãs voltam ao normal enquanto está bloqueada. */
+    lock: (locked: boolean): Promise<{ ok: boolean }> => ipcRenderer.invoke('ndombaxi:customer-display', locked ? 'lock' : 'unlock'),
   },
   update: {
     check: (): Promise<unknown> => ipcRenderer.invoke('ndombaxi:update-check'),

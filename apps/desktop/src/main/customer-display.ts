@@ -203,7 +203,9 @@ public static class LpsEcras {
  */
 async function helper(call: string): Promise<string> {
   const cmd = helperCommand(call);
-  return cmd ? (await powershell(cmd, 45_000)).trim() : '';
+  const out = cmd ? (await powershell(cmd, 45_000)).trim() : '';
+  note(`${call.slice(0, 60)} → ${out || '(sem resposta)'} [ecrãs=${screen.getAllDisplays().length}]`);
+  return out;
 }
 function helperCommand(call: string): string {
   if (process.platform !== 'win32') return '';
@@ -213,6 +215,18 @@ function helperCommand(call: string): string {
   const e = (p: string) => `'${p.replace(/'/g, "''")}'`;
   return `if (-not (Test-Path ${e(dll)})) { Add-Type -Path ${e(src)} -OutputAssembly ${e(dll)} -ErrorAction SilentlyContinue }; `
     + `try { Add-Type -Path ${e(dll)} -ErrorAction Stop } catch { Remove-Item ${e(dll)} -ErrorAction SilentlyContinue; Add-Type -Path ${e(src)} }; ${call}`;
+}
+
+/**
+ * Registo do que a app pediu ao Windows e do que ele respondeu (userData/ecras.log). Num PC real é
+ * a única forma de saber porque os ecrãs não voltaram ao normal.
+ */
+export function note(t: string): void {
+  try {
+    const f = path.join(app.getPath('userData'), 'ecras.log');
+    if ((fs.statSync(f, { throwIfNoEntry: false })?.size ?? 0) > 300_000) fs.renameSync(f, f + '.1');
+    fs.appendFileSync(f, `${new Date().toISOString()} ${t}\n`);
+  } catch { /* sem disco: segue */ }
 }
 
 /** Este PC trabalhava com os dois ecrãs iguais? (Quem já usou «Trocar ecrãs» antes desta regra também.) */
@@ -534,21 +548,54 @@ async function doOpen(auto: boolean): Promise<{ ok: boolean; error?: string }> {
   return { ok: true };
 }
 
-/** A caixa foi minimizada com a publicidade ligada: sem ela à vista, os ecrãs voltam ao normal. */
+/**
+ * Pausa da publicidade: a caixa minimizada, a caixa bloqueada por inatividade, o Windows bloqueado ou
+ * a adormecer. Num PC que trabalhava em «Duplicar» os ecrãs voltam ao normal (o toque funciona em todo
+ * o lado, também no ecrã de entrada do Windows) e a publicidade volta quando TODOS os motivos acabarem.
+ */
+export type PauseReason = 'minimize' | 'lock' | 'windows-lock' | 'sleep';
+const paused = new Set<PauseReason>();
 let suspended = false;
-export function suspendCustomerDisplay(): void {
+export function suspendCustomerDisplay(reason: PauseReason = 'minimize'): void {
+  if (suspended) { paused.add(reason); return; }
   if (!wanted || !isMirrorPc()) return;
+  paused.add(reason);
   suspended = true; wanted = false;
+  note(`pausa (${reason}): ecrãs a voltar a «Duplicar»`);
   if (win && !win.isDestroyed()) { win.setFullScreen(false); win.hide(); }
   void mirrorAgain();
 }
-export function resumeCustomerDisplay(): void {
-  if (suspended) { suspended = false; void openCustomerDisplay(); }
+export function resumeCustomerDisplay(reason: PauseReason = 'minimize'): void {
+  paused.delete(reason);
+  if (!suspended || paused.size) return;
+  suspended = false;
+  note(`fim da pausa (${reason}): publicidade de volta`);
+  void openCustomerDisplay();
+}
+/** A publicidade está ligada (ou em pausa)? */
+export const customerDisplayActive = () => wanted || suspended;
+
+/**
+ * A app vai fechar: fecha a publicidade e ESPERA que os ecrãs voltem a «Duplicar» (no máximo `ms`).
+ * Antes a ordem seguia num processo à parte, que nem sempre chegava a correr: os ecrãs ficavam separados.
+ */
+export async function closeForQuit(ms = 6000): Promise<void> {
+  const had = wanted || suspended;
+  note(`a fechar a app (publicidade ${had ? 'ligada' : 'desligada'})`);
+  wanted = false; suspended = false; paused.clear();
+  if (win && !win.isDestroyed()) win.close();
+  win = null;
+  const h = deps?.host();
+  try { if (h && !h.isDestroyed() && h.webContents.debugger.isAttached()) h.webContents.debugger.detach(); } catch { /* já solto */ }
+  if (!had || process.platform !== 'win32' || !isMirrorPc() || screen.getAllDisplays().length < 2) return;
+  await Promise.race([mirrorAgain(), new Promise((r) => setTimeout(r, ms))]);
+  // Ainda separados (o Windows demorou ou recusou)? Fica a ordem num processo que sobrevive à app.
+  if (screen.getAllDisplays().length > 1) mirrorAfterQuit();
 }
 
 export function closeCustomerDisplay(quitting = false): void {
-  const had = wanted;
-  wanted = false; suspended = false;
+  const had = wanted || (quitting && suspended);
+  wanted = false; suspended = false; paused.clear();
   if (win && !win.isDestroyed()) win.close();
   win = null;
   const h = deps?.host();

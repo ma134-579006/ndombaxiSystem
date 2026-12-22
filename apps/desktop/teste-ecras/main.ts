@@ -60,7 +60,7 @@ const linhas: string[] = [];
 let erros = 0;
 const log = (t: string) => { linhas.push(t); console.log(t); };
 const fim = () => { log(erros ? `${erros} ERRO(S)` : 'TUDO CERTO'); fs.writeFileSync(path.join(OUT, 'resultado.txt'), linhas.join('\n')); app.exit(erros ? 1 : 0); };
-setTimeout(() => { erros++; log('TEMPO ESGOTADO'); fim(); }, 420_000);
+setTimeout(() => { erros++; log('TEMPO ESGOTADO'); fim(); }, 760_000);
 
 app.whenReady().then(async () => {
   const all = screen.getAllDisplays();
@@ -194,5 +194,48 @@ app.whenReady().then(async () => {
   ok(screen.getPrimaryDisplay().id === onde(host), '5. dois toques seguidos: a caixa está no principal');
   const v = await digitar('xyz9'); ok(v === 'xyz9', `5. dois toques seguidos: digita-se na caixa («${v}»)`);
   foto('5-dois-toques');
+
+  // ── 6. Inatividade: os monitores apagam-se e voltam (o Windows desliga-os ao fim de uns minutos) ──
+  const idd = (on: 0 | 1) => ps(`$e=Get-ChildItem "$env:RUNNER_TEMP\\monitores" -Recurse -Filter deviceinstaller64.exe | Select-Object -First 1; Push-Location $e.DirectoryName; Start-Process $e.FullName -ArgumentList 'enableidd','${on}' -Wait -NoNewWindow; Pop-Location; 'feito'`);
+  store.mirrorScreens = false;
+  const antes = screen.getAllDisplays().length;
+  log('     apagar um monitor: ' + idd(0)); await wait(8000);
+  ok(screen.getAllDisplays().length < antes, `6. um monitor apagou-se (${screen.getAllDisplays().length} de ${antes})`);
+  ok(!pub()?.isVisible() || onde(pub()) !== onde(host), '6. com um só ecrã, a publicidade nunca fica por cima da caixa');
+  ok(host.isFullScreen() && cobre(host), '6. a caixa continua em ecrã inteiro no ecrã que ficou');
+  { const v = await digitar('l0ck'); ok(v === 'l0ck', `6. com um ecrã: digita-se na caixa («${v}»)`); }
+  log('     acender o monitor: ' + idd(1)); await wait(12_000);
+  ps('DisplaySwitch.exe /extend'); await wait(6000); ps('Get-Process DisplaySwitch -ErrorAction SilentlyContinue | Stop-Process -Force');
+  ok(screen.getAllDisplays().length >= 2, `6. o monitor voltou (${screen.getAllDisplays().length})`);
+  for (let i = 0; i < 20 && !(pub()?.isVisible() && onde(pub()) !== onde(host)); i++) await wait(500);
+  await wait(3000);
+  ok(!!pub()?.isVisible() && onde(pub()) !== onde(host) && cobre(pub()!), '6. a publicidade volta sozinha ao outro ecrã');
+  ok(screen.getPrimaryDisplay().id === onde(host), '6. a caixa continua no ecrã principal');
+  { const v = await digitar('v0lta'); ok(v === 'v0lta', `6. depois de voltar: digita-se na caixa («${v}»)`); }
+  await toques('6. depois de os monitores voltarem');
+  foto('6-monitores-voltam');
+
+  // ── 7. Caixa bloqueada por inatividade e Windows bloqueado (PC que trabalhava em «Duplicar») ──
+  store.mirrorScreens = true;
+  if (juntos) {
+    cd.suspendCustomerDisplay('lock'); await wait(7000);
+    ok(screen.getAllDisplays().length === 1, '7. caixa bloqueada: os ecrãs voltam a «Duplicar»');
+    await ler('n=0;0'); const b0 = screen.getAllDisplays()[0];
+    dedo(`Touch(${ponto(b0, 0.7, 0.7)}, ${ponto(b0, 0.7, 0.7)})`); await wait(600);
+    ok(await ler('n') === 1, '7. bloqueada: o toque chega à caixa (para escrever o PIN)');
+    cd.suspendCustomerDisplay('windows-lock'); cd.resumeCustomerDisplay('lock'); await wait(5000);
+    ok(screen.getAllDisplays().length === 1, '7. Windows ainda bloqueado: os ecrãs continuam iguais');
+    cd.resumeCustomerDisplay('windows-lock'); await aberto(); await wait(2000);
+    ok(screen.getAllDisplays().length > 1 && !!pub()?.isVisible(), '7. desbloqueado: a publicidade volta');
+    { const v = await digitar('pin1'); ok(v === 'pin1', `7. desbloqueado: digita-se na caixa («${v}»)`); }
+    foto('7-desbloqueado');
+
+    // ── 8. Fechar a app com a publicidade ligada: a app espera que os ecrãs voltem ao normal ──
+    const tq = Date.now();
+    await cd.closeForQuit();
+    ok(screen.getAllDisplays().length === 1, `8. fechar a app: os ecrãs voltam a «Duplicar» antes de ela sair (${Date.now() - tq} ms)`);
+    ok(Date.now() - tq < 8000, '8. fechar a app não demora mais de 8 s');
+    foto('8-fechada');
+  } else log('     7–8: este Windows não duplica os monitores virtuais: NÃO MEDIDO');
   fim();
 }).catch((e) => { erros++; log('ERRO ' + (e?.stack || e)); fim(); });
