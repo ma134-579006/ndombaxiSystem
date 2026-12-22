@@ -4,7 +4,7 @@
  * Uso: node qa/previsao.mjs   (depois de qa/seed-empresa.mjs; deixa o histórico fictício na base de testes)
  */
 import fs from 'node:fs';
-import { db, ok, Report } from './lib.mjs';
+import { call, db, ok, Report, uuid } from './lib.mjs';
 
 const S = JSON.parse(fs.readFileSync(process.env.QA_STATE ?? 'qa/.state.json', 'utf8')); const R = new Report('previsao');
 const entrar = async (email) => { const r = await ok('POST', '/auth/login', { body: { email, password: S.pass } }); return r.tokens?.accessToken ?? r.accessToken; };
@@ -13,6 +13,12 @@ const ver = (t) => ok('GET', '/dashboard/sales/month-forecast', { token: t }); c
 const hoje = (await c.query(`SELECT ((now() AT TIME ZONE 'Africa/Luanda')::date)::text AS d`)).rows[0].d;
 
 const antes = await ver(adm); R.check('PM-1', 'só com vendas de hoje não inventa: diz quantos dias faltam', antes.ready === false && antes.restGross === 0 && (antes.readyIn === null || antes.readyIn === 14), JSON.stringify(antes));
+
+/* Uma venda verdadeira serve de molde (a empresa de testes pode ainda não ter nenhuma). */
+if (!(await call('GET', '/cashbox/session/current', { token: sup1 })).body?.id) await call('POST', '/cashbox/session/open', { token: sup1, body: { openingFloat: 10000 } });
+const produto = (await c.query(`SELECT p.code FROM products p JOIN stock_items s ON s.product_id = p.id WHERE s.warehouse_id = $1 AND s.quantity > 5 AND p.is_active LIMIT 1`, [S.stores.SUP1])).rows[0]?.code;
+const venda = await call('POST', '/pos/invoices', { token: sup1, body: { docType: 'FT', paymentType: 'CASH', clientOpId: uuid(), lines: [{ productCode: produto, quantity: 1 }] } });
+if (venda.status >= 300) throw new Error(`venda-modelo: ${venda.status} ${JSON.stringify(venda.body).slice(0, 200)}`);
 
 /* 8 semanas fictícias na loja SUP1: 1 000 Kz por dia, 5 000 ao sábado, fechada ao domingo. */
 const m = (await c.query(`SELECT i.id FROM invoices i JOIN invoice_items ii ON ii.invoice_id = i.id WHERE i.status = 'N' AND i.doc_type IN ('FT','FS') AND i.store_id = $1 LIMIT 1`, [S.stores.SUP1])).rows[0]
