@@ -42,7 +42,7 @@ const alheio = await mover({ lat: 0, lng: 0, accuracy: 3, source: 'GPS' }, b2); 
 R.check('G-16', 'outro cliente não muda o ponto', alheio.status === 404 && perto(l7, l6), `${alheio.status} ${JSON.stringify([l7.lat, l7.lng])}`);
 const anon = await mover({ lat: 0, lng: 0 }, null); R.check('G-17', 'sem sessão não se envia localização', anon.status === 401 || anon.status === 403, anon.status);
 const pub = await call('GET', `${ST}/orders/${id}`); const txt = JSON.stringify(pub.body ?? '');
-R.check('G-18', 'a página pública da encomenda não mostra GPS, telefone nem morada', pub.status === 200 && !/geo_|geoLat|"lat"|-8\.8|phone|telefone|93\d{6}/i.test(txt), txt.slice(0, 140));
+R.check('G-18', 'a página pública da encomenda não mostra GPS, telefone nem morada', pub.status === 200 && !/geo_|geoLat|"lat"|phone|telefone/i.test(txt) && ![`93${tag}1`, String(porta.lat), String(l6.lat)].some((x) => txt.includes(x)), txt.slice(0, 140));
 const mapa = await call('GET', '/ecommerce/orders/located', { token: sup }); R.check('G-19', 'o mapa da equipa mostra a encomenda', mapa.status === 200 && mapa.body.some((x) => x.orderId === id), `${mapa.status} ${mapa.body?.length}`);
 const mc = await call('GET', '/ecommerce/orders/located', { token: cx }), mo = await call('GET', '/ecommerce/orders/located', { token: outra });
 R.check('G-20', 'o mapa não abre ao caixa nem mostra clientes de outra empresa', mc.status === 403 && mo.status === 200 && !mo.body.some((x) => x.orderId === id), `${mc.status} ${mo.status}`);

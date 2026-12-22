@@ -39,6 +39,7 @@ import type {
   CreateProviderInput,
   DashLowStock,
   DashStoreSales,
+  DashMonthForecast,
   DashSalesSeries,
   DashSalesSummary,
   DashTopProduct,
