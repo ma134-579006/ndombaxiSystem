@@ -20,6 +20,8 @@ export interface Affiliation {
   id: string; status: 'PENDING' | 'APPROVED' | 'REJECTED'; companyCode: string; companyName: string; productCode: string; name: string; imageUrl: string | null;
   grossPrice: number; commissionPct: number; negotiated: boolean; markupPct: number | null; affiliation: string; allowMarkup: boolean; maxMarkupPct: number | null;
   published: boolean; postImages: string[]; postVideo: string | null; postCaption: string | null; price: number;
+  /** Imagens da empresa (do produto e as que juntou): ficam sempre na publicação, depois das do associado. */
+  companyImages?: string[];
 }
 export interface CompanyBalance { companyId: string; companyCode: string; companyName: string; pending: number; available: number; withdrawn: number; requested: number; balance: number; banks?: string[] }
 export interface TwoFaStatus { enabled: boolean; method: 'EMAIL' | 'WHATSAPP' | null; to: string | null; channels: { email: boolean; whatsapp: boolean } }

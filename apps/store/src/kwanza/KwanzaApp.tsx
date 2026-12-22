@@ -208,6 +208,17 @@ export function KwanzaApp() {
     document.title = l ? `${l.name} — LPS Kwanza` : 'LPS Kwanza — Marketplace de associados';
   }, [route, list]);
   const go = useCallback((r: Route, code?: string) => { const h = hashOf(r); setDrawer(false); if (location.hash === h) { setRoute(r); window.scrollTo({ top: 0 }); } else push(h, code); }, [push]);
+  /**
+   * Troca a página SEM deixar a anterior no histórico. Ao entrar (ou criar conta), o ecrã de entrada
+   * sai do histórico: o «Voltar» (do ecrã ou do telemóvel) nunca leva de novo ao login.
+   */
+  const replaceTo = useCallback((r: Route) => {
+    const h = hashOf(r);
+    setDrawer(false);
+    history.replaceState({ ...(history.state as object | null), kwIn: true }, '', h);
+    setRoute(parse(h));
+    window.scrollTo({ top: 0 });
+  }, []);
   /** Página anterior; quem chegou por uma ligação partilhada (sem página anterior no LPS Kwanza) vai para o início. */
   const back = useCallback(() => { if ((history.state as { kwIn?: boolean } | null)?.kwIn) history.back(); else go({ n: 'home' }); }, [go]);
   // Pesquisa automática: os resultados aparecem enquanto se escreve (sem botão). Na página de pesquisa a
@@ -263,9 +274,12 @@ export function KwanzaApp() {
   useEffect(() => { if (!sess) return; void syncSaved(sess.token); kw.interests(sess.token).then(writeLikes).catch(() => undefined); }, [sess?.token]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const needLogin = PRIVATE.has(route.n) && !sess;
+  // Com sessão aberta, o ecrã de entrada não volta a aparecer (ex.: «Voltar» do telemóvel numa página antiga).
+  const authPage = route.n === 'login' || route.n === 'register' || route.n === 'recover';
+  useEffect(() => { if (sess && authPage) replaceTo({ n: 'panel' }); }, [sess, authPage, replaceTo]);
   let body: React.ReactNode;
-  if (needLogin || route.n === 'login') body = <Login onDone={() => go(route.n === 'login' ? { n: 'panel' } : route)} go={go} />;
-  else if (route.n === 'register') body = <Register onDone={() => go({ n: 'panel' })} go={go} cats={cats.map(([n]) => n)} />;
+  if (needLogin || route.n === 'login') body = <Login onDone={() => replaceTo(route.n === 'login' ? { n: 'panel' } : route)} go={go} />;
+  else if (route.n === 'register') body = <Register onDone={() => replaceTo({ n: 'panel' })} go={go} cats={cats.map(([n]) => n)} />;
   else if (route.n === 'recover') body = <Recover go={go} flash={flash} />;
   else if (route.n === 'cart') body = <Checkout go={go} flash={flash} />;
   else if (route.n === 'orders') body = <Orders go={go} />;
@@ -304,7 +318,7 @@ export function KwanzaApp() {
   return (
     <div className={`kw-root kk${dark ? ' kk-dark' : ''}${route.n === 'home' ? ' kk-home' : ''}`}>
       <Header sess={sess} go={go} q={q} setQ={type} lens={<LensButton cats={catNames} onResult={onLens} onError={flash} paste />} route={route.n === 'search' ? (route.s.promo ? 'promo' : 'search') : route.n} cats={cats} showCats={route.n !== 'home'} onCart={() => setDrawer(true)} unread={unread} theme={canDark ? <ThemeButton theme={theme} onChange={setTheme} /> : null} />
-      {route.n !== 'home' && route.n !== 'search' ? <BackBar onBack={back} menu={!!sess && AREA.has(route.n)} title={route.n === 'product' ? list?.find((x) => x.companyCode === route.c && x.productCode === route.p)?.name : route.n === 'shop' ? list?.find((x) => x.companyCode === route.c)?.companyName : undefined} /> : null}
+      {BACK.has(route.n) || (sess && AREA.has(route.n)) ? <BackBar onBack={BACK.has(route.n) ? back : undefined} menu={!!sess && AREA.has(route.n)} title={route.n === 'product' ? list?.find((x) => x.companyCode === route.c && x.productCode === route.p)?.name : route.n === 'shop' ? list?.find((x) => x.companyCode === route.c)?.companyName : undefined} /> : null}
       <main className="kk-main" key={route.n === 'search' ? 'search' : hashOf(route)}>{body}</main>
       {toast ? <div key={toast.id} className="kw-toast" role="status"><span className="kw-toast-ic"><I d={P.check} size={16} /></span>{toast.t}<i className="kw-toast-bar" /></div> : null}
       {drawer ? <CartDrawer onClose={() => setDrawer(false)} onCart={() => go({ n: 'cart' })} /> : null}
@@ -320,12 +334,19 @@ export function KwanzaApp() {
 /** Páginas da área do associado (têm o menu lateral; no telemóvel abre-se pelo botão «Menu» da barra). */
 const AREA = new Set<Route['n']>(['panel', 'sales', 'market', 'affs', 'withdraw', 'accounts', 'profile', 'prefs', 'msgs']);
 
-/** Barra «Voltar» (todas as páginas menos o início e a pesquisa): presa por baixo do cabeçalho enquanto se desce. */
-function BackBar({ onBack, title, menu }: { onBack(): void; title?: string; menu?: boolean }) {
+/**
+ * Só estas páginas têm «Voltar»: abrem-se a partir de outra (um produto, uma loja, o carrinho…) e
+ * voltar é mesmo o que se quer. A área do associado não tem: navega-se pelo menu, e o «Voltar» levava
+ * de novo ao ecrã de entrada.
+ */
+const BACK = new Set<Route['n']>(['product', 'shop', 'shared', 'cart', 'orders', 'saved', 'claims']);
+
+/** Barra «Voltar» (páginas de BACK) ou só «Menu» (área do associado no telemóvel): presa por baixo do cabeçalho. */
+function BackBar({ onBack, title, menu }: { onBack?: () => void; title?: string; menu?: boolean }) {
   return (
-    <div className="kk-backbar">
+    <div className={`kk-backbar${onBack ? '' : ' kk-backbar-menu'}`}>
       <div className="kk-wrap">
-        <button type="button" className="kk-back" onClick={onBack}><I d={P.back} size={18} /> Voltar</button>
+        {onBack ? <button type="button" className="kk-back" onClick={onBack}><I d={P.back} size={18} /> Voltar</button> : null}
         {title ? <span className="kk-backbar-t" aria-hidden="true">{title}</span> : null}
         {menu ? <button type="button" className="kk-back kk-backbar-m" onClick={() => window.dispatchEvent(new Event('kwanza:menu'))}><I d={P.filter} size={17} /> Menu</button> : null}
       </div>

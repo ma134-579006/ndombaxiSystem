@@ -39,6 +39,27 @@ export function withMediaUrls<R extends MediaRow>(rows: R[], origin: string, r2?
   });
 }
 
+/**
+ * «Minhas associações»: as imagens em base64 passam a endereços. Com a afiliação aprovada, pela
+ * publicação (a mesma ordem de `post`: associado, empresa, produto); senão, pelo produto.
+ */
+export function affiliationMedia<R extends { id: unknown; status: unknown; companyCode: unknown; productCode: unknown; imageUrl?: unknown; postImages?: unknown; companyImages?: unknown }>(rows: R[], origin: string, r2?: ((src: string) => string | null) | null): R[] {
+  return rows.map((r) => {
+    const own = Array.isArray(r.postImages) ? (r.postImages as string[]) : [];
+    const company = Array.isArray(r.companyImages) ? (r.companyImages as string[]) : [];
+    const approved = r.status === 'APPROVED';
+    const swap = (src: string, i: number) => {
+      if (!DATA.test(src)) return src;
+      const hit = r2?.(src);
+      if (hit) return hit;
+      return approved ? `${origin}/kwanza/media/p/${e(String(r.id))}/${i}?v=${ver(src)}` : src;
+    };
+    const own2 = own.map((x, i) => swap(x, i));
+    const company2 = company.map((x, i) => swap(x, own.length + i));
+    return { ...r, postImages: own2, companyImages: company2, imageUrl: own2[0] ?? company2[0] ?? null };
+  });
+}
+
 /** Origem pública do pedido (Render ou Railway): https fora do computador local. */
 export function originOf(host: string | undefined): string {
   const h = (host ?? '').trim();
