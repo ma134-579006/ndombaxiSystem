@@ -15,11 +15,14 @@
  * Tudo best-effort e tolerante a falhas: guardar na fila nunca pode rebentar a app.
  */
 import { sharedGet, sharedSet } from '../sharedCache';
+import { companyScope, readCacheGet, readCacheSet } from './company';
 
 export interface OutboxOp {
   id: string; method: string; path: string; body?: unknown; createdAt: number;
   /** Id provisório atribuído a um registo criado offline (para o trocar pelo definitivo). */
   localId?: string;
+  /** Empresa em que a alteração foi feita: nunca sobe com a sessão de outra. */
+  company?: string;
 }
 export interface OutboxFailure extends OutboxOp { status: number; message: string; at: number }
 
@@ -78,6 +81,9 @@ function locked<T>(fn: () => Promise<T>): Promise<T> {
   return next;
 }
 
+/** As alterações desta empresa (as de outra esperam que ela volte a entrar neste aparelho). */
+const mine = (list: OutboxOp[], company?: string): OutboxOp[] => list.filter((op) => companyScope.owns(op, company));
+
 async function load(): Promise<OutboxOp[]> {
   if (cache) return cache;
   cache = (await sharedGet<OutboxOp[]>(KEY)) ?? [];
@@ -86,15 +92,16 @@ async function load(): Promise<OutboxOp[]> {
 async function save(list: OutboxOp[]): Promise<void> {
   cache = list;
   await sharedSet(KEY, list);
-  listeners.forEach((l) => l(list.length));
+  const n = mine(list).length;
+  listeners.forEach((l) => l(n));
 }
 
 export function subscribeOutbox(fn: Listener): () => void {
   listeners.add(fn);
-  void load().then((l) => fn(l.length));
+  void load().then((l) => fn(mine(l).length));
   return () => { listeners.delete(fn); };
 }
-export async function outboxCount(): Promise<number> { return (await load()).length; }
+export async function outboxCount(company?: string): Promise<number> { return mine(await load(), company).length; }
 export async function failedWrites(): Promise<OutboxFailure[]> { return (await sharedGet<OutboxFailure[]>(FAIL_KEY)) ?? []; }
 export async function clearFailedWrites(): Promise<void> { await sharedSet(FAIL_KEY, []); }
 
@@ -107,15 +114,14 @@ async function patchCache(method: string, path: string, body: unknown, localId?:
     const last = parts[parts.length - 1];
     const isItem = m !== 'POST' && /^[0-9a-f-]{8,}$/i.test(last);
     const listPath = isItem ? parts.slice(0, -1).join('/') : clean;
-    const listKey = `GET ${listPath}`;
-    const list = await sharedGet<unknown>(listKey);
+    const list = await readCacheGet<unknown>(listPath);
     if (!Array.isArray(list)) return;
     const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
     let next: unknown[] = list;
     if (m === 'POST') next = [...list, { ...withSnake(b), id: localId, __offline: true, is_active: true }];
     else if (m === 'DELETE') next = list.filter((x) => (x as { id?: string })?.id !== last);
     else next = list.map((x) => ((x as { id?: string })?.id === last ? { ...(x as object), ...withSnake(b), __offline: true } : x));
-    await sharedSet(listKey, next);
+    await readCacheSet(listPath, next);
   } catch { /* cópia local é um bónus; nunca falha a gravação */ }
 }
 
@@ -126,7 +132,7 @@ export async function enqueueWrite(method: string, path: string, body: unknown, 
   const localId = m === 'POST' ? `local-${uuid()}` : undefined;
   await locked(async () => {
     const list = await load();
-    await save([...list, { id, method: m, path, body, createdAt: Date.now(), localId }]);
+    await save([...list, { id, method: m, path, body, createdAt: Date.now(), localId, company: companyScope.current() ?? undefined }]);
   });
   await patchCache(m, path, body, localId);
   const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
@@ -141,17 +147,17 @@ export type SendResult = { ok: true; data: unknown } | { ok: false; status: numb
  * Reenvia a fila, por ordem. 4xx = o servidor recusou (guarda em "falhadas" para o
  * utilizador ver); rede/5xx = para e volta a tentar mais tarde. Devolve quantas subiram.
  */
-export async function replayOutbox(send: (op: OutboxOp) => Promise<SendResult>): Promise<number> {
+export async function replayOutbox(send: (op: OutboxOp) => Promise<SendResult>, company?: string): Promise<number> {
   return locked(async () => {
     let sent = 0;
     for (;;) {
       const list = await load();
-      const op = list[0];
+      const op = mine(list, company)[0];
       if (!op) break;
       const r = await send(op);
       if (r.ok) {
         // Troca o id provisório pelo definitivo nas operações seguintes.
-        let rest = list.slice(1);
+        let rest = list.filter((x) => x !== op);
         const serverId = (r.data && typeof r.data === 'object' ? (r.data as { id?: unknown }).id : undefined);
         if (op.localId && typeof serverId === 'string') {
           const s = JSON.stringify(rest).split(op.localId).join(serverId);
@@ -164,7 +170,7 @@ export async function replayOutbox(send: (op: OutboxOp) => Promise<SendResult>):
       if (r.retry) break; // sem rede / servidor ocupado: tenta mais tarde
       const fails = await failedWrites();
       await sharedSet(FAIL_KEY, [...fails, { ...op, status: r.status, message: r.message, at: Date.now() }].slice(-50));
-      await save(list.slice(1));
+      await save(list.filter((x) => x !== op));
       window.dispatchEvent(new CustomEvent('ndombaxi:outbox-failed', { detail: { op, message: r.message } }));
     }
     return sent;

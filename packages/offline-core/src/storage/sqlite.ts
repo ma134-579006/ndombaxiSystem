@@ -79,6 +79,24 @@ interface EntityRowSql {
   updatedAt: string; deleted: number; dirty: number;
 }
 
+/**
+ * A empresa viaja DENTRO da coluna `payload`, e não numa coluna nova: há aparelhos
+ * com a tabela já criada e operações por subir lá dentro — nenhuma migração de
+ * esquema se faz por cima de trabalho por enviar.
+ */
+const COMPANY_TAG = '__company';
+function packPayload(op: OutboxOp): string {
+  return JSON.stringify(op.company ? { [COMPANY_TAG]: op.company, payload: op.payload } : op.payload);
+}
+function unpackPayload(raw: string): { payload: unknown; company?: string } {
+  const v = JSON.parse(raw) as unknown;
+  if (v && typeof v === 'object' && COMPANY_TAG in v) {
+    const w = v as unknown as { payload: unknown } & Record<string, unknown>;
+    return { payload: w.payload, company: String(w[COMPANY_TAG]) };
+  }
+  return { payload: v };
+}
+
 function toOp(r: OutboxRow): OutboxOp {
   return {
     opId: r.opId,
@@ -86,7 +104,7 @@ function toOp(r: OutboxRow): OutboxOp {
     entity: r.entity,
     op: r.op as OutboxOp['op'],
     localId: r.localId,
-    payload: JSON.parse(r.payload) as unknown,
+    ...unpackPayload(r.payload),
     baseVersion: r.baseVersion,
     createdAt: r.createdAt,
     attempts: r.attempts,
@@ -153,7 +171,7 @@ export class SqliteAdapter implements StorageAdapter {
           attempts, nextAttemptAt, status, lastError, lastErrorCode)
        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
        ON CONFLICT(opId) DO NOTHING`,
-      [op.opId, op.seq, op.entity, op.op, op.localId, JSON.stringify(op.payload),
+      [op.opId, op.seq, op.entity, op.op, op.localId, packPayload(op),
        op.baseVersion, op.createdAt, op.attempts, op.nextAttemptAt, op.status,
        op.lastError ?? null, op.lastErrorCode ?? null],
     );
@@ -197,7 +215,7 @@ export class SqliteAdapter implements StorageAdapter {
           SET payload = ?, attempts = ?, nextAttemptAt = ?, status = ?,
               lastError = ?, lastErrorCode = ?, baseVersion = ?
         WHERE opId = ?`,
-      [JSON.stringify(op.payload), op.attempts, op.nextAttemptAt, op.status,
+      [packPayload(op), op.attempts, op.nextAttemptAt, op.status,
        op.lastError ?? null, op.lastErrorCode ?? null, op.baseVersion, op.opId],
     );
   }

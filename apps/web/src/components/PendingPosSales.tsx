@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
+import { companyKey } from '@nexus/offline-core';
 import { sharedGet } from '../sharedCache';
+import { companyScope } from '../offline/company';
 import { formatKz } from '../format';
 
 /**
@@ -21,7 +23,7 @@ export function PendingPosSales() {
   const [vendas, setVendas] = useState<Venda[]>([]);
   useEffect(() => {
     let vivo = true;
-    const ler = () => { void sharedGet<Venda[]>(KEY).then((v) => { if (vivo) setVendas(Array.isArray(v) ? v : []); }).catch(() => undefined); };
+    const ler = () => { void sharedGet<Venda[]>(companyKey(KEY, companyScope.current())).then((v) => { if (vivo) setVendas(Array.isArray(v) ? v : []); }).catch(() => undefined); };
     ler();
     const t = window.setInterval(ler, 5000);
     return () => { vivo = false; window.clearInterval(t); };

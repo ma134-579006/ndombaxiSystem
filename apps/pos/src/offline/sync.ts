@@ -3,10 +3,12 @@
  * esvazia a fila de vendas offline — cada venda é emitida no servidor e recebe
  * aí o seu número fiscal real (sequência AGT sem saltos).
  */
-import { api, ApiError, confirmarRede, replayQueuedWrites } from '../api/client';
+import { companyKey } from '@nexus/offline-core';
+import { api, ApiError, confirmarRede, queueCompany, replayQueuedWrites } from '../api/client';
 import type { PaymentType } from '../api/types';
 import { outboxCount, resolveLocalId } from './outbox';
 import { sharedSet } from '../sharedCache';
+import { companyScope } from './company';
 
 /**
  * MEMÓRIA PARTILHADA COM O GESTÃO: as vendas feitas sem rede que ainda não
@@ -17,7 +19,7 @@ export const VENDAS_PENDENTES_KEY = 'partilha:caixa:vendas-pendentes';
 async function publicarVendasPendentes(): Promise<void> {
   try {
     const vendas = await listPendingSales();
-    await sharedSet(VENDAS_PENDENTES_KEY, vendas.map((v) => ({
+    await sharedSet(companyKey(VENDAS_PENDENTES_KEY, companyScope.current()), vendas.map((v) => ({
       localRef: v.localRef, createdAt: v.createdAt, customerName: v.customerName, grossTotal: v.grossTotal,
       netTotal: v.netTotal, ivaTotal: v.ivaTotal, status: v.status, lastError: v.lastError ?? null,
       lines: v.lines.map((l) => ({ productCode: l.productCode, productName: l.productName, quantity: l.quantity, unitPriceGross: l.unitPriceGross })),
@@ -176,7 +178,7 @@ class SyncController {
     const sale = (await listPendingSales()).find((s) => s.id === id);
     if (!sale) return false;
     this.emit({ lastError: null });
-    const ok = (await this.emitOne(sale)) === 'ok'; // 'failed'/'offline' → não emitida
+    const ok = (await this.emitOne(sale, sale.company ?? companyScope.current() ?? undefined)) === 'ok'; // 'failed'/'offline' → não emitida
     await this.refreshCount();
     if (ok) this.emit({ lastSyncAt: new Date().toISOString() });
     return ok;
@@ -197,28 +199,28 @@ class SyncController {
    * best-effort), por isso vendas que subissem antes da abertura entravam sem
    * cair na gaveta — e o fecho nunca batia certo.
    */
-  private async pushTurnos(abertura: boolean): Promise<'ok' | 'offline'> {
-    const todas = await opsDeTurnoPendentes();
+  private async pushTurnos(abertura: boolean, empresa?: string): Promise<'ok' | 'offline'> {
+    const todas = await opsDeTurnoPendentes(empresa);
     const lote = todas.filter((o) => (abertura ? o.op === 'create' : o.op === 'update'));
     if (lote.length === 0) return 'ok';
     try {
       // `createdAt` é obrigatório no servidor: sem ele o lote inteiro era recusado
       // (400) e o turno aberto offline nunca subia ("A enviar 1" para sempre).
       // Operações antigas guardadas sem o campo levam a hora atual.
-      const r = await api.syncPush(lote.map((o) => ({ ...o, createdAt: o.createdAt ?? new Date().toISOString() })));
+      const r = await api.syncPush(lote.map((o) => ({ ...o, createdAt: o.createdAt ?? new Date().toISOString() })), { company: empresa });
       for (const res of r.results ?? []) {
         // `duplicate` é a idempotência a funcionar: o servidor já tinha esta
         // operação. Sai da fila tal como uma aplicada — insistir criaria ciclo.
         if (res.status === 'applied' || res.status === 'duplicate') {
-          await opDeTurnoEnviada(res.opId);
+          await opDeTurnoEnviada(res.opId, empresa);
         } else if (res.status === 'rejected') {
           // Recusa de negócio (ex.: já havia turno aberto no servidor). Fica
           // registada e sai da fila: repetir daria o mesmo resultado para sempre.
-          await opDeTurnoEnviada(res.opId);
+          await opDeTurnoEnviada(res.opId, empresa);
           this.emit({ lastError: res.message ?? 'O servidor recusou uma operação de turno.' });
         }
       }
-      await limparTurnoLocalSeVazio();
+      await limparTurnoLocalSeVazio(empresa);
       return 'ok';
     } catch (e) {
       // Sem ligação: fica tudo na fila, exatamente como estava.
@@ -237,15 +239,18 @@ class SyncController {
     let synced = 0;
     let failed = 0;
     try {
+      // A EMPRESA da credencial que vai enviar manda no que sobe: vendas, turnos e
+      // alterações de outra empresa ficam guardados até ela entrar neste aparelho.
+      const empresa = await queueCompany();
       // 1º a ABERTURA do turno — antes de qualquer venda.
-      if (await this.pushTurnos(true) === 'offline') {
+      if (await this.pushTurnos(true, empresa) === 'offline') {
         this.emit({ online: false });
         return { synced: 0, failed: 0 };
       }
       // Depois as outras alterações feitas sem rede (cliente novo, tema, pedidos…):
       // um cliente criado offline tem de existir na nuvem antes da venda que o usa.
-      try { await replayQueuedWrites(); } catch { /* fica para a próxima volta */ }
-      const sales = (await listPendingSales()).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+      try { await replayQueuedWrites(empresa); } catch { /* fica para a próxima volta */ }
+      const sales = (await listPendingSales(empresa)).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
       for (const sale of sales) {
         // A ligação é decidida pelo RESULTADO de cada emissão, nunca por
         // `navigator.onLine` (mente nas apps nativas). Só uma falha de REDE
@@ -253,7 +258,7 @@ class SyncController {
         // Venda já RECUSADA antes (ERROR): volta a tentar-se de vez em quando (a
         // causa pode ter sido corrigida no servidor), mas nunca segura o resto.
         const eraErro = sale.status === 'ERROR';
-        const outcome = await this.emitOne(sale);
+        const outcome = await this.emitOne(sale, empresa);
         if (outcome === 'ok') { synced++; this.emit({ online: true }); }
         else if (outcome === 'offline') { this.emit({ online: false }); break; }
         // Sem credencial válida no aparelho (nunca houve login com rede, ou o
@@ -267,8 +272,8 @@ class SyncController {
       // senão o servidor fechava a caixa sem o dinheiro que ainda vinha a
       // caminho e o resumo saía errado. Uma venda em ERRO (para revisão manual)
       // já não impede o fecho de subir para sempre.
-      const porSubir = (await listPendingSales()).filter((v) => v.status !== 'ERROR').length;
-      if (failed === 0 && porSubir === 0 && this.state.online) await this.pushTurnos(false);
+      const porSubir = (await listPendingSales(empresa)).filter((v) => v.status !== 'ERROR').length;
+      if (failed === 0 && porSubir === 0 && this.state.online) await this.pushTurnos(false, empresa);
       this.emit({ lastSyncAt: new Date().toISOString() });
     } finally {
       await this.refreshCount();
@@ -283,7 +288,7 @@ class SyncController {
    *   • `failed`  — o servidor recusou/erro dele; as outras vendas continuam;
    *   • `offline` — não há ligação utilizável AGORA; o ciclo pára e repete depois.
    */
-  private async emitOne(sale: PendingSale): Promise<'ok' | 'failed' | 'offline' | 'skip' | 'auth'> {
+  private async emitOne(sale: PendingSale, empresa?: string): Promise<'ok' | 'failed' | 'offline' | 'skip' | 'auth'> {
     // Cliente criado SEM REDE: a venda leva o id definitivo (o provisório não
     // existe na nuvem). Ainda por subir → espera pela próxima volta.
     let customerId = sale.customerId ?? undefined;
@@ -309,15 +314,18 @@ class SyncController {
         deviceKey: await deviceKey(),
         // O que o cliente pagou e o desconto que lhe foi feito NO MOMENTO da venda.
         ...(sale.approvalToken ? { approvalToken: sale.approvalToken } : {}),
+        // FT ou FS, tal como a caixa está configurada (sem isto subia sempre como FT).
+        ...(sale.docType ? { docType: sale.docType } : {}),
         ...(sale.paymentType ? { paymentType: sale.paymentType as PaymentType } : {}),
         ...(sale.tendered != null ? { tendered: sale.tendered } : {}),
         ...(sale.changeGiven != null ? { changeGiven: sale.changeGiven } : {}),
         ...(sale.payments?.length ? { payments: sale.payments as never } : {}),
+        ...(sale.prescriptionRef ? { prescriptionRef: sale.prescriptionRef } : {}),
         lines: sale.lines.map((l) => ({
           productCode: l.productCode, quantity: l.quantity,
           ...(l.discountRate && l.discountRate > 0 ? { discountRate: l.discountRate } : {}),
         })),
-      }, { background: true });
+      }, { background: true, company: empresa });
       if (sale.id != null) await deleteSale(sale.id);
       return 'ok';
     } catch (e) {

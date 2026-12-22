@@ -14,11 +14,12 @@
 import { CLOUD_API_URL } from '../config';
 import { sharedGet, sharedSet } from '../sharedCache';
 import { newOpId } from './outbox';
+import { companyScope } from './company';
 
 const KEY = 'outbox:cloud:v1';
 const STAFF = /^\/staff\/users(\/[^/?]+(\/(reset-password|set-pin|deactivate|unlock))?)?$/;
 
-interface MirrorOp { id: string; method: string; path: string; body?: unknown; at: number }
+interface MirrorOp { id: string; method: string; path: string; body?: unknown; at: number; company?: string }
 
 let auth: { token: string; companyCode: string } | null = null;
 let chain: Promise<unknown> = Promise.resolve();
@@ -55,7 +56,7 @@ export async function mirrorStaffWrite(method: string, path: string, body: unkno
     } else if (p.endsWith('/reset-password') && r.temporaryPassword) {
       b.password = r.temporaryPassword; b.mustResetPw = true;
     }
-    const op: MirrorOp = { id: newOpId(), method: method.toUpperCase(), path: p, body: b, at: Date.now() };
+    const op: MirrorOp = { id: newOpId(), method: method.toUpperCase(), path: p, body: b, at: Date.now(), company: companyScope.current() ?? undefined };
     await locked(async () => {
       const list = (await sharedGet<MirrorOp[]>(KEY)) ?? [];
       await sharedSet(KEY, [...list, op]);
@@ -72,8 +73,10 @@ export async function flushCloudMirror(): Promise<void> {
   try {
     for (;;) {
       const list = (await sharedGet<MirrorOp[]>(KEY)) ?? [];
-      const op = list[0];
-      if (!op || !auth) break;
+      if (!auth) break;
+      const { token, companyCode } = auth;
+      const op = list.find((x) => companyScope.owns(x, companyCode)); // só os funcionários DESTA empresa
+      if (!op) break;
       let status = 0;
       let detalhe = '';
       try {
@@ -82,8 +85,8 @@ export async function flushCloudMirror(): Promise<void> {
         const res = await fetch(`${CLOUD_API_URL}${op.path}`, {
           method: op.method,
           headers: {
-            'Content-Type': 'application/json', Authorization: `Bearer ${auth.token}`,
-            'X-Tenant-Code': auth.companyCode, 'X-Client-Op-Id': op.id,
+            'Content-Type': 'application/json', Authorization: `Bearer ${token}`,
+            'X-Tenant-Code': companyCode, 'X-Client-Op-Id': op.id,
           },
           body: op.body === undefined ? undefined : JSON.stringify(op.body),
           signal: ctrl.signal,

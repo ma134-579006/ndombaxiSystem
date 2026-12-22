@@ -328,6 +328,9 @@ importers:
       '@nexus/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@nexus/offline-core':
+        specifier: workspace:*
+        version: link:../../packages/offline-core
       '@nexus/shop-link':
         specifier: workspace:*
         version: link:../../packages/shop-link

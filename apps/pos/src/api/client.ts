@@ -3,7 +3,8 @@ import type { ResetDelivery } from '../components/ResetDeliveryNote';
 import { checkCloudNow, cloudReady } from '../cloudApi';
 import { isNativeApp } from '../config';
 import { anotarFalhaDaLoja, anotarSucessoDaLoja, baseParaPedido } from '../offline/shopLink';
-import { sharedGet, sharedSet } from '../sharedCache';
+import { normalizeCompany } from '@nexus/offline-core';
+import { companyScope, readCacheGet, readCacheSet } from '../offline/company';
 import { queryCatalog } from '../offline/catalog';
 import { customersStore } from '../offline/indexedList';
 import { syncAuth, setSyncRefresh } from '../offline/syncIdentity';
@@ -70,6 +71,8 @@ interface RequestOptions {
    * a fila sobe sem ninguém ter de entrar na Caixa (ver pos/syncAuth.ts).
    */
   background?: boolean;
+  /** Empresa a que o pedido PERTENCE (trabalho em fila): recusa sair com a credencial de outra. */
+  company?: string;
   /** Interno: já é a repetição noutro servidor (não troca outra vez). */
   failover?: boolean;
 }
@@ -86,6 +89,11 @@ async function credencial(background: boolean): Promise<{ token: string | null; 
     if (b) return { token: b.accessToken, code: b.companyCode, doAparelho: true };
   }
   return { token, code, doAparelho: false };
+}
+
+/** Empresa da credencial com que a fila vai subir AGORA (`undefined` = ninguém identificado). */
+export async function queueCompany(): Promise<string | undefined> {
+  return normalizeCompany((await credencial(true)).code) ?? undefined;
 }
 
 async function parseError(res: Response): Promise<ApiError> {
@@ -120,7 +128,6 @@ async function request<T>(
   // sempre fresco; escrita/POST não têm cache. Mesma cache que a Gestão usa
   // (mesma origem no Android) → dados partilhados localmente sem servidor.
   const isGet = method.toUpperCase() === 'GET';
-  const cacheKey = `GET ${path}`;
   // Dados "ao vivo" NUNCA vêm da memória: o rascunho do carrinho (voltariam artigos
   // já vendidos) e o turno atual (a app tem o seu espelho próprio, offline/shifts).
   // `/changes` (incrementais) e `/auth/` (credenciais offline) nunca vêm da memória:
@@ -144,11 +151,16 @@ async function request<T>(
     }).catch(() => []);
     return rows as unknown as T;
   };
+  const empresa = companyScope.current();
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   let doAparelho = false;
   if (auth) {
     const cred = await credencial(background);
     doAparelho = cred.doAparelho;
+    // Entrou outra empresa entretanto: este trabalho espera pela sua (401 = «sem credencial», fica em fila).
+    if (options.company && normalizeCompany(cred.code) !== normalizeCompany(options.company)) {
+      throw new ApiError(401, 'À espera que esta empresa volte a entrar neste aparelho.');
+    }
     if (cred.token) headers.Authorization = `Bearer ${cred.token}`;
     if (cred.code) headers['X-Tenant-Code'] = cred.code;
   }
@@ -175,7 +187,7 @@ async function request<T>(
     const cat = await doCatalogo();
     if (cat) return cat;
     if (cacheavel) {
-      const mem = (await sharedGet<T>(cacheKey)) ?? (await sharedGet<T>(`GET ${path.split('?')[0]}`));
+      const mem = (await readCacheGet<T>(path)) ?? (await readCacheGet<T>(path.split('?')[0]));
       if (mem != null) return mem;
     }
     throw new ApiError(0, 'Sem ligação ao servidor.');
@@ -226,7 +238,7 @@ async function request<T>(
     if (queueable && opId) return (await guardarNaFila(method, path, body, opId)) as T;
     if (isNativeApp()) { const cat = await doCatalogo(); if (cat) return cat; }
     if (cacheavel && (isNativeApp() || (e as Error)?.name !== 'AbortError')) {
-      const cached = (await sharedGet<T>(cacheKey)) ?? (await sharedGet<T>(`GET ${path.split('?')[0]}`));
+      const cached = (await readCacheGet<T>(path)) ?? (await readCacheGet<T>(path.split('?')[0]));
       if (cached != null) return cached;
     }
     throw new ApiError(0, (e as Error)?.name === 'AbortError'
@@ -255,8 +267,9 @@ async function request<T>(
   const text = await res.text();
   const data = (text ? JSON.parse(text) : undefined) as T;
   if (cacheavel && data !== undefined) {
-    void sharedSet(cacheKey, data);
-    if (path.includes('?')) void sharedSet(`GET ${path.split('?')[0]}`, data);
+    // `empresa` lida ANTES do pedido: a resposta guarda-se na empresa que a pediu.
+    void readCacheSet(path, data, empresa);
+    if (path.includes('?')) void readCacheSet(path.split('?')[0], data, empresa);
   }
   return data;
 }
@@ -282,6 +295,8 @@ async function sendQueuedWrite(op: OutboxOp, refreshed = false): Promise<SendRes
   const cred = await credencial(true);
   if (cred.token) headers.Authorization = `Bearer ${cred.token}`;
   const code = cred.code;
+  // A empresa mudou a meio do envio: pára aqui, a alteração continua guardada.
+  if (!companyScope.owns(op, code)) return { ok: false, status: 401, message: 'À espera da empresa desta alteração.', retry: true };
   if (code) headers['X-Tenant-Code'] = code;
   let res: Response;
   try {
@@ -315,8 +330,8 @@ async function sendQueuedWrite(op: OutboxOp, refreshed = false): Promise<SendRes
 }
 
 /** Reenvia as alterações feitas sem rede (antes das vendas, pelo motor de sincronização). */
-export function replayQueuedWrites(): Promise<number> {
-  return replayOutbox((op) => sendQueuedWrite(op));
+export async function replayQueuedWrites(company?: string): Promise<number> {
+  return replayOutbox((op) => sendQueuedWrite(op), company ?? (await queueCompany()));
 }
 
 /** Estado de ligação conhecido pela app (ver `request`). */
@@ -417,8 +432,8 @@ export const api = {
   /** Confirma o PIN do supervisor/gerente que aprova um desconto manual. */
   /** `maxRate`: desconto que o supervisor aprova — o token do servidor só cobre até aí (uma venda). */
   approveDiscount: (pin: string, maxRate?: number) => request<{ approverName: string; self: boolean; approvalToken?: string }>('POST', '/pos/discount/approve', { pin, ...(maxRate ? { maxRate } : {}) }),
-  emitInvoice: (input: EmitInvoiceInput, opts: { background?: boolean } = {}) =>
-    request<EmittedInvoice>('POST', '/pos/invoices', input, { background: opts.background }),
+  emitInvoice: (input: EmitInvoiceInput, opts: { background?: boolean; company?: string } = {}) =>
+    request<EmittedInvoice>('POST', '/pos/invoices', input, { background: opts.background, company: opts.company }),
   /** Preços de um GRUPO DE PREÇO (só os produtos com preço próprio). */
   priceGroupPrices: (groupId: string) =>
     request<{ product_id: string; unit_price: string }[]>('GET', `/pos/price-groups/${groupId}/prices`),
@@ -499,8 +514,8 @@ export const api = {
   syncPush: (ops: {
     opId: string; seq: number; entity: string; op: 'create' | 'update' | 'delete';
     localId: string; payload: Record<string, unknown>; createdAt: string;
-  }[]) => request<{ results: { opId: string; status: string; message?: string }[] }>(
-    'POST', '/sync/push', { ops }, { background: true },
+  }[], opts: { company?: string } = {}) => request<{ results: { opId: string; status: string; message?: string }[] }>(
+    'POST', '/sync/push', { ops }, { background: true, company: opts.company },
   ),
 
   // ── Chat de equipa 1:1 (caixa ↔ gerente) ───────────────────

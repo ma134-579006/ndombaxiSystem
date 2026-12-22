@@ -26,7 +26,7 @@
  * esperado é o servidor, com a mesma agregação do fecho online. Recalcular aqui
  * seria ter duas contabilidades a discordar uma da outra.
  */
-import { kvGet, kvSet } from './store';
+import { companyKvGet as kvGet, companyKvSet as kvSet } from './company';
 
 const CHAVE_TURNO = 'turno.local';
 const CHAVE_OPS = 'turno.porEnviar';
@@ -85,8 +85,8 @@ async function proximoSeq(): Promise<number> {
   return seguinte;
 }
 
-export async function turnoLocal(): Promise<TurnoLocal | null> {
-  return (await kvGet<TurnoLocal>(CHAVE_TURNO)) ?? null;
+export async function turnoLocal(company?: string): Promise<TurnoLocal | null> {
+  return (await kvGet<TurnoLocal>(CHAVE_TURNO, company)) ?? null;
 }
 
 /** Turno aberto NESTE aparelho (o que permite continuar a vender sem rede). */
@@ -95,17 +95,18 @@ export async function turnoAbertoLocal(): Promise<TurnoLocal | null> {
   return t && t.status === 'open' ? t : null;
 }
 
-async function ops(): Promise<OpTurno[]> {
-  return (await kvGet<OpTurno[]>(CHAVE_OPS)) ?? [];
+// `company`: empresa do turno. Omissa = a que está em uso; o motor de envio indica a da credencial.
+async function ops(company?: string): Promise<OpTurno[]> {
+  return (await kvGet<OpTurno[]>(CHAVE_OPS, company)) ?? [];
 }
 
-async function guardarOps(lista: OpTurno[]): Promise<void> {
-  await kvSet(CHAVE_OPS, lista);
+async function guardarOps(lista: OpTurno[], company?: string): Promise<void> {
+  await kvSet(CHAVE_OPS, lista, company);
 }
 
 /** Operações de turno à espera de subir, sempre por ordem de acontecimento. */
-export async function opsDeTurnoPendentes(): Promise<OpTurno[]> {
-  return (await ops()).sort((a, b) => a.seq - b.seq);
+export async function opsDeTurnoPendentes(company?: string): Promise<OpTurno[]> {
+  return (await ops(company)).sort((a, b) => a.seq - b.seq);
 }
 
 /** Quantas operações de turno faltam enviar (entra na contagem do que falta). */
@@ -114,8 +115,8 @@ export async function contarOpsDeTurno(): Promise<number> {
 }
 
 /** O servidor aceitou (ou reconheceu como repetida): sai da fila. */
-export async function opDeTurnoEnviada(opId: string): Promise<void> {
-  await guardarOps((await ops()).filter((o) => o.opId !== opId));
+export async function opDeTurnoEnviada(opId: string, company?: string): Promise<void> {
+  await guardarOps((await ops(company)).filter((o) => o.opId !== opId), company);
 }
 
 /**
@@ -194,10 +195,10 @@ export async function fecharTurnoOffline(input: {
  * Só se limpa quando NÃO há nada por enviar — apagar antes seria perder o fecho
  * que ainda não subiu.
  */
-export async function limparTurnoLocalSeVazio(): Promise<void> {
-  if ((await ops()).length > 0) return;
-  const t = await turnoLocal();
-  if (t && t.status === 'closed') await kvSet(CHAVE_TURNO, null);
+export async function limparTurnoLocalSeVazio(company?: string): Promise<void> {
+  if ((await ops(company)).length > 0) return;
+  const t = await turnoLocal(company);
+  if (t && t.status === 'closed') await kvSet(CHAVE_TURNO, null, company);
 }
 
 /**

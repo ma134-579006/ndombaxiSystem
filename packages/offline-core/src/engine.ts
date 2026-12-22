@@ -10,6 +10,7 @@
  *     de intenção. `opId` é a ponte entre as duas e garante exatamente-uma-vez.
  */
 import { nextAttemptAt, type BackoffPolicy } from './backoff';
+import { belongsTo, normalizeCompany } from './company';
 import { canOverwriteCache, resolveConflict } from './conflict';
 import { uuid } from './crypto';
 import { NetMonitor } from './net';
@@ -21,6 +22,8 @@ import type {
 
 const META_CURSOR = 'sync.cursor';
 const META_IDMAP = 'sync.idmap';
+/** Empresa a que pertencem o cursor e a cópia local (ver `company.ts`). */
+const META_COMPANY = 'sync.company';
 const LOG_KEEP = 500;
 
 export interface SyncEngineOptions {
@@ -29,6 +32,10 @@ export interface SyncEngineOptions {
   net: NetMonitor;
   /** Entidades a manter em cache local. */
   entities: string[];
+  /** Empresa da sessão. Separa a cópia local e a fila entre empresas do mesmo aparelho. */
+  company?: string | null;
+  /** Dono do que foi guardado antes de existir essa separação. */
+  legacyOwner?: string | null;
   /** Operações por lote no push. */
   pushBatchSize?: number;
   /** Registos por página no pull. */
@@ -70,6 +77,7 @@ export class SyncEngine {
     this.running = true;
     await this.o.storage.open();
     this.idMap = (await this.o.storage.metaGet<Record<string, string>>(META_IDMAP)) ?? {};
+    await this.adoptCompany();
 
     // RECUPERAÇÃO DE FALHA: qualquer operação que ficou INFLIGHT é de um arranque
     // anterior que morreu a meio do envio. Volta a PENDING — reenviá-la é seguro
@@ -90,6 +98,34 @@ export class SyncEngine {
     this.o.net.start();
     await this.refreshCounters();
     this.schedule(0);
+  }
+
+  /**
+   * A cópia local e o cursor são de UMA empresa. Entrou outra: recomeça do zero —
+   * com o cursor da anterior, tudo o que esta mudou antes dessa data nunca descia, e
+   * os registos das duas ficavam misturados. A fila (outbox) NUNCA é apagada aqui.
+   */
+  private async adoptCompany(): Promise<void> {
+    const company = normalizeCompany(this.o.company);
+    if (!company) return;
+    const before = normalizeCompany((await this.o.storage.metaGet<string>(META_COMPANY)) ?? this.o.legacyOwner);
+    if (before !== company) {
+      for (const entity of this.o.entities) await this.o.storage.entityClear(entity);
+      await this.o.storage.metaDelete(META_CURSOR);
+    }
+    await this.o.storage.metaSet(META_COMPANY, company);
+  }
+
+  /** Esta operação pode subir com a sessão atual? */
+  private mine = (op: OutboxOp): boolean => belongsTo(op, this.o.company, this.o.legacyOwner ?? null);
+
+  /** Operações prontas a enviar desta empresa (as de outra esperam que ela entre). */
+  private async due(limit: number): Promise<OutboxOp[]> {
+    const now = Date.now();
+    const page = await this.o.storage.outboxDue(now, limit);
+    if (page.every(this.mine)) return page;
+    const all = await this.o.storage.outboxDue(now, await this.o.storage.outboxCount('PENDING'));
+    return all.filter(this.mine).slice(0, limit);
   }
 
   async stop(): Promise<void> {
@@ -156,6 +192,7 @@ export class SyncEngine {
     const op: OutboxOp = {
       opId: uuid(),
       seq: await this.o.storage.outboxNextSeq(),
+      ...(normalizeCompany(this.o.company) ? { company: normalizeCompany(this.o.company)! } : {}),
       entity: input.entity,
       op: input.op,
       localId,
@@ -284,7 +321,7 @@ export class SyncEngine {
       this.emit({ syncing: false, clockSkewMs: this.o.net.getClockSkewMs() });
       await this.o.storage.logTrim(LOG_KEEP);
       // Se ainda há trabalho pronto a sair, volta depressa; senão, descansa.
-      const due = await this.o.storage.outboxDue(Date.now(), 1);
+      const due = await this.due(1);
       this.schedule(due.length > 0 ? 1_000 : this.idleInterval);
     }
   }
@@ -293,7 +330,7 @@ export class SyncEngine {
   private async pushAll(): Promise<void> {
     for (;;) {
       if (!this.running || this.status.link !== 'ONLINE') return;
-      const batch = await this.o.storage.outboxDue(Date.now(), this.pushBatch);
+      const batch = await this.due(this.pushBatch);
       if (batch.length === 0) return;
 
       // Marca INFLIGHT antes de sair: se a app morrer agora, o arranque seguinte
@@ -477,12 +514,12 @@ export class SyncEngine {
   }
 
   private async refreshCounters(): Promise<void> {
-    const [pending, blocked, inflight] = await Promise.all([
-      this.o.storage.outboxCount('PENDING'),
-      this.o.storage.outboxCount('BLOCKED'),
-      this.o.storage.outboxCount('INFLIGHT'),
-    ]);
-    this.emit({ pending: pending + inflight, blocked });
+    // Só o que é desta empresa: o de outra não sobe com esta sessão e deixava o
+    // aviso «a enviar» aceso (e a atualização obrigatória à espera) para sempre.
+    const all = (await this.o.storage.outboxAll()).filter(this.mine);
+    const blocked = all.filter((op) => op.status === 'BLOCKED').length;
+    const pending = all.filter((op) => op.status === 'PENDING' || op.status === 'INFLIGHT').length;
+    this.emit({ pending, blocked });
   }
 
   private async log(level: SyncLogEntry['level'], event: string, detail?: string): Promise<void> {

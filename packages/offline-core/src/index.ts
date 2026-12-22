@@ -30,6 +30,7 @@ export * from './net';
 export * from './transport';
 export * from './engine';
 export * from './session';
+export * from './company';
 
 export { TABLES, entityKey, type StorageAdapter } from './storage/adapter';
 export { IndexedDbAdapter } from './storage/indexeddb';
