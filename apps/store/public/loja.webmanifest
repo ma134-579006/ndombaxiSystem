@@ -7,6 +7,8 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
+  "display_override": ["fullscreen", "standalone"],
+  "related_applications": [{ "platform": "webapp", "url": "https://loja.lpsvendas.com.de/loja.webmanifest", "id": "https://loja.lpsvendas.com.de/" }],
   "background_color": "#ffffff",
   "theme_color": "#0f62fe",
   "icons": [

@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { AppRelease } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { webAppRelease } from './web-apps';
 
 /** Página oficial de downloads (site) — destino do botão "Atualizar Agora". */
 export const OFFICIAL_DOWNLOAD_PAGE = 'https://lpsvendas.com.de/baixar';
@@ -83,7 +84,9 @@ export class DownloadsService {
    * Essas apps não enviam `chave=1`; sem SHA-256 mostram o botão «Atualizar Agora», que abre a página
    * oficial com a explicação (desinstalar e instalar de novo, só desta vez).
    */
-  async latestForApp(platform: string, chaveFixa: boolean): Promise<PublicRelease | null> {
+  async latestForApp(platform: string, chaveFixa: boolean, userAgent?: string): Promise<PublicRelease | null> {
+    const web = webAppRelease(DownloadsService.assertPlatform(platform), userAgent);
+    if (web) return web;
     const rel = await this.latest(platform);
     if (!rel || chaveFixa || !platform.startsWith('android')) return rel;
     return { ...rel, sha256: null, downloadPageUrl: `${OFFICIAL_DOWNLOAD_PAGE}?reinstalar=1` };

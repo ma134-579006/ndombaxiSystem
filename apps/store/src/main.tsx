@@ -14,6 +14,12 @@ import { initAutoUpdate } from './autoUpdate';
 import { initScrollReveal } from './scrollReveal';
 import { initNativeApp, isNativeApp } from './native';
 
+// A app antiga do Kwanza abre `/?instalar=kwanza`: o caminho /kwanza voltava a abrir a própria app
+// antiga (Android). Troca-se aqui, sem navegar, antes de a página escolher o que mostrar.
+{
+  const q = new URLSearchParams(location.search);
+  if (q.get('instalar') === 'kwanza') { q.set('instalar', '1'); history.replaceState(null, '', `/kwanza?${q}`); }
+}
 initTheme();
 initTouchUi(); // ecrãs táteis: comportamento de telemóvel + campos acima do teclado
 initNativeApp(); // app Android: ligações diretas e botão voltar

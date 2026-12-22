@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Public } from '../auth/decorators/public.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -35,9 +35,9 @@ export class DownloadsPublicController {
   @Public()
   @Get('latest')
   @ApiOperation({ summary: 'Versão publicada mais recente de uma plataforma (usado pelas apps)' })
-  latest(@Query('platform') platform = 'windows', @Query('chave') chave?: string) {
+  latest(@Query('platform') platform = 'windows', @Query('chave') chave?: string, @Headers('user-agent') ua?: string) {
     this.releases.syncIfStale();
-    return this.downloads.latestForApp(platform, chave === '1');
+    return this.downloads.latestForApp(platform, chave === '1', ua);
   }
 
   @Public()

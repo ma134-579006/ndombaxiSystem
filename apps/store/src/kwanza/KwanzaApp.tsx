@@ -25,7 +25,7 @@ import { KW_TERMS_VERSION, TermsCheck, TermsDialog, useTerms } from './Terms';
 import { useAuthFit } from '../authFit';
 import { GoogleKw, googleOn } from './GoogleKw';
 import { ChatHeads } from './ChatHeads';
-import { DownloadIcon, InstallButton, InstallHost, MigrateToWebApp } from '../install/WebAppInstall';
+import { DownloadIcon, InstallButton, InstallHost } from '../install/WebAppInstall';
 import { enablePush } from '../pushClient';
 import './acabamento.css'; // a seguir a todas as outras folhas
 
@@ -307,7 +307,6 @@ export function KwanzaApp() {
         {toast ? <div key={toast.id} className="kw-toast" role="status"><span className="kw-toast-ic"><I d={P.check} size={16} /></span>{toast.t}<i className="kw-toast-bar" /></div> : null}
         {sess && route.n !== 'msgs' ? <ChatHeads token={sess.token} /> : null}
         <InstallHost app="kwanza" />
-        <MigrateToWebApp app="kwanza" />
       </div>
     );
   }
@@ -325,7 +324,6 @@ export function KwanzaApp() {
       {route.n !== 'msgs' ? <MsgFab sess={!!sess} unread={unread} go={go} lifted={route.n === 'product'} /> : null}
       {sess && route.n !== 'msgs' ? <ChatHeads token={sess.token} lifted={route.n === 'product'} /> : null}
       <InstallHost app="kwanza" />
-      <MigrateToWebApp app="kwanza" />
       {route.n === 'home' || route.n === 'search' ? <PageTools onCopied={() => flash('Ligação copiada')} /> : null}
       <Footer go={go} sess={!!sess} />
     </div>
