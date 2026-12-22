@@ -4,7 +4,7 @@ import type { AccDailySales, AccDocuments, AccPaymentTypes, AccProductLines, Acc
 import { useAuth } from '../auth/AuthContext';
 import { runDownload } from '../components/feedback';
 import { IconSearch } from '../components/Icons';
-import { formatKz, localIso } from '../format';
+import { formatKz, localIso, luandaToday } from '../format';
 import { printSectionReport } from '../pdf/printDoc';
 import { ACC_TABS, type AccTab } from './accMenu';
 
@@ -35,7 +35,7 @@ type Data =
 /** Contabilidade › relatório, no layout do Vendus: caminho, filtros (Ano, Mês, Loja,
  *  «Personalizar Datas»), Imprimir / Download PDF / Exportar CSV e as tabelas. */
 export function AccountingReports({ tab }: { tab: AccTab }) {
-  const now = new Date();
+  const now = luandaToday();
   const label = ACC_TABS.find((t) => t.key === tab)?.label ?? 'Contabilidade';
   const daily = tab === 'acc-daily';
   const [year, setYear] = useState(now.getFullYear());

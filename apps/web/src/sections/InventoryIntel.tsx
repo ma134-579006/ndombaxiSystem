@@ -5,10 +5,10 @@ import type {
   ReplenishmentReport, TransferRequestRow, ValuationReport, WarehouseRow,
 } from '../api/types';
 import { IconChart, IconCube, IconSearch, IconShield, IconTruck } from '../components/Icons';
-import { formatKz, localIso } from '../format';
+import { formatKz, localIso, luandaToday } from '../format';
 import { Inventory } from './Inventory';
 
-const isoMinusDays = (d: number) => localIso(new Date(Date.now() - d * 86400000));
+const isoMinusDays = (d: number) => localIso(luandaToday(Date.now() - d * 86400000));
 const todayISO = () => localIso();
 const fmtDT = (s: string) => { try { return new Date(s).toLocaleString('pt-PT'); } catch { return s; } };
 

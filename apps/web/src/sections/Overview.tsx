@@ -4,7 +4,7 @@ import type { DashLowStock, DashMonthForecast, DashSalesSeries, DashTopProduct, 
 import { useAuth } from '../auth/AuthContext';
 import { VdArea, VdBars, VdDonut, VdEmpty, VdMiniBars, VdSpark, type VdPoint } from '../components/VdCharts';
 import { IconBars, IconCalendar, IconCart, IconLayers, IconStar, IconStore, IconTrendUp, IconUserGroup } from '../components/Icons';
-import { formatKz } from '../format';
+import { formatKz, luandaToday } from '../format';
 import { PendingPosSales } from '../components/PendingPosSales';
 import { pollEvery, stopPoll } from '../poll';
 
@@ -21,7 +21,7 @@ const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), 
 
 /** Períodos: hoje vs ontem; mês até hoje vs o mesmo intervalo do mês anterior;
  *  ano até hoje vs o mesmo intervalo do ano anterior. */
-function periods(now = new Date()) {
+function periods(now = luandaToday()) {
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const d = today.getDate();
   const pmStart = new Date(today.getFullYear(), today.getMonth() - 1, 1);
@@ -80,9 +80,9 @@ function variation(cur: number, prev: number): number | null {
 }
 
 function bucketLabel(isoStr: string, gran: DashSalesSeries['granularity']): string {
-  const d = new Date(isoStr);
+  const d = luandaToday(new Date(isoStr)); // o dia de Luanda, seja qual for o fuso do aparelho
   if (gran === 'month') { const m = d.toLocaleDateString('pt-PT', { month: 'short' }).replace('.', ''); return m.charAt(0).toUpperCase() + m.slice(1); }
-  if (gran === 'hour') return `${String(d.getHours()).padStart(2, '0')}h`;
+  if (gran === 'hour') return `${String((new Date(isoStr).getUTCHours() + 1) % 24).padStart(2, '0')}h`;
   return `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
@@ -145,7 +145,7 @@ export function Overview() {
   const load = useCallback(async () => {
     setError(null);
     const p = periods();
-    const d30 = iso(addDays(new Date(), -29));
+    const d30 = iso(addDays(luandaToday(), -29));
     const heavy = Date.now() - lastHeavy.current >= 60_000;
     try {
       const [s, s30, t, r, l, a] = await Promise.all([

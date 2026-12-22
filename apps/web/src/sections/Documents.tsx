@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import type { ManagerStore, ReportDocRow, SaleDetail } from '../api/types';
-import { formatKz } from '../format';
+import { formatKz, luandaToday } from '../format';
 import { invoicePdf, originalFiscalDoc } from '../components/InvoiceShare';
 import { PdfDialog } from '../components/PdfDialog';
 import { Modal } from '../components/ui';
@@ -19,8 +19,8 @@ import { FilterToggle } from '../components/FilterToggle';
 const DOC_LABEL: Record<string, string> = { FT: 'Fatura', FR: 'Fatura-Recibo', FS: 'Fatura Simplificada', NC: 'Nota de Crédito', ND: 'Nota de Débito', RC: 'Recibo' };
 // Datas LOCAIS (toISOString converte para UTC e recuava um dia em Angola, UTC+1).
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const today = () => ymd(new Date());
-const monthStart = () => { const d = new Date(); return ymd(new Date(d.getFullYear(), d.getMonth(), 1)); };
+const today = () => ymd(luandaToday());
+const monthStart = () => { const d = luandaToday(); return ymd(new Date(d.getFullYear(), d.getMonth(), 1)); };
 const fmtDT = (s: string) => { const d = new Date(s); return Number.isNaN(d.getTime()) ? s : d.toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); };
 const num = (s: string | number | null | undefined) => Number(s) || 0;
 
