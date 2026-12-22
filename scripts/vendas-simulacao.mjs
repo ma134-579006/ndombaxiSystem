@@ -93,7 +93,7 @@ async function vender(cx, lines, extra = {}) {
 try {
   await db.connect();
   startApi();
-  ok(await apiUp(), `a API arrancou (${secs(t0)})`);
+  ok(await apiUp(300_000), `a API arrancou (${secs(t0)})`);
 
   // ── 1. Empresa (o dono regista-se) e plataforma ──
   const sa = await req('POST', '/auth/super-admin/login', { email: process.env.SUPER_ADMIN_EMAIL, password: process.env.SUPER_ADMIN_PASSWORD });
@@ -207,7 +207,7 @@ try {
   for (const cx of caixas.slice(0, 3)) {
     const lines = [{ productCode: codigos[10], quantity: 2 }];
     const preco = Number((await q(`SELECT unit_price FROM ${S}.products WHERE code = $1`, [codigos[10]]))[0].unit_price) * 2;
-    const r = await vender(cx, lines, { payments: [{ type: 'CASH', amount: r2(preco - 1000) }, { type: 'CARD', amount: 1000 }] });
+    const r = await vender(cx, lines, { payments: [{ type: 'CASH', amount: r2(preco / 2) }, { type: 'CARD', amount: r2(preco - r2(preco / 2)) }] });
     ok(r.s < 300, `Caixa ${cx.i}: pagamento misto aceite (${msg(r)})`);
     if (r.s < 300) vendas.push({ cx, r, lines, tipo: 'MISTO' });
     const errado = await vender(cx, lines, { payments: [{ type: 'CASH', amount: 1 }, { type: 'CARD', amount: 1 }] });

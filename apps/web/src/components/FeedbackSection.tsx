@@ -57,8 +57,8 @@ export function FeedbackSection() {
 
         <div className="fb-form fb-card">
           <div className="fb-form-h"><b>Deixe a sua sugestão</b><span>Lemos todas — as mais votadas entram primeiro no plano.</span></div>
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="O seu nome (opcional)" maxLength={80} />
-          <textarea value={body} onChange={(e) => setBody(e.target.value)} placeholder="O que gostaria que acrescentássemos?" rows={3} maxLength={1200} />
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="O seu nome (opcional)" aria-label="O seu nome (opcional)" autoComplete="name" maxLength={80} />
+          <textarea value={body} onChange={(e) => setBody(e.target.value)} placeholder="O que gostaria que acrescentássemos?" aria-label="O que gostaria que acrescentássemos?" rows={3} maxLength={1200} />
           <div className="fb-form-f">
             <small>{body.length}/1200</small>
             <button className="lp-btn primary" onClick={() => void submit()} disabled={busy || body.trim().length < 3}>
