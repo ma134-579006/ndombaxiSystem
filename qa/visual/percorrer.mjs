@@ -23,7 +23,9 @@ const menu = (de, ate) => [...new Set([...app.slice(app.indexOf(de), ate ? app.i
 async function plano() {
   if (AREA === 'gestao' || AREA === 'escuro') {
     const t = par(await ok('POST', '/auth/login', { body: { email: 'admin@grupo-kwanza.qa.test', password: S.pass } }));
-    return { url: `${WEB}/`, sessao: { 'ndombaxi.web.access': t.a, 'ndombaxi.web.refresh': t.r, 'ndombaxi.web.company': S.A.code }, paginas: menu('export const TENANT_NAV', 'function '), larguras: AREA === 'escuro' ? [390, 1366] : [360, 768, 1366], escuro: AREA === 'escuro' };
+    // O tema vive no perfil e no aparelho: «Meia-noite» é o escuro.
+    if (AREA === 'escuro') await call('PATCH', '/auth/me/preferences', { token: t.a, body: { theme: 'meianoite' } });
+    return { url: `${WEB}/`, sessao: { 'ndombaxi.web.access': t.a, 'ndombaxi.web.refresh': t.r, 'ndombaxi.web.company': S.A.code }, paginas: menu('export const TENANT_NAV', 'function '), larguras: AREA === 'escuro' ? [390, 1366] : [360, 768, 1366], escuro: AREA === 'escuro', local: { 'ndombaxi.theme.v2': AREA === 'escuro' ? 'meianoite' : 'claro' } };
   }
   if (AREA === 'superadmin') {
     const t = par(await ok('POST', '/auth/super-admin/login', { body: { email: process.env.QA_SUPER_EMAIL, password: process.env.QA_SUPER_PASS } }));
@@ -70,7 +72,6 @@ for (const w of P.larguras) {
   await mandar('Page.addScriptToEvaluateOnNewDocument', { source: `try{${ini}}catch(e){}` }, sessionId);
   const ev = async (expression) => { const r = await mandar('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true }, sessionId); return r.result?.exceptionDetails ? undefined : r.result?.result?.value; };
   await mandar('Page.navigate', { url: P.url }, sessionId); await sleep(4000);
-  if (P.escuro) await ev(`document.documentElement.setAttribute('data-nx-mode','dark')`);
   /** Espera até a página parar de mudar (texto igual em 3 leituras), no máximo 9 s. */
   const assentar = async () => { let ant = '', iguais = 0; const t = Date.now(); while (Date.now() - t < 9000 && iguais < 3) { await sleep(300); const a = await ev(`document.body.innerText.length+'|'+document.querySelectorAll('*').length+'|'+!!document.querySelector('[class*=skel],[class*=spin],[aria-busy=true]')`); iguais = a === ant && !String(a).endsWith('true') ? iguais + 1 : 0; ant = a; } return Date.now() - t; };
   for (const pg of P.paginas) {
