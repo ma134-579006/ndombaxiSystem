@@ -14,7 +14,7 @@
 .vtop-m { position: relative; }
 .vtop-m > button {
   display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px; border: 0; border-radius: 6px;
-  background: none; color: var(--primary); font-size: 15px; cursor: pointer; transition: background var(--v-fast), color var(--v-fast);
+  background: none; color: var(--primary-text, var(--primary)); font-size: 15px; cursor: pointer; transition: background var(--v-fast), color var(--v-fast);
 }
 .vtop-m > button:hover, .vtop-m > button.on { background: var(--primary-soft); }
 .vtop-m > button svg { transition: transform var(--v-fast) var(--v-ease); }
@@ -28,7 +28,7 @@
 }
 .vtop-drop button { display: grid; width: 100%; text-align: left; padding: 9px 16px; border: 0; background: none; color: var(--text); font-size: 14.5px; cursor: pointer; transition: background var(--v-fast); }
 .vtop-drop button small { color: var(--muted); font-size: 12px; margin-top: 1px; }
-.vtop-drop button:hover:not(:disabled), .vtop-drop button.on { background: var(--primary-soft); color: var(--primary); }
+.vtop-drop button:hover:not(:disabled), .vtop-drop button.on { background: var(--primary-soft); color: var(--primary-text, var(--primary)); }
 .vtop-state { padding: 8px 16px 10px; font-size: 12.5px; color: var(--muted); border-bottom: 1px solid var(--border); margin-bottom: 4px; display: flex; justify-content: space-between; gap: 10px; }
 .vtop-state b.ok { color: var(--success, #22c55e); } .vtop-state b.off { color: var(--danger); }
 @keyframes v-drop { from { opacity: 0; transform: translateY(-4px) scale(.98); } to { opacity: 1; transform: none; } }
@@ -44,7 +44,7 @@
 }
 .vtab.ic { width: 56px; padding: 0; display: grid; place-items: center; }
 .vtab:hover { filter: brightness(1.08); }
-.vtab.sel, .vtab.on { background: var(--surface); color: var(--primary); }
+.vtab.sel, .vtab.on { background: var(--surface); color: var(--primary-text, var(--primary)); }
 .vtab-wrap { position: relative; display: flex; }
 .vcat-drop { left: 0; right: auto; max-height: 60vh; overflow: auto; }
 .vcat-body { flex: 1; min-height: 0; overflow: auto; background: var(--surface); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
@@ -125,7 +125,7 @@
 .vfin-row > b { text-align: right; font-size: 19px; padding-right: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vfin-row.sm { min-height: 54px; } .vfin-row.sm > span:first-child, .vfin-row.sm > b { font-size: 15px; }
 .vfin-row b.bad, .vfin .bad { color: var(--danger); }
-.vfin-edit { align-self: stretch; border: 0; border-left: 1px solid var(--border); background: none; color: var(--primary); display: grid; place-items: center; cursor: pointer; transition: background var(--v-fast); }
+.vfin-edit { align-self: stretch; border: 0; border-left: 1px solid var(--border); background: none; color: var(--primary-text, var(--primary)); display: grid; place-items: center; cursor: pointer; transition: background var(--v-fast); }
 .vfin-edit:hover:not(:disabled) { background: var(--primary-soft); }
 .vfin-edit.ghost { border-left: 1px solid var(--border); }
 .vfin-more { justify-self: start; height: 33px; padding: 0 12px; border: 0; background: var(--primary); color: #fff; font-size: 13.5px; cursor: pointer; }
@@ -487,7 +487,7 @@
 
 /* Tabela dentro das janelas: cabeçalho azul-claro com texto da cor principal. */
 .vw-card table { width: 100%; border-collapse: collapse; font-size: 14px; color: var(--text); }
-.vw-card thead th { background: color-mix(in srgb, var(--primary) 10%, var(--surface)); color: var(--primary); font-size: 15px; font-weight: 600;
+.vw-card thead th { background: color-mix(in srgb, var(--primary) 10%, var(--surface)); color: var(--primary-text, var(--primary)); font-size: 15px; font-weight: 600;
   text-align: left; padding: 14px 15px; border-bottom: 1px solid color-mix(in srgb, var(--primary) 18%, var(--border)); }
 .vw-card tbody td { padding: 12px 15px; border-bottom: 1px solid var(--border); }
 .vw-empty { padding: 20px 0; text-align: center; color: var(--text); border-bottom: 1px solid var(--border); }
@@ -597,9 +597,9 @@
 .vw-f input:disabled { background: color-mix(in srgb, var(--text) 7%, var(--surface)); color: var(--muted); opacity: 1; }
 .vw-limits { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 13px; color: var(--muted); margin: 0 0 14px; }
 .vw-limits b { color: var(--text); font-weight: 600; }
-.vw-limits .hi b { color: var(--primary); }
+.vw-limits .hi b { color: var(--primary-text, var(--primary)); }
 .vw-limits .bad b { color: var(--danger); }
-.vw-bar { background: color-mix(in srgb, var(--primary) 10%, var(--surface)); color: var(--primary); font-size: 15px; font-weight: 600; padding: 14px 15px; border-bottom: 1px solid color-mix(in srgb, var(--primary) 18%, var(--border)); margin: 0 0 10px; }
+.vw-bar { background: color-mix(in srgb, var(--primary) 10%, var(--surface)); color: var(--primary-text, var(--primary)); font-size: 15px; font-weight: 600; padding: 14px 15px; border-bottom: 1px solid color-mix(in srgb, var(--primary) 18%, var(--border)); margin: 0 0 10px; }
 .vw-insearch { position: relative; display: flex; align-items: center; }
 .vw-insearch input { flex: 1; height: 44px; padding: 0 44px 0 12px; font-size: 17px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--text); outline: none; }
 .vw-insearch input:focus { border-color: var(--primary); }
@@ -636,11 +636,11 @@
 .vw-filters .vw-f.grow { flex: 1 1 240px; }
 .vw-filters .vw-f.quick { flex: 0 0 auto; }
 .vw-chips { display: flex; gap: 0; }
-.vw-chips button { height: 34px; padding: 0 12px; border: 1px solid var(--border); background: color-mix(in srgb, var(--primary) 7%, var(--surface)); color: var(--primary); cursor: pointer; font-size: 13px; }
+.vw-chips button { height: 34px; padding: 0 12px; border: 1px solid var(--border); background: color-mix(in srgb, var(--primary) 7%, var(--surface)); color: var(--primary-text, var(--primary)); cursor: pointer; font-size: 13px; }
 .vw-chips button + button { border-left: 0; }
 .vw-chips button:first-child { border-radius: 4px 0 0 4px; }
 .vw-chips button:last-child { border-radius: 0 4px 4px 0; }
-.sales-modal.in-vw .sales-table th { background: color-mix(in srgb, var(--primary) 10%, var(--surface)); color: var(--primary); font-size: 15px; font-weight: 600; text-transform: none; letter-spacing: 0; padding: 14px 12px; }
+.sales-modal.in-vw .sales-table th { background: color-mix(in srgb, var(--primary) 10%, var(--surface)); color: var(--primary-text, var(--primary)); font-size: 15px; font-weight: 600; text-transform: none; letter-spacing: 0; padding: 14px 12px; }
 .sales-modal.in-vw .sm-list { overflow: visible; max-height: none; }
 /* Campos e botões dentro de QUALQUER janela do caixa (como no POS de referência). */
 .vw-card .field > label { font-size: 14px; font-weight: 700; color: var(--text); text-transform: none; letter-spacing: 0; }

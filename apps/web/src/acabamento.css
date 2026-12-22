@@ -76,7 +76,7 @@
 .admin .content .rc-row::before { display: none; }
 .admin .content .rc-row:hover { transform: none; box-shadow: none; background: var(--primary-soft); }
 .admin .content .rc-static:hover { background: var(--surface); }
-.admin .content .rc-av { background: var(--primary-soft) !important; color: var(--primary) !important; box-shadow: none !important; }
+.admin .content .rc-av { background: var(--primary-soft) !important; color: var(--primary-text, var(--primary)) !important; box-shadow: none !important; }
 .admin .content .kp-row { border-left: 1px solid var(--border) !important; animation: none; }
 .admin .content .kp-quote { border-left: 0; border-radius: var(--ac-r); font-style: normal; }
 
@@ -86,7 +86,7 @@
 .admin .content .pu-noreg > svg, .admin .content .vd-noreg > svg { width: 34px; height: 34px; color: var(--muted); }
 
 /* ── Quadrados com degradê e brilho atrás dos ícones ── */
-.admin .content :is(.rs-ic, .cam-empty i, .tf-shield, .acc-pos-ic) { background: var(--primary-soft) !important; color: var(--primary) !important; box-shadow: none !important; border-radius: 8px !important; }
+.admin .content :is(.rs-ic, .cam-empty i, .tf-shield, .acc-pos-ic) { background: var(--primary-soft) !important; color: var(--primary-text, var(--primary)) !important; box-shadow: none !important; border-radius: 8px !important; }
 .admin .content .acc-hero { background: var(--surface) !important; border-radius: var(--ac-r); }
 .donut-svg, .chart-svg { filter: none; }
 .admin .content .fx-save { border-radius: var(--ac-r); background: var(--surface); box-shadow: 0 -1px 0 var(--border), 0 6px 18px rgba(15, 23, 42, .10); -webkit-backdrop-filter: none; backdrop-filter: none; }
@@ -156,7 +156,7 @@
 .admin .content .vd-agt-card .act small, .admin .content .vd-agt-card .act .vd-link { text-align: center; }
 .admin .content table + .empty, .admin .content table + p.empty { padding: 10px; border: 0; background: none; box-shadow: none; text-align: left; font-size: 13px; }
 .admin .content td { vertical-align: middle; }
-.admin .content .us-name { color: var(--primary); font-weight: 600; }
+.admin .content .us-name { color: var(--primary-text, var(--primary)); font-weight: 600; }
 /* Zona de largar ficheiros: contorno a tracejado chega; o fundo azul parecia já selecionado. */
 .admin .content .rs-drop { background: var(--surface-2); border: 1px dashed var(--border); border-radius: var(--ac-r); }
 /* Cartão a carregar: o círculo com o logótipo continua, mas do tamanho de um aviso e não de um cartaz. */
@@ -266,7 +266,7 @@
 .pick-list { display: grid; max-width: 560px; border: 1px solid var(--border); border-radius: var(--ac-r); overflow: hidden; }
 .pick-list button { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 46px; padding: 10px 14px; border: 0; border-bottom: 1px solid var(--border); background: var(--surface); color: var(--text); font: 500 14.5px/1.35 var(--font); text-align: left; cursor: pointer; }
 .pick-list button:last-child { border-bottom: 0; }
-.pick-list button:hover, .pick-list button:focus-visible { background: var(--primary-soft); color: var(--primary); }
+.pick-list button:hover, .pick-list button:focus-visible { background: var(--primary-soft); color: var(--primary-text, var(--primary)); }
 .pick-list small { font-size: 12.5px; color: var(--muted); font-weight: 400; }
 
 /* Ajuda do campo: discreta; laranja parecia um aviso em cada linha. */
@@ -292,7 +292,7 @@
 .admin .content .sub-vd-track { height: 10px; padding: 0; overflow: hidden; background: var(--border); box-shadow: none; }
 .admin .content .sub-vd-track > span { height: 10px; border-radius: 6px; background: var(--primary); }
 .admin .content .sub-vd .sub-vd-link { color: var(--muted); font-family: var(--font); }
-.admin .content .sub-vd .sub-vd-link.blue { color: var(--primary); }
+.admin .content .sub-vd .sub-vd-link.blue { color: var(--primary-text, var(--primary)); }
 .cd-drop { background: var(--surface); border-color: var(--border); }
 .cd-drop button { color: var(--text); }
 .cd-drop button:hover, .cd-drop button:focus-visible { background: var(--primary-soft); }

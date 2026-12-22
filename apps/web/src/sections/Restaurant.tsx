@@ -209,11 +209,11 @@ export function Restaurant({ onGo }: { onGo?: (section: string) => void }) {
         <>
           <div className="vd-card vd-filters">
             <div className="vd-frow" style={{ alignItems: 'center' }}>
-              <div className="vd-seg" role="tablist" aria-label="Sala">
+              <div className="vd-seg" role="group" aria-label="Sala">
                 <button type="button" className={area === 'ALL' ? 'on' : ''} aria-selected={area === 'ALL'} onClick={() => setArea('ALL')}>Todas as salas</button>
                 {areas.map((a) => <button key={a} type="button" className={area === a ? 'on' : ''} aria-selected={area === a} onClick={() => setArea(a)}>{a}</button>)}
               </div>
-              <div className="vd-seg" role="tablist" aria-label="Estado">
+              <div className="vd-seg" role="group" aria-label="Estado">
                 {([['ALL', 'Todas'], ['FREE', 'Livres'], ['BUSY', 'Ocupadas']] as const).map(([k, l]) => (
                   <button key={k} type="button" className={tableState === k ? 'on' : ''} aria-selected={tableState === k} onClick={() => setTableState(k)}>{l}</button>
                 ))}

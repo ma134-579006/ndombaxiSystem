@@ -28,10 +28,20 @@ function ligar(field: Element, rotulo: string): void {
   label.addEventListener('click', () => { if (document.contains(c)) c.focus(); });
 }
 
+/** Interruptores, datas e ficheiros sem nome nenhum: o leitor de ecrã passa a ler o texto da linha deles. */
+const SOLTOS = 'input[type=checkbox], input[type=radio], input[type=file], input[type=date], input[type=time], input[type=number]';
+function nomear(c: HTMLInputElement): void {
+  if (c.hasAttribute('aria-label') || c.hasAttribute('aria-labelledby') || c.title || [...(c.labels ?? [])].some((l) => l.textContent?.trim())) return;
+  for (let p = c.parentElement, k = 0; p && k < 4; p = p.parentElement, k++) {
+    const t = (p.textContent ?? '').trim();
+    if (t.length > 1) { c.setAttribute('aria-label', (p.innerText || t).trim().split('\n')[0].slice(0, 90)); return; }
+  }
+}
+
 export function installFieldLabels(): void {
   if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return;
   let pendente = false;
-  const varrer = () => { pendente = false; for (const [c, r] of PADROES) document.querySelectorAll(c).forEach((el) => ligar(el, r)); };
+  const varrer = () => { pendente = false; for (const [c, r] of PADROES) document.querySelectorAll(c).forEach((el) => ligar(el, r)); document.querySelectorAll<HTMLInputElement>(SOLTOS).forEach(nomear); };
   // setTimeout (não requestAnimationFrame, que pára com a janela em segundo plano).
   new MutationObserver(() => { if (!pendente) { pendente = true; setTimeout(varrer, 0); } })
     .observe(document.body, { childList: true, subtree: true });

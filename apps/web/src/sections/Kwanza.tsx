@@ -160,7 +160,7 @@ function Products({ onChange, onGo }: { onChange(): void; onGo?(section: string)
     <>
       <form className="vd-card vd-filters" onSubmit={(e) => e.preventDefault()}>
         <div className="vd-frow" style={{ alignItems: 'center' }}>
-          <div className="vd-seg" role="tablist" aria-label="Estado">
+          <div className="vd-seg" role="group" aria-label="Estado">
             {([['all', 'Todos'], ['pub', 'Publicados'], ['off', 'Não publicados']] as const).map(([k, l]) => <button type="button" key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{l}</button>)}
           </div>
           <label className="vd-f grow"><input className="vd-in" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Pesquisar por nome ou código" aria-label="Pesquisar produtos" /></label>
