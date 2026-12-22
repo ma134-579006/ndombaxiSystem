@@ -1,0 +1,77 @@
+# Instalar o LPS Kwanza e a Loja online em motores de navegador verdadeiros, novos e antigos:
+# Safari 14 (iPhone com iOS 14 e Mac), Chrome 93 (Android e Windows antigos), Firefox 89 e os atuais.
+name: Instalar em todos os navegadores
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['apps/store/**', 'packages/tokens/**', 'qa/instalar-antigos.mjs', '.github/workflows/instalar.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: instalar-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  construir:
+    name: Construir a loja
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile --filter "@nexus/store..." --ignore-scripts
+      - run: cd apps/store && VITE_API_URL=http://127.0.0.1:3901 pnpm exec vite build --outDir "$RUNNER_TEMP/site" --emptyOutDir
+      - uses: actions/upload-artifact@v4
+        with: { name: loja, path: '${{ runner.temp }}/site', retention-days: 1 }
+
+  navegador:
+    name: Instalar · ${{ matrix.rotulo }}
+    needs: construir
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { rotulo: Safari 14, motor: webkit, pw: 1.12.3, zip: builds/webkit/1492/webkit-win64.zip, exe: Playwright.exe }
+          - { rotulo: Chrome 93, motor: chromium, pw: 1.12.3, zip: builds/chromium/888113/chromium-win64.zip, exe: chrome-win/chrome.exe }
+          - { rotulo: Firefox 89, motor: firefox, pw: 1.12.3, zip: builds/firefox/1271/firefox-win64.zip, exe: firefox/firefox.exe }
+          - { rotulo: Safari atual, motor: webkit, pw: latest }
+          - { rotulo: Chrome atual, motor: chromium, pw: latest }
+          - { rotulo: Firefox atual, motor: firefox, pw: latest }
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: loja, path: site }
+      - name: Trazer o navegador
+        timeout-minutes: 6
+        run: |
+          mkdir pw && cd pw && npm init -y >/dev/null && npm i playwright-core@${{ matrix.pw }} --no-audit --no-fund
+          if [ -n "${{ matrix.zip }}" ]; then
+            curl -sfL -o m.zip "https://cdn.playwright.dev/dbazure/download/playwright/${{ matrix.zip }}" && 7z x -y -omotor m.zip >/dev/null
+          else npx playwright-core install --with-deps ${{ matrix.motor }}; fi
+      - name: Codecs do Windows (o WebKit precisa deles)
+        if: matrix.motor == 'webkit' && matrix.zip
+        shell: powershell
+        run: Install-WindowsFeature Server-Media-Foundation | Out-Null
+      - name: Provar
+        timeout-minutes: 4
+        run: |
+          node qa/visual/serve.mjs site 5175 & sleep 2
+          E=""; [ -n "${{ matrix.zip }}" ] && E="$PWD/pw/motor/${{ matrix.exe }}" && ls "$E"
+          [ -n "$E" ] && E="$(cygpath -m "$E")"
+          r=0; node qa/instalar-antigos.mjs http://localhost:5175 "$PWD/pw" ${{ matrix.motor }} "$E" "${{ matrix.rotulo }}" || r=$?
+          cat qa/out/instalar/*.txt >> "$GITHUB_STEP_SUMMARY" || true; exit $r
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'instalar-${{ matrix.rotulo }}', path: qa/out/instalar, retention-days: 14 }
