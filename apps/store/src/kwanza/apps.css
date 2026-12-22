@@ -94,3 +94,32 @@ dialog.kap::backdrop { background: rgb(12 31 68 / .55); backdrop-filter: blur(3p
 .kap-mig-acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
 .kap-mig-acts .kap-btn { flex: 1 1 180px; }
 .kk-foot-note { display: block; margin-top: 6px; font-size: 12px; opacity: .72; }
+
+/* Passos: o número à esquerda e o texto a correr seguido (com ícones do navegador no meio). */
+.kap-steps li > span { min-width: 0; overflow-wrap: break-word; line-height: 1.45; }
+.kap-glyph { display: inline-block; width: 1.15em; height: 1.15em; vertical-align: -0.2em; fill: currentColor; margin: 0 2px; }
+.kap-body .kap-steps { margin-bottom: 4px; }
+
+/* «Mostrar onde tocar»: seta por cima da página, a apontar o botão do navegador. */
+.kap-point { position: fixed; inset: 0; z-index: 2147483000; background: rgb(12 31 68 / .6); cursor: pointer; }
+/* Com a seta à vista, os botões flutuantes (mensagens, carrinho) saem: a seta não fica por cima deles. */
+body:has(.kap-point) :is(.kk-fab, .go-mbar, .sc-fab) { visibility: hidden; }
+.kap-point-card {
+  position: absolute; left: 12px; right: 12px; max-width: 420px; margin-inline: auto; padding: 14px 16px;
+  border-radius: 16px; background: #fff; color: var(--kk-ink, #2b3445); box-shadow: 0 16px 40px rgb(0 0 0 / .3);
+}
+.kap-point-card p { margin: 0 0 4px; font-size: .95rem; line-height: 1.45; overflow-wrap: break-word; }
+.kap-point-card small { color: var(--kk-mut, #7d879c); font-size: .78rem; }
+.kap-point-arrow { position: absolute; width: 56px; height: 56px; fill: #fff; filter: drop-shadow(0 4px 10px rgb(0 0 0 / .35)); }
+.kap-point.at-bottom .kap-point-card, .kap-point.at-bottom-right .kap-point-card { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+.kap-point.at-bottom .kap-point-arrow { bottom: calc(10px + env(safe-area-inset-bottom, 0px)); left: calc(50% - 28px); }
+.kap-point.at-bottom-right .kap-point-arrow { bottom: calc(10px + env(safe-area-inset-bottom, 0px)); right: 14px; }
+.kap-point.at-top-right .kap-point-card, .kap-point.at-top-left .kap-point-card { top: 76px; }
+.kap-point.at-top-right .kap-point-arrow { top: 10px; right: 14px; rotate: 180deg; }
+.kap-point.at-top-left .kap-point-arrow { top: 10px; left: 14px; rotate: 180deg; }
+@media (prefers-reduced-motion: no-preference) {
+  .kap-point-arrow { animation: kap-bob 1s ease-in-out infinite alternate; }
+  @keyframes kap-bob { to { translate: 0 8px; } }
+  .kap-point.at-top-right .kap-point-arrow, .kap-point.at-top-left .kap-point-arrow { animation-name: kap-bob-up; }
+  @keyframes kap-bob-up { to { translate: 0 -8px; } }
+}
