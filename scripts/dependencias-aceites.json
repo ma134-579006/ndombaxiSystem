@@ -1,1 +1,5 @@
-[]
+[
+  { "id": "GHSA-wgrm-67xf-hhpq", "ate": "2027-06-30", "motivo": "neutralizado: os dois leitores de PDF abrem com isEvalSupported:false (mitigação oficial) e a CSP proíbe eval; a versão corrigida não corre no Windows 7" },
+  { "id": "GHSA-mrhx-c7xc-m3w5", "ate": "2027-06-30", "motivo": "não explorável: o zod só valida as variáveis do servidor, nunca dados de utilizadores" },
+  { "pacote": "electron", "versao": "33.4.11", "ate": "2027-02-28", "motivo": "app Windows: a interface vem do disco e com CSP; atualização para uma versão suportada planeada à parte, com teste em máquina Windows" }
+]

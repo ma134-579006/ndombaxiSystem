@@ -87,7 +87,7 @@ function parseSpreadsheet(buffer: Buffer, asText?: string): ParsedFile {
       }
     });
   }
-  // Defesa contra prototype pollution (o xlsx 0.18.5 tem CVE-2023-30533): um
+  // Defesa contra prototype pollution (além da correção do próprio xlsx 0.20.3): um
   // cabeçalho malicioso "__proto__"/"constructor"/"prototype" no ficheiro seria
   // usado como chave de objeto. Reconstruímos cada linha num objeto SEM protótipo
   // e ignoramos essas chaves — nenhuma chega ao motor de mapeamento.
