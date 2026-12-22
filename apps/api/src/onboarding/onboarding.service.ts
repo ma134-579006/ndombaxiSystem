@@ -465,7 +465,19 @@ export class OnboardingService {
     // (slug único). Mantém-se aceitar um código explícito (compatibilidade/API).
     let code: string;
     const explicit = (dto.companyCode ?? '').trim().toLowerCase();
-    if (explicit) {
+    // Empresa JÁ EM USO (funcionários, vendas ou postos registados): o código não muda.
+    // Mudar o código a meio deixava os caixas sem entrar («palavra-passe incorreta») e
+    // partia as ligações da loja online e do LPS Kwanza com o código antigo.
+    const current = await this.prisma.company.findUnique({ where: { id: tenantId }, select: { code: true } });
+    const inUse = current ? await this.prisma.runInTenant(schema, async (tx) => {
+      const r = await tx.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT ((SELECT COUNT(*) FROM users) > 1
+        OR EXISTS (SELECT 1 FROM invoices) OR EXISTS (SELECT 1 FROM devices))::int AS n`);
+      return Number(r[0]?.n) === 1;
+    }).catch(() => false) : false;
+    if (inUse && current) {
+      if (explicit && explicit !== current.code) throw new BadRequestException(`O código «${current.code}» já é usado pelos seus funcionários e postos de venda e não pode ser alterado.`);
+      code = current.code;
+    } else if (explicit) {
       if (!/^[a-z0-9-]{2,40}$/.test(explicit)) {
         throw new BadRequestException('Código inválido (use minúsculas, dígitos e hífens).');
       }

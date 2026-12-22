@@ -399,6 +399,18 @@ try {
   const saft = await req('GET', `/pos/saft/validate?year=${now.getFullYear()}&month=${now.getMonth() + 1}`, undefined, { token: T }, );
   ok(saft.s === 200, `validação do SAF-T do mês responde (${saft.s}; ${JSON.stringify(saft.j ?? {}).slice(0, 200)})`);
 
+  // O dono termina a configuração inicial com a empresa já a vender: o código não muda
+  // (os caixas continuam a entrar) e a loja principal passa a ter o nome da empresa.
+  const cs = await req('POST', '/onboarding/complete-setup', { name: 'Mercado Simulado', nif: '500000077', address: 'Rua da Missão 12', city: 'Luanda', responsibleRole: 'OWNER', usage: 'POS' }, { token: T });
+  ok(cs.s < 300 && cs.j?.companyCode === emp.code, `o dono conclui a configuração e o código da empresa mantém-se (${msg(cs)})`);
+  const relog = await login(caixas[0].email, 'Caixa-Sim-2026');
+  ok(!!relog.tok, `o caixa continua a entrar com o código de sempre (${relog.r.s})`);
+  const lojasDepois = (await req('GET', '/staff/stores', undefined, { token: T })).j ?? [];
+  const princ = lojasDepois.find((l) => l.is_default ?? l.isDefault);
+  ok(princ?.name === 'Mercado Simulado — Loja Principal', `loja principal com o nome da empresa («${princ?.name}»)`);
+  const turnoNome = (await q(`SELECT opened_by_name FROM ${S}.cash_sessions ORDER BY opened_at LIMIT 1`))[0]?.opened_by_name;
+  ok(turnoNome && !turnoNome.includes('@'), `o turno guarda o nome do funcionário, não o e-mail («${turnoNome}»)`);
+
   // Sair: o token de renovação deixa de servir.
   const lg = await req('POST', '/auth/login', { companyCode: emp.code, email: caixas[4].email, password: 'Caixa-Sim-2026' });
   const rt = lg.j?.refreshToken ?? lg.j?.tokens?.refreshToken;
