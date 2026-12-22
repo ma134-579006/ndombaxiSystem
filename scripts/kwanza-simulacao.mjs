@@ -265,13 +265,14 @@ try {
   const porEmp = {};
   for (const v of okV) (porEmp[v.a.emp.code] ??= []).push(v);
   let pagas = 0, falhou = 0;
+  const canceladas = new Set();
   for (const e of empresas) {
     const lista = porEmp[e.code] ?? [];
     const res = await pool(lista, 6, async (v, i) => {
       const id = v.r.j?.id ?? v.r.j?.orderId;
       if (!id) return { s: 0, erro: 'sem id da encomenda: ' + String(JSON.stringify(v.r.j ?? null)).slice(0, 120) };
       v.orderId = id;
-      if (i % 9 === 0) return req('POST', `/ecommerce/orders/${id}/cancel`, { reason: 'Cliente desistiu' }, { token: e.tok });
+      if (i % 9 === 0) { canceladas.add(String(id)); return req('POST', `/ecommerce/orders/${id}/cancel`, { reason: 'Cliente desistiu' }, { token: e.tok }); }
       return req('POST', `/ecommerce/orders/${id}/pay`, {}, { token: e.tok, timeout: 120_000 });
     });
     pagas += res.filter((r) => r.s < 300).length; falhou += res.filter((r) => !(r.s < 300)).length;
@@ -283,7 +284,8 @@ try {
   const chk = await pool(live.slice(0, 120), 20, (a) => req('GET', '/kwanza/me/dashboard', undefined, { token: a.tok, ip: a.ip }));
   const semDash = chk.filter((r) => !(r.s < 300));
   ok(!semDash.length, `painel de 120 associados abre (${semDash.map((r) => r.erro ?? msg(r)).slice(0, 2).join(' | ')})`);
-  const db0 = (await q(`SELECT a.code, COALESCE(SUM(k.amount),0)::float8 AS total FROM nexus_public.kwanza_commissions k JOIN nexus_public.kwanza_associates a ON a.id = k."associateId" GROUP BY a.code`));
+  // Comissões das encomendas canceladas não contam (o painel tira-as, e bem).
+  const db0 = (await q(`SELECT a.code, COALESCE(SUM(k.amount),0)::float8 AS total FROM nexus_public.kwanza_commissions k JOIN nexus_public.kwanza_associates a ON a.id = k."associateId" WHERE NOT (k."orderId"::text = ANY($1::text[])) GROUP BY a.code`, [[...canceladas]]));
   const somaBD = new Map(db0.map((r) => [r.code, r.total]));
   let difs = 0;
   live.slice(0, 120).forEach((a, i) => {

@@ -49,7 +49,13 @@ export class AllExceptionsFilter implements ExceptionFilter {
       // P2024/P2028: pool/transacção sem ligação livre a tempo — NÃO é erro do pedido.
       // 503 diz à app que pode repetir (as apps offline reenviam em 5xx; em 4xx descartavam).
       const prismaCode = (exception as { code?: string }).code;
-      const sobrecarga = prismaCode === 'P2028' || prismaCode === 'P2024';
+      // Ligação à base perdida a meio (reinício, corte de rede, base a reiniciar) ou conflito entre
+      // pedidos: o pedido não foi gravado e pode repetir-se. Antes saía 400 e a app desistia.
+      const pg = pgErrorCode(exception) ?? '';
+      const ligacao = ['P1001', 'P1002', 'P1008', 'P1017', 'P2034'].includes(prismaCode ?? '')
+        || /^(57P0[123]|08\d{3}|40001|40P01|53300)$/.test(pg)
+        || /closed the connection|Connection terminated|ECONNRESET|Can't reach database server|terminating connection/i.test((exception as Error)?.message ?? '');
+      const sobrecarga = prismaCode === 'P2028' || prismaCode === 'P2024' || ligacao;
       statusCode = sobrecarga ? HttpStatus.SERVICE_UNAVAILABLE : HttpStatus.BAD_REQUEST;
       error = 'DatabaseError';
       message = sobrecarga ? 'O sistema está muito ocupado neste momento. Tente novamente dentro de instantes.' : mapDatabaseError(pgErrorCode(exception));

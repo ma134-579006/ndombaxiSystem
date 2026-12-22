@@ -74,12 +74,17 @@ export class PrismaService
     // DEADLOCK / conflito de serialização (40P01/40001): o Postgres abortou a
     // transacção inteira (nada ficou gravado) — repetir é seguro e é o que se
     // espera. Antes chegava ao utilizador como "Conflito ao gravar".
+    // LIGAÇÃO MORTA no conjunto de ligações (a base reiniciou ou a rede caiu): falha logo no primeiro
+    // comando, antes de o trabalho começar — repetir noutra ligação é seguro. Se cair A MEIO do
+    // trabalho (ex.: a emitir uma fatura) NÃO se repete aqui: a app recebe «tente de novo».
     for (let tentativa = 1; ; tentativa++) {
+      const state = { started: false };
       try {
-        return await this.runInTenantOnce(schema, fn);
+        return await this.runInTenantOnce(schema, fn, state);
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
-        if (tentativa >= 3 || !/\b(40P01|40001)\b|deadlock detected|could not serialize/i.test(msg)) throw e;
+        const deadConn = !state.started && /closed the connection|Connection terminated|terminating connection|\b57P0[123]\b|\bP1017\b/i.test(msg);
+        if (tentativa >= 3 || !(deadConn || /\b(40P01|40001)\b|deadlock detected|could not serialize/i.test(msg))) throw e;
         await new Promise((r) => setTimeout(r, 20 * tentativa + Math.floor(Math.random() * 30)));
       }
     }
@@ -88,6 +93,7 @@ export class PrismaService
   private runInTenantOnce<T>(
     schema: string,
     fn: (tx: Prisma.TransactionClient) => Promise<T>,
+    state: { started: boolean } = { started: false },
   ): Promise<T> {
     return this.$transaction(
       async (tx) => {
@@ -99,6 +105,7 @@ export class PrismaService
         // o dia de Luanda (UTC+1). Em UTC, entre as 00:00 e a 01:00 de Luanda os
         // painéis "hoje", a agenda e os relatórios do dia contavam o dia anterior.
         await tx.$executeRawUnsafe(`SET LOCAL TIME ZONE 'Africa/Luanda'`);
+        state.started = true;
         return fn(tx);
       },
       // Timeout alargado para tolerar a latência de uma BD na nuvem em
