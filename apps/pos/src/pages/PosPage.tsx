@@ -54,7 +54,8 @@ import { useBarcodeScanner } from '../pos/useBarcodeScanner';
 import { formatKz, formatNumber } from '../format';
 import { KeyboardInput } from '../keyboard/KeyboardInput';
 import { useKeyboard } from '../keyboard/KeyboardProvider';
-import { buildPendingSale, kvGet, kvSet, newUuid, queueSale } from '../offline/db';
+import { buildPendingSale, newUuid, queueSale } from '../offline/db';
+import { companyKvGet as kvGet, companyKvSet as kvSet } from '../offline/company';
 import { syncController } from '../offline/sync';
 import { useSync } from '../offline/useSync';
 import { deviceKey, deviceSettings, normalizeSettings, SETTINGS_EVENT, DEFAULT_DEVICE_SETTINGS, type DeviceSettings } from '../offline/device';
@@ -502,6 +503,29 @@ export function PosPage() {
     };
   });
 
+  // Dados de apoio: ONLINE → aplica e cacheia; OFFLINE → lê da cache local
+  // (para a Caixa vender 100% sem rede — com cliente, recibo, logo e promoções).
+  // Só mexe no ecrã quando algo mudou: corre também em 2.º plano (ver abaixo).
+  const supportSig = useRef<Record<string, string>>({});
+  const loadSupport = useCallback(async () => {
+    const cached = async <T,>(key: string, fetcher: () => Promise<T>, setter: (v: T) => void) => {
+      let v: T | null;
+      try { v = await fetcher(); if (v != null) void kvSet(key, v); }
+      catch { if (supportSig.current[key]) return; v = await kvGet<T>(key); }
+      if (v == null) return;
+      const sig = JSON.stringify(v);
+      if (supportSig.current[key] === sig) return;
+      supportSig.current[key] = sig;
+      setter(v);
+    };
+    await Promise.all([
+      cached(CACHE_CUSTOMERS, () => api.listCustomers(), setCustomers),
+      cached(CACHE_RECEIPT, () => api.receiptInfo(), setReceiptInfo),
+      cached(CACHE_IDENTITY, () => api.documentIdentity(), setIdentity),
+      cached(CACHE_PROMOS, () => api.listPromotions(), setPromotions),
+    ]);
+  }, []);
+
   useEffect(() => {
     (async () => {
       setLoading(true);
@@ -520,16 +544,7 @@ export function PosPage() {
       } finally {
         setLoading(false);
       }
-      // Dados de apoio: ONLINE → aplica e cacheia; OFFLINE → lê da cache local
-      // (para a Caixa vender 100% sem rede — com cliente, recibo, logo e promoções).
-      const cached = async <T,>(key: string, fetcher: () => Promise<T>, setter: (v: T) => void) => {
-        try { const v = await fetcher(); setter(v); void kvSet(key, v); }
-        catch { const c = await kvGet<T>(key); if (c != null) setter(c); }
-      };
-      void cached(CACHE_CUSTOMERS, () => api.listCustomers(), setCustomers);
-      void cached(CACHE_RECEIPT, () => api.receiptInfo(), setReceiptInfo);
-      void cached(CACHE_IDENTITY, () => api.documentIdentity(), setIdentity);
-      void cached(CACHE_PROMOS, () => api.listPromotions(), setPromotions);
+      void loadSupport();
       // A sessão (turno aberto) é dinâmica — não se cacheia.
       // O servidor é a autoridade sobre o turno. SEM REDE, vale o turno aberto
       // NESTE aparelho — senão a Caixa abria sem turno e o operador não
@@ -613,6 +628,17 @@ export function PosPage() {
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [sync.online, pollKitchenReady]);
+
+  // Promoções, talão e identidade fiscal só eram lidos ao abrir a Caixa: uma promoção
+  // criada na Gestão a meio do dia não chegava a um posto sempre aberto. Agora chegam
+  // de 5 em 5 min e assim que a ligação volta, sem piscar (só se algo mudou).
+  const wasOffline = useRef(false);
+  useEffect(() => {
+    if (!sync.online) { wasOffline.current = true; return; }
+    if (wasOffline.current) { wasOffline.current = false; void loadSupport(); }
+    const t = window.setInterval(() => { if (!document.hidden) void loadSupport(); }, 5 * 60_000);
+    return () => window.clearInterval(t);
+  }, [sync.online, loadSupport]);
 
   useEffect(() => {
     if (!sync.online) return;
@@ -1138,7 +1164,7 @@ export function PosPage() {
    *   fatura e só a RESPOSTA se perdeu — ao reenviar da fila com a mesma chave, o
    *   servidor devolve a fatura original em vez de emitir uma segunda.
    */
-  const finalizeOffline = async (clientOpId?: string, pay?: { paymentType: PaymentType; tendered?: number; changeGiven?: number; payments?: { type: Exclude<PaymentType, 'CREDIT'>; amount: number }[] }) => {
+  const finalizeOffline = async (clientOpId?: string, pay?: { paymentType: PaymentType; tendered?: number; changeGiven?: number; payments?: { type: Exclude<PaymentType, 'CREDIT'>; amount: number }[]; prescriptionRef?: string }) => {
     const sale = { ...buildPendingSale(cart, totals, customer ? { id: customer.id, name: customer.name } : null, clientOpId, pay, discountRateByProduct), docType: regCfg.defaultDocType,
       // Desconto manual aprovado com rede: a prova assinada sobe com a venda (o PIN nunca fica guardado).
       ...(hasManual && discApproval?.token ? { approvalToken: discApproval.token } : {}) };

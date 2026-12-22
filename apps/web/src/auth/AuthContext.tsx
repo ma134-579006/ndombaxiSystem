@@ -14,6 +14,7 @@ import type { PlatformLoginInput, TenantLoginInput, TenantTokenPair, TokenPair }
 import { decodeJwt, isExpired, type DecodedJwt } from './jwt';
 import { setTheme, DEFAULT_THEME } from '../theme';
 import { startOfflineEngine, stopOfflineEngine } from '../offline/boot';
+import { companyScope } from '../offline/company';
 import { prefetchTenantData, startPrefetchSchedule } from '../offline/prefetch';
 // NOTA: o cofre NÃO é apagado no logout de propósito. Se o fosse, um gestor que
 // terminasse a sessão sem rede ficava impedido de voltar a entrar no próprio
@@ -198,6 +199,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [applyTokens, clearSession]);
 
   useEffect(() => {
+    companyScope.setSource(() => companyRef.current); // a memória do aparelho segue a empresa desta sessão
     configureApi({
       getAccessToken: () => accessRef.current,
       getCompanyCode: () => companyRef.current,

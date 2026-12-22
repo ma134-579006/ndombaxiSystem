@@ -20,6 +20,7 @@ import {
   type SyncStatus,
 } from '@nexus/offline-core';
 import { deviceSqlBridge } from './sqlBridge';
+import { companyScope } from './company';
 
 /**
  * Entidades que o endpoint `/sync` sabe servir (ver `sync-registry.ts` na API).
@@ -89,7 +90,8 @@ export async function startOfflineEngine(auth: OfflineAuth): Promise<SyncEngine 
       },
       getTenantCode: () => auth.getCompanyCode() ?? null,
     });
-    const e = new SyncEngine({ storage, net, transport, entities: ENTITIES });
+    const e = new SyncEngine({ storage, net, transport, entities: ENTITIES,
+      company: auth.getCompanyCode() ?? null, legacyOwner: companyScope.legacyOwner() });
     e.subscribe((s) => {
       lastStatus = s;
       for (const fn of listeners) fn(s);

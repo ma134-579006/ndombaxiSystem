@@ -21,6 +21,7 @@ import { syncAuth } from '../offline/syncIdentity';
 import { isOfflineToken, syncCredentials } from '../offline/credentials';
 import { registerDevice } from '../offline/device';
 import { setCatalogStore } from '../offline/catalog';
+import { companyScope } from '../offline/company';
 import { offerSessionToHost, startCloudSession, stopCloudSession } from '../offline/localServer';
 
 type AuthStatus = 'loading' | 'authed' | 'guest';
@@ -165,6 +166,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   // Liga os ganchos ao cliente HTTP.
   useEffect(() => {
+    companyScope.setSource(() => companyRef.current); // a memória do aparelho segue a empresa desta sessão
     configureApi({
       getAccessToken: () => accessRef.current,
       getCompanyCode: () => companyRef.current,

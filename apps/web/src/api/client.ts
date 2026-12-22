@@ -7,7 +7,7 @@ import { syncAuth, setSyncRefresh } from '../offline/syncIdentity';
 import { isOfflineToken } from '../offline/credentials';
 import { canQueue, enqueueWrite, newOpId, replayOutbox, withSnake, type OutboxOp, type SendResult } from '../offline/outbox';
 import { anotarFalhaDaLoja, anotarSucessoDaLoja, baseParaPedido } from '../offline/shopLink';
-import { sharedGet, sharedSet } from '../sharedCache';
+import { companyScope, readCacheGet, readCacheSet } from '../offline/company';
 import { decodeJwt } from '../auth/jwt';
 import { applyToCatalog, queryCatalog } from '../offline/catalog';
 import { customersStore } from '../offline/indexedList';
@@ -352,7 +352,7 @@ async function lerDaMemoria<T>(path: string): Promise<T | null> {
       if (rows.length || u.searchParams.get('q')) return rows as unknown as T;
     }
   }
-  return (await sharedGet<T>(`GET ${path}`)) ?? (await sharedGet<T>(`GET ${semQuery(path)}`));
+  return (await readCacheGet<T>(path)) ?? (await readCacheGet<T>(semQuery(path)));
 }
 /** Clientes: base indexada própria (offline/indexedList) — empresas com muitos clientes. */
 const CLIENTES = /^\/pos\/customers(\?|$)/;
@@ -431,7 +431,7 @@ async function requestInner<T>(
   // sem internet (e no Android partilha os dados com a Caixa, mesma origem). É
   // ADITIVO: online devolve sempre dados frescos; escrita/POST não têm cache.
   const isGet = method.toUpperCase() === 'GET';
-  const cacheKey = `GET ${path}`;
+  const empresa = companyScope.current(); // lida ANTES do pedido: a resposta guarda-se na empresa que a pediu
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (auth) {
     const token = hooks?.getAccessToken();
@@ -542,10 +542,26 @@ async function requestInner<T>(
     // (Produtos ficam na base indexada própria — nunca como um bloco gigante aqui.)
     // Memória interna: a resposta exata e, à parte, a última versão do recurso
     // (sem filtros) — serve a mesma página sem rede com outro período/filtro.
-    void sharedSet(cacheKey, data);
-    if (semQuery(path) !== path) void sharedSet(`GET ${semQuery(path)}`, data);
+    void readCacheSet(path, data, empresa);
+    if (semQuery(path) !== path) void readCacheSet(semQuery(path), data, empresa);
   }
   return data;
+}
+
+/** Credencial com que a fila sobe AGORA: a sessão viva ou, sem ela, a do aparelho. */
+async function credencialDaFila(): Promise<{ token: string | null; code: string | undefined; doAparelho: boolean }> {
+  let token = hooks?.getAccessToken() ?? null;
+  let code = hooks?.getCompanyCode?.() ?? undefined;
+  if (isNativeApp() && (!token || isOfflineToken(token))) {
+    await syncAuth.waitSettled();
+    token = hooks?.getAccessToken() ?? null;
+    code = hooks?.getCompanyCode?.() ?? undefined;
+    if (!token || isOfflineToken(token)) {
+      const b = await syncAuth.credential();
+      if (b) return { token: b.accessToken, code: b.companyCode, doAparelho: true };
+    }
+  }
+  return { token, code, doAparelho: false };
 }
 
 /** Envia UMA operação da fila offline (com o seu UUID de idempotência). */
@@ -553,18 +569,9 @@ async function sendQueuedWrite(op: OutboxOp, refreshed = false): Promise<SendRes
   const headers: Record<string, string> = { 'Content-Type': 'application/json', 'X-Client-Op-Id': op.id };
   // Sessão viva; sem ela (app reaberta, ninguém entrou) a identidade de
   // sincronização do aparelho — a fila sobe sem obrigar a entrar (missão QA F1b).
-  let token = hooks?.getAccessToken() ?? null;
-  let code = hooks?.getCompanyCode?.();
-  let doAparelho = false;
-  if (isNativeApp() && (!token || isOfflineToken(token))) {
-    await syncAuth.waitSettled();
-    token = hooks?.getAccessToken() ?? null;
-    code = hooks?.getCompanyCode?.();
-    if (!token || isOfflineToken(token)) {
-      const b = await syncAuth.credential();
-      if (b) { token = b.accessToken; code = b.companyCode; doAparelho = true; }
-    }
-  }
+  const { token, code, doAparelho } = await credencialDaFila();
+  // A empresa mudou a meio do envio: pára aqui, a alteração continua guardada.
+  if (!companyScope.owns(op, code)) return { ok: false, status: 401, message: 'À espera da empresa desta alteração.', retry: true };
   if (token) headers.Authorization = `Bearer ${token}`;
   if (code) headers['X-Tenant-Code'] = code;
   let res: Response;
@@ -614,8 +621,8 @@ export function prefetchGet(path: string): Promise<unknown> {
 }
 
 /** Reenvia as alterações feitas offline (chamado em segundo plano; devolve quantas subiram). */
-export function replayQueuedWrites(): Promise<number> {
-  return replayOutbox((op) => sendQueuedWrite(op));
+export async function replayQueuedWrites(): Promise<number> {
+  return replayOutbox((op) => sendQueuedWrite(op), (await credencialDaFila()).code);
 }
 
 /** Ficheiro binário autenticado (PDF original do motor fiscal, evidências, XML). */

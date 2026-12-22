@@ -16,8 +16,9 @@
 import type { CartLine } from '../pos/cart';
 import {
   indexedDbSupported, kvGet as storeKvGet, kvSet as storeKvSet,
-  salesAdd, salesCount, salesDelete, salesList, salesPut,
+  salesAdd, salesDelete, salesList, salesPut,
 } from './store';
+import { companyScope } from './company';
 
 export interface PendingSaleLine {
   productCode: string;
@@ -32,6 +33,12 @@ export type PendingSaleStatus = 'PENDING' | 'SYNCING' | 'ERROR';
 
 export interface PendingSale {
   id?: number; // autoIncrement
+  /**
+   * Empresa em que a venda foi FEITA. Só sobe com uma credencial dessa empresa: é o
+   * que impede um documento fiscal no contribuinte errado num aparelho com duas
+   * empresas. Opcional: as vendas em fila de versões anteriores não a têm.
+   */
+  company?: string;
   localRef: string; // referência local legível (ex.: OFFLINE-7F3A)
   /**
    * Chave de idempotência da venda — gerada UMA vez, ao entrar na fila, e
@@ -57,6 +64,8 @@ export interface PendingSale {
   changeGiven?: number;
   /** Pagamento misto (parte numerário + parte TPA…). */
   payments?: { type: string; amount: number }[];
+  /** Farmácia: nº da receita médica (sem ele perdia-se na venda feita sem rede). */
+  prescriptionRef?: string;
   lines: PendingSaleLine[];
   netTotal: number;
   ivaTotal: number;
@@ -99,7 +108,7 @@ export function buildPendingSale(
   totals: { net: number; iva: number; gross: number },
   customer: { id: string; name: string } | null,
   clientOpId?: string,
-  pay?: { paymentType: string; tendered?: number; changeGiven?: number; payments?: { type: string; amount: number }[] },
+  pay?: { paymentType: string; tendered?: number; changeGiven?: number; payments?: { type: string; amount: number }[]; prescriptionRef?: string },
   discountRateByProduct: Record<string, number> = {},
 ): PendingSale {
   const rand = Math.random().toString(16).slice(2, 6).toUpperCase();
@@ -113,6 +122,7 @@ export function buildPendingSale(
     tendered: pay?.tendered,
     changeGiven: pay?.changeGiven,
     ...(pay?.payments?.length ? { payments: pay.payments } : {}),
+    ...(pay?.prescriptionRef ? { prescriptionRef: pay.prescriptionRef } : {}),
     lines: cart.map((l) => {
       const rate = discountRateByProduct[l.product.id] ?? 0;
       return {
@@ -153,11 +163,18 @@ function ivaRate(code: string): number {
 }
 
 export function queueSale(sale: PendingSale): Promise<number> {
-  return salesAdd(sale as unknown as Record<string, unknown>);
+  const company = sale.company ?? companyScope.current() ?? undefined;
+  return salesAdd({ ...sale, company } as unknown as Record<string, unknown>);
 }
 
-export function listPendingSales(): Promise<PendingSale[]> {
-  return salesList<PendingSale>();
+/** Vendas por subir da empresa em uso (ou da indicada). */
+export async function listPendingSales(company?: string): Promise<PendingSale[]> {
+  return (await salesList<PendingSale>()).filter((s) => companyScope.owns(s, company));
+}
+
+/** Vendas de OUTRAS empresas guardadas neste aparelho: sobem quando essa empresa entrar. */
+export async function countOtherCompaniesSales(): Promise<number> {
+  return (await salesList<PendingSale>()).filter((s) => !companyScope.owns(s)).length;
 }
 
 export function updateSale(sale: PendingSale): Promise<void> {
@@ -168,6 +185,6 @@ export function deleteSale(id: number): Promise<void> {
   return salesDelete(id);
 }
 
-export function countPendingSales(): Promise<number> {
-  return salesCount();
+export async function countPendingSales(): Promise<number> {
+  return (await listPendingSales()).length;
 }

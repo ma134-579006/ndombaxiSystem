@@ -87,6 +87,20 @@ export async function durableDel(key: string): Promise<void> {
   await sharedSet(key, null);
 }
 
+/** Apaga um valor da cache partilhada (best-effort). */
+export async function sharedDel(key: string): Promise<void> {
+  try {
+    const db = await open();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE, 'readwrite');
+      tx.objectStore(STORE).delete(key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  } catch { /* best-effort */ }
+}
+
 /** Lê um valor da cache partilhada (null se não existir ou falhar). */
 export async function sharedGet<T>(key: string): Promise<T | null> {
   try {

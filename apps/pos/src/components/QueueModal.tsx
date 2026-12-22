@@ -1,6 +1,6 @@
 import { VWindow } from './VWindow';
 import React, { useCallback, useEffect, useState } from 'react';
-import { listPendingSales, type PendingSale, type PendingSaleStatus } from '../offline/db';
+import { countOtherCompaniesSales, listPendingSales, type PendingSale, type PendingSaleStatus } from '../offline/db';
 import { syncController } from '../offline/sync';
 import { useSync } from '../offline/useSync';
 import { formatKz } from '../format';
@@ -33,9 +33,11 @@ export function QueueModal({ onClose }: Props) {
   const [sales, setSales] = useState<PendingSale[]>([]);
   const [busy, setBusy] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
+  const [others, setOthers] = useState(0);
 
   const refresh = useCallback(async () => {
     const all = await listPendingSales();
+    setOthers(await countOtherCompaniesSales().catch(() => 0));
     setSales(all.sort((a, b) => a.createdAt.localeCompare(b.createdAt)));
     setLoading(false);
   }, []);
@@ -80,6 +82,12 @@ export function QueueModal({ onClose }: Props) {
             <div className="banner" style={{ background: 'rgba(245,158,11,.14)', border: '1px solid rgba(245,158,11,.4)', color: '#fcd9a3' }}>
               <IconCloudOff size={18} /> Sem internet. As vendas serão emitidas automaticamente quando a ligação voltar.
             </div>
+          ) : null}
+
+          {others > 0 ? (
+            <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+              {others === 1 ? 'Há 1 venda' : `Há ${others} vendas`} de outra empresa neste aparelho. {others === 1 ? 'Sobe' : 'Sobem'} quando essa empresa entrar aqui.
+            </p>
           ) : null}
 
           {loading ? (

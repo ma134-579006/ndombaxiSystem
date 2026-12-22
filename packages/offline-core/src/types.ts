@@ -29,6 +29,8 @@ export interface OutboxOp<P = unknown> {
   opId: string;
   /** Ordem de criação local, monotónica. Preserva causalidade no envio. */
   seq: number;
+  /** Empresa a que a operação pertence: nunca sobe com a sessão de outra (ver `company.ts`). */
+  company?: string;
   /** Entidade de domínio (ex.: 'sale', 'customer', 'product', 'stockMove'). */
   entity: string;
   /** Tipo de mutação. */
