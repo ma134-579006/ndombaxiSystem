@@ -13,7 +13,7 @@
  *                                     corrupção; a 2.ª execução foca a 1.ª janela.
  */
 import { LEGACY, mainFetch } from './compat';
-import { app, BrowserWindow, ipcMain, shell, dialog, screen, session as electronSession } from 'electron';
+import { app, BrowserWindow, ipcMain, powerMonitor, shell, dialog, screen, session as electronSession } from 'electron';
 import type { IpcMainEvent, IpcMainInvokeEvent } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -26,7 +26,7 @@ import {
 } from './updater';
 import { signInWithGoogle } from './google-auth';
 import { buildMenu } from './menu';
-import { closeCustomerDisplay, initCustomerDisplay, keepCashierPrimary, openCustomerDisplay, openTouchSetup, resumeCustomerDisplay, suspendCustomerDisplay, swapDisplays } from './customer-display';
+import { closeCustomerDisplay, closeForQuit, customerDisplayActive, initCustomerDisplay, keepCashierPrimary, openCustomerDisplay, openTouchSetup, resumeCustomerDisplay, suspendCustomerDisplay, swapDisplays } from './customer-display';
 import { getWindowsPosition, openWindows7LocationSettings, stopWindowsPosition } from './geolocation';
 
 registerScheme(); // obrigatoriamente antes de `whenReady`
@@ -563,15 +563,31 @@ function createWindow(): BrowserWindow {
 
   scheduleUpdateCheck(win);
   scheduleOldCopyCleanup(win);
-  // Fechar a caixa fecha também o ecrã do cliente (senão a app ficava aberta no 2.º ecrã).
+  // Fechar a caixa com a publicidade ligada: a janela só fecha depois de os ecrãs voltarem a
+  // «Duplicar» (no máximo 6 s). Antes ficavam separados quando a app fechava depressa demais.
+  let screensBack = false;
+  win.on('close', (e) => {
+    if (screensBack || !customerDisplayActive()) return;
+    e.preventDefault();
+    win.hide();
+    void closeForQuit().finally(() => { screensBack = true; if (!win.isDestroyed()) win.close(); });
+  });
   win.on('closed', () => closeCustomerDisplay(true));
   // Minimizar a caixa para usar outro programa: os ecrãs voltam ao normal até ela reabrir.
-  win.on('minimize', suspendCustomerDisplay);
-  win.on('restore', resumeCustomerDisplay);
+  win.on('minimize', () => suspendCustomerDisplay('minimize'));
+  win.on('restore', () => resumeCustomerDisplay('minimize'));
   return win;
 }
 
 initCustomerDisplay({ host: () => mainWindow, url: () => `${moduleUrl('caixa')}#/ecra-cliente`, scheme: SCHEME });
+// Windows bloqueado (Windows + L ou inatividade) ou a adormecer: os ecrãs voltam ao normal, para o
+// ecrã de entrada do Windows responder ao toque; a publicidade volta depois de desbloquear/acordar.
+app.whenReady().then(() => {
+  powerMonitor.on('lock-screen', () => suspendCustomerDisplay('windows-lock'));
+  powerMonitor.on('unlock-screen', () => setTimeout(() => resumeCustomerDisplay('windows-lock'), 1500));
+  powerMonitor.on('suspend', () => suspendCustomerDisplay('sleep'));
+  powerMonitor.on('resume', () => setTimeout(() => resumeCustomerDisplay('sleep'), 4000));
+}).catch(() => undefined);
 
 function openModule(id: ModuleId): void {
   writeSettings({ module: id });
@@ -690,6 +706,9 @@ function registerIpc(): void {
    */
   handleTrusted('ndombaxi:customer-display', async (_e, action: string) => {
     if (action === 'close') { closeCustomerDisplay(); return { ok: true }; }
+    // Caixa bloqueada por inatividade: os ecrãs voltam ao normal; ao desbloquear, a publicidade volta.
+    if (action === 'lock') { suspendCustomerDisplay('lock'); return { ok: true }; }
+    if (action === 'unlock') { resumeCustomerDisplay('lock'); return { ok: true }; }
     if (action === 'swap') return swapDisplays();
     if (action === 'touch') return openTouchSetup();
     return openCustomerDisplay(action === 'auto');

@@ -11,7 +11,7 @@ import { formatKz } from '../format';
 const kz = (n: number | string) => formatKz(n);
 const dt = (s: string | null) => (s ? new Date(s).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
 
-interface KProduct { id: string; stock: number; canPublish: boolean; sellNoStock?: boolean; code: string; name: string; imageUrl: string | null; published: boolean; percent: number | null; mode: 'OPEN' | 'RESTRICTED'; allowMarkup: boolean; maxMarkupPct: number | null; materials: string[] }
+interface KProduct { id: string; stock: number; canPublish: boolean; /** Preço 0 Kz: não aparece no marketplace nem na loja online. */ noPrice?: boolean; sellNoStock?: boolean; code: string; name: string; imageUrl: string | null; published: boolean; percent: number | null; mode: 'OPEN' | 'RESTRICTED'; allowMarkup: boolean; maxMarkupPct: number | null; materials: string[] }
 interface KRequest { id: string; status: string; productCode: string; product: string | null; associate: string; phone: string; photoUrl: string | null; note: string | null; commissionPct: number | null; basePct: number; markupPct: number | null; date: string }
 interface KAssociate { id: string; name: string; phone: string; code: string; photoUrl: string | null; sales: number; pending: number; available: number; paid: number; requested: number; balance: number }
 interface KSale { orderNumber: string; product: string; quantity: number; amount: number; associate: string; code: string; date: string; state?: 'AVAILABLE' | 'PENDING' | 'CANCELLED' }
@@ -153,12 +153,12 @@ function Products({ onChange, onGo }: { onChange(): void; onGo?(section: string)
               <tr key={p.code}>
                 <td className="ctr"><input type="checkbox" checked={sel.has(p.code)} onChange={() => toggle(p.code)} aria-label={`Selecionar ${p.name}`} /></td>
                 <td><div className="kz-prod">{p.imageUrl ? <img src={p.imageUrl} alt="" /> : <span className="kz-noimg" />}<div><button className="vd-link" onClick={() => setEdit(p)}>{p.name}</button><span className="sub">{p.code}</span></div></div></td>
-                <td className="ctr">{p.canPublish ? (p.stock > 0 ? p.stock.toLocaleString('pt-PT') : p.sellNoStock ? 'Venda sem stock' : 'Por encomenda') : <span className="vd-badge warn" style={{ whiteSpace: 'nowrap' }}>Sem stock</span>}</td>
+                <td className="ctr">{p.canPublish ? (p.stock > 0 ? p.stock.toLocaleString('pt-PT') : p.sellNoStock ? 'Venda sem stock' : 'Por encomenda') : <span className="vd-badge warn" style={{ whiteSpace: 'nowrap' }}>{p.noPrice ? 'Sem preço' : 'Sem stock'}</span>}</td>
                 <td className="ctr"><span className={`vd-badge${p.published ? '' : ' mute'}`}>{p.published ? 'Publicado' : 'Não publicado'}</span></td>
                 <td className="ctr">{p.percent ? `${p.percent}%` : '—'}</td>
                 <td className="ctr">{p.mode === 'RESTRICTED' ? <span className="vd-badge warn">Restrita</span> : 'Aberta'}</td>
                 <td className="ctr">{p.allowMarkup ? `até ${p.maxMarkupPct ?? 100}%` : '—'}</td>
-                <td className="ctr">{p.canPublish ? <button className="vd-btn outline sm" onClick={() => setEdit(p)}>Configurar</button> : <button className="vd-btn sm" onClick={() => addStock(p)}>Adicionar stock</button>}</td>
+                <td className="ctr">{p.canPublish ? <button className="vd-btn outline sm" onClick={() => setEdit(p)}>Configurar</button> : p.noPrice ? <span className="vd-muted" style={{ fontSize: 12.5 }}>Defina o preço</span> : <button className="vd-btn sm" onClick={() => addStock(p)}>Adicionar stock</button>}</td>
               </tr>
             ))}</tbody>
           </table></div>
@@ -190,7 +190,7 @@ function BulkEditor({ codes, q, total, onClose, onSaved }: { codes: string[] | n
         ...(f.published ? { published: f.published === 'yes' } : {}), ...(pct !== undefined ? { percent: pct } : {}), ...(f.mode ? { mode: f.mode } : {}),
         ...(f.markup ? { allowMarkup: f.markup === 'yes' } : {}), ...(max !== undefined ? { maxMarkupPct: max } : {}),
       });
-      if (r.skipped) toast.error(`${r.skipped} produto(s) sem comissão não foram publicados`); else toast.success(`${r.updated} produto(s) configurados`);
+      if (r.skipped) toast.error(`${r.skipped} produto(s) não foram publicados (sem comissão, sem stock ou sem preço)`); else toast.success(`${r.updated} produto(s) configurados`);
       onSaved();
     } catch (e) { setErr(e instanceof ApiError ? e.message : 'Não foi possível guardar.'); } finally { setBusy(false); }
   };
@@ -226,7 +226,9 @@ function ProductEditor({ p, onClose, onSaved, onAddStock }: { p: KProduct; onClo
       <div className="kz-form">
         {p.canPublish
           ? <div className="switch-row"><strong>Publicar no LPS Kwanza</strong><Switch checked={f.published} onChange={(v) => setF({ ...f, published: v })} /></div>
-          : <div className="switch-row"><strong>Sem stock</strong><button type="button" className="vd-btn sm" onClick={onAddStock}>Adicionar stock</button></div>}
+          : p.noPrice
+            ? <div className="switch-row"><strong>Sem preço: defina o preço do produto para o publicar</strong></div>
+            : <div className="switch-row"><strong>Sem stock</strong><button type="button" className="vd-btn sm" onClick={onAddStock}>Adicionar stock</button></div>}
         <label className="vd-f"><span>Comissão do associado (%)</span><input className="vd-in" inputMode="decimal" value={f.percent} onChange={(e) => setF({ ...f, percent: e.target.value })} /></label>
         <label className="vd-f"><span>Afiliação</span><select className="vd-in" value={f.mode} onChange={(e) => setF({ ...f, mode: e.target.value as 'OPEN' | 'RESTRICTED' })}><option value="OPEN">Aberta (qualquer associado)</option><option value="RESTRICTED">Restrita (a empresa aprova)</option></select></label>
         <div className="switch-row"><strong>Venda no teu preço</strong><Switch checked={f.allowMarkup} onChange={(v) => setF({ ...f, allowMarkup: v })} /></div>

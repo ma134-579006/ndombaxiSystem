@@ -5,7 +5,7 @@
  *    a janela no ecrã secundário; o próprio ecrã do cliente põe-se em ecrã inteiro.
  * A preferência «Ativar publicidade» é do operador (guardada por conta neste posto).
  */
-type Bridge = { customerDisplay?: { open(): Promise<{ ok: boolean; error?: string }>; auto?(): Promise<{ ok: boolean; error?: string }>; swap?(): Promise<{ ok: boolean; error?: string }>; touch?(): Promise<{ ok: boolean; error?: string }>; close(): Promise<void> } };
+type Bridge = { customerDisplay?: { open(): Promise<{ ok: boolean; error?: string }>; auto?(): Promise<{ ok: boolean; error?: string }>; swap?(): Promise<{ ok: boolean; error?: string }>; touch?(): Promise<{ ok: boolean; error?: string }>; close(): Promise<void>; lock?(locked: boolean): Promise<{ ok: boolean }> } };
 const bridge = () => (window as unknown as { ndombaxi?: Bridge }).ndombaxi?.customerDisplay;
 
 const KEY = (userId: string) => `lps.publicidade.cliente:${userId}`;
@@ -22,6 +22,9 @@ export async function autoCustomerScreen(userId: string): Promise<void> {
   const r = await b.auto().catch(() => ({ ok: false }));
   if (r.ok && !adsChosen(userId)) { setAdsEnabled(userId, true); window.dispatchEvent(new Event('lps:publicidade')); }
 }
+
+/** App Windows: a caixa bloqueou/desbloqueou. Bloqueada, os ecrãs voltam ao normal (toque em todo o lado). */
+export function screenLock(locked: boolean): void { void bridge()?.lock?.(locked).catch(() => undefined); }
 
 /** App Windows: dá para trocar os dois ecrãs a partir da Caixa. */
 export const canSwapScreens = () => !!bridge()?.swap;

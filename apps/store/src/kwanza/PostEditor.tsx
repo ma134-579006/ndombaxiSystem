@@ -14,6 +14,7 @@ export function PostEditor({ token, a, onClose, onSaved }: { token: string; a: A
   const maxPrice = a.allowMarkup ? Math.round(a.grossPrice * (1 + (a.maxMarkupPct ?? 100) / 100) * 100) / 100 : a.grossPrice;
   const [price, setPrice] = useState(String(a.price ?? a.grossPrice));
   const [images, setImages] = useState<string[]>(a.postImages ?? []);
+  const company = a.companyImages ?? [];
   const [video, setVideo] = useState(a.postVideo ?? '');
   const [caption, setCaption] = useState(a.postCaption ?? '');
   const [err, setErr] = useState<string | null>(null);
@@ -42,7 +43,7 @@ export function PostEditor({ token, a, onClose, onSaved }: { token: string; a: A
     setErr(null);
     if (low) { setErr(`O preço não pode ser abaixo de ${kz(a.grossPrice)}.`); return; }
     if (high) { setErr(`O preço máximo é ${kz(maxPrice)}.`); return; }
-    if (published && !images.length && !a.imageUrl) { setErr('Junte pelo menos uma imagem.'); return; }
+    if (published && !images.length && !company.length && !a.imageUrl) { setErr('Junte pelo menos uma imagem.'); return; }
     setBusy(true);
     try {
       await kw.savePost(token, { companyCode: a.companyCode, productCode: a.productCode, price: p || a.grossPrice, images, videoUrl: video.trim() || null, caption: caption.trim() || null, published });
@@ -56,7 +57,7 @@ export function PostEditor({ token, a, onClose, onSaved }: { token: string; a: A
       <div className="kw-scrim" onClick={onClose} />
       <div className="kw-post kw-pop" role="dialog" aria-modal="true" aria-label={`Publicar ${a.name}`}>
         <header className="kw-post-h">
-          <span className="kw-row-pic">{a.imageUrl ? <img src={a.imageUrl} alt="" /> : null}</span>
+          <span className="kw-row-pic" data-letra={a.name.slice(0, 1).toUpperCase()} data-sem={a.imageUrl ? undefined : "1"}>{a.imageUrl ? <img src={a.imageUrl} alt="" loading="lazy" onError={(e) => { const p = e.currentTarget.parentElement; if (p) p.dataset.sem = "1"; }} /> : null}</span>
           <div className="kw-row-main"><b>{a.name}</b><small>{a.companyName}</small></div>
           {a.published ? <span className="kw-pill kw-st-PAID">Publicado</span> : null}
           <button className="kw-x" onClick={onClose} aria-label="Fechar"><I d={P.close} size={18} /></button>
@@ -99,6 +100,14 @@ export function PostEditor({ token, a, onClose, onSaved }: { token: string; a: A
                 </label>
               ) : null}
             </div>
+            {company.length ? (
+              <>
+                <p className="kw-post-note">Imagens da empresa: aparecem sempre na publicação, depois das suas.</p>
+                <div className="kw-post-imgs">
+                  {company.map((src, i) => <figure key={i} className="kw-post-img kw-post-img-co"><img src={src} alt={`Imagem da empresa ${i + 1}`} loading="lazy" />{!images.length && i === 0 ? <em>Capa</em> : null}</figure>)}
+                </div>
+              </>
+            ) : null}
           </section>
 
           <section className="kw-post-sec">

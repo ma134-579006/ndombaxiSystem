@@ -55,6 +55,45 @@ const shownQty = (v: unknown): number | undefined => (num(v) < 0 ? undefined : n
 
 const STOCK = Prisma.sql`COALESCE((SELECT SUM(si.quantity) FROM stock_items si WHERE si.product_id = p.id), p.stock_qty, 0)`;
 
+/** Resultado de uma sincronização: publicados na empresa, no marketplace, fora do catálogo e recusados. */
+export interface SyncResult { published: number; live: number; notInCatalog: number; failed: { code: string; error: string }[] }
+
+/** Texto que a base aceita em JSON: sem o carácter nulo e sem metades de emoji soltas. */
+const cleanText = (v: unknown, max = 5000): string | null => {
+  if (v == null) return null;
+  const s = String(v).replace(/\u0000/g, '').replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '');
+  return s.slice(0, max);
+};
+/** Inteiro dentro do que a coluna aceita (int de 32 bits). */
+const int32 = (v: unknown, min = -1) => Math.min(2_147_483_647, Math.max(min, Math.floor(Number(v) || 0)));
+/** Valor com 2 casas que cabe na coluna (Decimal(14,2) ou (5,2)). */
+const dec = (v: unknown, max: number) => { const n = Number(v); return Number.isFinite(n) ? Math.min(max, Math.max(0, Math.round(n * 100) / 100)) : 0; };
+/** Só os endereços de imagem (texto não vazio) de uma lista JSON. */
+const urlList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x) : []);
+const urls = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x).map((x) => cleanText(x, 3_000_000)!) : []);
+
+/** Linhas do retrato do marketplace: só os publicados que estão no catálogo, com os valores já limpos. */
+export function buildListingRows(pubs: Record<string, unknown>[], byCode: Map<string, { code: string; name: string; description?: string | null; imageUrl?: string | null; gallery?: unknown; category?: string | null; grossPrice: number; listPrice?: number | null; inStock?: boolean; madeToOrder?: boolean; stockQty?: number; views?: number; sold?: number }>) {
+  const rows: Record<string, unknown>[] = [];
+  const seen = new Set<string>();
+  for (const p of pubs) {
+    const cp = byCode.get(String(p.code));
+    if (!cp || seen.has(cp.code)) continue;
+    seen.add(cp.code);
+    rows.push({
+      code: cp.code, name: cleanText(cp.name, 500) || cp.code, description: cleanText(cp.description), imageUrl: cleanText(cp.imageUrl, 3_000_000), gallery: urls(cp.gallery), category: cleanText(cp.category, 200),
+      grossPrice: dec(cp.grossPrice, 999_999_999_999), listPrice: cp.listPrice == null ? null : dec(cp.listPrice, 999_999_999_999), inStock: !!(cp.inStock || cp.madeToOrder),
+      stockQty: cp.stockQty === undefined && !cp.madeToOrder ? -1 : int32(cp.stockQty, 0),
+      pct: dec(p.pct, 999), mode: p.mode === 'RESTRICTED' ? 'RESTRICTED' : 'OPEN', mk: !!p.mk, maxmk: p.maxmk == null ? null : dec(p.maxmk, 999),
+      mats: urls(p.mats), views: int32(cp.views, 0), sold: int32(cp.sold, 0),
+    });
+  }
+  return rows;
+}
+
+/** O que o painel da empresa mostra: quantos dos publicados estão mesmo à venda no marketplace. */
+export const marketplaceSummary = (r: SyncResult) => ({ published: r.published, live: r.live, notInCatalog: r.notInCatalog, failed: r.failed.length, examples: r.failed.slice(0, 5) });
+
 export interface ListingInput { published: boolean; percent?: number | null; mode?: 'OPEN' | 'RESTRICTED'; allowMarkup?: boolean; maxMarkupPct?: number | null; materials?: string[] }
 
 @Injectable()
@@ -365,7 +404,7 @@ export class KwanzaService implements OnModuleInit {
       await Promise.all(ids.map(async ({ id }) => {
         if (Date.now() - (this.syncedAt.get(id) ?? 0) < KwanzaService.FRESH_MS) return;
         this.syncedAt.set(id, Date.now());
-        await this.syncCompany(id).catch(() => this.syncedAt.delete(id));
+        await this.syncCompany(id).catch((e) => { this.syncedAt.delete(id); this.log.warn(`marketplace: sincronização falhou (${(e as Error).message.slice(0, 200)})`); });
       }));
     })().catch(() => undefined).finally(() => { this.refreshing = null; });
     return this.refreshing;
@@ -555,19 +594,26 @@ export class KwanzaService implements OnModuleInit {
   async myAffiliations(a: AssociateRow) {
     await this.refreshSoon();
     const rows = await this.prisma.$queryRaw<Record<string, unknown>[]>(Prisma.sql`
-      SELECT f.id, f.status, f."productCode", f."commissionPct" AS "ownPct", f."markupPct", f.note, f.published, f."postImages", f."postVideo", f."postCaption",
-             l."companyCode", l."companyName", l.name, l."imageUrl",
+      SELECT f.id, f.status, f."productCode", f."commissionPct" AS "ownPct", f."markupPct", f.note, f.published, f."postImages", f."companyImages", f."postVideo", f."postCaption",
+             l."companyCode", l."companyName", l.name, l."imageUrl", l.gallery,
              l."grossPrice", l."commissionPct", l.affiliation, l."allowMarkup", l."maxMarkupPct"
       FROM ${T('kwanza_affiliations')} f JOIN ${T('kwanza_listings')} l ON l."companyId" = f."companyId" AND l."productCode" = f."productCode"
       WHERE f."associateId" = ${a.id}::uuid ORDER BY f."updatedAt" DESC`);
-    return rows.map((r) => ({
-      id: r.id, status: r.status, companyCode: r.companyCode, companyName: r.companyName, productCode: r.productCode, name: r.name, imageUrl: r.imageUrl,
+    return rows.map((r) => {
+      const own = urlList(r.postImages);
+      // Imagens da empresa (as que juntou à publicação + as do produto): ficam SEMPRE, mesmo quando
+      // o associado junta as suas — o cliente vê primeiro as do associado e depois estas.
+      const company = [...new Set([...urlList(r.companyImages), ...urlList([r.imageUrl]), ...urlList(r.gallery)])].filter((x) => !own.includes(x));
+      return {
+      id: r.id, status: r.status, companyCode: r.companyCode, companyName: r.companyName, productCode: r.productCode, name: r.name,
+      imageUrl: own[0] ?? company[0] ?? null, companyImages: company,
       grossPrice: num(r.grossPrice), commissionPct: r.ownPct == null ? num(r.commissionPct) : num(r.ownPct), negotiated: r.ownPct != null,
       markupPct: r.markupPct == null ? null : num(r.markupPct), affiliation: r.affiliation, allowMarkup: !!r.allowMarkup,
       maxMarkupPct: r.maxMarkupPct == null ? null : num(r.maxMarkupPct),
-      published: !!r.published, postImages: Array.isArray(r.postImages) ? r.postImages : [], postVideo: r.postVideo ?? null, postCaption: r.postCaption ?? null,
+      published: !!r.published, postImages: own, postVideo: r.postVideo ?? null, postCaption: r.postCaption ?? null,
       price: r2(num(r.grossPrice) * (1 + (r.markupPct == null ? 0 : num(r.markupPct)) / 100)),
-    }));
+      };
+    });
   }
 
   /** Preço próprio aprovado do associado (só produtos publicados que o permitem): { códigoProduto: % }. */
@@ -760,11 +806,11 @@ export class KwanzaService implements OnModuleInit {
   async companyProducts(schema: string, q?: string) {
     const term = `%${(q ?? '').trim().toLowerCase()}%`;
     const rows = await this.prisma.runInTenant(schema, async (tx) => tx.$queryRaw<Record<string, unknown>[]>(Prisma.sql`
-      SELECT p.id::text AS id, code, name, image_url, kwanza_published AS pub, affiliate_percent AS pct, affiliate_mode AS mode, allow_markup AS mk, max_markup_pct AS maxmk, affiliate_materials AS mats,
+      SELECT p.id::text AS id, code, name, image_url, (p.unit_price > 0) AS priced, kwanza_published AS pub, affiliate_percent AS pct, affiliate_mode AS mode, allow_markup AS mk, max_markup_pct AS maxmk, affiliate_materials AS mats,
              ${STOCK}::float8 AS stock, (${await this.madeToOrder(tx)} OR ${await sellWithoutStock(tx)}) AS mto, ${await sellWithoutStock(tx)} AS nos
       FROM products p WHERE is_active = TRUE AND (lower(name) LIKE ${term} OR lower(code) LIKE ${term})
       ORDER BY kwanza_published DESC, name LIMIT 20000`)); // com 500, «Selecionar todos» deixava o resto por publicar, sem aviso
-    return rows.map((r) => ({ id: r.id, stock: num(r.stock), canPublish: num(r.stock) > 0 || !!r.mto, sellNoStock: !!r.nos, code: r.code, name: r.name, imageUrl: r.image_url, published: !!r.pub, percent: r.pct == null ? null : num(r.pct), mode: r.mode ?? 'OPEN', allowMarkup: !!r.mk, maxMarkupPct: r.maxmk == null ? null : num(r.maxmk), materials: Array.isArray(r.mats) ? r.mats : [] }));
+    return rows.map((r) => ({ id: r.id, stock: num(r.stock), canPublish: !!r.priced && (num(r.stock) > 0 || !!r.mto), noPrice: !r.priced, sellNoStock: !!r.nos, code: r.code, name: r.name, imageUrl: r.image_url, published: !!r.pub, percent: r.pct == null ? null : num(r.pct), mode: r.mode ?? 'OPEN', allowMarkup: !!r.mk, maxMarkupPct: r.maxmk == null ? null : num(r.maxmk), materials: Array.isArray(r.mats) ? r.mats : [] }));
   }
 
   /** Produto feito por encomenda (ficha técnica): vende-se sem stock próprio. */
@@ -780,8 +826,10 @@ export class KwanzaService implements OnModuleInit {
     if (p.published) {
       // Sem stock não se publica (o associado ia divulgar um produto que a empresa não tem).
       // …a não ser que a empresa venda sem stock (Configurações → Stock).
-      const st = await this.prisma.runInTenant(tenant.schema, async (tx) => tx.$queryRaw<{ ok: boolean }[]>(Prisma.sql`
-        SELECT (${STOCK} > 0 OR ${await this.madeToOrder(tx)} OR ${await sellWithoutStock(tx)}) AS ok FROM products p WHERE code = ${productCode}`));
+      const st = await this.prisma.runInTenant(tenant.schema, async (tx) => tx.$queryRaw<{ ok: boolean; priced: boolean }[]>(Prisma.sql`
+        SELECT (${STOCK} > 0 OR ${await this.madeToOrder(tx)} OR ${await sellWithoutStock(tx)}) AS ok, p.unit_price > 0 AS priced FROM products p WHERE code = ${productCode}`));
+      // Sem preço (0 Kz) o produto não aparece no marketplace nem na loja online: ficava «publicado» sem estar.
+      if (st[0] && !st[0].priced) throw new BadRequestException('Produto sem preço: defina o preço antes de publicar no LPS Kwanza.');
       if (st[0] && !st[0].ok) throw new BadRequestException('Produto sem stock: adicione stock antes de publicar no LPS Kwanza.');
     }
     const mats = (p.materials ?? []).map((m) => String(m).trim()).filter((m) => /^https?:\/\//i.test(m)).slice(0, 10);
@@ -815,10 +863,10 @@ export class KwanzaService implements OnModuleInit {
     if (p.published !== undefined) {
       // Publicar só o que fica com comissão (a nova, ou a que o produto já tem).
       sets.push(p.published
-        ? Prisma.sql`kwanza_published = ((${pct ?? null}::numeric IS NOT NULL OR (${pct === undefined} AND COALESCE(affiliate_percent, 0) > 0)) AND (${STOCK} > 0 OR ${mto}))`
+        ? Prisma.sql`kwanza_published = ((${pct ?? null}::numeric IS NOT NULL OR (${pct === undefined} AND COALESCE(affiliate_percent, 0) > 0)) AND (${STOCK} > 0 OR ${mto}) AND p.unit_price > 0)`
         : Prisma.sql`kwanza_published = FALSE`);
       // A compra faz-se na loja online da empresa: o que se publica aqui tem de estar lá.
-      if (p.published) sets.push(Prisma.sql`show_online = (show_online OR ((${pct ?? null}::numeric IS NOT NULL OR (${pct === undefined} AND COALESCE(affiliate_percent, 0) > 0)) AND (${STOCK} > 0 OR ${mto})))`);
+      if (p.published) sets.push(Prisma.sql`show_online = (show_online OR ((${pct ?? null}::numeric IS NOT NULL OR (${pct === undefined} AND COALESCE(affiliate_percent, 0) > 0)) AND (${STOCK} > 0 OR ${mto}) AND p.unit_price > 0))`);
     }
     if (!sets.length) throw new BadRequestException('Nada para alterar.');
     void mto;
@@ -835,12 +883,27 @@ export class KwanzaService implements OnModuleInit {
       return { updated: Number(updated), skipped: skipped[0]?.n ?? 0 };
     });
     this.storefront.forgetCatalog(tenant.schema);
-    await this.syncCompany(tenant.companyId);
-    return { ok: true as const, ...res };
+    const sync = await this.syncCompany(tenant.companyId);
+    return { ok: true as const, ...res, marketplace: sync ? marketplaceSummary(sync) : null };
+  }
+
+  /**
+   * Uma sincronização de cada vez por empresa: o refrescamento do mercado, a publicação em massa e
+   * a sincronização em tempo real chegavam a correr ao mesmo tempo sobre os mesmos produtos.
+   */
+  private readonly syncing = new Map<string, Promise<SyncResult | undefined>>();
+  /** Último resultado de cada empresa (o painel mostra quantos estão mesmo no marketplace). */
+  readonly lastSyncResult = new Map<string, SyncResult & { at: string }>();
+  syncCompany(companyId: string): Promise<SyncResult | undefined> {
+    const prev = this.syncing.get(companyId) ?? Promise.resolve(undefined);
+    const job = prev.catch(() => undefined).then(() => this.doSyncCompany(companyId));
+    this.syncing.set(companyId, job);
+    void job.catch(() => undefined).finally(() => { if (this.syncing.get(companyId) === job) this.syncing.delete(companyId); });
+    return job;
   }
 
   /** Copia para o marketplace os produtos publicados da empresa (preço com IVA e promoções do catálogo). */
-  async syncCompany(companyId: string) {
+  private async doSyncCompany(companyId: string): Promise<SyncResult | undefined> {
     const c = await this.prisma.company.findUnique({ where: { id: companyId } });
     if (!c) return;
     // Empresa banida pelo Super Admin (saque não pago): fica fora do marketplace.
@@ -848,44 +911,43 @@ export class KwanzaService implements OnModuleInit {
       await this.prisma.$executeRaw(Prisma.sql`UPDATE ${T('kwanza_listings')} SET active = FALSE, "updatedAt" = now() WHERE "companyId" = ${c.id}::uuid AND active = TRUE`);
       return;
     }
+    // Ordem fixa (por código): duas escritas sobre os mesmos produtos nunca se bloqueiam uma à outra.
     const pubs = await this.prisma.runInTenant(c.schemaName, (tx) => tx.$queryRaw<Record<string, unknown>[]>(Prisma.sql`
       SELECT code, affiliate_percent AS pct, affiliate_mode AS mode, allow_markup AS mk, max_markup_pct AS maxmk, affiliate_materials AS mats
-      FROM products WHERE kwanza_published = TRUE AND is_active = TRUE`)).catch((e) => { this.log.warn(`marketplace: ${c.code} não lido (${(e as Error).message})`); return null; });
+      FROM products WHERE kwanza_published = TRUE AND is_active = TRUE ORDER BY code`)).catch((e) => { this.log.warn(`marketplace: ${c.code} não lido (${(e as Error).message})`); return null; });
     const catalog = pubs?.length ? await this.storefront.catalog(c.schemaName).catch((e) => { this.log.warn(`marketplace: catálogo de ${c.code} não lido (${(e as Error).message})`); return null; }) : [];
     // Falha de leitura NÃO é «sem produtos»: antes, um erro momentâneo da base tirava do marketplace
     // todos os produtos da empresa. Fica como está e a sincronização seguinte corrige.
     if (!pubs || !catalog) return;
     const byCode = new Map(catalog.map((p) => [p.code, p]));
-    // TODOS os produtos numa só escrita (antes, uma por produto: 2000 produtos = 2000 pedidos à BD).
-    const live: string[] = [];
-    const rows: Record<string, unknown>[] = [];
-    for (const p of pubs) {
-      const cp = byCode.get(String(p.code));
-      if (!cp) continue;
-      live.push(cp.code);
-      rows.push({
-        code: cp.code, name: cp.name, description: cp.description ?? null, imageUrl: cp.imageUrl ?? null, gallery: cp.gallery ?? [], category: cp.category ?? null,
-        grossPrice: cp.grossPrice, listPrice: cp.listPrice ?? null, inStock: !!(cp.inStock || cp.madeToOrder),
-        stockQty: cp.stockQty === undefined && !cp.madeToOrder ? -1 : Math.max(0, Math.floor(Number(cp.stockQty) || 0)),
-        pct: num(p.pct), mode: p.mode === 'RESTRICTED' ? 'RESTRICTED' : 'OPEN', mk: !!p.mk, maxmk: p.maxmk == null ? null : num(p.maxmk),
-        mats: Array.isArray(p.mats) ? p.mats : [], views: cp.views ?? 0, sold: cp.sold ?? 0,
-      });
-    }
-    for (let k = 0; k < rows.length; k += 500) {
-      const chunk = JSON.stringify(rows.slice(k, k + 500));
-      await this.prisma.$executeRaw(Prisma.sql`
+    const rows = buildListingRows(pubs, byCode);
+    const live = rows.map((r) => String(r.code));
+    const upsert = (chunk: Record<string, unknown>[]) => this.prisma.$executeRaw(Prisma.sql`
         INSERT INTO ${T('kwanza_listings')} (id, "companyId", "companyCode", "companyName", "productCode", name, description, "imageUrl", gallery, category, "grossPrice", "listPrice", "inStock", "stockQty",
           "commissionPct", affiliation, "allowMarkup", "maxMarkupPct", materials, views, sold, active, "updatedAt")
         SELECT gen_random_uuid(), ${c.id}::uuid, ${c.code}, ${c.name}, r.code, r.name, r.description, r."imageUrl", COALESCE(r.gallery, '[]'::jsonb), r.category,
           r."grossPrice", r."listPrice", r."inStock", r."stockQty", r.pct, r.mode, r.mk, r.maxmk, COALESCE(r.mats, '[]'::jsonb), r.views, r.sold, TRUE, now()
-        FROM jsonb_to_recordset(${chunk}::jsonb) AS r(code text, name text, description text, "imageUrl" text, gallery jsonb, category text, "grossPrice" numeric, "listPrice" numeric,
+        FROM jsonb_to_recordset(${JSON.stringify(chunk)}::jsonb) AS r(code text, name text, description text, "imageUrl" text, gallery jsonb, category text, "grossPrice" numeric, "listPrice" numeric,
           "inStock" boolean, "stockQty" int, pct numeric, mode text, mk boolean, maxmk numeric, mats jsonb, views int, sold int)
         ON CONFLICT ("companyId", "productCode") DO UPDATE SET "companyName" = EXCLUDED."companyName", name = EXCLUDED.name, description = EXCLUDED.description,
           "imageUrl" = EXCLUDED."imageUrl", gallery = EXCLUDED.gallery, category = EXCLUDED.category, "grossPrice" = EXCLUDED."grossPrice", "listPrice" = EXCLUDED."listPrice",
           "inStock" = EXCLUDED."inStock", "stockQty" = EXCLUDED."stockQty", "commissionPct" = EXCLUDED."commissionPct", affiliation = EXCLUDED.affiliation, "allowMarkup" = EXCLUDED."allowMarkup",
           "maxMarkupPct" = EXCLUDED."maxMarkupPct", materials = EXCLUDED.materials, views = GREATEST(${T('kwanza_listings')}.views, EXCLUDED.views), active = TRUE, "updatedAt" = now()`);
+    // Em blocos; se um bloco falhar, produto a produto: um só produto com um valor que a base
+    // recusa deixava de fora todos os que vinham depois dele (a Loja da Mulher ficou com ~500 de 2000+).
+    const failed: { code: string; error: string }[] = [];
+    for (let k = 0; k < rows.length; k += 250) {
+      const chunk = rows.slice(k, k + 250);
+      try { await upsert(chunk); continue; } catch (e) { this.log.warn(`marketplace: ${c.code} bloco ${k / 250 + 1} recusado (${(e as Error).message.slice(0, 300)}); a gravar um a um`); }
+      for (const r of chunk) {
+        try { await upsert([r]); } catch (e) { failed.push({ code: String(r.code), error: (e as Error).message.split('\n').filter(Boolean).pop()?.slice(0, 200) ?? 'erro' }); }
+      }
     }
-    await this.prisma.$executeRaw(Prisma.sql`UPDATE ${T('kwanza_listings')} SET active = FALSE, "updatedAt" = now() WHERE "companyId" = ${c.id}::uuid AND NOT ("productCode" = ANY(${live}::text[]))`);
+    if (failed.length) this.log.warn(`marketplace: ${c.code}: ${failed.length} produto(s) fora do marketplace — ${failed.slice(0, 5).map((f) => `${f.code}: ${f.error}`).join(' | ')}`);
+    await this.prisma.$executeRaw(Prisma.sql`UPDATE ${T('kwanza_listings')} SET active = FALSE, "updatedAt" = now() WHERE "companyId" = ${c.id}::uuid AND active = TRUE AND NOT ("productCode" = ANY(${live}::text[]))`);
+    const res: SyncResult = { published: pubs.length, live: rows.length - failed.length, notInCatalog: pubs.length - rows.length, failed };
+    this.lastSyncResult.set(c.id, { ...res, at: new Date().toISOString() });
+    return res;
   }
 
   /**

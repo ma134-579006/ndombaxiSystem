@@ -7,6 +7,7 @@ import { verifyOffline } from '../offline/session';
 import { PassButton, PassScanDialog } from '../pass/PassScanDialog';
 import { usePassWedge } from '../pass/usePassWedge';
 import { useLockFocus } from './useLockFocus';
+import { screenLock } from '../ads/customerScreen';
 
 const IDLE_MS = 5 * 60 * 1000; // 5 min sem atividade → bloqueia (não faz logout)
 const WEEKDAYS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
@@ -50,6 +51,9 @@ export function IdleLock({ photo, name, role }: { photo: string | null; name: st
   useLockFocus(locked && !passOpen && !busy, inputRef);
   // Avisa o resto do ecrã (ex.: o diálogo do telemóvel sai enquanto está bloqueado).
   useEffect(() => { window.dispatchEvent(new Event('lps:lock-change')); }, [locked]);
+  // App Windows com publicidade: bloqueada, os dois ecrãs voltam ao normal; desbloqueada, a publicidade volta.
+  const wasLocked = useRef(false);
+  useEffect(() => { if (locked !== wasLocked.current) { wasLocked.current = locked; screenLock(locked); } }, [locked]);
 
   // Hora da última interação: com a app minimizada ou o computador suspenso o temporizador para —
   // ao voltar confere-se a hora real.

@@ -13,12 +13,12 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../rbac/roles.enum';
 import { TenantContext } from '../tenancy/tenant-context';
 import { PrismaService } from '../prisma/prisma.service';
-import { KwanzaService, type AssociateRow } from './kwanza.service';
+import { KwanzaService, marketplaceSummary, type AssociateRow } from './kwanza.service';
 import { AuditService } from '../audit/audit.service';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { JwtPayload } from '@nexus/types';
 import { LoginLock, loginKey } from './kwanza-login-lock';
-import { originOf, withMediaUrls } from './kwanza-media';
+import { affiliationMedia, originOf, withMediaUrls } from './kwanza-media';
 import { MediaR2Service } from './media-r2';
 import { NifLookupService, cleanNif, parseIdDocument } from './nif-lookup';
 import { IdCheckService, noteOf } from './id-check';
@@ -149,7 +149,11 @@ export class KwanzaPublicController {
   @Throttle(CODE_THROTTLE) @Post('me/two-factor/disable') async tfDisable(@Body() d: TwoFaCodeDto, @Headers('authorization') a?: string) { return this.k.twoFaDisable(await this.k.verify(a), d.code); }
   @Throttle(CODE_THROTTLE) @Post('me/two-factor/code') async tfCode(@Headers('authorization') a?: string) { return this.k.twoFaCode(await this.k.verify(a)); }
   @Get('me/dashboard') async dashboard(@Headers('authorization') a?: string) { return this.k.dashboard(await this.k.verify(a)); }
-  @Get('me/affiliations') async affiliations(@Headers('authorization') a?: string) { return this.k.myAffiliations(await this.k.verify(a)); }
+  @Get('me/affiliations') async affiliations(@Headers('authorization') a?: string, @Headers('host') host?: string) {
+    const rows = await this.k.myAffiliations(await this.k.verify(a));
+    const origin = originOf(host);
+    return origin ? affiliationMedia(rows, origin, await this.r2.resolver().catch(() => null)) : rows;
+  }
   @Post('me/affiliations') async affiliate(@Body() d: AffiliateDto, @Headers('authorization') a?: string) { return this.k.affiliate(await this.k.verify(a), d.companyCode, d.productCode, d.note); }
   @Put('me/posts') async post(@Body() d: PostDto, @Headers('authorization') a?: string) { return this.k.savePost(await this.k.verify(a), d.companyCode, d.productCode, d); }
   @Post('me/markup') async markup(@Body() d: MarkupDto, @Headers('authorization') a?: string) { return this.k.setMarkup(await this.k.verify(a), d.companyCode, d.productCode, d.markupPct ?? null); }
@@ -227,7 +231,7 @@ export class KwanzaAdminController {
   @Patch('products/:code') @Roles(Role.STORE_MANAGER) @ApiOperation({ summary: 'Publica/altera um produto no LPS Kwanza' })
   async save(@Param('code') code: string, @Body() d: ListingDto) { return this.k.saveCompanyProduct(await this.tenant(), code, d); }
   @Post('sync') @Roles(Role.STORE_MANAGER) @ApiOperation({ summary: 'Atualiza preços e stock no marketplace' })
-  async sync() { const t = await this.tenant(); await this.k.syncCompany(t.companyId); return { ok: true }; }
+  async sync() { const t = await this.tenant(); const r = await this.k.syncCompany(t.companyId); return { ok: true, marketplace: r ? marketplaceSummary(r) : null }; }
   @Get('requests') @Roles(Role.STORE_MANAGER) @ApiOperation({ summary: 'Pedidos de afiliação dos associados' })
   async requests() { return this.k.companyRequests((await this.tenant()).companyId); }
   @Patch('requests/:id') @Roles(Role.STORE_MANAGER) @ApiOperation({ summary: 'Aprova/recusa ou negoceia a % de um associado' })
