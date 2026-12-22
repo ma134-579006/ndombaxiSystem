@@ -1360,7 +1360,7 @@ function MonthCal({ marks, sel, onSel }: { marks: Set<string>; sel: Range; onSel
     <div className="kk-cal">
       <div className="kk-cal-h"><button type="button" onClick={() => setRef(new Date(ref.getFullYear(), ref.getMonth() - 1, 1))} aria-label="Mês anterior"><I d={P.back} size={16} /></button><b>{label}</b>
         <button type="button" onClick={() => setRef(new Date(ref.getFullYear(), ref.getMonth() + 1, 1))} disabled={ref.getFullYear() === today.getFullYear() && ref.getMonth() === today.getMonth()} aria-label="Mês seguinte"><I d={P.next} size={16} /></button></div>
-      <div className="kk-cal-g" role="grid">{['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'].map((w) => <small key={w}>{w}</small>)}
+      <div className="kk-cal-g" role="group" aria-label="Dias do mês">{['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'].map((w) => <small key={w}>{w}</small>)}
         {days.map((x) => {
           const fut = x > today;
           const cls = `${x.getMonth() !== ref.getMonth() ? 'out ' : ''}${x.getTime() === today.getTime() ? 'today ' : ''}${fut ? 'future ' : ''}${inSel(x) ? 'sel ' : ''}${sel && (x.getTime() === sel.from.getTime() || x.getTime() === sel.to.getTime()) ? 'edge ' : ''}${marks.has(dayKey(x)) ? 'has' : ''}`;
