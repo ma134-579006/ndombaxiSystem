@@ -8,6 +8,7 @@ http.createServer((req, res) => {
   let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   let f = path.join(dir, p);
   if (!f.startsWith(dir)) { res.writeHead(403); return res.end(); }
+  if (!fs.existsSync(f) && fs.existsSync(f + '.html')) f += '.html'; // como o Cloudflare: /kwanza → kwanza.html
   if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) f = fs.existsSync(path.join(f, 'index.html')) ? path.join(f, 'index.html') : path.join(dir, 'index.html');
   res.writeHead(200, { 'content-type': T[path.extname(f)] ?? 'application/octet-stream' });
   fs.createReadStream(f).pipe(res);
