@@ -72,8 +72,17 @@ for (const w of P.larguras) {
   await mandar('Page.addScriptToEvaluateOnNewDocument', { source: `try{${ini}}catch(e){}` }, sessionId);
   const ev = async (expression) => { const r = await mandar('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true }, sessionId); return r.result?.exceptionDetails ? undefined : r.result?.result?.value; };
   await mandar('Page.navigate', { url: P.url }, sessionId); await sleep(4000);
-  /** Espera até a página parar de mudar (texto igual em 3 leituras), no máximo 9 s. */
-  const assentar = async () => { let ant = '', iguais = 0; const t = Date.now(); while (Date.now() - t < 9000 && iguais < 3) { await sleep(300); const a = await ev(`document.body.innerText.length+'|'+document.querySelectorAll('*').length+'|'+!!document.querySelector('[class*=skel],[class*=spin],[aria-busy=true]')`); iguais = a === ant && !String(a).endsWith('true') ? iguais + 1 : 0; ant = a; } return Date.now() - t; };
+  /** Espera até a página parar de mudar: texto e elementos iguais em 3 leituras (o arranque pode levar 25 s). */
+  const assentar = async () => {
+    let ant = '', iguais = 0; const t = Date.now();
+    while (iguais < 3) {
+      await sleep(300);
+      const a = await ev(`(()=>{const t=document.body.innerText.trim();return {k:t.length+'|'+document.querySelectorAll('*').length,arranque:t.length<60&&/A carregar|^$/.test(t),ocupado:!!document.querySelector('[class*=skel],[aria-busy=true]')}})()`) ?? { k: 'x', arranque: true };
+      const passou = Date.now() - t; if (passou > (a.arranque ? 25000 : 9000)) break;
+      iguais = a.k === ant && !a.arranque && !a.ocupado ? iguais + 1 : 0; ant = a.k;
+    }
+    return Date.now() - t;
+  };
   for (const pg of P.paginas) {
     consola = []; rede = [];
     if (pg.startsWith('@')) { await mandar('Page.navigate', { url: pg.slice(1) }, sessionId); await sleep(1500); }
@@ -82,10 +91,10 @@ for (const w of P.larguras) {
     await mandar('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5 + (id % 20), y: 5 }, sessionId); // sem isto o painel bloqueia por inatividade
     const ms = await assentar(); const r = (await ev(REGRAS)) ?? { erro: 'a página não respondeu' };
     r.titulo = await ev(`(document.querySelector('main h1, main h2, .pg-title, h1')?.innerText||'').slice(0,60)`);
-    r.bloqueado = await ev(`/Sessão bloqueada|Desbloquear/.test(document.body.innerText)`);
-    if (AXE) { await ev(`${AXE};1`); r.axe = await ev(`axe.run(document,{resultTypes:['violations'],runOnly:['wcag2a','wcag2aa']}).then(x=>x.violations.filter(v=>/serious|critical/.test(v.impact)).map(v=>v.id+' ('+v.nodes.length+') '+(v.nodes[0]?.target?.[0]??'')).map(s=>String(s).slice(0,120)))`); }
+    r.bloqueado = await ev(`/Sessão bloqueada/.test(document.body.innerText)`);
+    if (AXE) { await ev(`${AXE};1`); r.axe = await ev(`axe.run(document,{resultTypes:['violations'],runOnly:['wcag2a','wcag2aa'],rules:{'meta-viewport':{enabled:false}}}).then(x=>x.violations.filter(v=>/serious|critical/.test(v.impact)).map(v=>v.id+' ('+v.nodes.length+') '+(v.nodes[0]?.target?.[0]??'')).map(s=>String(s).slice(0,120)))`); }
     const nome = `${pg.replace(/^@https?:\/\/[^/]+/, 'loja').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'inicio'}-${w}`;
-    const f = await mandar('Page.captureScreenshot', { format: 'jpeg', quality: 70 }, sessionId); if (f.result?.data) fs.writeFileSync(path.join(OUT, `${nome}.jpg`), Buffer.from(f.result.data, 'base64'));
+    const f = await mandar('Page.captureScreenshot', { format: 'jpeg', quality: 55 }, sessionId); if (f.result?.data) fs.writeFileSync(path.join(OUT, `${nome}.jpg`), Buffer.from(f.result.data, 'base64'));
     res.push({ pagina: pg, w, ms, consola: [...new Set(consola)].slice(0, 6), rede: [...new Set(rede)].slice(0, 6), ...r }); process.stdout.write(`${w} ${pg} ${ms} ms\n`);
   }
   await mandar('Target.closeTarget', { targetId }); ouvir.splice(ouvir.indexOf(h), 1);

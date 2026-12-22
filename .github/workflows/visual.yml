@@ -95,4 +95,7 @@ jobs:
         run: sudo iptables -F OUTPUT
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: 'visual-${{ matrix.area }}', path: qa/out/visual, retention-days: 14 }
+        with: { name: 'relatorio-${{ matrix.area }}', path: 'qa/out/visual/*.*', retention-days: 30 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'fotos-${{ matrix.area }}', path: 'qa/out/visual/${{ matrix.area }}', retention-days: 14 }
