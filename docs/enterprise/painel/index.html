@@ -42,14 +42,15 @@ td{padding:10px 10px 10px 0;border-bottom:1px solid var(--line);vertical-align:t
 .par{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);gap:8px 20px;padding:14px 0;border-bottom:1px solid var(--line);align-items:baseline}
 .par span{color:var(--mut)}.par b{font:800 20px/1.2 Sora,sans-serif;color:var(--ok)}
 .fotos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 22px}
+.mundo{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px 28px;margin:0}.mundo div{display:flex;flex-direction:column;border-top:2px solid var(--blue);padding-top:10px}.mundo dt{order:2;color:var(--mut);font-size:15px}.mundo dd{margin:0;font:800 clamp(22px,2.6vw,30px)/1.1 Sora,sans-serif}
 figure{margin:0}figure img{width:100%;height:auto;display:block;border:1px solid var(--line);border-radius:8px}
 figcaption{padding-top:8px;font-size:15px;color:var(--mut)}figcaption b{color:var(--ink)}
 .tel{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px;max-width:820px;margin:28px auto 0}
 ul{margin:0;padding:0 0 0 20px}li{margin:0 0 10px}
-a{color:var(--blue)}
+a{color:var(--blue)}.scroll{overflow-x:auto}
 footer{padding:26px 0 40px;color:var(--mut);font-size:15px}
 @media(max-width:820px){header .w,.dois,.fotos{grid-template-columns:minmax(0,1fr)}header .w{gap:8px}.par{grid-template-columns:1fr 1fr}.par>:first-child{grid-column:1/-1;font-weight:700}}
-@media(max-width:600px){.num{grid-template-columns:1fr 1fr}.tel{gap:10px}.tel figcaption{font-size:14px}.barra{grid-template-columns:5.6em minmax(0,1fr) 4.6em}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{border:0;padding:3px 0}.stack td:empty{display:none}}
+@media(max-width:600px){.mundo{grid-template-columns:1fr 1fr}.num{grid-template-columns:1fr 1fr}.tel{gap:10px}.tel figcaption{font-size:14px}.barra{grid-template-columns:5.6em minmax(0,1fr) 4.6em}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{border:0;padding:3px 0}.stack td:empty{display:none}}
 </style>
 </head>
 <body>
@@ -76,9 +77,15 @@ footer{padding:26px 0 40px;color:var(--mut);font-size:15px}
 </div>
 <div>
 <h2>Os mesmos números, por extenso</h2>
-<p class="lead">Um único servidor, com 5 ligações à base de dados por instância.</p>
-<table><thead><tr><th>Utilizadores</th><th class="n">Vendas/s</th><th class="n">Resposta p95</th><th class="n">Memória</th><th class="n">Erros</th></tr></thead><tbody id="tcarga"></tbody></table>
+<p class="lead">Um único servidor. 100 % é um processador inteiro.</p>
+<div class="scroll"><table><thead><tr><th>Utilizadores</th><th class="n">Vendas/s</th><th class="n">Resposta p95</th><th class="n">Processador</th><th class="n">Memória</th><th class="n">Erros</th></tr></thead><tbody id="tcarga"></tbody></table></div>
 </div>
+</div></section>
+
+<section><div class="w">
+<h2>O mundo simulado</h2>
+<p class="lead">Criado de raiz em cada corrida e apagado no fim. As 17 provas passaram em duas corridas seguidas.</p>
+<dl class="mundo" id="mundo"></dl>
 </div></section>
 
 <section><div class="w">
@@ -130,14 +137,15 @@ footer{padding:26px 0 40px;color:var(--mut);font-size:15px}
 <script>
 {
 const E=(s)=>document.getElementById(s);
-const carga=[[10,2.92,47,615,0],[50,14.44,53,615,0],[100,28.72,66,650,0],[250,59.84,970,613,0],[500,63.12,5167,690,0],[1000,73.44,12707,772,0]];
+const carga=[[10,2.92,47,615,0,11],[50,14.44,53,615,0,45],[100,28.72,66,650,0,79],[250,59.84,970,613,0,138],[500,63.12,5167,690,0,136],[1000,73.44,12707,772,0,135]];
 const num=(v)=>String(v).replace(/\B(?=(\d{3})+$)/g,'\u00a0');
 const t=(ms)=>ms<1000?ms+' ms':(ms/1000).toLocaleString('pt-PT',{maximumFractionDigits:1})+' s';
 E('carga').innerHTML=carga.map(([u,,p])=>`<div class="barra" title="${num(u)} utilizadores: ${t(p)}"><span>${num(u)} pessoas</span><span class="trilho"><i style="width:${p/12707*100}%"></i><u style="left:${2000/12707*100}%"></u></span><b>${t(p)}</b></div>`).join('');
-E('tcarga').innerHTML=carga.map(([u,v,p,m,e])=>`<tr><td>${num(u)}</td><td class="n">${v.toLocaleString('pt-PT',{maximumFractionDigits:1})}</td><td class="n">${t(p)}</td><td class="n">${m} MB</td><td class="n ok">${e} %</td></tr>`).join('');
+E('tcarga').innerHTML=carga.map(([u,v,p,m,e,c])=>`<tr><td>${num(u)}</td><td class="n">${v.toLocaleString('pt-PT',{maximumFractionDigits:1})}</td><td class="n">${t(p)}</td><td class="n">${c} %</td><td class="n">${m} MB</td><td class="n ok">${e} %</td></tr>`).join('');
+E('mundo').innerHTML=[[1000,'empresas'],[2000,'funcionários'],[1000,'associados'],[8000,'produtos'],[6000,'vendas'],[1000,'devoluções'],[1000,'anulações'],[1000,'caixas fechadas sem diferença']].map(([a,b])=>`<div><dt>${b}</dt><dd>${num(a)}</dd></div>`).join('');
 E('antes').innerHTML=[
 ['Abrir a caixa com a internet em baixo','mais de 25 s','0,4 s'],
-['Kwanza e Loja em iPhone com iOS 14','não abriam','abrem e instalam-se'],
+['Kwanza e Loja em iPhone com iOS 14','não abriam','abrem e mostram como instalar'],
 ['Registar 1 000 empresas','cerca de 10 min, e a base caía a seguir','6 min, sem quedas'],
 ['Páginas da Gestão com letras difíceis de ler','123 de 123','3 de 123'],
 ['Ataques a endereços internos do servidor','6 de 11 passavam','0 de 11'],
@@ -154,7 +162,8 @@ E('provas').innerHTML=[
 ['Fiscal e SAF-T','faturas imutáveis, esquema oficial da AGT',28,0],
 ['Backup e login','repor o backup numa base vazia e comparar tudo',31,0],
 ['Ecrã do cliente','publicidade, pedido em direto, troco, troca de empresa, 8 tamanhos',21,0],
-['Ecrã duplo no Windows','app publicada 3.5.716: trocar, voltar, toque e escrita',21,0],
+['Caixa sem internet','vende, reabre sem rede e envia tudo uma só vez',15,0],
+['Ecrã duplo no Windows','app publicada: atualiza-se, troca de ecrã, toque e escrita',21,0],
 ['Instalar em 6 navegadores','Safari 14 e atual, Chrome 93 e atual, Firefox 89 e atual',144,0],
 ['Testes de programa','servidor, caixa, documentos fiscais, motor sem internet',718,0],
 ].map(([a,b,c,d])=>`<tr><td><b>${a}</b></td><td>${b}</td><td class="n ok">${num(c)} certas</td><td class="n">${d} falhas</td></tr>`).join('');
