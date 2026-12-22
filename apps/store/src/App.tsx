@@ -11,7 +11,7 @@ import { MembersApp } from './members/MembersApp';
 import { isMembersArea } from './members/area';
 import { KwanzaApp } from './kwanza/KwanzaApp';
 import { KWANZA_APP } from './config';
-import { InstallHost, MigrateToWebApp } from './install/WebAppInstall';
+import { InstallHost, MigrateToWebApp, OldKwanzaGate } from './install/WebAppInstall';
 
 /** App antiga LPS Loja (APK): convida a passar para a app instalada pelo navegador, na mesma loja. */
 function LojaMigrate() {
@@ -49,7 +49,8 @@ export function App() {
   // serviço), mostra o rastreio do reparo — página autónoma, sem gate nem carrinho.
   // LPS KWANZA: marketplace central (todas as empresas), fora de qualquer loja.
   if (KWANZA_APP || window.location.pathname.split('/').filter(Boolean)[0]?.toLowerCase() === 'kwanza') {
-    return <><KwanzaApp /><MandatoryUpdate /></>;
+    // App antiga do Kwanza (APK/EXE): já só serve para passar à nova, instalada pelo navegador.
+    return KWANZA_APP ? <OldKwanzaGate /> : <><KwanzaApp /><MandatoryUpdate /></>;
   }
   const params = new URLSearchParams(window.location.search);
   const os = params.get('os');

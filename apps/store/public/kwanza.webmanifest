@@ -6,6 +6,8 @@
   "start_url": "/kwanza",
   "scope": "/kwanza",
   "display": "standalone",
+  "display_override": ["fullscreen", "standalone"],
+  "related_applications": [{ "platform": "webapp", "url": "https://loja.lpsvendas.com.de/kwanza.webmanifest", "id": "https://loja.lpsvendas.com.de/kwanza" }],
   "background_color": "#ffffff",
   "theme_color": "#1a24c4",
   "icons": [

@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { AppRelease } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { webAppRelease } from './web-apps';
 
 /** Página oficial de downloads (site) — destino do botão "Atualizar Agora". */
 export const OFFICIAL_DOWNLOAD_PAGE = 'https://lpsvendas.com.de/baixar';
@@ -84,6 +85,8 @@ export class DownloadsService {
    * oficial com a explicação (desinstalar e instalar de novo, só desta vez).
    */
   async latestForApp(platform: string, chaveFixa: boolean): Promise<PublicRelease | null> {
+    const web = webAppRelease(DownloadsService.assertPlatform(platform));
+    if (web) return web;
     const rel = await this.latest(platform);
     if (!rel || chaveFixa || !platform.startsWith('android')) return rel;
     return { ...rel, sha256: null, downloadPageUrl: `${OFFICIAL_DOWNLOAD_PAGE}?reinstalar=1` };
