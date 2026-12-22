@@ -17,6 +17,9 @@ function initials(name: string): string {
   return ((w[0]?.[0] ?? '') + (w[1]?.[0] ?? '')).toUpperCase() || '·';
 }
 
+/** Ecrã tátil: o teclado não abre sozinho (no iPhone tapava a barra do Safari, onde se instala a app). */
+const TOUCH = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
+
 /**
  * Entrada na loja: código, link partilhado ou QR. Na app LPS Loja é o ecrã
  * inicial (o cliente compra em várias lojas); no site só aparece quando o link
@@ -54,7 +57,7 @@ export function StorePicker({ onOpen, error }: { onOpen(code: string): void; err
           <label className="sp-label" htmlFor="sp-code">Código ou link da loja</label>
           <div className="sp-field">
             <span className="sp-field-ic" aria-hidden><IconStore size={20} /></span>
-            <KeyboardInput inputId="sp-code" errorId={msg ? 'sp-erro' : undefined} identifier value={input} onChange={(v) => { setInput(v); setMsg(null); }} placeholder="ex.: minha-loja" onSubmit={submit} autoFocus={!isNativeApp} />
+            <KeyboardInput inputId="sp-code" errorId={msg ? 'sp-erro' : undefined} identifier value={input} onChange={(v) => { setInput(v); setMsg(null); }} placeholder="ex.: minha-loja" onSubmit={submit} autoFocus={!isNativeApp && !TOUCH} />
           </div>
           {msg ? <div className="sp-hint err" id="sp-erro" role="alert">{msg}</div> : null}
           <button type="submit" className="btn lg block">Entrar na loja</button>
