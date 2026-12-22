@@ -4,7 +4,7 @@
  * Uso: node qa/seed-cinco.mjs   →  qa/.cinco.json
  */
 import fs from 'node:fs';
-import { call, ok, jwtPayload } from './lib.mjs';
+import { call, ok, jwtPayload, signup } from './lib.mjs';
 
 const PASS = 'QaTeste!2026x';
 const STATE = process.env.QA_CINCO ?? 'qa/.cinco.json';
@@ -24,7 +24,7 @@ async function pool(n, conc, fn) {
 }
 
 async function tenant(d) {
-  let r = await call('POST', '/onboarding/register-simple', { body: { email: d.email, password: PASS, planTier: 'ENTERPRISE', businessType: d.type } });
+  let r = await call('POST', '/onboarding/register-simple', { body: signup({ email: d.email, password: PASS, planTier: 'ENTERPRISE', businessType: d.type }) });
   let token;
   if (r.status < 300) token = r.body.tokens.accessToken;
   else {

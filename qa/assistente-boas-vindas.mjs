@@ -6,12 +6,12 @@
  * Uso: node qa/assistente-boas-vindas.mjs
  */
 import fs from 'node:fs';
-import { ok, call, db, Report } from './lib.mjs';
+import { ok, call, db, Report, signup } from './lib.mjs';
 
 const R = new Report('assistente-boas-vindas');
 const tag = String(Date.now()).slice(-6);
 const plan = (await ok('GET', '/public/landing')).plans?.[0]?.tier ?? 'STARTER';
-const reg = async (extra) => (await ok('POST', '/onboarding/register-simple', { body: { email: `qa-bv-${extra.k}-${tag}@qa.test`, password: 'QaTeste#2026x', planTier: plan, ...extra.b } })).tokens.accessToken;
+const reg = async (extra) => (await ok('POST', '/onboarding/register-simple', { body: signup({ email: `qa-bv-${extra.k}-${tag}@qa.test`, password: 'QaTeste#2026x', planTier: plan, ...extra.b }) })).tokens.accessToken;
 
 const A = await reg({ k: 'a', b: { nif: `5418${tag}` } });
 let r = await call('POST', '/onboarding/validate-nif', { token: A, body: { nif: '5000000001' } });

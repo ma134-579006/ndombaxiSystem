@@ -5,7 +5,7 @@
  * Uso: node qa/listas-config.mjs  (API de QA na 3901)
  */
 import fs from 'node:fs';
-import { call, ok, Report } from './lib.mjs';
+import { call, ok, Report, signup } from './lib.mjs';
 
 const R = new Report('listas-config');
 const tok = (r) => r.tokens?.accessToken ?? r.accessToken;
@@ -14,7 +14,7 @@ try {
   const plan = (await ok('GET', '/public/landing')).plans?.[0]?.tier ?? 'STARTER';
   const email = `qa-lc-${tag}@qa.test`;
   const pass = 'QaTeste#2026x';
-  await ok('POST', '/onboarding/register-simple', { body: { email, password: pass, planTier: plan, nif: `57${tag}01` } });
+  await ok('POST', '/onboarding/register-simple', { body: signup({ email, password: pass, planTier: plan, nif: `57${tag}01` }) });
   let A = tok(await ok('POST', '/auth/login', { body: { email, password: pass } }));
   await ok('POST', '/onboarding/complete-setup', { token: A, body: { name: `QA Listas ${tag} Lda`, nif: `57${tag}01`, address: 'Rua 1', city: 'Luanda' } });
   A = tok(await ok('POST', '/auth/login', { body: { email, password: pass } }));

@@ -18,13 +18,13 @@ const email = `qa-tel-${rnd}@exemplo.qa.test`;
 const phone = `9${rnd}`;
 
 // 1) registo sem telemóvel → recusado
-const r0 = await call('POST', '/onboarding/register-simple', { body: { email, password: 'Senha!Forte2026', planTier: 'STARTER' } });
+const r0 = await call('POST', '/onboarding/register-simple', { body: { email, password: 'Senha!Forte2026', planTier: 'STARTER', acceptTerms: true, termsVersion: TERMS_VERSION } });
 check('registo sem telemóvel é recusado', r0.status === 400, String(r0.body?.message ?? r0.status));
 // 2) telemóvel inválido → recusado
-const r1 = await call('POST', '/onboarding/register-simple', { body: { email, phone: '12345', password: 'Senha!Forte2026', planTier: 'STARTER' } });
+const r1 = await call('POST', '/onboarding/register-simple', { body: { email, phone: '12345', password: 'Senha!Forte2026', planTier: 'STARTER', acceptTerms: true, termsVersion: TERMS_VERSION } });
 check('telemóvel com menos de 9 dígitos é recusado', r1.status === 400, String(r1.body?.message ?? r1.status));
 // 3) registo com telemóvel (formato com espaços e +244)
-const r2 = await call('POST', '/onboarding/register-simple', { body: { email, phone: `+244 ${phone.slice(0, 3)} ${phone.slice(3, 6)} ${phone.slice(6)}`, password: 'Senha!Forte2026', planTier: 'STARTER' } });
+const r2 = await call('POST', '/onboarding/register-simple', { body: { email, phone: `+244 ${phone.slice(0, 3)} ${phone.slice(3, 6)} ${phone.slice(6)}`, password: 'Senha!Forte2026', planTier: 'STARTER', acceptTerms: true, termsVersion: TERMS_VERSION } });
 check('registo com telemóvel', r2.status === 201 || r2.status === 200, String(r2.body?.message ?? r2.status));
 const tok = r2.body?.tokens?.accessToken;
 if (tok) {

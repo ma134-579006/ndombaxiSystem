@@ -31,14 +31,14 @@ jobs:
           - { nome: API 2/3, filtro: '@nexus/api...', cmd: 'pnpm --filter @nexus/api exec jest --shard=2/3' }
           - { nome: API 3/3, filtro: '@nexus/api...', cmd: 'pnpm --filter @nexus/api exec jest --shard=3/3' }
           - { nome: documentos fiscais, filtro: '@nexus/agt-xml...', cmd: 'pnpm --filter @nexus/agt-xml test' }
-          - { nome: motor offline, filtro: '@nexus/api... --filter @nexus/offline-core...', cmd: 'cd packages/offline-core && pnpm run build:test && node --test ".test-build/__tests__/*.test.js"' }
-          - { nome: caixa, filtro: '@nexus/api... --filter @nexus/pos...', cmd: 'pnpm --filter @nexus/pos test' }
+          - { nome: motor offline, node: 22, filtro: '@nexus/api... --filter @nexus/offline-core...', cmd: 'cd packages/offline-core && pnpm run build:test && node --test ".test-build/__tests__/*.test.js"' }
+          - { nome: caixa, node: 22, filtro: '@nexus/api... --filter @nexus/pos...', cmd: 'pnpm --filter @nexus/pos test' }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 20, cache: pnpm }
+        with: { node-version: '${{ matrix.node || 20 }}', cache: pnpm }
       - run: pnpm install --frozen-lockfile --filter ${{ matrix.filtro }}
       - name: Preparar pacotes
         if: contains(matrix.filtro, '@nexus/api')
@@ -64,7 +64,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Preparar pacotes
         run: |
-          for p in types agt-xml replication update-core shop-link; do pnpm --filter @nexus/$p build; done
+          for p in types agt-xml replication update-core shop-link local-server; do pnpm --filter @nexus/$p build; done
           pnpm --filter @nexus/api exec prisma generate
       - run: pnpm --filter "./apps/${{ matrix.app }}" exec tsc --noEmit
         env: { NODE_OPTIONS: '--max-old-space-size=6144' }

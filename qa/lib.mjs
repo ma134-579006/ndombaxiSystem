@@ -6,6 +6,7 @@
  */
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 
 const require = createRequire(path.resolve('apps/local-server/package.json'));
@@ -27,8 +28,11 @@ for (const u of [API, DB]) {
 }
 
 export const uuid = randomUUID;
-/** Registo de empresa: telemóvel e termo são obrigatórios (versão em COMPANY_TERMS_VERSION). */
-export const signup = (b) => ({ phone: `+2449${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`, acceptTerms: true, termsVersion: '2026-12-16', ...b });
+/** Versão do termo em vigor, lida do código: antes estava escrita à mão e os testes deixavam de
+    conseguir registar empresas sempre que o termo mudava. */
+export const TERMS_VERSION = /COMPANY_TERMS_VERSION = '([^']+)'/.exec(fs.readFileSync('apps/api/src/onboarding/onboarding.service.ts', 'utf8'))[1];
+/** Registo de empresa: telemóvel e termo são obrigatórios. */
+export const signup = (b) => ({ phone: `9${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`, acceptTerms: true, termsVersion: TERMS_VERSION, ...b });
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Pedido HTTP à API local. Devolve { status, body, ms }. */

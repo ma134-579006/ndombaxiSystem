@@ -6,7 +6,7 @@
  * Uso: node qa/vender-sem-stock.mjs  (API de QA na 3901)
  */
 import fs from 'node:fs';
-import { call, ok, db, uuid, Report } from './lib.mjs';
+import { call, ok, db, uuid, Report, signup } from './lib.mjs';
 
 const R = new Report('vender-sem-stock');
 const tok = (r) => r.tokens?.accessToken ?? r.accessToken;
@@ -16,7 +16,7 @@ try {
   const plan = (await ok('GET', '/public/landing')).plans?.[0]?.tier ?? 'STARTER';
   const email = `qa-vss-${tag}@qa.test`;
   const pass = 'QaTeste#2026x';
-  await ok('POST', '/onboarding/register-simple', { body: { email, password: pass, planTier: plan, nif: `56${tag}01` } });
+  await ok('POST', '/onboarding/register-simple', { body: signup({ email, password: pass, planTier: plan, nif: `56${tag}01` }) });
   let A = tok(await ok('POST', '/auth/login', { body: { email, password: pass } }));
   await ok('POST', '/onboarding/complete-setup', { token: A, body: { name: `QA Sem Stock ${tag} Lda`, nif: `56${tag}01`, address: 'Rua 1', city: 'Luanda' } });
   const lg = await ok('POST', '/auth/login', { body: { email, password: pass } });
