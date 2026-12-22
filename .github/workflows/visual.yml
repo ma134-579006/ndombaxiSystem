@@ -29,6 +29,7 @@ jobs:
           - { area: caixa, app: pos, porta: 5174 }
           - { area: loja, app: store, porta: 5175 }
           - { area: cliente, app: pos, porta: 5174 }
+          - { area: offline, app: pos, porta: 5174 }
     services:
       postgres:
         image: postgres:16
@@ -85,11 +86,15 @@ jobs:
           nohup node qa/visual/serve.mjs "$RUNNER_TEMP/site" ${{ matrix.porta }} > qa/out/site.log 2>&1 &
           for i in $(seq 1 60); do curl -sf -m 2 http://127.0.0.1:3901/health >/dev/null && exit 0; sleep 1; done; tail -50 qa/out/api.log; exit 1
       - name: Empresa fictícia com vendas, devoluções e fechos
-        run: node qa/seed-empresa.mjs 300 120 && (node qa/cenarios.mjs > qa/out/cenarios.log 2>&1 || true)
+        run: node qa/seed-empresa.mjs 300 120 && (node qa/cenarios.mjs > qa/out/cenarios.log 2>&1 || true) && node qa/previsao.mjs
       - name: Percorrer
         run: |
           r=0; export QA_SITE="$RUNNER_TEMP/site"
-          if [ "${{ matrix.area }}" = cliente ]; then node qa/visual/ecra-cliente.mjs || r=$?; else node qa/visual/percorrer.mjs ${{ matrix.area }} || r=$?; fi
+          case "${{ matrix.area }}" in
+            cliente) node qa/visual/ecra-cliente.mjs || r=$? ;;
+            offline) node qa/visual/caixa-offline.mjs || r=$? ;;
+            *) node qa/visual/percorrer.mjs ${{ matrix.area }} || r=$? ;;
+          esac
           if [ "${{ matrix.area }}" = loja ]; then node qa/visual/arranque.mjs || r=$?; fi
           cat qa/out/visual/${{ matrix.area }}.md >> "$GITHUB_STEP_SUMMARY" || true
           exit $r

@@ -4,6 +4,7 @@ import { printSectionReport } from "../pdf/printDoc";
 import { api, ApiError } from '../api/client';
 import type { StockMovementRow, WarehouseRow } from '../api/types';
 import { IconSearch } from '../components/Icons';
+import { localIso } from '../format';
 
 const TYPE_LABEL: Record<string, string> = {
   IN: 'Entrada', OUT: 'Saída', ADJUST: 'Acerto', TRANSFER: 'Transferência',
@@ -52,7 +53,7 @@ export function StockMovements() {
     const lines = shown.map((m) => [fmtDateTime(m.created_at), m.product_name, m.product_code, TYPE_LABEL[m.type] ?? m.type, Number(m.quantity), Number(m.balance_after),
       m.warehouse_name ?? '', m.created_by ?? '', m.reference ?? ''].map(esc).join(';'));
     const blob = new Blob(['\ufeff' + [head.join(';'), ...lines].join('\r\n')], { type: 'text/csv;charset=utf-8' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `movimentos-stock-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `movimentos-stock-${localIso()}.csv`; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   };
   const perPage = 20;

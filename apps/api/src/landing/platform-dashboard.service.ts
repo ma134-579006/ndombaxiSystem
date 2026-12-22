@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { luandaDate } from '../common/luanda-date';
 import { PrismaService } from '../prisma/prisma.service';
 
 export interface PlatformKpis {
@@ -101,18 +102,16 @@ export class PlatformDashboardService {
 
     const map = new Map<string, PlatformSeriesPoint>();
     for (let i = 0; i < span; i++) {
-      const d = new Date(since);
-      d.setDate(d.getDate() + i);
-      const key = d.toISOString().slice(0, 10);
+      const key = luandaDate(since.getTime() + i * 86_400_000);
       map.set(key, { day: key, companies: 0, subscriptions: 0 });
     }
     for (const c of companies) {
-      const k = c.createdAt.toISOString().slice(0, 10);
+      const k = luandaDate(c.createdAt);
       const p = map.get(k);
       if (p) p.companies += 1;
     }
     for (const s of subs) {
-      const k = s.createdAt.toISOString().slice(0, 10);
+      const k = luandaDate(s.createdAt);
       const p = map.get(k);
       if (p) p.subscriptions += 1;
     }
@@ -129,13 +128,10 @@ export class PlatformDashboardService {
   }
 }
 
+/** Meia-noite de hoje em Luanda. */
 function startOfToday(): Date {
-  const d = new Date();
-  d.setHours(0, 0, 0, 0);
-  return d;
+  return new Date(`${luandaDate()}T00:00:00+01:00`);
 }
 function daysAgo(n: number): Date {
-  const d = startOfToday();
-  d.setDate(d.getDate() - n);
-  return d;
+  return new Date(startOfToday().getTime() - n * 86_400_000);
 }

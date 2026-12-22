@@ -4,6 +4,7 @@ import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync, existsSync } f
 import { join, resolve } from 'node:path';
 import { PrismaService } from '../prisma/prisma.service';
 import { readUpTo, safeGet } from '../common/net/safe-request';
+import { luandaDateTime } from '../common/luanda-date';
 
 /**
  * GRAVADOR de câmaras por INSTANTÂNEOS: para cada câmara ativa com
@@ -105,11 +106,11 @@ export class CameraRecorderService implements OnApplicationBootstrap, OnModuleDe
         if (!res.ok || !/^image\/|octet-stream|^$/.test(res.type)) { res.body.destroy(); continue; }
         const buf = await readUpTo(res.body, 5_000_000);
         if (buf.length < 200) continue; // sanidade
-        const now = new Date();
-        const day = now.toISOString().slice(0, 10);
+        const at = luandaDateTime(); // dia e hora de Angola: é o que se lê na gravação
+        const day = at.slice(0, 10);
         const dir = join(this.dir, cam.schema, cam.id, day);
         mkdirSync(dir, { recursive: true });
-        writeFileSync(join(dir, `${now.toISOString().slice(11, 19).replace(/:/g, '')}.jpg`), buf);
+        writeFileSync(join(dir, `${at.slice(11, 19).replace(/:/g, '')}.jpg`), buf);
       } catch { /* câmara offline — tenta no próximo minuto */ }
     }
   }

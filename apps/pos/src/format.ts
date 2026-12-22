@@ -43,3 +43,16 @@ export function parseKz(raw: string | number | null | undefined): number {
   else if ((s.match(/\./g) ?? []).length > 1 || /^-?\d{1,3}\.\d{3}$/.test(s)) s = s.replace(/\./g, '');
   return /^-?\d+(\.\d+)?$/.test(s) ? Number(s) : NaN;
 }
+
+/** Data LOCAL no formato AAAA-MM-DD (campos de data e filtros por dia).
+ *  Não usar toISOString(): em UTC+1, entre a meia-noite e a 1h, dava o dia anterior. */
+export function localIso(d: Date = new Date()): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Dia de emissão (AAAA-MM-DD, hora local). Aceita 'AAAA-MM-DD' ou data-hora ISO; sem valor, é hoje. */
+export function issueDay(date?: string | null): string {
+  if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) return date;
+  const d = date ? new Date(date) : new Date();
+  return localIso(Number.isNaN(d.getTime()) ? new Date() : d);
+}

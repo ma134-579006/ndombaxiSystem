@@ -39,6 +39,7 @@ import type {
   CreateProviderInput,
   DashLowStock,
   DashStoreSales,
+  DashMonthForecast,
   DashSalesSeries,
   DashSalesSummary,
   DashTopProduct,
@@ -1324,6 +1325,7 @@ export const api = {
   // ── Visão geral do gestor (dashboard em tempo real) ────────
   dashboard: {
     salesToday: (storeId?: string) => request<DashSalesSummary>('GET', `/dashboard/sales/today${qs({ storeId })}`),
+    monthForecast: (storeId?: string) => request<DashMonthForecast>('GET', `/dashboard/sales/month-forecast${qs({ storeId })}`),
     series: (range = '7d', storeId?: string) => request<DashSalesSeries>('GET', `/dashboard/sales/series${qs({ range, storeId })}`),
     topProducts: (limit = 8, storeId?: string, period?: 'today') => request<DashTopProduct[]>('GET', `/dashboard/top-products${qs({ limit: String(limit), storeId, period })}`),
     lowStock: (storeId?: string) => request<DashLowStock[]>('GET', `/dashboard/low-stock${qs({ storeId })}`),

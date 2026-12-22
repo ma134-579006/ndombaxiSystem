@@ -9,7 +9,7 @@ import { takeQuickCreate } from '../components/TopStatus';
 import { Modal, Switch } from '../components/ui';
 import { BarcodeScanner } from '../components/BarcodeScanner';
 import { StockEntryModal } from './Inventory';
-import { formatKz } from '../format';
+import { formatKz, localIso } from '../format';
 import { pollEvery, stopPoll } from '../poll';
 import { TAX_EXEMPTIONS } from '../exemptions';
 
@@ -775,7 +775,7 @@ export function Products() {
     const lines = sorted.map((p) => [p.code, p.barcode ?? '', p.name, p.brand ?? '', catName(p.category_id) ?? '', grossUnit(p).toFixed(2), Number(p.unit_price).toFixed(2),
       (Number(p.cost_price) || 0).toFixed(2), IVA_RATE[p.iva_code], Number(p.stock_qty), p.show_online ? 'Sim' : 'Não', p.is_active ? 'Sim' : 'Não'].map(esc).join(';'));
     const blob = new Blob(['\ufeff' + [head.join(';'), ...lines].join('\r\n')], { type: 'text/csv;charset=utf-8' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `produtos-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `produtos-${localIso()}.csv`; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   };
 

@@ -3,11 +3,11 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import { newUuid } from '../offline/db';
 import type { DocumentIdentity, ReceiptFiscalInfo, SaleDetail, SaleRow } from '../api/types';
-import { formatKz } from '../format';
+import { formatKz, localIso } from '../format';
 import { ReceiptModal } from './ReceiptModal';
 import { UiIcon } from './UiIcon';
 
-const todayISO = () => new Date().toISOString().slice(0, 10);
+const todayISO = () => localIso();
 const fmtDateTime = (s: string) => { try { return new Date(s).toLocaleString('pt-PT'); } catch { return s; } };
 
 /** Badge do ESTADO do documento (ciclo de vida DP 71/25): Paga / Por pagar /
@@ -115,8 +115,8 @@ export function SalesHistoryModal({ onClose, onChanged, canCancel = false }: { o
           <div className="vw-f quick"><span>&nbsp;</span>
             <div className="vw-chips">
               <button type="button" onClick={() => { setFrom(todayISO()); setTo(todayISO()); }}>Hoje</button>
-              <button type="button" onClick={() => { const d = new Date(); d.setDate(d.getDate() - 6); setFrom(d.toISOString().slice(0, 10)); setTo(todayISO()); }}>7 dias</button>
-              <button type="button" onClick={() => { const d = new Date(); d.setDate(d.getDate() - 29); setFrom(d.toISOString().slice(0, 10)); setTo(todayISO()); }}>30 dias</button>
+              <button type="button" onClick={() => { const d = new Date(); d.setDate(d.getDate() - 6); setFrom(localIso(d)); setTo(todayISO()); }}>7 dias</button>
+              <button type="button" onClick={() => { const d = new Date(); d.setDate(d.getDate() - 29); setFrom(localIso(d)); setTo(todayISO()); }}>30 dias</button>
             </div>
           </div>
         </div>
@@ -211,6 +211,7 @@ export function SalesHistoryModal({ onClose, onChanged, canCancel = false }: { o
         operatorName={printing.cashierName}
         items={printing.items}
         reprint
+        issueDate={printing.operationDate ?? printing.date}
         dateLabel={new Date(printing.operationDate ? printing.operationDate + 'T00:00:00' : printing.date).toLocaleString('pt-PT')}
         onClose={() => setPrinting(null)}
       />

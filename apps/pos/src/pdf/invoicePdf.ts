@@ -3,6 +3,7 @@
 import type { jsPDF } from 'jspdf';
 import QRCode from 'qrcode';
 import type { DocumentIdentity, EmittedInvoice, ReceiptFiscalInfo } from '../api/types';
+import { issueDay } from '../format';
 
 export interface InvoicePdfArgs {
   invoice: EmittedInvoice;
@@ -13,6 +14,8 @@ export interface InvoicePdfArgs {
   operatorName?: string | null;
   items?: { code?: string; description: string; quantity: number; unitPrice: number; total: number; ivaRate?: number; net?: number; iva?: number; exemptionCode?: string | null; discount?: number }[];
   provisional?: boolean;
+  /** Data de emissão ORIGINAL do documento (2.ª via). Sem ela, é o documento de agora. */
+  issueDate?: string | null;
   /** 2.ª via (reimpressão). */
   reprint?: boolean;
   /** Meios de pagamento para o bloco "Meio de Pagamento". */
@@ -86,8 +89,7 @@ export async function buildInvoicePdf(a: InvoicePdfArgs): Promise<jsPDF> {
   const usable = W - 2 * M;
   const empresa = identity?.companyName || identity?.brandName || 'Empresa';
   const designation = provisional ? 'Comprovativo' : ({ FT: 'Factura', FR: 'Factura-Recibo', FS: 'Factura-Recibo', NC: 'Nota de Crédito', ND: 'Nota de Débito', RC: 'Recibo' } as Record<string, string>)[invoice.number.split(' ')[0]] ?? 'Documento';
-  const issue = new Date();
-  const isoDate = `${issue.getFullYear()}-${String(issue.getMonth() + 1).padStart(2, '0')}-${String(issue.getDate()).padStart(2, '0')}`;
+  const isoDate = issueDay(a.issueDate);
   const certOk = !!info?.softwareCertificateNumber && String(info.softwareCertificateNumber) !== '0';
 
   // ── Cabeçalho: logótipo + empresa (esq.) e cliente (dir.) ──
