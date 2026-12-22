@@ -1,0 +1,81 @@
+# Controlo de qualidade de cada alteração: testes, tipos e dependências vulneráveis.
+# Corre nos servidores do GitHub, em partes independentes e ao mesmo tempo.
+name: Qualidade
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qualidade-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+
+jobs:
+  testes:
+    name: Testes · ${{ matrix.nome }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nome: API 1/3, filtro: '@nexus/api...', cmd: 'pnpm --filter @nexus/api exec jest --shard=1/3' }
+          - { nome: API 2/3, filtro: '@nexus/api...', cmd: 'pnpm --filter @nexus/api exec jest --shard=2/3' }
+          - { nome: API 3/3, filtro: '@nexus/api...', cmd: 'pnpm --filter @nexus/api exec jest --shard=3/3' }
+          - { nome: documentos fiscais, filtro: '@nexus/agt-xml...', cmd: 'pnpm --filter @nexus/agt-xml test' }
+          - { nome: motor offline, filtro: '@nexus/api... --filter @nexus/offline-core...', cmd: 'cd packages/offline-core && pnpm run build:test && node --test ".test-build/__tests__/*.test.js"' }
+          - { nome: caixa, filtro: '@nexus/api... --filter @nexus/pos...', cmd: 'pnpm --filter @nexus/pos test' }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: pnpm }
+      - run: pnpm install --frozen-lockfile --filter ${{ matrix.filtro }}
+      - name: Preparar pacotes
+        if: contains(matrix.filtro, '@nexus/api')
+        run: |
+          pnpm --filter @nexus/types build && pnpm --filter @nexus/agt-xml build && pnpm --filter @nexus/replication build
+          pnpm --filter @nexus/api exec prisma generate
+      - run: ${{ matrix.cmd }}
+
+  tipos:
+    name: Tipos · ${{ matrix.app }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [api, web, pos, store, desktop, local-server, mobile-shell]
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Preparar pacotes
+        run: |
+          for p in types agt-xml replication update-core shop-link; do pnpm --filter @nexus/$p build; done
+          pnpm --filter @nexus/api exec prisma generate
+      - run: pnpm --filter "./apps/${{ matrix.app }}" exec tsc --noEmit
+        env: { NODE_OPTIONS: '--max-old-space-size=6144' }
+
+  dependencias:
+    name: Dependências vulneráveis
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: node scripts/auditar-dependencias.mjs
