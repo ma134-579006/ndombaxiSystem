@@ -24,6 +24,15 @@ import { CustomerDisplay, isCustomerDisplay } from './ads/CustomerDisplay';
 // Ecrã do cliente (2.º monitor): só a publicidade — sem sessão, sync nem atualizações.
 const DISPLAY = isCustomerDisplay();
 
+// Noto Emoji (só reserva de emojis) pedida DEPOIS do arranque: não bloqueia a primeira pintura. Sem
+// rede falha em silêncio e fica o emoji do sistema.
+window.addEventListener('load', () => {
+  const l = document.createElement('link');
+  l.rel = 'stylesheet';
+  l.href = 'https://fonts.googleapis.com/css2?family=Noto+Emoji:wght@400;500&display=swap';
+  document.head.appendChild(l);
+}, { once: true });
+
 initTheme();
 void startI18n(); // idioma do sistema (PT/EN/FR/ES), o mesmo da gestão
 initTouchUi(); // ecrãs táteis: comportamento de telemóvel + campos acima do teclado
