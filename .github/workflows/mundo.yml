@@ -1,0 +1,83 @@
+# MUNDO LPS: 1 000 empresas fictícias a trabalhar ao mesmo tempo e carga de 10 a 1 000 utilizadores,
+# numa cópia isolada (API e base próprias, apagadas no fim). Nunca toca na produção.
+name: Mundo LPS
+
+on:
+  workflow_dispatch:
+    inputs:
+      empresas: { description: 'Quantas empresas', default: '1000' }
+      niveis: { description: 'Utilizadores ao mesmo tempo', default: '10,50,100,250,500,1000' }
+  pull_request:
+    paths: ['qa/mundo.mjs', '.github/workflows/mundo.yml', 'apps/api/src/tenancy/**', 'apps/api/src/auth/auth.service.ts']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mundo-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mundo:
+    name: ${{ matrix.nome }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nome: 50 empresas, empresas: '50', niveis: '' }
+          - { nome: 1000 empresas, empresas: '1000', niveis: '10,50,100,250,500,1000' }
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: qa, POSTGRES_DB: nexus_qa }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      NODE_ENV: development
+      PORT: '3901'
+      API_PREFIX: ''
+      DATABASE_URL: postgresql://postgres:qa@127.0.0.1:5432/nexus_qa
+      QA_API: http://127.0.0.1:3901
+      QA_DB: postgresql://postgres:qa@127.0.0.1:5432/nexus_qa
+      SUPER_ADMIN_EMAIL: qa-admin@qa.test
+      SUPER_ADMIN_PASSWORD: Laboratorio-Admin-2026
+      JWT_ACCESS_SECRET: laboratorio-acesso-0123456789abcdef0123456789
+      JWT_REFRESH_SECRET: laboratorio-refresh-0123456789abcdef0123456789
+      RATE_LIMIT_USER_PER_MIN: '1000000'
+      RATE_LIMIT_TENANT_PER_MIN: '1000000'
+      AUTH_RATE_LIMIT_PER_MIN: '1000000'
+      EMPRESAS: ${{ inputs.empresas || matrix.empresas }}
+      NIVEIS: ${{ inputs.niveis || matrix.niveis }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: pnpm }
+      - name: Instalar e construir a API
+        run: |
+          pnpm install --frozen-lockfile --filter "@nexus/api..." --filter "@nexus/local-server..."
+          pnpm --filter @nexus/types build && pnpm --filter @nexus/agt-xml build && pnpm --filter @nexus/replication build
+          pnpm --filter @nexus/api exec prisma generate && pnpm --filter @nexus/api build
+      - name: Base de dados e API
+        run: |
+          # Sem esperar pelo disco em cada gravação: mede-se o sistema, não o disco do servidor de testes.
+          docker exec "$(docker ps -q --filter ancestor=postgres:16)" psql -U postgres -c "ALTER SYSTEM SET synchronous_commit = off" -c "SELECT pg_reload_conf()"
+          (cd apps/api && pnpm exec prisma db push --skip-generate && pnpm prisma:seed)
+          mkdir -p qa/out
+          (cd apps/api && nohup node dist/main.js > ../../qa/out/api.log 2>&1 &)
+          for i in $(seq 1 60); do curl -sf -m 2 http://127.0.0.1:3901/health >/dev/null && { echo "API pronta"; exit 0; }; sleep 1; done
+          tail -50 qa/out/api.log; exit 1
+      - name: Mundo
+        run: |
+          r=0; node qa/mundo.mjs || r=$?
+          cat qa/out/mundo.md >> "$GITHUB_STEP_SUMMARY" || true
+          grep -aE 'ERROR|WARN' qa/out/api.log | sed -E 's/\x1b\[[0-9;]*m//g; s/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/:id/g; s/tenant_[0-9a-f]+/tenant_x/g; s/^.*(ERROR|WARN)/\1/' | cut -c1-200 | sort | uniq -c | sort -rn | head -15 > qa/out/erros-api.txt; cat qa/out/erros-api.txt
+          exit $r
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'mundo-${{ matrix.empresas }}', path: qa/out, retention-days: 30 }

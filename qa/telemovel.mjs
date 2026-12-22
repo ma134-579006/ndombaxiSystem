@@ -3,6 +3,7 @@
  * login com o telemóvel (painel e caixa) e avisos sempre pelos dois canais.
  * Uso: node qa/telemovel.mjs   (API local em http://127.0.0.1:3901)
  */
+import { TERMS_VERSION } from './lib.mjs';
 const API = process.env.QA_API ?? 'http://127.0.0.1:3901';
 const PASS = process.env.QA_PASS ?? 'QaTeste!2026x';
 let fails = 0;

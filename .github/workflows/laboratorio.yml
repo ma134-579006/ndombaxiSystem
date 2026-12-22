@@ -30,9 +30,9 @@ jobs:
         include:
           - { nome: Pentest, semente: empresa, testes: 'pentest pentest-2' }
           - { nome: Permissões por perfil, semente: empresa, testes: 'rbac-sweep' }
-          - { nome: Cenários de negócio, semente: empresa, testes: 'cenarios multiloja' }
+          - { nome: Cenários de negócio, semente: empresa, testes: 'agt cenarios multiloja' }
           - { nome: Contas e valores extremos, semente: cinco, testes: 'auditoria' }
-          - { nome: Fiscal e SAF-T, semente: empresa, testes: 'agt fiscal-emissao fiscal-imutabilidade' }
+          - { nome: Fiscal e SAF-T, semente: empresa, testes: 'fiscal-emissao fiscal-imutabilidade' }
           - { nome: Loja online e Kwanza, semente: cinco, testes: 'loja kwanza-compra kwanza-confianca kwanza-lote' }
           - { nome: Stock e preços, semente: empresa, testes: 'grupos-preco controlar-stock vender-sem-stock' }
     services:

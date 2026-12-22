@@ -16,7 +16,7 @@
  * Uso: node qa/ciclo-carga.mjs
  */
 import fs from 'node:fs';
-import { call, ok, Report } from './lib.mjs';
+import { call, ok, Report, associado } from './lib.mjs';
 
 const S = JSON.parse(fs.readFileSync(process.env.QA_CINCO ?? 'qa/.cinco.json', 'utf8'));
 const R = new Report('ciclo-carga');
@@ -42,7 +42,7 @@ const CODE = mk0.find((l) => l.productCode === P.code)?.companyCode ?? 'loja-wel
 // ── 4 associados ───────────────────────────────────────────────────────────
 const A = [];
 for (let i = 0; i < 4; i++) {
-  const r = await ok('POST', `${K}/auth/register`, { body: { name: `Carga ${i + 1} ${tag}`, phone: `91${tag}${i}`.slice(0, 9), password: 'segredo123' } });
+  const r = await ok('POST', `${K}/auth/register`, { body: associado({ name: `Carga ${i + 1} ${tag}`, phone: `91${tag}${i}`.slice(0, 9), password: 'segredo123' }) });
   await ok('POST', `${K}/me/accounts`, { token: r.token, body: { method: 'Transferência bancária', bank: 'BFA', holder: `Carga ${i + 1}`, details: `AO06 0040 0000 ${tag}${i}` } });
   const acc = (await ok('GET', `${K}/me/accounts`, { token: r.token }))[0];
   A.push({ i, token: r.token, code: r.associate.code, accountId: acc.id });

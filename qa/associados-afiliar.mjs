@@ -8,7 +8,7 @@
  * Uso: node qa/associados-afiliar.mjs
  */
 import fs from 'node:fs';
-import { call, ok, Report } from './lib.mjs';
+import { call, ok, Report, associado } from './lib.mjs';
 
 const S = JSON.parse(fs.readFileSync(process.env.QA_CINCO ?? 'qa/.cinco.json', 'utf8'));
 const R = new Report('associados-afiliar');
@@ -29,7 +29,7 @@ const market = await ok('GET', `${K}/market?_=${tag}`);
 E.code = market.find((l) => E.prods.some((p) => p.code === l.productCode))?.companyCode ?? 'loja-welwitschia-qa';
 const listing = (code) => ok('GET', `${K}/listing/${E.code}/${code}`);
 
-const mk = async (n) => (await ok('POST', `${K}/auth/register`, { body: { name: `Assoc Plano ${n} ${tag}`, phone: `94${tag}${n}`.slice(0, 9), password: 'segredo123' } })).token;
+const mk = async (n) => (await ok('POST', `${K}/auth/register`, { body: associado({ name: `Assoc Plano ${n} ${tag}`, phone: `94${tag}${n}`.slice(0, 9), password: 'segredo123' }) })).token;
 const a1 = await mk(1), a2 = await mk(2);
 
 // ── afiliar a vários de uma vez ─────────────────────────

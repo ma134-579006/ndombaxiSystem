@@ -8,7 +8,7 @@
  */
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { call, ok, db, Report } from './lib.mjs';
+import { call, ok, db, Report, associado } from './lib.mjs';
 
 const S = JSON.parse(fs.readFileSync(process.env.QA_CINCO ?? 'qa/.cinco.json', 'utf8'));
 const R = new Report('kwanza-compra');
@@ -25,7 +25,7 @@ await ok('POST', '/erp/stock/entry', { token: adm, body: { productId: P.id, ware
 await ok('PATCH', `${AK}/products/${P.code}`, { token: adm, body: { published: true, percent: 10, mode: 'OPEN', allowMarkup: false, maxMarkupPct: null, materials: [] } });
 
 // 1. associado cria conta e associa-se ao produto
-const a = await ok('POST', `${K}/auth/register`, { body: { name: 'Associado Percurso', phone: `91${tag}`, password: 'segredo123' } });
+const a = await ok('POST', `${K}/auth/register`, { body: associado({ name: 'Associado Percurso', phone: `91${tag}`, password: 'segredo123' }) });
 const af = await call('POST', `${K}/me/affiliations`, { token: a.token, body: { companyCode: CODE, productCode: P.code } });
 R.check('KP-1', 'associado cria conta e associa-se ao produto (afiliação aberta → aprovada)', af.status < 300 && af.body.status === 'APPROVED', `${af.status} ${JSON.stringify(af.body)}`);
 const listing = (await ok('GET', `${K}/market`, { token: a.token })).find((l) => l.companyCode === CODE && l.productCode === P.code);

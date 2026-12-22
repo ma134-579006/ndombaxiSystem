@@ -16,7 +16,7 @@
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { createHash, randomUUID, randomBytes } from 'node:crypto';
-import { call, ok, db, Report, sleep } from './lib.mjs';
+import { call, ok, db, Report, sleep, associado } from './lib.mjs';
 
 const require = createRequire(import.meta.url);
 const S = JSON.parse(fs.readFileSync(process.env.QA_CINCO ?? 'qa/.cinco.json', 'utf8'));
@@ -76,7 +76,7 @@ const gotBanks = await ok('GET', `${AK}/banks`, { token: co.adm });
 R.check('BK-1', 'a empresa guarda os seus bancos (sem repetidos nem vazios) e vê a lista de bancos de Angola', savedBanks.status === 200 && JSON.stringify(gotBanks.banks) === '["BFA","BAI"]' && gotBanks.catalog.includes('BIC') && !gotBanks.banned, JSON.stringify(gotBanks.banks));
 
 const phone = `95${tag}7`.slice(0, 9);
-const reg = await ok('POST', `${K}/auth/register`, { body: { name: `Associado Prazo ${tag}`, phone, password: 'segredo123' } });
+const reg = await ok('POST', `${K}/auth/register`, { body: associado({ name: `Associado Prazo ${tag}`, phone, password: 'segredo123' }) });
 const A = { token: reg.token, code: reg.associate.code, phone };
 await ok('POST', `${K}/me/accounts`, { token: A.token, body: { method: 'Transferência bancária', bank: 'BFA', holder: `Associado Prazo ${tag}`, details: `AO06 0006 0000 ${tag}7` } });
 A.accountId = (await ok('GET', `${K}/me/accounts`, { token: A.token }))[0].id;
@@ -101,7 +101,7 @@ await ok('POST', `${K}/me/withdrawals`, { token: A.token, body: { companyCode: c
 d = await ok('GET', `${K}/me/dashboard`, { token: A.token });
 const w1 = d.withdrawals[0];
 const dueH = (new Date(w1.dueAt).getTime() - new Date(w1.date).getTime()) / 3_600_000;
-R.check('SQ-1', 'o saque fica com prazo para a empresa (24 h, ou até ao fim de segunda se pedido sex–dom)', dueH >= 23.9 && dueH <= 96.1, // sexta 00:00 → segunda 23:59 = 96 h `${dueH.toFixed(1)} h`);
+R.check('SQ-1', 'o saque fica com prazo para a empresa (24 h, ou até ao fim de segunda se pedido sex–dom)', dueH >= 23.9 && dueH <= 96.1, /* sexta 00:00 → segunda 23:59 = 96 h */ `${dueH.toFixed(1)} h`);
 const early = await call('POST', `${K}/me/withdrawals/${w1.id}/complain`, { token: A.token, body: { text: 'cedo' } });
 R.check('SQ-2', 'reclamar antes do prazo é recusado', early.status === 400, early.body?.message);
 const cw = (await ok('GET', `${AK}/withdrawals`, { token: co.adm })).find((w) => w.id === w1.id);
@@ -110,7 +110,7 @@ R.check('SQ-3', 'a empresa vê o prazo e o código do associado em cada pedido d
 await co.db.query(`UPDATE nexus_public.kwanza_withdrawals SET "dueAt" = now() - interval '1 hour' WHERE id = $1`, [w1.id]);
 const c1 = await call('POST', `${K}/me/withdrawals/${w1.id}/complain`, { token: A.token, body: { text: 'Passou o prazo e não recebi.' } });
 const c1b = await call('POST', `${K}/me/withdrawals/${w1.id}/complain`, { token: A.token, body: {} });
-const other = await ok('POST', `${K}/auth/register`, { body: { name: `Outro ${tag}`, phone: `95${tag}8`.slice(0, 9), password: 'segredo123' } });
+const other = await ok('POST', `${K}/auth/register`, { body: associado({ name: `Outro ${tag}`, phone: `95${tag}8`.slice(0, 9), password: 'segredo123' }) });
 const c1c = await call('POST', `${K}/me/withdrawals/${w1.id}/complain`, { token: other.token, body: {} });
 R.check('SQ-4', 'prazo ultrapassado: o associado reclama (uma vez; outro associado não consegue)', c1.status === 200 && c1b.status === 400 && c1c.status === 404, `${c1.status}/${c1b.status}/${c1c.status}`);
 const rej = await call('POST', `${AK}/withdrawals/${w1.id}/reject`, { token: co.adm, body: { note: 'não' } });
@@ -190,7 +190,7 @@ R.check('BN-7', 'passados 15 dias o Super Admin reativa: a empresa volta a publi
 {
   const imgA = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
   await ok('PUT', `${K}/me/posts`, { token: A.token, body: { companyCode: co.code, productCode: co.prod.code, price: null, images: [imgA], videoUrl: null, caption: `Publicação A ${tag}`, published: true } });
-  const B = await ok('POST', `${K}/auth/register`, { body: { name: `Associado B ${tag}`, phone: `95${tag}9`.slice(0, 9), password: 'segredo123' } });
+  const B = await ok('POST', `${K}/auth/register`, { body: associado({ name: `Associado B ${tag}`, phone: `95${tag}9`.slice(0, 9), password: 'segredo123' }) });
   await ok('POST', `${K}/me/affiliations`, { token: B.token, body: { companyCode: co.code, productCode: co.prod.code } });
   await ok('PUT', `${K}/me/posts`, { token: B.token, body: { companyCode: co.code, productCode: co.prod.code, price: null, images: [], videoUrl: null, caption: `Publicação B ${tag}`, published: true } });
   const pa = await ok('GET', `${K}/listing/${co.code}/${co.prod.code}?a=${A.code}`);
