@@ -43,7 +43,7 @@ final class InstalarTests: XCTestCase {
     } while Date() < fim
     return nil
   }
-  func avisos() { for n in ["Continuar", "Continue", "Agora não", "Not Now", "Fechar", "OK"] { let b = safari.buttons[n]; if b.exists && b.isHittable { b.tap() } } }
+  func avisos() { for n in ["Continuar", "Continue", "Agora não", "Not Now", "Fechar", "Close", "OK"] { let b = safari.buttons[n]; if b.exists && b.isHittable { b.tap() } } }
 
   func icones(_ parte: String) -> [String] {
     XCUIDevice.shared.press(.home); Thread.sleep(forTimeInterval: 1.2)
@@ -56,7 +56,9 @@ final class InstalarTests: XCTestCase {
   func instalar(_ url: String, app: String, chave: String) {
     let antes = icones("LPS").count
     XCUIDevice.shared.system.open(URL(string: url)!)
-    _ = safari.wait(for: .runningForeground, timeout: 20); Thread.sleep(forTimeInterval: 9); avisos()
+    _ = safari.wait(for: .runningForeground, timeout: 20); let t0 = Date()
+    while safari.webViews.staticTexts.count < 4 && Date().timeIntervalSince(t0) < 75 { avisos(); Thread.sleep(forTimeInterval: 1) }
+    nota("\(chave): o site apareceu em \(Int(Date().timeIntervalSince(t0))) s"); Thread.sleep(forTimeInterval: 2); avisos()
     foto("\(chave)-site"); arvore(safari, "\(chave)-site")
     var texto = safari.webViews.staticTexts.count
     if texto == 0 { // 1.ª abertura do Safari: pode ter um ecrã de boas-vindas por cima
