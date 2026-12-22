@@ -1,0 +1,103 @@
+# Percurso visual: abre no Chrome todas as páginas (Gestão, Super Admin, Caixa, ecrã do cliente, Loja e Kwanza) em
+# telemóvel, tablet e computador, numa cópia isolada com dados fictícios, e guarda as fotografias.
+name: Percurso visual
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['apps/web/**', 'apps/pos/**', 'apps/store/**', 'packages/tokens/**', 'packages/ui/**', 'qa/visual/**', '.github/workflows/visual.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: visual-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  percorrer:
+    name: Visual · ${{ matrix.area }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { area: gestao, app: web, porta: 5173 }
+          - { area: escuro, app: web, porta: 5173 }
+          - { area: superadmin, app: web, porta: 5173 }
+          - { area: caixa, app: pos, porta: 5174 }
+          - { area: loja, app: store, porta: 5175 }
+          - { area: cliente, app: pos, porta: 5174 }
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: qa, POSTGRES_DB: nexus_qa }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      NODE_ENV: development
+      PORT: '3901'
+      API_PREFIX: ''
+      DATABASE_URL: postgresql://postgres:qa@127.0.0.1:5432/nexus_qa
+      QA_API: http://127.0.0.1:3901
+      QA_DB: postgresql://postgres:qa@127.0.0.1:5432/nexus_qa
+      QA_SUPER_EMAIL: qa-admin@qa.test
+      QA_SUPER_PASS: Laboratorio-Admin-2026
+      SUPER_ADMIN_EMAIL: qa-admin@qa.test
+      SUPER_ADMIN_PASSWORD: Laboratorio-Admin-2026
+      JWT_ACCESS_SECRET: laboratorio-acesso-0123456789abcdef0123456789
+      JWT_REFRESH_SECRET: laboratorio-refresh-0123456789abcdef0123456789
+      JWT_ACCESS_TTL: 3h
+      RATE_LIMIT_USER_PER_MIN: '100000'
+      RATE_LIMIT_TENANT_PER_MIN: '100000'
+      AUTH_RATE_LIMIT_PER_MIN: '100000'
+      CORS_ORIGINS: http://localhost:5173,http://localhost:5174,http://localhost:5175
+      VITE_API_URL: http://127.0.0.1:3901
+      AXE: ${{ github.workspace }}/qa/out/axe.min.js
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - name: Instalar e construir
+        run: |
+          pnpm install --frozen-lockfile
+          for p in types agt-xml replication update-core shop-link; do pnpm --filter @nexus/$p build; done
+          pnpm --filter @nexus/api exec prisma generate
+          pnpm --filter @nexus/api build & A=$!
+          (cd apps/${{ matrix.app }} && NODE_OPTIONS=--max-old-space-size=6144 pnpm exec vite build --outDir "$RUNNER_TEMP/site" --emptyOutDir) & B=$!
+          wait $A; wait $B
+          mkdir -p qa/out && curl -sfL https://registry.npmjs.org/axe-core/-/axe-core-4.10.3.tgz | tar xz -O package/axe.min.js > qa/out/axe.min.js
+      - name: Cortar a internet (nada sai para as Finanças, e-mail ou WhatsApp)
+        run: |
+          sudo iptables -I OUTPUT 1 -o lo -j ACCEPT
+          sudo iptables -I OUTPUT 2 -m state --state ESTABLISHED,RELATED -j ACCEPT
+          sudo iptables -I OUTPUT 3 -d 172.16.0.0/12 -j ACCEPT
+          sudo iptables -A OUTPUT -j REJECT
+      - name: Base de dados, API e site
+        run: |
+          (cd apps/api && pnpm exec prisma db push --skip-generate && pnpm prisma:seed)
+          (cd apps/api && nohup node dist/main.js > ../../qa/out/api.log 2>&1 &)
+          nohup node qa/visual/serve.mjs "$RUNNER_TEMP/site" ${{ matrix.porta }} > qa/out/site.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf -m 2 http://127.0.0.1:3901/health >/dev/null && exit 0; sleep 1; done; tail -50 qa/out/api.log; exit 1
+      - name: Empresa fictícia com vendas, devoluções e fechos
+        run: node qa/seed-empresa.mjs 300 120 && (node qa/cenarios.mjs > qa/out/cenarios.log 2>&1 || true)
+      - name: Percorrer
+        run: |
+          r=0; export QA_SITE="$RUNNER_TEMP/site"
+          if [ "${{ matrix.area }}" = cliente ]; then node qa/visual/ecra-cliente.mjs || r=$?; else node qa/visual/percorrer.mjs ${{ matrix.area }} || r=$?; fi
+          cat qa/out/visual/${{ matrix.area }}.md >> "$GITHUB_STEP_SUMMARY" || true
+          exit $r
+      - name: Voltar a ligar a internet (para entregar os resultados)
+        if: always()
+        run: sudo iptables -F OUTPUT
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'relatorio-${{ matrix.area }}', path: 'qa/out/visual/*.*', retention-days: 30 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'fotos-${{ matrix.area }}', path: 'qa/out/visual/${{ matrix.area }}', retention-days: 14 }

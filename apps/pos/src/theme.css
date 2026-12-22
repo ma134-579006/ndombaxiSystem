@@ -569,7 +569,7 @@ html.kbd-open .login-card .footer-credit { display: none; }
 
 /* ── Assinatura / direitos de autor (em todo o sistema) ───── */
 .footer-credit { text-align: center; color: var(--muted); font-size: 12px; margin: 18px 0 0; }
-.footer-credit.compact { margin: 0; font-size: 11px; opacity: 0.85; }
+.footer-credit.compact { margin: 0; font-size: 11px; }
 .topbar-credit { color: var(--muted); font-size: 11px; opacity: 0.8; white-space: nowrap; }
 .receipt-credit { text-align: center; color: var(--muted); font-size: 11px; padding: 4px 22px 0; }
 .r-foot-company { text-align: center; color: var(--muted); font-size: 12px; padding: 12px 22px 0; line-height: 1.5; border-top: 1px dashed var(--border); margin-top: 8px; }
@@ -606,6 +606,8 @@ html.kbd-open .login-card .footer-credit { display: none; }
   --border-soft: rgba(17,24,39,.07);
   --primary: #1b45f4; --primary-700: #1338d1; --primary-soft: rgba(27,69,244,.10); --accent: #0e66fc; --accent-2: #1b45f4;
   --text: #1f2937; --muted: #5b6474;
+  /* Verde, laranja e vermelho um tom mais fechado: como texto em fundo claro não se liam bem (contraste ≥ 4,5). */
+  --success: #05704f; --warning: #92580a; --danger: #c81e1e;
   --grad-primary: linear-gradient(135deg, #1b45f4, #1338d1);
   --grad-accent: linear-gradient(120deg, #1b45f4, #0e66fc);
   --shadow: 0 12px 32px -18px rgba(17,24,39,.18); --shadow-sm: 0 2px 8px -4px rgba(17,24,39,.12);
@@ -622,6 +624,8 @@ html.kbd-open .login-card .footer-credit { display: none; }
   --border-soft: rgba(15,23,42,.07);
   --primary: #1e3a8a; --primary-700: #172e6e; --primary-soft: rgba(30,58,138,.10); --accent: #0f766e; --accent-2: #1e3a8a;
   --text: #111827; --muted: #5b6474;
+  /* Verde, laranja e vermelho um tom mais fechado: como texto em fundo claro não se liam bem (contraste ≥ 4,5). */
+  --success: #05704f; --warning: #92580a; --danger: #c81e1e;
   --grad-primary: linear-gradient(135deg, #1e3a8a, #172e6e);
   --grad-accent: linear-gradient(120deg, #1e3a8a, #0f766e);
   --shadow: 0 12px 32px -18px rgba(15,23,42,.18); --shadow-sm: 0 2px 8px -4px rgba(15,23,42,.12);

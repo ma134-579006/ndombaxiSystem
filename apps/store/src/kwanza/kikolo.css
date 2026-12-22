@@ -1,6 +1,5 @@
 /* LPS Kwanza — estrutura do Kikolo Online (medidas tiradas da página de referência), com a marca
    e as cores do LPS Kwanza. Tudo dentro de .kk para não mexer na loja de associados das empresas. */
-@import url('https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700;900&display=swap');
 
 .kk {
   --kk-p: #1a24c4;

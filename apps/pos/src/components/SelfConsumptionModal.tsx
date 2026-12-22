@@ -165,16 +165,16 @@ export function SelfConsumptionModal({ products, onClose }: { products: Product[
       </div>
 
       <h3 className="vw-sec" style={{ marginTop: 34 }}>Histórico de Autoconsumos</h3>
-      <table>
+      <table className="sales-table">
         <thead><tr><th>Data do consumo</th><th>Produto</th><th className="num">Nº de itens</th><th className="num">Total</th><th>Estado</th></tr></thead>
         <tbody>
           {mine.length === 0 ? <tr><td colSpan={5} className="vw-empty">Sem resultados</td></tr> : mine.slice(0, 30).map((c) => (
             <tr key={c.id}>
-              <td>{new Date(c.created_at).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
-              <td>{c.description}</td>
-              <td className="num">{Number(c.quantity)}</td>
-              <td className="num">{formatKz(c.total)}</td>
-              <td>{c.status === 'DEDUCTED' ? 'Descontado' : 'Por descontar'}</td>
+              <td data-label="Data">{new Date(c.created_at).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
+              <td data-label="Produto">{c.description}</td>
+              <td className="num" data-label="Itens">{Number(c.quantity)}</td>
+              <td className="num" data-label="Total">{formatKz(c.total)}</td>
+              <td data-label="Estado">{c.status === 'DEDUCTED' ? 'Descontado' : 'Por descontar'}</td>
             </tr>
           ))}
         </tbody>

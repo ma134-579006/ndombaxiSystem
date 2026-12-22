@@ -1,6 +1,5 @@
 /* LPS Kwanza — loja de associados. Estrutura e medidas do Kikolo Online, cor da marca azul.
    Responsivo de 320px a TV 8K; animações respeitam prefers-reduced-motion. */
-@import url('https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700;900&display=swap');
 
 .kw-root {
   --kw-p: #1a24c4; --kw-p2: #3a4bff; --kw-p-dark: #10178a; --kw-soft: #eef0ff; --kw-line: #eeeeee;

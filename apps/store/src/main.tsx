@@ -20,6 +20,15 @@ import { initNativeApp, isNativeApp } from './native';
   const q = new URLSearchParams(location.search);
   if (q.get('instalar') === 'kwanza') { q.set('instalar', '1'); history.replaceState(null, '', `/kwanza?${q}`); }
 }
+// Noto Emoji (só reserva de emojis) pedida DEPOIS do arranque: não bloqueia a primeira pintura. Sem
+// rede falha em silêncio e fica o emoji do sistema.
+window.addEventListener('load', () => {
+  const l = document.createElement('link');
+  l.rel = 'stylesheet';
+  l.href = 'https://fonts.googleapis.com/css2?family=Noto+Emoji:wght@400;500&display=swap';
+  document.head.appendChild(l);
+}, { once: true });
+
 initTheme();
 initTouchUi(); // ecrãs táteis: comportamento de telemóvel + campos acima do teclado
 initNativeApp(); // app Android: ligações diretas e botão voltar

@@ -16,6 +16,14 @@ await origem.query(`DROP DATABASE IF EXISTS ${NOVA}`); await origem.query(`CREAT
 const url = new URL(DB); url.pathname = `/${NOVA}`;
 const destino = new pg.Client({ connectionString: url.toString() }); await destino.connect();
 
+/** Linhas de cada tabela, todas num só pedido por esquema. */
+const contar = async (c, lista) => {
+  const nomes = lista ?? (await c.query(`SELECT n.nspname || '.' || c.relname AS v FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind = 'r' AND n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg\\_%'`)).rows.map((r) => r.v);
+  const out = {};
+  for (let i = 0; i < nomes.length; i += 100) for (const r of (await c.query(nomes.slice(i, i + 100).map((v) => `SELECT '${v}' AS v, COUNT(*)::int AS n FROM "${v.replace('.', '"."')}"`).join(' UNION ALL '))).rows) out[r.v] = r.n;
+  return out;
+};
+const antes = await contar(origem);
 const t = Date.now(); const stats = emptyStats(); let sql = '';
 for await (const parte of dumpDatabase(origem, stats)) sql += parte;
 R.check('B-1', 'backup gerado', stats.tables > 0 && !stats.skipped.length, `${stats.schemas} esquemas, ${stats.tables} tabelas, ${stats.rows} linhas, ${(sql.length / 1048576).toFixed(1)} MB em ${Date.now() - t} ms ${stats.skipped.join('; ')}`);
@@ -39,8 +47,10 @@ for (const nome of Object.keys(a)) {
   const tem = new Set(b[nome]); const falta = a[nome].filter((x) => !tem.has(x));
   R.check(`B-${k++}`, `${nome}: iguais nas duas bases`, !falta.length && a[nome].length === b[nome].length, `${a[nome].length} → ${b[nome].length}${falta.length ? `; falta ${falta[0].slice(0, 160)}` : ''}`);
 }
-const dif = [];
-for (const tb of a.tabelas) { const n = tb.replace(/^([^.]+)\.(.+)$/, '"$1"."$2"'); const [x, y] = await Promise.all([origem.query(`SELECT COUNT(*)::int AS n FROM ${n}`), destino.query(`SELECT COUNT(*)::int AS n FROM ${n}`).catch(() => ({ rows: [{ n: -1 }] }))]); if (x.rows[0].n !== y.rows[0].n) dif.push(`${tb} ${x.rows[0].n}→${y.rows[0].n}`); }
+// A API continua a trabalhar durante o backup (sonda dos servidores, tarefas): uma tabela que cresceu
+// entretanto está certa se tiver entre as linhas de antes e as de agora. A menos que as de antes, faltam.
+const agora = await contar(origem, a.tabelas), la = await contar(destino, a.tabelas.filter((x) => b.tabelas.includes(x))); const dif = [];
+for (const tb of a.tabelas) { const x = antes[tb] ?? 0, y = agora[tb], z = la[tb] ?? -1; if (z < Math.min(x, y) || z > Math.max(x, y)) dif.push(`${tb} ${x}/${y}→${z}`); }
 R.check(`B-${k++}`, 'linhas de todas as tabelas', !dif.length, dif.slice(0, 5).join('; ') || `${a.tabelas.length} tabelas`);
 
 const esquemas = (await destino.query(`SELECT "schemaName" AS s FROM nexus_public.companies`)).rows.map((r) => r.s);
