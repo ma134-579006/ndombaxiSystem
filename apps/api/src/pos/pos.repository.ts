@@ -259,7 +259,9 @@ export class PosRepository {
       const q = (opts?.q ?? '').trim();
       const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
       let where = Prisma.empty;
-      let order = Prisma.sql`ORDER BY p.name`;
+      // Ordem NATURAL («Artigo 2» antes de «Artigo 10»): texto antes do 1.º número, depois esse
+      // número como número. A ordem só por nome punha 0, 1, 10, 100, 101… e o 2 lá para o fim.
+      let order = Prisma.sql`ORDER BY (regexp_match(p.name, '^\\D*'))[1], (regexp_match(p.name, '\\d+'))[1]::numeric NULLS FIRST, p.name, p.id`;
       if (opts?.changesSince !== undefined) {
         const since = opts.changesSince || '1970-01-01T00:00:00Z';
         where = opts.afterId
