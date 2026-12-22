@@ -1,4 +1,4 @@
-# Percurso visual: abre no Chrome todas as páginas (Gestão, Super Admin, Caixa, Loja e Kwanza) em
+# Percurso visual: abre no Chrome todas as páginas (Gestão, Super Admin, Caixa, ecrã do cliente, Loja e Kwanza) em
 # telemóvel, tablet e computador, numa cópia isolada com dados fictícios, e guarda as fotografias.
 name: Percurso visual
 
@@ -28,6 +28,7 @@ jobs:
           - { area: superadmin, app: web, porta: 5173 }
           - { area: caixa, app: pos, porta: 5174 }
           - { area: loja, app: store, porta: 5175 }
+          - { area: cliente, app: pos, porta: 5174 }
     services:
       postgres:
         image: postgres:16
@@ -87,7 +88,8 @@ jobs:
         run: node qa/seed-empresa.mjs 300 120 && (node qa/cenarios.mjs > qa/out/cenarios.log 2>&1 || true)
       - name: Percorrer
         run: |
-          r=0; node qa/visual/percorrer.mjs ${{ matrix.area }} || r=$?
+          r=0; export QA_SITE="$RUNNER_TEMP/site"
+          if [ "${{ matrix.area }}" = cliente ]; then node qa/visual/ecra-cliente.mjs || r=$?; else node qa/visual/percorrer.mjs ${{ matrix.area }} || r=$?; fi
           cat qa/out/visual/${{ matrix.area }}.md >> "$GITHUB_STEP_SUMMARY" || true
           exit $r
       - name: Voltar a ligar a internet (para entregar os resultados)

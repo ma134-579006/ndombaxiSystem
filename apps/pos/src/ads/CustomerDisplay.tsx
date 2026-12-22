@@ -73,7 +73,7 @@ function AdShow({ slides }: { slides: Slide[] }) {
         ) : (
           <figure className="cd-poster on">
             <img className="cd-poster-bg" src={cur.image ?? ''} alt="" aria-hidden="true" />
-            <img className="cd-poster-img" src={cur.image ?? ''} alt="" />
+            <img className="cd-poster-img" src={cur.image ?? ''} alt="" onError={failed} />
             {cur.title ? <figcaption><b>{cur.title}</b>{cur.subtitle ? <span>{cur.subtitle}</span> : null}</figcaption> : null}
           </figure>
         )}

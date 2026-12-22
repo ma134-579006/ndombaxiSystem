@@ -47,7 +47,7 @@
   out.unnamedBtn = [...document.querySelectorAll('button,[role=button],a[href]')].filter((el) => vis(el) && !(el.innerText || '').trim() && !el.getAttribute('aria-label') && !el.getAttribute('title') && !el.querySelector('img[alt]:not([alt=""]),svg title')).slice(0, 6).map(name);
   // 9. Texto (palavras) para procurar erros de português / placeholders
   const txt = document.body.innerText || '';
-  out.suspeitos = [...new Set((txt.match(/\b(undefined|null|NaN|lorem ipsum|TODO|\[object Object\]|Invalid Date)\b/gi) || []))];
+  out.suspeitos = [...new Set([...(txt.match(/\b(undefined|null|NaN|lorem ipsum|Invalid Date)\b/gi) || []), ...(txt.match(/\bTODO\b|\[object Object\]/g) || [])])];
   out.english = [...new Set((txt.match(/\b(Loading|Submit|Cancel|Search|Sign in|Sign up|Error|Settings|Password|Welcome|Next|Back)\b/g) || []))];
   out.h1 = [...document.querySelectorAll('h1')].filter(vis).length;
   out.textLen = txt.length;
