@@ -12,13 +12,13 @@ import http from 'node:http';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 
-const require = createRequire(path.join(process.env.NODE_PATH ?? '.', 'x.js'));
+const require = createRequire(path.resolve(process.env.NODE_PATH ?? '.', 'x.js'));
 const { Client } = require('pg');
 
 const OUT = process.env.OUT ?? '.';
 const N_ASSOC = Math.max(30, Number(process.env.ASSOCIADOS) || 1000);
 const N_VENDAS = Math.max(20, Number(process.env.VENDAS) || 600);
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 const API_DIR = path.resolve('apps/api');
 const linhas = [];
 let erros = 0;
@@ -83,6 +83,8 @@ const db = new Client({ connectionString: process.env.DATABASE_URL });
 const q = (sql, p) => db.query(sql, p).then((r) => r.rows);
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+/** Documento de identidade de teste (PDF mínimo, como o servidor exige). */
+const DOC = 'data:application/pdf;base64,' + Buffer.from('%PDF-1.4\n% documento de teste da simulacao do LPS Kwanza\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n').toString('base64');
 const NOMES = ['Vestido', 'Sapato', 'Bolsa', 'Perfume', 'Creme', 'Batom', 'Peruca', 'Óleo de rícino', 'Escova', 'Colar', 'Brinco', 'Sandália'];
 
 try {
@@ -100,7 +102,7 @@ try {
     if (!ok(r.s < 300 && r.j?.tokens, `empresa «${nome}» regista-se (${msg(r)})`)) continue;
     const c = (await q(`SELECT id, code, "schemaName" FROM nexus_public.companies WHERE code = $1`, [r.j.companyCode]))[0];
     const ap = await req('POST', `/super-admin/tenants/${c.id}/approve`, {}, { token: saTok });
-    ok(ap.s < 300, `empresa «${nome}» aprovada (${msg(ap)})`);
+    ok(ap.s < 300 || /não está pendente/.test(msg(ap)), `empresa «${nome}» aprovada ou já ativa (${msg(ap)})`);
     // Sem passar pelo assistente de arranque: a simulação só precisa da empresa ativa.
     await q(`UPDATE nexus_public.companies SET status = 'ACTIVE', name = $2 WHERE id = $1`, [c.id, nome]);
     const lg = await req('POST', '/auth/login', { companyCode: c.code, email: `empresa${i}@simulacao.test`, password: 'Empresa-Sim-2026' });
@@ -150,7 +152,7 @@ try {
   const tr = Date.now();
   const reg = await pool(Array.from({ length: 25 }, (_, i) => i), 5, (i) => req('POST', '/kwanza/auth/register', {
     name: `Associado Registo ${i}`, phone: `94${String(1000000 + i).padStart(7, '0')}`, email: `assoc${i}@simulacao.test`, password: 'Assoc-2026', taxId: `00${String(4000000 + i)}LA04${i % 10}`,
-    province: 'Luanda', interests: ['Moda'], document: PNG, acceptTerms: true, termsVersion: '2026-12-16',
+    province: 'Luanda', interests: ['Moda'], document: DOC, acceptTerms: true, termsVersion: '2026-12-16',
   }, { ip: ipOf(1000 + i) }));
   const regOk = reg.filter((r) => r.s < 300).length;
   ok(regOk >= 23, `registo de associados pelo site: ${regOk}/25 em ${secs(tr)}${regOk < 25 ? ' — ' + reg.filter((r) => !(r.s < 300)).map((r) => r.erro ?? msg(r)).slice(0, 3).join(' | ') : ''}`);
@@ -176,6 +178,7 @@ try {
   const nLog = ativos.filter((a) => a.tok).length;
   ok(nLog >= ativos.length * 0.98, `${nLog}/${ativos.length} associados entram ao mesmo tempo em ${secs(tl)}${nLog < ativos.length ? ' — ' + logins.filter((r) => !r?.j?.token).map((r) => r.erro ?? msg(r)).slice(0, 3).join(' | ') : ''}`);
   const live = ativos.filter((a) => a.tok);
+  if (!live.length) throw new Error('nenhum associado com sessão: a simulação não pode continuar');
 
   // ── 5. Mercado do associado: vê TODOS os produtos de todas as empresas ──
   const totalLive = empresas.reduce((s, e) => s + e.codes.length, 0);

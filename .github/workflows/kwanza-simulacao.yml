@@ -84,6 +84,9 @@ jobs:
           r=0; node scripts/kwanza-simulacao.mjs || r=$?
           cat "$OUT/resultado.md" >> "$GITHUB_STEP_SUMMARY" || true
           exit $r
+      - name: Voltar a ligar a internet (para entregar os resultados)
+        if: always()
+        run: sudo iptables -F OUTPUT
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: kwanza-simulacao, path: '${{ runner.temp }}/out' }

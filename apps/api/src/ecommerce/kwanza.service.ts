@@ -806,11 +806,11 @@ export class KwanzaService implements OnModuleInit {
   async companyProducts(schema: string, q?: string) {
     const term = `%${(q ?? '').trim().toLowerCase()}%`;
     const rows = await this.prisma.runInTenant(schema, async (tx) => tx.$queryRaw<Record<string, unknown>[]>(Prisma.sql`
-      SELECT p.id::text AS id, code, name, image_url, kwanza_published AS pub, affiliate_percent AS pct, affiliate_mode AS mode, allow_markup AS mk, max_markup_pct AS maxmk, affiliate_materials AS mats,
+      SELECT p.id::text AS id, code, name, image_url, (p.unit_price > 0) AS priced, kwanza_published AS pub, affiliate_percent AS pct, affiliate_mode AS mode, allow_markup AS mk, max_markup_pct AS maxmk, affiliate_materials AS mats,
              ${STOCK}::float8 AS stock, (${await this.madeToOrder(tx)} OR ${await sellWithoutStock(tx)}) AS mto, ${await sellWithoutStock(tx)} AS nos
       FROM products p WHERE is_active = TRUE AND (lower(name) LIKE ${term} OR lower(code) LIKE ${term})
       ORDER BY kwanza_published DESC, name LIMIT 20000`)); // com 500, «Selecionar todos» deixava o resto por publicar, sem aviso
-    return rows.map((r) => ({ id: r.id, stock: num(r.stock), canPublish: num(r.stock) > 0 || !!r.mto, sellNoStock: !!r.nos, code: r.code, name: r.name, imageUrl: r.image_url, published: !!r.pub, percent: r.pct == null ? null : num(r.pct), mode: r.mode ?? 'OPEN', allowMarkup: !!r.mk, maxMarkupPct: r.maxmk == null ? null : num(r.maxmk), materials: Array.isArray(r.mats) ? r.mats : [] }));
+    return rows.map((r) => ({ id: r.id, stock: num(r.stock), canPublish: !!r.priced && (num(r.stock) > 0 || !!r.mto), noPrice: !r.priced, sellNoStock: !!r.nos, code: r.code, name: r.name, imageUrl: r.image_url, published: !!r.pub, percent: r.pct == null ? null : num(r.pct), mode: r.mode ?? 'OPEN', allowMarkup: !!r.mk, maxMarkupPct: r.maxmk == null ? null : num(r.maxmk), materials: Array.isArray(r.mats) ? r.mats : [] }));
   }
 
   /** Produto feito por encomenda (ficha técnica): vende-se sem stock próprio. */
@@ -826,8 +826,10 @@ export class KwanzaService implements OnModuleInit {
     if (p.published) {
       // Sem stock não se publica (o associado ia divulgar um produto que a empresa não tem).
       // …a não ser que a empresa venda sem stock (Configurações → Stock).
-      const st = await this.prisma.runInTenant(tenant.schema, async (tx) => tx.$queryRaw<{ ok: boolean }[]>(Prisma.sql`
-        SELECT (${STOCK} > 0 OR ${await this.madeToOrder(tx)} OR ${await sellWithoutStock(tx)}) AS ok FROM products p WHERE code = ${productCode}`));
+      const st = await this.prisma.runInTenant(tenant.schema, async (tx) => tx.$queryRaw<{ ok: boolean; priced: boolean }[]>(Prisma.sql`
+        SELECT (${STOCK} > 0 OR ${await this.madeToOrder(tx)} OR ${await sellWithoutStock(tx)}) AS ok, p.unit_price > 0 AS priced FROM products p WHERE code = ${productCode}`));
+      // Sem preço (0 Kz) o produto não aparece no marketplace nem na loja online: ficava «publicado» sem estar.
+      if (st[0] && !st[0].priced) throw new BadRequestException('Produto sem preço: defina o preço antes de publicar no LPS Kwanza.');
       if (st[0] && !st[0].ok) throw new BadRequestException('Produto sem stock: adicione stock antes de publicar no LPS Kwanza.');
     }
     const mats = (p.materials ?? []).map((m) => String(m).trim()).filter((m) => /^https?:\/\//i.test(m)).slice(0, 10);
@@ -861,10 +863,10 @@ export class KwanzaService implements OnModuleInit {
     if (p.published !== undefined) {
       // Publicar só o que fica com comissão (a nova, ou a que o produto já tem).
       sets.push(p.published
-        ? Prisma.sql`kwanza_published = ((${pct ?? null}::numeric IS NOT NULL OR (${pct === undefined} AND COALESCE(affiliate_percent, 0) > 0)) AND (${STOCK} > 0 OR ${mto}))`
+        ? Prisma.sql`kwanza_published = ((${pct ?? null}::numeric IS NOT NULL OR (${pct === undefined} AND COALESCE(affiliate_percent, 0) > 0)) AND (${STOCK} > 0 OR ${mto}) AND p.unit_price > 0)`
         : Prisma.sql`kwanza_published = FALSE`);
       // A compra faz-se na loja online da empresa: o que se publica aqui tem de estar lá.
-      if (p.published) sets.push(Prisma.sql`show_online = (show_online OR ((${pct ?? null}::numeric IS NOT NULL OR (${pct === undefined} AND COALESCE(affiliate_percent, 0) > 0)) AND (${STOCK} > 0 OR ${mto})))`);
+      if (p.published) sets.push(Prisma.sql`show_online = (show_online OR ((${pct ?? null}::numeric IS NOT NULL OR (${pct === undefined} AND COALESCE(affiliate_percent, 0) > 0)) AND (${STOCK} > 0 OR ${mto}) AND p.unit_price > 0))`);
     }
     if (!sets.length) throw new BadRequestException('Nada para alterar.');
     void mto;
