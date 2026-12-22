@@ -1,3 +1,5 @@
+import { pipeline } from 'node:stream';
+import { safeGet } from '../common/net/safe-request';
 import { Body, Controller, Get, Header, Param, Patch, Post, Query, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
@@ -193,18 +195,15 @@ export class CamerasController {
     const url = snapshot === '1' && cam.snapshot_url ? cam.snapshot_url : cam.stream_url;
     if (!url) { res.status(400).json({ message: 'Câmara de nuvem (P2P) não tem stream HTTP — vê-se na app pelo Guia (3 QR).' }); return; }
     try {
-      const upstream = await fetch(url, { signal: AbortSignal.timeout(15_000) });
-      if (!upstream.ok || !upstream.body) { res.status(502).json({ message: `Câmara respondeu ${upstream.status}.` }); return; }
-      res.setHeader('Content-Type', upstream.headers.get('content-type') ?? 'application/octet-stream');
-      const reader = upstream.body.getReader();
-      const pump = async (): Promise<void> => {
-        const { done, value } = await reader.read();
-        if (done) { res.end(); return; }
-        if (!res.write(Buffer.from(value))) await new Promise((r) => res.once('drain', r));
-        return pump();
-      };
-      res.on('close', () => void reader.cancel().catch(() => undefined));
-      await pump();
+      const upstream = await safeGet(url, { timeoutMs: 15_000 });
+      if (!upstream.ok) { upstream.body.destroy(); res.status(502).json({ message: `Câmara respondeu ${upstream.status}.` }); return; }
+      // Só vídeo e imagem passam: uma página ou um JSON devolvidos daqui seriam do domínio da API.
+      if (upstream.type && !/^(video\/|image\/(?!svg)|multipart\/x-mixed-replace|audio\/|application\/(vnd\.apple\.mpegurl|x-mpegurl|mpegurl|octet-stream|dash\+xml|mp4))/.test(upstream.type)) {
+        upstream.body.destroy(); res.status(502).json({ message: 'O endereço não devolveu vídeo nem imagem.' }); return;
+      }
+      res.setHeader('Content-Type', upstream.type || 'application/octet-stream');
+      res.on('close', () => upstream.body.destroy());
+      await new Promise<void>((done) => pipeline(upstream.body, res, () => done()));
     } catch {
       if (!res.headersSent) res.status(502).json({ message: 'Não foi possível ligar à câmara.' });
       else res.end();

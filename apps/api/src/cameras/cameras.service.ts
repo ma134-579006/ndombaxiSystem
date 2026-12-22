@@ -1,3 +1,4 @@
+import { safeGet, UnsafeUrlError } from '../common/net/safe-request';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -66,6 +67,8 @@ export class CamerasService {
         'A URL da câmara tem de ser HTTP(S) — HLS (.m3u8), MJPEG ou MP4. Streams RTSP precisam de ser convertidos pelo DVR/NVR (a maioria expõe HTTP nas definições).',
       );
     }
+    // Um endereço da rede da loja pode gravar-se: o navegador lá dentro abre-o diretamente. Quem
+    // nunca lhe chega é o servidor (ver common/net/safe-request).
     return v.slice(0, 500);
   }
 
@@ -163,9 +166,9 @@ export class CamerasService {
     const url = cam.snapshot_url || cam.stream_url || '';
     const secure = /^https:/i.test(cam.stream_url ?? '');
     try {
-      const res = await fetch(url, { method: 'GET', headers: { range: 'bytes=0-512' }, signal: AbortSignal.timeout(8000) });
-      const ct = (res.headers.get('content-type') ?? '').toLowerCase();
-      try { await res.body?.cancel(); } catch { /* ok */ }
+      const res = await safeGet(url, { headers: { range: 'bytes=0-512' }, timeoutMs: 8000 });
+      const ct = res.type;
+      res.body.destroy();
       const looksPage = /text\/html|application\/xhtml|application\/json|text\/plain/.test(ct);
       const isStream = /(video\/|image\/|multipart\/x-mixed-replace|application\/(vnd\.apple\.mpegurl|x-mpegurl|mpegurl|octet-stream|dash\+xml|mp4))/.test(ct);
       let warning: string | undefined;
@@ -182,7 +185,8 @@ export class CamerasService {
         warning,
         secure,
       };
-    } catch {
+    } catch (e) {
+      if (e instanceof UnsafeUrlError) return { ok: false, status: 0, contentType: null, kind: cam.kind, secure, warning: 'Endereço da rede interna: a nuvem não lhe chega. Use o endereço público da câmara (DDNS).' };
       return { ok: false, status: 0, contentType: null, kind: cam.kind, secure };
     }
   }
