@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import type { RepairStatus } from '../api/types';
+import { formatKz } from '../format';
 import { IconStore } from '../components/Icons';
 
 const STATUS_LABEL: Record<string, string> = {
@@ -11,7 +12,7 @@ const STATUS_LABEL: Record<string, string> = {
 const STATUS_STEP: Record<string, number> = { OPEN: 0, QUOTED: 0, APPROVED: 1, IN_PROGRESS: 2, READY: 3, DELIVERED: 4 };
 const STEPS = ['Recebido', 'Orçamento aprovado', 'Em reparação', 'Pronto', 'Entregue'];
 
-const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleString('pt-PT', { dateStyle: 'medium', timeStyle: 'short' }) : null);
+const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleString('pt-PT', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Luanda' }) : null);
 
 /**
  * PORTAL DO CLIENTE — página pública de rastreio do reparo, aberta pelo QR da
@@ -22,9 +23,18 @@ export function RepairTrack({ code, token }: { code: string; token: string }) {
   const [data, setData] = useState<RepairStatus | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  /** Resposta ao orçamento: a recusa pede confirmação para não acontecer por engano. */
+  const [refusing, setRefusing] = useState(false); const [sending, setSending] = useState(false); const [note, setNote] = useState<string | null>(null);
+  const answer = async (approve: boolean) => {
+    if (!data || sending) return; setSending(true); setNote(null);
+    try { setData(await api.answerQuote(code, token, approve, data.total)); setRefusing(false); }
+    catch (e) { setNote(e instanceof Error ? e.message : 'Não foi possível enviar a resposta.'); await api.repairStatus(code, token).then(setData).catch(() => undefined); }
+    finally { setSending(false); }
+  };
 
   useEffect(() => {
     let alive = true;
+    // Uma falha de rede a meio não apaga o que o cliente já está a ver.
     const load = () => api.repairStatus(code, token)
       .then((d) => { if (alive) { setData(d); setErr(null); } })
       .catch((e) => { if (alive) setErr(e instanceof Error ? e.message : 'Ordem não encontrada.'); })
@@ -36,7 +46,7 @@ export function RepairTrack({ code, token }: { code: string; token: string }) {
   }, [code, token]);
 
   if (loading) return <div className="gate"><p className="muted">A abrir o estado do reparo…</p></div>;
-  if (err || !data) {
+  if (!data) {
     return (
       <div className="gate"><div className="card">
         <div className="logo"><IconStore size={32} /></div>
@@ -48,7 +58,8 @@ export function RepairTrack({ code, token }: { code: string; token: string }) {
 
   const cancelled = data.status === 'CANCELLED';
   const step = STATUS_STEP[data.status] ?? 0;
-  const dates: (string | null)[] = [data.receivedAt || data.createdAt, data.quoteApprovedAt, data.workStartedAt, null, data.deliveredAt];
+  const dates: (string | null)[] = [data.receivedAt || data.createdAt, data.quoteApprovedAt, data.workStartedAt, data.readyAt ?? null, data.deliveredAt];
+  const quoted = data.status === 'QUOTED', items = data.items ?? [];
 
   return (
     <div className="gate" style={{ alignItems: 'flex-start', paddingTop: 24 }}>
@@ -89,6 +100,43 @@ export function RepairTrack({ code, token }: { code: string; token: string }) {
           </div>
         ) : null}
 
+        {/* Orçamento: o que se vai fazer e quanto custa; à espera de resposta, o cliente decide aqui */}
+        {items.length ? (
+          <div style={{ margin: '2px 0 14px' }}>
+            <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>{quoted ? 'Orçamento' : 'Peças e mão-de-obra'}</div>
+            {items.map((it, i) => (
+              <div key={i} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '6px 0', borderBottom: '1px solid var(--border, #e5e7eb)', fontSize: 13.5 }}>
+                <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{it.quantity !== 1 ? `${it.quantity}× ` : ''}{it.description}</span><span style={{ whiteSpace: 'nowrap' }}>{formatKz(it.total)}</span>
+              </div>
+            ))}
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '8px 0', fontWeight: 800, fontSize: 15 }}><span>Total</span><span style={{ whiteSpace: 'nowrap' }}>{formatKz(data.total)}</span></div>
+          </div>
+        ) : null}
+        {quoted ? (
+          <div style={{ margin: '0 0 16px' }}>
+            {note ? <div className="banner danger" role="alert" style={{ marginBottom: 10 }}>{note}</div> : null}
+            {data.quoteRefusedAt ? <p style={{ margin: '0 0 10px', fontSize: 13.5 }}>Recusou este orçamento a {fmtDate(data.quoteRefusedAt)}. A loja vai falar consigo. Se mudou de ideias, pode aprová-lo.</p> : null}
+            {refusing ? (
+              <>
+                <p style={{ margin: '0 0 10px', fontSize: 14 }}>Recusar o orçamento de {formatKz(data.total)}? O trabalho não avança.</p>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button type="button" className="btn danger" disabled={sending} onClick={() => void answer(false)}>Sim, recusar</button><button type="button" className="btn ghost" disabled={sending} onClick={() => setRefusing(false)}>Voltar</button></div>
+              </>
+            ) : (
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button type="button" className="btn lg" style={{ flex: '1 1 180px' }} disabled={sending} onClick={() => void answer(true)}>{sending ? 'A enviar…' : `Aprovar ${formatKz(data.total)}`}</button>
+                {data.quoteRefusedAt ? null : <button type="button" className="btn ghost" disabled={sending} onClick={() => setRefusing(true)}>Recusar</button>}
+              </div>
+            )}
+          </div>
+        ) : null}
+
+        {data.scheduledAt && ['OPEN', 'APPROVED'].includes(data.status) ? <p style={{ margin: '0 0 12px', fontSize: 13.5 }}><span className="muted">Marcação:</span> <strong>{fmtDate(data.scheduledAt)}</strong></p> : null}
+        {data.diagnosis ? (
+          <div style={{ margin: '2px 0 12px' }}>
+            <div className="muted" style={{ fontSize: 12 }}>Diagnóstico</div>
+            <div style={{ fontSize: 13.5, overflowWrap: 'anywhere' }}>{data.diagnosis}</div>
+          </div>
+        ) : null}
         {data.problem ? (
           <div style={{ margin: '2px 0 12px' }}>
             <div className="muted" style={{ fontSize: 12 }}>Serviço pedido</div>
@@ -98,8 +146,8 @@ export function RepairTrack({ code, token }: { code: string; token: string }) {
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', fontSize: 13 }}>
           {data.technician ? <div><span className="muted">Técnico:</span> <strong>{data.technician}</strong></div> : null}
-          {data.total > 0 ? <div><span className="muted">Total:</span> <strong>{data.total.toLocaleString('pt-PT')} Kz</strong></div> : null}
-          {data.warrantyDays && data.warrantyUntil ? <div><span className="muted">Garantia até:</span> <strong>{new Date(data.warrantyUntil).toLocaleDateString('pt-PT')}</strong></div> : null}
+          {data.total > 0 && !items.length ? <div><span className="muted">Total:</span> <strong>{formatKz(data.total)}</strong></div> : null}
+          {data.warrantyDays && data.warrantyUntil ? <div><span className="muted">Garantia até:</span> <strong>{data.warrantyUntil.slice(0, 10).split('-').reverse().join('/')}</strong></div> : null}
         </div>
 
         <p className="muted" style={{ fontSize: 11.5, marginTop: 16, marginBottom: 0, textAlign: 'center' }}>Esta página atualiza-se automaticamente.</p>

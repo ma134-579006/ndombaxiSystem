@@ -923,8 +923,8 @@ export interface ClinicPatientRecord {
   admissions: Array<Record<string, unknown>>;
   exams: Array<Record<string, unknown>>;
 }
-export interface ServiceOrderRow { id: string; number: string; customer_name: string | null; equipment_label: string | null; status: string; total: string; assigned_to: string | null; source?: string; created_at: string }
-export interface ServiceOrderItem { id: string; kind: string; product_code: string | null; description: string; unit_price: string; quantity: string; created_at: string }
+export interface ServiceOrderRow { id: string; number: string; customer_name: string | null; equipment_label: string | null; status: string; total: string; assigned_to: string | null; source?: string; created_at: string; invoiced?: boolean; waived_reason?: string | null; quote_refused_at?: string | null }
+export interface ServiceOrderItem { id: string; kind: string; product_code: string | null; description: string; unit_price: string; quantity: string; iva_code?: string | null; in_stock?: string | null; created_at: string }
 export interface ServiceChecklistItem { key: string; label: string; ok?: boolean; note?: string }
 export interface ServiceReceptionPhoto { url: string; caption?: string }
 export interface ServiceOrderDetail { order: { id: string; number: string; customer_name: string | null; customer_phone: string | null; equipment_id?: string | null; equipment_type: string | null; equipment_label: string | null; equipment_ref: string | null; problem: string | null; diagnosis: string | null; status: string; total: string; assigned_to: string | null; notes: string | null; warranty_days?: number; warranty_until?: string | null; invoice_id?: string | null;
@@ -934,6 +934,8 @@ export interface ServiceOrderDetail { order: { id: string; number: string; custo
   est_minutes?: number | null; actual_minutes?: number | null; work_started_at?: string | null;
   scheduled_at?: string | null; received_at?: string | null; quote_approved_at?: string | null; quote_approved_by?: string | null;
   imei?: string | null; unlock_code?: string | null; track_token?: string | null;
+  /** Estados para onde a OS pode ir a partir deste. */
+  next?: string[]; invoice_number?: string | null; source?: string; customer_id?: string | null; customer_email?: string | null; quote_total?: string | null; quoted_at?: string | null; quote_refused_at?: string | null; cancel_reason?: string | null; waived_reason?: string | null; delivered_at?: string | null;
 }; items: ServiceOrderItem[] }
 export interface ServiceAgendaRow { id: string; number: string; customer_name: string | null; equipment_label: string | null; equipment_ref: string | null; status: string; scheduled_at: string; assigned_to: string | null }
 export interface ServiceEquipment { id: string; customer_id: string | null; customer_name: string | null; kind: string; label: string; brand: string | null; model: string | null; serial: string | null; plate: string | null; vin: string | null; color: string | null; year: number | null; km: number | null; next_service_km: number | null; notes: string | null }
@@ -1446,6 +1448,8 @@ export interface ServicesDashboard {
     inProgress: ServicesPipelineStage; ready: ServicesPipelineStage;
   };
   onlinePending: number;
+  /** Entregues sem fatura: dinheiro por receber. */
+  deliveredUnpaid?: { count: number; value: number };
   oldestInProgress: { days: number; number: string } | null;
   readyToDeliver: { id: string; number: string; customerName: string | null; equipment: string | null; total: number }[];
   equipments: number;

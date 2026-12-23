@@ -5,8 +5,10 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../rbac/roles.enum';
 import { TenantContext } from '../tenancy/tenant-context';
+import { workerOf } from '../common/vertical-scope';
+import { VerticalPayDto } from '../pos/dto/vertical-pay.dto';
 import { ServiceOrdersService } from './service-orders.service';
-import { AddServiceItemDto, ApproveQuoteDto, CreateEquipmentDto, CreateServiceOrderDto, ReceiveVehicleDto, ScheduleDto, ServiceStatusDto, UpdateEquipmentDto, UpdateServiceOrderDto } from './dto/service-order.dto';
+import { AddServiceItemDto, ApproveQuoteDto, CreateEquipmentDto, CreateServiceOrderDto, ReceiveVehicleDto, ScheduleDto, ServiceStatusDto, UpdateEquipmentDto, UpdateServiceItemDto, UpdateServiceOrderDto } from './dto/service-order.dto';
 
 /** Serviços — Ordens de Serviço (vertical SERVICES). */
 @ApiTags('service-orders')
@@ -19,18 +21,18 @@ export class ServiceOrdersController {
 
   @Get()
   @Roles(Role.CASHIER)
-  @ApiOperation({ summary: 'Lista ordens de serviço' })
-  list(@Query('status') status?: string) { return this.svc.list(this.ctx.requireTenantSchema(), status); }
+  @ApiOperation({ summary: 'Lista ordens de serviço (estado, por cobrar, pesquisa)' })
+  list(@CurrentUser() u: JwtPayload, @Query('status') status?: string, @Query('q') q?: string) { return this.svc.list(this.ctx.requireTenantSchema(), status, workerOf(u).storeId, q); }
 
   @Get('pending-online')
   @Roles(Role.CASHIER)
   @ApiOperation({ summary: 'Nº de pedidos de serviço da loja online por tratar' })
-  async pendingOnline() { return { count: await this.svc.pendingOnline(this.ctx.requireTenantSchema()) }; }
+  async pendingOnline(@CurrentUser() u: JwtPayload) { return { count: await this.svc.pendingOnline(this.ctx.requireTenantSchema(), workerOf(u).storeId) }; }
 
   @Get('dashboard')
   @Roles(Role.CASHIER)
   @ApiOperation({ summary: 'Centro de comando dos Serviços (pipeline, prontas, online, vendas de hoje)' })
-  dashboard() { return this.svc.dashboard(this.ctx.requireTenantSchema()); }
+  dashboard(@CurrentUser() u: JwtPayload) { return this.svc.dashboard(this.ctx.requireTenantSchema(), workerOf(u).storeId); }
 
   // ── Equipamentos / viaturas ────────────────────────────────
   @Get('equipments')
@@ -45,88 +47,93 @@ export class ServiceOrdersController {
 
   @Patch('equipments/:id')
   @Roles(Role.CASHIER)
-  @ApiOperation({ summary: 'Atualiza km/próxima revisão/notas do equipamento' })
+  @ApiOperation({ summary: 'Corrige os dados de um equipamento/viatura (ou retira-o da lista)' })
   updateEquipment(@Param('id') id: string, @Body() dto: UpdateEquipmentDto) { return this.svc.updateEquipment(this.ctx.requireTenantSchema(), id, dto); }
 
   @Post()
   @Roles(Role.CASHIER)
   @ApiOperation({ summary: 'Abre uma ordem de serviço' })
   create(@Body() dto: CreateServiceOrderDto, @CurrentUser() user: JwtPayload) {
-    return this.svc.create(this.ctx.requireTenantSchema(), { id: user.sub, name: user.name ?? user.email ?? 'Operador' }, dto);
+    return this.svc.create(this.ctx.requireTenantSchema(), workerOf(user), dto);
   }
 
   @Get('agenda')
   @Roles(Role.CASHIER)
   @ApiOperation({ summary: 'Agenda da oficina (OS com marcação, por tratar)' })
-  agenda() { return this.svc.agenda(this.ctx.requireTenantSchema()); }
+  agenda(@CurrentUser() u: JwtPayload) { return this.svc.agenda(this.ctx.requireTenantSchema(), workerOf(u).storeId); }
 
   @Get(':id')
   @Roles(Role.CASHIER)
   @ApiOperation({ summary: 'Detalhe de uma OS (com itens)' })
-  get(@Param('id') id: string) { return this.svc.get(this.ctx.requireTenantSchema(), id); }
+  get(@Param('id') id: string, @CurrentUser() u: JwtPayload) { return this.svc.get(this.ctx.requireTenantSchema(), id, workerOf(u)); }
 
   @Patch(':id')
   @Roles(Role.CASHIER)
   @ApiOperation({ summary: 'Atualiza diagnóstico/técnico/notas da OS' })
-  update(@Param('id') id: string, @Body() dto: UpdateServiceOrderDto) {
-    return this.svc.update(this.ctx.requireTenantSchema(), id, dto);
+  update(@Param('id') id: string, @Body() dto: UpdateServiceOrderDto, @CurrentUser() u: JwtPayload) {
+    return this.svc.update(this.ctx.requireTenantSchema(), id, dto, workerOf(u));
   }
 
   @Post(':id/items')
   @Roles(Role.CASHIER)
   @ApiOperation({ summary: 'Adiciona peça/mão-de-obra à OS' })
-  addItem(@Param('id') id: string, @Body() dto: AddServiceItemDto) {
-    return this.svc.addItem(this.ctx.requireTenantSchema(), id, dto);
+  addItem(@Param('id') id: string, @Body() dto: AddServiceItemDto, @CurrentUser() u: JwtPayload) {
+    return this.svc.addItem(this.ctx.requireTenantSchema(), id, dto, workerOf(u));
   }
+
+  @Patch('items/:id')
+  @Roles(Role.CASHIER)
+  @ApiOperation({ summary: 'Corrige a quantidade (ou o preço da mão-de-obra) de um item' })
+  updateItem(@Param('id') id: string, @Body() dto: UpdateServiceItemDto, @CurrentUser() u: JwtPayload) { return this.svc.updateItem(this.ctx.requireTenantSchema(), id, dto, workerOf(u)); }
 
   @Delete('items/:id')
   @Roles(Role.CASHIER)
   @ApiOperation({ summary: 'Remove um item da OS' })
-  removeItem(@Param('id') id: string) { return this.svc.removeItem(this.ctx.requireTenantSchema(), id); }
+  removeItem(@Param('id') id: string, @CurrentUser() u: JwtPayload) { return this.svc.removeItem(this.ctx.requireTenantSchema(), id, workerOf(u)); }
 
   @Post(':id/status')
   @Roles(Role.CASHIER)
   @ApiOperation({ summary: 'Muda o estado da OS (orçamento, aprovado, em curso, pronto, entregue)' })
-  status(@Param('id') id: string, @Body() dto: ServiceStatusDto) {
-    return this.svc.setStatus(this.ctx.requireTenantSchema(), id, dto.status);
+  status(@Param('id') id: string, @Body() dto: ServiceStatusDto, @CurrentUser() u: JwtPayload) {
+    return this.svc.setStatus(this.ctx.requireTenantSchema(), id, dto.status, workerOf(u), { reason: dto.reason, unpaid: dto.unpaid });
   }
 
   @Post(':id/invoice')
   @Roles(Role.CASHIER)
-  @ApiOperation({ summary: 'Fatura a OS (documento fiscal AGT) e marca entregue' })
-  invoice(@Param('id') id: string, @CurrentUser() user: JwtPayload) {
-    return this.svc.invoice(this.ctx.requireTenantSchema(), id, { id: user.sub, name: user.name ?? user.email ?? 'Operador' });
+  @ApiOperation({ summary: 'Fatura a OS (documento fiscal AGT) com o pagamento indicado e marca entregue' })
+  invoice(@Param('id') id: string, @Body() dto: VerticalPayDto, @CurrentUser() user: JwtPayload) {
+    return this.svc.invoice(this.ctx.requireTenantSchema(), id, workerOf(user), dto);
   }
 
   // ── MECÂNICA (oficina auto) ────────────────────────────────
   @Post(':id/receive')
   @Roles(Role.CASHIER)
   @ApiOperation({ summary: 'Receção do veículo (KM, combustível, estado, checklist, fotos, assinatura, tempo, agenda)' })
-  receive(@Param('id') id: string, @Body() dto: ReceiveVehicleDto) {
-    return this.svc.receiveVehicle(this.ctx.requireTenantSchema(), id, dto);
+  receive(@Param('id') id: string, @Body() dto: ReceiveVehicleDto, @CurrentUser() u: JwtPayload) {
+    return this.svc.receiveVehicle(this.ctx.requireTenantSchema(), id, dto, workerOf(u));
   }
 
   @Post(':id/approve-quote')
   @Roles(Role.CASHIER)
   @ApiOperation({ summary: 'Aprova o orçamento da OS (estado APPROVED)' })
   approveQuote(@Param('id') id: string, @Body() dto: ApproveQuoteDto, @CurrentUser() user: JwtPayload) {
-    return this.svc.approveQuote(this.ctx.requireTenantSchema(), id, dto.approvedBy ?? user.name ?? undefined);
+    return this.svc.approveQuote(this.ctx.requireTenantSchema(), id, workerOf(user), dto.approvedBy);
   }
 
   @Post(':id/start-work')
   @Roles(Role.CASHIER)
   @ApiOperation({ summary: 'Inicia o trabalho (cronómetro) → EM CURSO' })
-  startWork(@Param('id') id: string) { return this.svc.startWork(this.ctx.requireTenantSchema(), id); }
+  startWork(@Param('id') id: string, @CurrentUser() u: JwtPayload) { return this.svc.startWork(this.ctx.requireTenantSchema(), id, workerOf(u)); }
 
   @Post(':id/finish-work')
   @Roles(Role.CASHIER)
   @ApiOperation({ summary: 'Conclui o trabalho (calcula tempo real) → PRONTA' })
-  finishWork(@Param('id') id: string) { return this.svc.finishWork(this.ctx.requireTenantSchema(), id); }
+  finishWork(@Param('id') id: string, @CurrentUser() u: JwtPayload) { return this.svc.finishWork(this.ctx.requireTenantSchema(), id, workerOf(u)); }
 
   @Post(':id/schedule')
   @Roles(Role.CASHIER)
   @ApiOperation({ summary: 'Marca/agenda a OS (data-hora)' })
-  schedule(@Param('id') id: string, @Body() dto: ScheduleDto) {
-    return this.svc.setSchedule(this.ctx.requireTenantSchema(), id, dto.scheduledAt);
+  schedule(@Param('id') id: string, @Body() dto: ScheduleDto, @CurrentUser() u: JwtPayload) {
+    return this.svc.setSchedule(this.ctx.requireTenantSchema(), id, dto.scheduledAt, workerOf(u));
   }
 }

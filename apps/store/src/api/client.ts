@@ -132,6 +132,9 @@ export const api = {
   /** Portal do cliente: estado do reparo (OS) por token público. */
   repairStatus: (code: string, token: string) =>
     request<RepairStatus>('GET', `/store/${enc(code)}/service-order/${enc(token)}`),
+  /** O cliente aprova ou recusa o orçamento que está a ver. */
+  answerQuote: (code: string, token: string, approve: boolean, total: number) =>
+    request<RepairStatus>('POST', `/store/${enc(code)}/service-order/${enc(token)}/quote`, { approve, total }),
   orderInvoice: (code: string, orderId: string) =>
     request<StoreInvoice>('GET', `/store/${enc(code)}/orders/${enc(orderId)}/invoice`),
   /** PDF ORIGINAL do Cegid Vendus da fatura da encomenda. */

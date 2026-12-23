@@ -268,6 +268,12 @@ export interface StoreInvoice {
 export interface RepairStatus {
   number: string;
   status: string;
+  /** Peças e mão-de-obra do orçamento (só depois de apresentado), com IVA. */
+  items?: { description: string; quantity: number; total: number }[];
+  diagnosis?: string | null;
+  quoteRefusedAt?: string | null;
+  readyAt?: string | null;
+  scheduledAt?: string | null;
   equipmentType: string | null;
   equipment: string | null;
   problem: string | null;

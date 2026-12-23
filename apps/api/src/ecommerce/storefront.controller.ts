@@ -23,7 +23,8 @@ import { TenantResolverService } from './tenant-resolver.service';
 import { HotelService } from '../hotel/hotel.service';
 import { ServiceOrdersService } from '../services/service-orders.service';
 import { ClinicService } from '../clinic/clinic.service';
-import { OnlineAppointmentDto, OnlineReservationDto, OnlineServiceRequestDto } from './dto/online-request.dto';
+import { luandaInstant } from '../common/luanda-date';
+import { OnlineAppointmentDto, OnlineReservationDto, OnlineServiceRequestDto, QuoteAnswerDto } from './dto/online-request.dto';
 import { MarketingService } from './marketing.service';
 import { MembersService } from './members.service';
 import { BannersService } from './banners.service';
@@ -216,6 +217,7 @@ export class StorefrontController {
   }
 
   @Post('reservation')
+  @Throttle(CUSTOMER_AUTH_THROTTLE)
   @ApiOperation({ summary: 'Cliente reserva um quarto pela loja (fica BOOKED, origem ONLINE)' })
   async reservation(@Param('code') code: string, @Body() dto: OnlineReservationDto) {
     const tenant = await this.resolver.resolveByCode(code);
@@ -230,14 +232,17 @@ export class StorefrontController {
   }
 
   @Post('service-request')
+  @Throttle(CUSTOMER_AUTH_THROTTLE)
   @ApiOperation({ summary: 'Cliente pede um serviço/orçamento pela loja (OS aberta, origem ONLINE)' })
   async serviceRequest(@Param('code') code: string, @Body() dto: OnlineServiceRequestDto) {
     const tenant = await this.resolver.resolveByCode(code);
-    const r = await this.serviceOrders.create(tenant.schema, { id: null, name: 'Loja online' }, {
-      customerName: dto.customerName, customerPhone: dto.customerPhone,
+    const r = await this.serviceOrders.create(tenant.schema, { id: null, name: 'Loja online', storeId: null }, {
+      customerName: dto.customerName, customerPhone: dto.customerPhone, customerEmail: dto.customerEmail,
       equipmentType: dto.equipmentType, equipmentLabel: dto.equipmentLabel, equipmentRef: dto.equipmentRef,
       problem: dto.problem, source: 'ONLINE',
     });
+    await this.adminNotes.push(tenant.schema, { kind: 'SERVICE_REQUEST', title: `Pedido de serviço ${r.number}`, section: 'service-orders', ref: r.id,
+      body: `${dto.customerName ?? 'Cliente'}${dto.customerPhone ? ` · ${dto.customerPhone}` : ''}${dto.equipmentLabel ? ` · ${dto.equipmentLabel}` : ''}: ${dto.problem.slice(0, 200)}` }).catch(() => undefined);
     if (dto.customerEmail) {
       await this.customers.upsertCustomer(tenant.schema, dto.customerEmail.trim().toLowerCase(), dto.customerName || 'Cliente', { phone: dto.customerPhone }, true).catch(() => undefined);
     }
@@ -252,6 +257,17 @@ export class StorefrontController {
     return this.serviceOrders.trackByToken(tenant.schema, token);
   }
 
+  @Post('service-order/:token/quote')
+  @Throttle(CUSTOMER_AUTH_THROTTLE)
+  @ApiOperation({ summary: 'O cliente aprova ou recusa o orçamento na página de acompanhamento' })
+  async answerQuote(@Param('code') code: string, @Param('token') token: string, @Body() dto: QuoteAnswerDto) {
+    const tenant = await this.resolver.resolveByCode(code);
+    const o = await this.serviceOrders.answerQuote(tenant.schema, token, dto.approve, dto.total);
+    await this.adminNotes.push(tenant.schema, { kind: 'SERVICE_REQUEST', section: 'service-orders', ref: o.id, title: `Orçamento ${o.number} ${dto.approve ? 'aprovado' : 'recusado'} pelo cliente`,
+      body: `${o.customer ?? 'Cliente'}${o.equipment ? ` · ${o.equipment}` : ''} · ${o.total.toLocaleString('pt-PT')} Kz. ${dto.approve ? 'Pode começar o trabalho.' : 'Fale com o cliente.'}` }).catch(() => undefined);
+    return this.serviceOrders.trackByToken(tenant.schema, token);
+  }
+
   @Get('professionals')
   @ApiOperation({ summary: 'Médicos disponíveis para marcação (Portal do Paciente — vertical Clínica)' })
   async professionals(@Param('code') code: string) {
@@ -260,6 +276,7 @@ export class StorefrontController {
   }
 
   @Post('appointment')
+  @Throttle(CUSTOMER_AUTH_THROTTLE)
   @ApiOperation({ summary: 'Paciente marca uma consulta pela loja (vertical Clínica)' })
   async appointment(@Param('code') code: string, @Body() dto: OnlineAppointmentDto) {
     const tenant = await this.resolver.resolveByCode(code);
@@ -271,10 +288,12 @@ export class StorefrontController {
       await this.customers.upsertCustomer(tenant.schema, em, dto.patientName || 'Paciente', { phone: dto.patientPhone }, true).catch(() => undefined);
       patientId = (await this.clinic.ensurePatientForCustomer(tenant.schema, em, dto.patientName || 'Paciente', dto.patientPhone).catch(() => null)) ?? undefined;
     }
-    const r = await this.clinic.createAppointment(tenant.schema, {
-      patientId, patientName: dto.patientName, professional: dto.professional, scheduledAt: dto.scheduledAt, reason: dto.reason,
+    const r = await this.clinic.createAppointment(tenant.schema, { id: null, name: 'Loja online', storeId: null }, {
+      patientId, patientName: dto.patientName, patientPhone: dto.patientPhone, professional: dto.professional, scheduledAt: dto.scheduledAt, reason: dto.reason, source: 'ONLINE',
     });
-    return { ok: true, id: r[0]?.id };
+    await this.adminNotes.push(tenant.schema, { kind: 'APPOINTMENT', title: 'Marcação de consulta online', section: 'clinic', ref: r.id,
+      body: `${dto.patientName}${dto.patientPhone ? ` · ${dto.patientPhone}` : ''} · ${new Date(luandaInstant(dto.scheduledAt) ?? Date.now()).toLocaleString('pt-PT', { timeZone: 'Africa/Luanda', dateStyle: 'short', timeStyle: 'short' })}${dto.professional ? ` · ${dto.professional}` : ''}. Confirme-a na Agenda.` }).catch(() => undefined);
+    return { ok: true, id: r.id };
   }
 
   @Get('my/clinical')

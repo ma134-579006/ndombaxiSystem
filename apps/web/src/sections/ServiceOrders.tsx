@@ -2,15 +2,20 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { InvoiceShareModal, type IssuedInvoice } from '../components/InvoiceShare';
 import { api, ApiError } from '../api/client';
 import type { ManagerProduct, ServiceAgendaRow, ServiceChecklistItem, ServiceEquipment, ServiceOrderDetail, ServiceOrderRow } from '../api/types';
-import { toast, runTransfer } from '../components/feedback';
+import { confirmDialog, toast, runTransfer } from '../components/feedback';
+import { amount, PayForm, type PayInput } from '../components/PayForm';
 import { IconPlus, IconSearch, IconTrash } from '../components/Icons';
 import { Modal } from '../components/ui';
-import { formatKz, localIso, luandaToday } from '../format';
+import { formatKz, localIso, luandaInput, luandaInstant, luandaToday, luandaWhen } from '../format';
 import { useAuth } from '../auth/AuthContext';
 import { STORE_URL } from '../config';
 import { UiIcon } from '../components/UiIcon';
 
 const KZ = (n: string | number) => formatKz(Number(n) || 0);
+const why = (e: unknown, fallback = 'Falha.') => toast.error(e instanceof ApiError ? e.message : fallback);
+const IVA: [string, string][] = [['NOR', '14 %'], ['INT', '7 %'], ['RED', '5 %'], ['ISE', 'Isento']];
+const IVA_PCT: Record<string, number> = { NOR: 14, INT: 7, RED: 5 };
+const MANAGERS = ['SUPER_ADMIN', 'COMPANY_ADMIN', 'REGIONAL_MANAGER', 'STORE_MANAGER'];
 
 /** Gera e descarrega o PDF (fatura fiscal) de um documento emitido. Import
  *  dinâmico do gerador (+jsPDF) — só carrega quando se imprime. */
@@ -43,6 +48,8 @@ const STATUS: { id: string; label: string }[] = [
   { id: 'IN_PROGRESS', label: 'Em curso' }, { id: 'READY', label: 'Pronta' }, { id: 'DELIVERED', label: 'Entregue' }, { id: 'CANCELLED', label: 'Cancelada' },
 ];
 const SL = (s: string) => STATUS.find((x) => x.id === s)?.label ?? s;
+/** Entregue mas ainda sem fatura (e sem ser garantia ou oferta): dinheiro por receber. */
+const owed = (r: ServiceOrderRow) => r.status === 'DELIVERED' && r.invoiced === false && !r.waived_reason && Number(r.total) > 0;
 const KIND_L: Record<string, string> = { PART: 'Peça', LABOR: 'Mão-de-obra', SERVICE: 'Serviço' };
 const WARRANTY: { d: number; label: string }[] = [
   { d: 0, label: 'Sem garantia' }, { d: 90, label: '90 dias' }, { d: 180, label: '180 dias' }, { d: 365, label: '1 ano' },
@@ -67,13 +74,16 @@ export function ServiceOrders() {
     try { sessionStorage.removeItem('ndx_srv_tab'); sessionStorage.removeItem('ndx_srv_status'); }
     catch { /* sessionStorage indisponível */ }
   }, []);
+  const [find, setFind] = useState('');
   const [creating, setCreating] = useState(false);
   const [issued, setIssued] = useState<{ inv: IssuedInvoice; phone: string | null } | null>(null);
   const [detail, setDetail] = useState<ServiceOrderDetail | null>(null);
 
+  const [term, setTerm] = useState('');
+  useEffect(() => { const h = window.setTimeout(() => setTerm(find.trim()), 250); return () => window.clearTimeout(h); }, [find]);
   const load = useCallback(async () => {
-    try { setRows(await api.serviceOrders.list(filter || undefined)); } catch { /* */ }
-  }, [filter]);
+    try { setRows(await api.serviceOrders.list(filter || undefined, term || undefined)); } catch (e) { why(e, 'Não foi possível carregar as ordens de serviço.'); }
+  }, [filter, term]);
   useEffect(() => { if (tab === 'orders') void load(); }, [load, tab]);
 
   const openOS = async (id: string) => { try { setDetail(await api.serviceOrders.get(id)); } catch (e) { toast.error(e instanceof ApiError ? e.message : 'Falha.'); } };
@@ -97,19 +107,21 @@ export function ServiceOrders() {
       <div className="card toolbar-sticky" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', padding: '10px 12px', top: 52 }}>
         <button className={`chip${filter === '' ? ' active' : ''}`} onClick={() => setFilter('')}>Todas</button>
         {STATUS.map((s) => <button key={s.id} className={`chip${filter === s.id ? ' active' : ''}`} onClick={() => setFilter(s.id)}>{s.label}</button>)}
+        <button className={`chip${filter === 'UNPAID' ? ' active' : ''}`} onClick={() => setFilter('UNPAID')}>Por cobrar</button>
+        <input type="search" aria-label="Procurar ordem de serviço" placeholder="Cliente, telefone, matrícula, IMEI ou número" value={find} onChange={(e) => setFind(e.target.value)} style={{ flex: '1 1 220px', minWidth: 0 }} />
       </div>
 
-      {rows.length === 0 ? <div className="card empty" style={{ padding: 26 }}><p>Sem ordens de serviço.</p></div> : (
+      {rows.length === 0 ? <div className="card empty" style={{ padding: 26 }}><p>{term ? 'Nenhuma ordem com esse nome, telefone, matrícula ou número.' : filter === 'UNPAID' ? 'Tudo o que foi entregue está cobrado.' : 'Sem ordens de serviço.'}</p></div> : (
         <div className="rc-list">
           {rows.map((r) => (
             <button key={r.id} className={`rc-row st-${r.status}`} onClick={() => void openOS(r.id)}>
               <span className="rc-ic"><UiIcon e="🛠️" size={20} /></span>
               <div className="rc-main">
-                <strong>{r.number} · {r.customer_name || 'Cliente'}{r.source === 'ONLINE' ? <span className="rc-tag">Online</span> : null}</strong>
+                <strong>{r.number} · {r.customer_name || 'Cliente'}{r.source === 'ONLINE' ? <span className="rc-tag">Online</span> : null}{r.quote_refused_at && r.status === 'QUOTED' ? <span className="rc-tag" style={{ background: 'var(--danger)' }}>Orçamento recusado</span> : null}</strong>
                 <div className="muted">{r.equipment_label || '—'}{r.assigned_to ? ` · ${r.assigned_to}` : ''}</div>
               </div>
               <span className="rc-amt">{KZ(r.total)}</span>
-              <span className="rc-state">{SL(r.status)}</span>
+              <span className="rc-state">{owed(r) ? 'Por cobrar' : SL(r.status)}</span>
             </button>
           ))}
         </div>
@@ -119,7 +131,7 @@ export function ServiceOrders() {
 
       {creating ? <CreateOS onClose={() => setCreating(false)} onCreated={async (id) => { setCreating(false); await load(); await openOS(id); }} /> : null}
       {detail ? <OSDetail detail={detail} onClose={() => setDetail(null)} onChanged={async () => { setDetail(await api.serviceOrders.get(detail.order.id)); await load(); }}
-        onInvoiced={(inv, phone) => setIssued({ inv, phone })} /> : null}
+        onInvoiced={(inv, phone) => { setDetail(null); void load(); setIssued({ inv, phone }); }} /> : null}
       {issued ? <InvoiceShareModal inv={issued.inv} phone={issued.phone} onClose={() => setIssued(null)} /> : null}
     </div>
   );
@@ -133,7 +145,7 @@ function AgendaTab({ onOpen }: { onOpen(id: string): void }) {
     let alive = true;
     api.serviceOrders.agenda()
       .then((r) => { if (alive) setRows(r); })
-      .catch(() => undefined)
+      .catch((e) => { if (alive) why(e, 'Não foi possível carregar a agenda.'); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, []);
@@ -150,7 +162,7 @@ function AgendaTab({ onOpen }: { onOpen(id: string): void }) {
   const dayLabel = (key: string) => {
     const d = new Date(key + 'T00:00:00');
     const s = d.toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' });
-    return key === todayKey ? `Hoje · ${s}` : s.charAt(0).toUpperCase() + s.slice(1);
+    return key === todayKey ? `Hoje · ${s}` : `${key < todayKey ? 'Em atraso · ' : ''}${s.charAt(0).toUpperCase() + s.slice(1)}`;
   };
   if (loading) return <div className="card"><div className="loading">A carregar agenda…</div></div>;
   if (!rows.length) return <div className="card"><div className="empty" style={{ padding: 26 }}><p>Sem marcações. Agende uma OS na sua ficha (Receção &amp; inspeção → Marcação).</p></div></div>;
@@ -164,7 +176,7 @@ function AgendaTab({ onOpen }: { onOpen(id: string): void }) {
           {items.map((r) => (
             <button key={r.id} className="list-row" onClick={() => onOpen(r.id)}
               style={{ width: '100%', textAlign: 'left', background: 'transparent', border: 'none', borderBottom: '1px solid var(--border)', padding: '11px 16px', cursor: 'pointer', display: 'flex', gap: 10, alignItems: 'center' }}>
-              <span style={{ fontWeight: 800, fontSize: 14, width: 52, color: 'var(--primary-text, var(--primary))' }}>{new Date(r.scheduled_at).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}</span>
+              <span style={{ fontWeight: 800, fontSize: 14, width: 52, color: 'var(--primary-text, var(--primary))' }}>{luandaWhen(r.scheduled_at, { hour: '2-digit', minute: '2-digit' })}</span>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <strong style={{ fontSize: 13.5 }}>{r.number} · {r.customer_name || 'Cliente'}</strong>
                 <div className="muted" style={{ fontSize: 12 }}>{r.equipment_label || '—'}{r.equipment_ref ? ` · ${r.equipment_ref}` : ''}{r.assigned_to ? ` · ${r.assigned_to}` : ''}</div>
@@ -247,7 +259,8 @@ function EquipmentsTab() {
   const [rows, setRows] = useState<ServiceEquipment[]>([]);
   const [q, setQ] = useState('');
   const [creating, setCreating] = useState(false);
-  const load = useCallback(async () => { try { setRows(await api.serviceOrders.equipments()); } catch { /* */ } }, []);
+  const [edit, setEdit] = useState<ServiceEquipment | null>(null);
+  const load = useCallback(async () => { try { setRows(await api.serviceOrders.equipments()); } catch (e) { why(e, 'Não foi possível carregar os equipamentos.'); } }, []);
   useEffect(() => { void load(); }, [load]);
   const filtered = q.trim() ? rows.filter((r) => `${r.label} ${r.plate ?? ''} ${r.serial ?? ''} ${r.customer_name ?? ''}`.toLowerCase().includes(q.trim().toLowerCase())) : rows;
   return (
@@ -270,35 +283,38 @@ function EquipmentsTab() {
                   </div>
                   {overKm ? <div style={{ fontSize: 12, color: 'var(--warning)', fontWeight: 700 }}>Revisão devida (≥ {e.next_service_km?.toLocaleString('pt-PT')} km)</div> : null}
                 </div>
+                <button className="btn sm ghost" onClick={() => setEdit(e)}>Alterar</button>
               </div>
             );
           })}
       </div>
-      {creating ? <CreateEquipment onClose={() => setCreating(false)} onCreated={async () => { setCreating(false); await load(); }} /> : null}
+      {creating || edit ? <CreateEquipment row={edit} onClose={() => { setCreating(false); setEdit(null); }} onCreated={async () => { setCreating(false); setEdit(null); await load(); }} /> : null}
     </>
   );
 }
 
-function CreateEquipment({ onClose, onCreated }: { onClose(): void; onCreated(): void }) {
-  const [f, setF] = useState({ kind: 'DEVICE', label: '', brand: '', model: '', serial: '', plate: '', vin: '', color: '', year: '', km: '', nextServiceKm: '', customerName: '' });
+function CreateEquipment({ row, onClose, onCreated }: { row?: ServiceEquipment | null; onClose(): void; onCreated(): void }) {
+  const n = (v: number | null | undefined) => (v == null ? '' : String(v));
+  const [f, setF] = useState({ kind: row?.kind ?? 'DEVICE', label: row?.label ?? '', brand: row?.brand ?? '', model: row?.model ?? '', serial: row?.serial ?? '', plate: row?.plate ?? '', vin: row?.vin ?? '', color: row?.color ?? '', year: n(row?.year), km: n(row?.km), nextServiceKm: n(row?.next_service_km), customerName: row?.customer_name ?? '' });
   const [busy, setBusy] = useState(false);
   const isVehicle = f.kind === 'VEHICLE';
   const save = async () => {
     if (!f.label.trim()) { toast.warning('Indique o equipamento.'); return; }
     setBusy(true);
     try {
-      await api.serviceOrders.createEquipment({
+      if (row) await api.serviceOrders.updateEquipment(row.id, { kind: f.kind, label: f.label.trim(), brand: f.brand.trim(), model: f.model.trim(), serial: f.serial.trim(), plate: f.plate.trim().toUpperCase(), vin: f.vin.trim().toUpperCase(), color: f.color.trim(), customerName: f.customerName.trim(), year: f.year ? Number(f.year) : undefined, km: f.km ? Number(f.km) : undefined, nextServiceKm: f.nextServiceKm ? Number(f.nextServiceKm) : undefined });
+      else await api.serviceOrders.createEquipment({
         kind: f.kind, label: f.label.trim(), brand: f.brand.trim() || undefined, model: f.model.trim() || undefined,
         serial: f.serial.trim() || undefined, plate: f.plate.trim() || undefined, vin: f.vin.trim() || undefined,
         color: f.color.trim() || undefined, year: f.year ? Number(f.year) : undefined,
         km: f.km ? Number(f.km) : undefined, nextServiceKm: f.nextServiceKm ? Number(f.nextServiceKm) : undefined,
         customerName: f.customerName.trim() || undefined,
       });
-      toast.success('Equipamento registado.'); onCreated();
+      toast.success(row ? 'Equipamento atualizado.' : 'Equipamento registado.'); onCreated();
     } catch (e) { toast.error(e instanceof ApiError ? e.message : 'Falha.'); } finally { setBusy(false); }
   };
   return (
-    <Modal title="Registar equipamento" onClose={onClose}>
+    <Modal title={row ? 'Alterar equipamento' : 'Registar equipamento'} onClose={onClose}>
       <div className="grid-2">
         <div className="field"><label>Tipo</label>
           <select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>
@@ -329,7 +345,7 @@ function CreateEquipment({ onClose, onCreated }: { onClose(): void; onCreated():
         <div className="field"><label>Cor</label><input value={f.color} onChange={(e) => setF({ ...f, color: e.target.value })} /></div>
         <div className="field"><label>Ano</label><input value={f.year} onChange={(e) => setF({ ...f, year: e.target.value.replace(/\D/g, '') })} inputMode="numeric" /></div>
       </div>
-      <button className="btn lg block" onClick={() => void save()} disabled={busy}>{busy ? 'A guardar…' : 'Registar'}</button>
+      <button className="btn lg block" onClick={() => void save()} disabled={busy}>{busy ? 'A guardar…' : row ? 'Guardar' : 'Registar'}</button>
     </Modal>
   );
 }
@@ -359,15 +375,6 @@ function mergeChecklist(saved: ServiceChecklistItem[] | null | undefined, base: 
   return merged;
 }
 const MIN_LABEL = (m?: number | null) => (m == null ? '—' : m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}min` : ''}` : `${m}min`);
-/** ISO → valor para <input type="datetime-local"> (hora local). */
-function toLocalInput(iso?: string | null): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
-}
-
 /** Reduz uma imagem a no máx. `max` px no lado maior e devolve data URL JPEG. */
 function downscale(file: File, max = 1100, quality = 0.72): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -447,7 +454,7 @@ function ReceptionPanel({ o, isVehicle, onChanged }: { o: ServiceOrderDetail['or
   const [fuel, setFuel] = useState(o.fuel_level ?? '');
   const [state, setState] = useState(o.vehicle_state ?? '');
   const [est, setEst] = useState(o.est_minutes != null ? String(o.est_minutes) : '');
-  const [sched, setSched] = useState(() => toLocalInput(o.scheduled_at));
+  const [sched, setSched] = useState(() => luandaInput(o.scheduled_at));
   const [imei, setImei] = useState(o.imei ?? '');
   const [unlock, setUnlock] = useState(o.unlock_code ?? '');
   const [checklist, setChecklist] = useState<ServiceChecklistItem[]>(() => mergeChecklist(o.checklist, isVehicle ? DEFAULT_CHECKLIST : DEVICE_CHECKLIST));
@@ -475,7 +482,7 @@ function ReceptionPanel({ o, isVehicle, onChanged }: { o: ServiceOrderDetail['or
         checklist: checklist.filter((c) => c.ok !== undefined || c.note),
         photos, signature: sig || undefined,
         estMinutes: est ? Number(est) : undefined,
-        scheduledAt: sched ? new Date(sched).toISOString() : undefined,
+        scheduledAt: sched ? luandaInstant(sched) : o.scheduled_at ? '' : undefined,
         imei: imei.trim() || undefined,
         unlockCode: unlock.trim() || undefined,
       });
@@ -489,7 +496,7 @@ function ReceptionPanel({ o, isVehicle, onChanged }: { o: ServiceOrderDetail['or
     <div className="card" style={{ marginBottom: 12 }}>
       <button className="row" style={{ width: '100%', background: 'none', border: 'none', cursor: 'pointer', padding: 0, alignItems: 'center' }} onClick={() => setOpen((v) => !v)}>
         <strong style={{ fontSize: 14 }}><UiIcon e={isVehicle ? 'car' : 'phone'} size={16} /> Receção &amp; inspeção</strong>
-        <span className="muted" style={{ fontSize: 12, marginLeft: 8 }}>{o.received_at ? `recebido ${new Date(o.received_at).toLocaleDateString('pt-PT')}` : 'por preencher'}</span>
+        <span className="muted" style={{ fontSize: 12, marginLeft: 8 }}>{o.received_at ? `recebido ${luandaWhen(o.received_at, { dateStyle: 'short' })}` : 'por preencher'}</span>
         <span className="spacer" style={{ flex: 1 }} />
         <span className="muted">{open ? '▲' : '▼'}</span>
       </button>
@@ -562,152 +569,193 @@ function ReceptionPanel({ o, isVehicle, onChanged }: { o: ServiceOrderDetail['or
   );
 }
 
-/** Barra de fluxo da oficina: aprovar orçamento, iniciar/concluir trabalho, tempos. */
-function WorkflowBar({ o, onChanged }: { o: ServiceOrderDetail['order']; onChanged(): void }) {
-  const [busy, setBusy] = useState('');
-  const act = async (key: string, fn: () => Promise<unknown>, okMsg: string) => {
-    setBusy(key);
-    try { await fn(); toast.success(okMsg); onChanged(); }
-    catch (e) { toast.error(e instanceof ApiError ? e.message : 'Falha.'); }
-    finally { setBusy(''); }
-  };
-  const s = o.status;
+/** Ligação do WhatsApp do cliente com a mensagem pronta (os números de Angola ganham o 244). */
+const waLink = (phone: string, text: string) => `https://wa.me/${phone.replace(/[^\d]/g, '').replace(/^(?!244)(\d{9})$/, '244$1')}?text=${encodeURIComponent(text)}`;
+
+/** Barra de fluxo da oficina: apresentar e aprovar orçamento, iniciar/concluir trabalho, tempos. */
+function WorkflowBar({ o, trackingUrl, busy, act }: { o: ServiceOrderDetail['order']; trackingUrl?: string; busy: boolean; act(fn: () => Promise<unknown>, ok?: string): Promise<boolean> }) {
+  const s = o.status, total = Number(o.total), what = o.equipment_label || 'equipamento', over = o.quote_total != null && total > Number(o.quote_total) + 0.01 && ['APPROVED', 'IN_PROGRESS', 'READY'].includes(s);
+  const link = trackingUrl ? ` ${trackingUrl}` : '';
+  const message = s === 'QUOTED' ? `Olá${o.customer_name ? ` ${o.customer_name}` : ''}! O orçamento ${o.number} (${what}) é de ${KZ(total)}. Veja os detalhes e responda aqui:${link}`
+    : s === 'READY' ? `Olá${o.customer_name ? ` ${o.customer_name}` : ''}! O seu ${what} está pronto para levantar (${o.number}). Total: ${KZ(total)}.${link}` : null;
   return (
     <div className="card" style={{ marginBottom: 12, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
       <strong style={{ fontSize: 13 }}>Fluxo:</strong>
+      {s === 'OPEN' && total > 0 ? <button className="btn sm" disabled={busy} onClick={() => void act(() => api.serviceOrders.status(o.id, 'QUOTED'), 'Orçamento apresentado.')}>Apresentar orçamento</button> : null}
       {(s === 'OPEN' || s === 'QUOTED') ? (
-        <button className="btn sm" disabled={!!busy} onClick={() => void act('approve', () => api.serviceOrders.approveQuote(o.id), 'Orçamento aprovado.')}>Aprovar orçamento</button>
+        <button className={`btn sm${s === 'OPEN' && total > 0 ? ' ghost' : ''}`} disabled={busy} onClick={() => void act(() => api.serviceOrders.approveQuote(o.id), 'Orçamento aprovado.')}>Aprovar orçamento</button>
       ) : null}
       {s === 'APPROVED' ? (
-        <button className="btn sm" disabled={!!busy} onClick={() => void act('start', () => api.serviceOrders.startWork(o.id), 'Trabalho iniciado.')}>Iniciar trabalho</button>
+        <button className="btn sm" disabled={busy} onClick={() => void act(() => api.serviceOrders.startWork(o.id), 'Trabalho iniciado.')}>Iniciar trabalho</button>
       ) : null}
       {s === 'IN_PROGRESS' ? (
-        <button className="btn sm success" disabled={!!busy} onClick={() => void act('finish', () => api.serviceOrders.finishWork(o.id), 'Trabalho concluído.')}>■ Concluir trabalho</button>
+        <button className="btn sm success" disabled={busy} onClick={() => void act(() => api.serviceOrders.finishWork(o.id), 'Trabalho concluído.')}>Concluir trabalho</button>
       ) : null}
-      {o.quote_approved_at ? <span className="muted" style={{ fontSize: 12 }}>Aprovado{o.quote_approved_by ? ` por ${o.quote_approved_by}` : ''}</span> : null}
+      {message && o.customer_phone ? <a className="btn sm ghost" target="_blank" rel="noopener noreferrer" href={waLink(o.customer_phone, message)}>{s === 'QUOTED' ? 'Enviar orçamento por WhatsApp' : 'Avisar por WhatsApp'}</a> : null}
+      {o.quote_approved_at ? <span className="muted" style={{ fontSize: 12 }}>Aprovado{o.quote_approved_by ? ` por ${o.quote_approved_by}` : ''}{o.quote_total != null ? ` · ${KZ(o.quote_total)}` : ''}</span> : null}
       <span className="spacer" style={{ flex: 1 }} />
       <span className="muted" style={{ fontSize: 12 }}>Est: {MIN_LABEL(o.est_minutes)} · Real: {MIN_LABEL(o.actual_minutes)}</span>
+      {o.quote_refused_at && s === 'QUOTED' ? <span style={{ flexBasis: '100%', fontSize: 13, fontWeight: 600, color: 'var(--danger)' }}>O cliente recusou este orçamento a {luandaWhen(o.quote_refused_at)}. Fale com ele ou reveja os valores.</span> : null}
+      {over ? <span style={{ flexBasis: '100%', fontSize: 13, fontWeight: 600, color: 'var(--danger)' }}>O total passou o orçamento aprovado em {KZ(total - Number(o.quote_total))}. Confirme com o cliente antes de cobrar.</span> : null}
     </div>
   );
+}
+
+/** Quantidade de uma linha: grava ao sair do campo (sem um pedido por tecla). */
+function Qty({ value, disabled, label, onSave }: { value: number; disabled: boolean; label: string; onSave(n: number): void }) {
+  const [v, setV] = useState(String(value)); useEffect(() => { setV(String(value)); }, [value]);
+  const save = () => { const n = Number(v.replace(',', '.')); if (Number.isFinite(n) && n > 0) { if (n !== value) onSave(n); } else setV(String(value)); };
+  return <input aria-label={label} value={v} disabled={disabled} inputMode="decimal" autoComplete="off" onChange={(e) => setV(e.target.value.replace(/[^\d.,]/g, ''))} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }} style={{ width: 62, textAlign: 'center' }} />;
 }
 
 function OSDetail({ detail, onClose, onChanged, onInvoiced }: { detail: ServiceOrderDetail; onClose(): void; onChanged(): void; onInvoiced?(inv: IssuedInvoice, phone: string | null): void }) {
   const o = detail.order;
   const isVehicle = (o.equipment_type ?? '').toUpperCase() === 'VEHICLE';
-  const { companyCode } = useAuth();
+  const { companyCode, user } = useAuth(); const manager = MANAGERS.includes(user?.role ?? '');
   // Link do portal do cliente (QR da folha): rastreio público do reparo por token.
   const trackingUrl = companyCode && o.track_token ? `${STORE_URL}/?loja=${encodeURIComponent(companyCode)}&os=${encodeURIComponent(o.track_token)}` : undefined;
+  const live = !o.invoice_id && !['DELIVERED', 'CANCELLED'].includes(o.status), total = Number(o.total) || 0, unpaid = o.status === 'DELIVERED' && !o.invoice_id && !o.waived_reason && total > 0;
   const [products, setProducts] = useState<ManagerProduct[]>([]);
   const [q, setQ] = useState('');
   const [diagnosis, setDiagnosis] = useState(o.diagnosis ?? '');
-  const [labor, setLabor] = useState({ description: '', price: '' });
-  useEffect(() => { api.products.list().then(setProducts).catch(() => undefined); }, []);
+  const [labor, setLabor] = useState({ description: '', price: '', iva: 'NOR' });
+  const [busy, setBusy] = useState(false); const [paying, setPaying] = useState(false); const [reprinting, setReprinting] = useState(false);
+  /** Passo que pede um motivo: entregar sem faturar ou cancelar com o trabalho começado. */
+  const [ask, setAsk] = useState<'DELIVERED' | 'CANCELLED' | null>(null); const [reason, setReason] = useState('');
+  // Catálogos com milhares de produtos: procura no servidor em vez de carregar tudo.
+  useEffect(() => {
+    if (!live) return undefined; let alive = true;
+    const h = window.setTimeout(() => { api.products.list({ q: q.trim() || undefined, limit: 12 }).then((p) => { if (alive) setProducts(p.slice(0, 12)); }).catch(() => undefined); }, q ? 250 : 0);
+    return () => { alive = false; window.clearTimeout(h); };
+  }, [q, live]);
 
-  const addPart = async (code: string) => {
-    try {
-      const r = await api.serviceOrders.addItem(o.id, { productCode: code, quantity: 1 });
-      // Compra automática: peça sem stock suficiente → avisa e encaminha para a
-      // sugestão de reposição (Inventário → Reposição), sem bloquear a OS.
-      if (r.lowStock) toast.warning(`Sem stock de "${r.lowStockName ?? 'peça'}" (${r.inStock ?? 0} em stock). Peça reposição em Inventário → Reposição.`);
-    } catch (e) { toast.error(e instanceof ApiError ? e.message : 'Falha.'); }
-    onChanged();
+  /** Faz, mostra o erro se houver e atualiza a ficha. Um toque de cada vez: dois toques seguidos não lançam a peça a dobrar. */
+  const act = async (fn: () => Promise<unknown>, ok?: string): Promise<boolean> => {
+    if (busy) return false; setBusy(true);
+    try { await fn(); if (ok) toast.success(ok); onChanged(); return true; } catch (e) { why(e); onChanged(); return false; } finally { setBusy(false); }
   };
-  const addLabor = async () => {
+  const addPart = (code: string) => act(async () => {
+    const r = await api.serviceOrders.addItem(o.id, { productCode: code, quantity: 1 });
+    // Compra automática: peça sem stock suficiente → avisa e encaminha para a
+    // sugestão de reposição (Inventário → Reposição), sem bloquear a OS.
+    if (r.lowStock) toast.warning(`Sem stock de "${r.lowStockName ?? 'peça'}" (${r.inStock ?? 0} em stock). Peça reposição em Inventário → Reposição.`);
+  });
+  const addLabor = async (e: React.FormEvent) => {
+    e.preventDefault(); const unitPrice = amount(labor.price);
     if (!labor.description.trim()) { toast.warning('Descreva a mão-de-obra/serviço.'); return; }
-    await api.serviceOrders.addItem(o.id, { kind: 'LABOR', description: labor.description.trim(), unitPrice: Number(labor.price) || 0, quantity: 1 }).catch(() => undefined);
-    setLabor({ description: '', price: '' }); onChanged();
+    if (!unitPrice && !(await confirmDialog({ message: `Juntar «${labor.description.trim()}» sem preço?`, confirmLabel: 'Juntar sem preço' }))) return;
+    if (await act(() => api.serviceOrders.addItem(o.id, { kind: 'LABOR', description: labor.description.trim(), unitPrice, quantity: 1, ivaCode: labor.iva }))) setLabor({ ...labor, description: '', price: '' });
   };
-  const removeItem = async (id: string) => { await api.serviceOrders.removeItem(id).catch(() => undefined); onChanged(); };
-  const setStatus = async (s: string) => { await api.serviceOrders.status(o.id, s).catch(() => undefined); onChanged(); };
-  const saveDiagnosis = async () => { await api.serviceOrders.update(o.id, { diagnosis }).catch(() => undefined); toast.success('Diagnóstico guardado.'); onChanged(); };
-  const setWarranty = async (d: number) => { await api.serviceOrders.update(o.id, { warrantyDays: d }).catch(() => undefined); onChanged(); };
-  const [billing, setBilling] = useState(false);
-  const [reprinting, setReprinting] = useState(false);
-  const invoice = async () => {
-    if (detail.items.length === 0) { toast.warning('Adicione itens antes de faturar.'); return; }
-    setBilling(true);
+  const setStatus = async (s: string) => {
+    if (s === o.status) return;
+    if (s === 'CANCELLED' && !['IN_PROGRESS', 'READY'].includes(o.status)) { if (await confirmDialog({ title: `Cancelar ${o.number}?`, message: 'A ordem fica cancelada e já não se pode reabrir.', confirmLabel: 'Cancelar OS', cancelLabel: 'Voltar', danger: true })) await act(() => api.serviceOrders.status(o.id, s), 'OS cancelada.'); return; }
+    if (s === 'CANCELLED' || (s === 'DELIVERED' && total > 0)) { setReason(''); setAsk(s as 'CANCELLED' | 'DELIVERED'); return; }
+    await act(() => api.serviceOrders.status(o.id, s), `OS ${SL(s).toLowerCase()}.`);
+  };
+  const confirmAsk = async (x: { reason?: string; unpaid?: boolean }) => {
+    if (!ask) return; if (!x.unpaid && (x.reason ?? '').trim().length < 3) { toast.warning('Escreva o motivo.'); return; }
+    if (await act(() => api.serviceOrders.status(o.id, ask, x), ask === 'CANCELLED' ? 'OS cancelada.' : x.unpaid ? 'Entregue. Fica na lista «Por cobrar».' : 'Entregue sem faturar.')) setAsk(null);
+  };
+  const invoice = async (pay: PayInput) => {
+    if (busy) return; setBusy(true);
     try {
       // Emite o documento fiscal → regista no Caixa (turno aberto da loja) →
       // baixa stock/atualiza financeiro (no servidor). Depois gera a impressão.
-      const r = await api.serviceOrders.invoice(o.id);
+      const r = await api.serviceOrders.invoice(o.id, pay);
       toast.success(`Fatura ${r.invoiceNumber} emitida. OS entregue e registada no Caixa.`);
-      onChanged();
       // O cliente escolhe: fatura física (imprimir) ou digital (PDF, WhatsApp, e-mail).
-      onInvoiced?.({ id: r.invoiceId, number: r.invoiceNumber, total: detail.items.reduce((s2, it) => s2 + Number(it.unit_price) * Number(it.quantity), 0) }, o.customer_phone ?? null);
-    } catch (e) { toast.error(e instanceof ApiError ? e.message : 'Falha ao faturar.'); }
-    finally { setBilling(false); }
+      onInvoiced?.({ id: r.invoiceId, number: r.invoiceNumber, total: Number(r.grossTotal) || total }, o.customer_phone ?? null);
+    } catch (e) { why(e, 'Falha ao faturar.'); } finally { setBusy(false); }
   };
   const reprint = async () => {
     if (!o.invoice_id) return;
     setReprinting(true);
     try { await printInvoicePdf(o.invoice_id); }
-    catch (e) { toast.error(e instanceof ApiError ? e.message : 'Falha ao gerar a 2ª via.'); }
+    catch (e) { why(e, 'Falha ao gerar a 2ª via.'); }
     finally { setReprinting(false); }
   };
 
-  const filtered = q.trim() ? products.filter((p) => `${p.name} ${p.code}`.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 20) : products.slice(0, 12);
-
   return (
-    <Modal title={`${o.number} — ${SL(o.status)}`} onClose={onClose}>
+    <Modal title={`${o.number} — ${unpaid ? 'Por cobrar' : SL(o.status)}`} onClose={onClose}>
       <div className="card" style={{ marginBottom: 10 }}>
         <div style={{ fontSize: 13.5 }}><strong>{o.customer_name || 'Cliente'}</strong>{o.customer_phone ? ` · ${o.customer_phone}` : ''}</div>
         <div className="muted" style={{ fontSize: 12.5, marginTop: 2 }}>{o.equipment_label || '—'}{o.equipment_ref ? ` · ${o.equipment_ref}` : ''}{o.assigned_to ? ` · ${o.assigned_to}` : ''}</div>
-        {o.problem ? <div className="muted" style={{ fontSize: 12.5, marginTop: 6 }}>{o.problem}</div> : null}
+        {o.problem ? <div className="muted" style={{ fontSize: 12.5, marginTop: 6, overflowWrap: 'anywhere' }}>{o.problem}</div> : null}
+        {o.cancel_reason ? <div className="muted" style={{ fontSize: 12.5, marginTop: 6 }}>Cancelada: {o.cancel_reason}</div> : null}
       </div>
 
-      {o.status !== 'CANCELLED' ? <WorkflowBar o={o} onChanged={onChanged} /> : null}
+      {live ? <WorkflowBar o={o} trackingUrl={trackingUrl} busy={busy} act={act} /> : null}
       {o.status !== 'CANCELLED' ? <ReceptionPanel o={o} isVehicle={isVehicle} onChanged={onChanged} /> : null}
 
+      {ask ? (
+        <form className="card" style={{ marginBottom: 12 }} onSubmit={(e) => { e.preventDefault(); void confirmAsk({ reason: reason.trim() }); }}>
+          <p style={{ margin: '0 0 8px' }}>{ask === 'CANCELLED' ? 'O trabalho já começou. Porque se cancela?' : <>Esta OS tem <b>{KZ(total)}</b> por cobrar.</>}</p>
+          {ask === 'DELIVERED' ? <button type="button" className="btn" style={{ marginBottom: 10 }} disabled={busy} onClick={() => void confirmAsk({ unpaid: true })}>Entregar e cobrar depois</button> : null}
+          {ask === 'CANCELLED' || manager ? <>
+            <div className="field"><label htmlFor="so-why">{ask === 'CANCELLED' ? 'Motivo' : 'Ou entregar sem cobrar: motivo'}</label><input id="so-why" value={reason} maxLength={300} autoComplete="off" onChange={(e) => setReason(e.target.value)} placeholder={ask === 'CANCELLED' ? 'ex.: o cliente desistiu' : 'ex.: reparação em garantia'} /></div>
+            <button type="submit" className="btn danger" disabled={busy}>{ask === 'CANCELLED' ? 'Cancelar OS' : 'Entregar sem cobrar'}</button>{' '}
+          </> : null}
+          <button type="button" className="btn ghost" onClick={() => setAsk(null)}>Voltar</button>
+        </form>
+      ) : null}
+
       <div className="grid-2">
-        <div className="field"><label>Estado</label>
-          <select value={o.status} onChange={(e) => void setStatus(e.target.value)}>
-            {STATUS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+        <div className="field"><label htmlFor="so-st">Estado</label>
+          <select id="so-st" value={o.status} disabled={busy || !(o.next ?? []).length} onChange={(e) => void setStatus(e.target.value)}>
+            {STATUS.filter((s) => s.id === o.status || (o.next ?? []).includes(s.id)).map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
           </select></div>
-        <div className="field"><label>Garantia</label>
-          <select value={o.warranty_days ?? 0} onChange={(e) => void setWarranty(Number(e.target.value))}>
+        <div className="field"><label htmlFor="so-war">Garantia</label>
+          <select id="so-war" value={o.warranty_days ?? 0} disabled={busy || o.status === 'CANCELLED'} onChange={(e) => void act(() => api.serviceOrders.update(o.id, { warrantyDays: Number(e.target.value) }))}>
             {WARRANTY.map((w) => <option key={w.d} value={w.d}>{w.label}</option>)}
           </select>
-          {o.warranty_until ? <span className="muted" style={{ fontSize: 11.5 }}>Válida até {new Date(o.warranty_until).toLocaleDateString('pt-PT')}</span> : null}
+          {o.warranty_until ? <span className="muted" style={{ fontSize: 11.5 }}>Válida até {String(o.warranty_until).slice(0, 10).split('-').reverse().join('/')}</span> : null}
         </div>
       </div>
 
-      <div className="field"><label>Diagnóstico</label>
-        <textarea value={diagnosis} onChange={(e) => setDiagnosis(e.target.value)} rows={2} style={{ width: '100%', resize: 'vertical' }} placeholder="Diagnóstico técnico…" />
-        <button className="btn sm ghost" style={{ marginTop: 6, alignSelf: 'flex-start' }} onClick={() => void saveDiagnosis()}>Guardar diagnóstico</button>
+      <div className="field"><label htmlFor="so-diag">Diagnóstico</label>
+        <textarea id="so-diag" value={diagnosis} maxLength={4000} onChange={(e) => setDiagnosis(e.target.value)} rows={2} style={{ width: '100%', resize: 'vertical' }} placeholder="Diagnóstico técnico…" />
+        <button className="btn sm ghost" style={{ marginTop: 6, alignSelf: 'flex-start' }} disabled={busy || diagnosis === (o.diagnosis ?? '')} onClick={() => void act(() => api.serviceOrders.update(o.id, { diagnosis }), 'Diagnóstico guardado.')}>Guardar diagnóstico</button>
       </div>
 
-      {/* Peças do stock */}
-      <label className="auth-label" style={{ color: 'var(--muted)', fontSize: 13, fontWeight: 600, margin: '6px 0' }}>Adicionar peça (stock)</label>
-      <div className="card" style={{ padding: '2px 12px', marginBottom: 8 }}>
-        <div className="row"><IconSearch size={18} /><input style={{ flex: 1, background: 'transparent', border: 'none', outline: 'none', padding: '10px 0', color: 'var(--text)' }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Procurar peça…" /></div>
-      </div>
-      <div className="pgrid" style={{ maxHeight: 'calc(18vh / var(--uz, 1))', overflowY: 'auto', marginBottom: 10 }}>
-        {filtered.map((p) => (
-          <button key={p.id} className="pcard" onClick={() => void addPart(p.code)} style={{ cursor: 'pointer', textAlign: 'left' }}>
-            <div className="pinfo"><div className="pname" style={{ fontSize: 13 }}>{p.name}</div><div className="pcode">{p.code}</div></div>
-          </button>
-        ))}
-      </div>
+      {live ? <>
+        {/* Peças do stock */}
+        <label className="auth-label" htmlFor="so-q" style={{ color: 'var(--muted)', fontSize: 13, fontWeight: 600, margin: '6px 0' }}>Adicionar peça (stock)</label>
+        <div className="card" style={{ padding: '2px 12px', marginBottom: 8 }}>
+          <div className="row"><IconSearch size={18} /><input id="so-q" type="search" style={{ flex: 1, minWidth: 0, background: 'transparent', border: 'none', outline: 'none', padding: '10px 0', color: 'var(--text)' }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Procurar peça…" /></div>
+        </div>
+        <div className="pgrid" style={{ maxHeight: 'calc(18vh / var(--uz, 1))', overflowY: 'auto', marginBottom: 10 }}>
+          {products.map((p) => (
+            <button key={p.id} className="pcard" disabled={busy} onClick={() => void addPart(p.code)} style={{ cursor: 'pointer', textAlign: 'left' }}>
+              <div className="pinfo"><div className="pname" style={{ fontSize: 13 }}>{p.name}</div><div className="pcode">{KZ(Number(p.unit_price) * (1 + (IVA_PCT[p.iva_code] ?? 0) / 100))}</div></div>
+            </button>
+          ))}
+        </div>
 
-      {/* Mão-de-obra / serviço manual */}
-      <div className="row" style={{ gap: 8, marginBottom: 12, alignItems: 'flex-end' }}>
-        <div className="field" style={{ flex: 1, margin: 0 }}><label>Mão-de-obra / serviço</label><input value={labor.description} onChange={(e) => setLabor({ ...labor, description: e.target.value })} placeholder="ex.: Substituição de óleo" /></div>
-        <div className="field" style={{ width: 120, margin: 0 }}><label>Preço</label><input value={labor.price} onChange={(e) => setLabor({ ...labor, price: e.target.value.replace(/[^\d.]/g, '') })} inputMode="decimal" placeholder="0" /></div>
-        <button className="btn" onClick={() => void addLabor()}>Adicionar</button>
-      </div>
+        {/* Mão-de-obra / serviço manual */}
+        <form className="row" style={{ gap: 8, marginBottom: 12, alignItems: 'flex-end', flexWrap: 'wrap' }} onSubmit={(e) => void addLabor(e)}>
+          <div className="field" style={{ flex: '1 1 160px', margin: 0 }}><label htmlFor="so-ld">Mão-de-obra / serviço</label><input id="so-ld" value={labor.description} maxLength={200} onChange={(e) => setLabor({ ...labor, description: e.target.value })} placeholder="ex.: Substituição de óleo" /></div>
+          <div className="field" style={{ flex: '0 1 110px', margin: 0 }}><label htmlFor="so-lp">Preço</label><input id="so-lp" value={labor.price} onChange={(e) => setLabor({ ...labor, price: e.target.value.replace(/[^\d.,\s]/g, '') })} inputMode="decimal" placeholder="0" /></div>
+          <div className="field" style={{ flex: '0 1 100px', margin: 0 }}><label htmlFor="so-li">IVA</label><select id="so-li" value={labor.iva} onChange={(e) => setLabor({ ...labor, iva: e.target.value })}>{IVA.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
+          <button type="submit" className="btn" disabled={busy}>Adicionar</button>
+        </form>
+      </> : null}
 
       <div className="card" style={{ padding: 0, overflow: 'hidden', marginBottom: 12 }}>
         {detail.items.length === 0 ? <div className="empty" style={{ padding: 16 }}><p>Sem itens. Adiciona peças e mão-de-obra.</p></div>
-          : detail.items.map((it) => (
-            <div key={it.id} className="list-row" style={{ padding: '10px 14px' }}>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <strong style={{ fontSize: 13.5 }}>{Number(it.quantity)}× {it.description}</strong>
-                <div className="muted" style={{ fontSize: 12 }}>{KIND_L[it.kind] ?? it.kind} · {KZ(it.unit_price)}</div>
+          : detail.items.map((it) => {
+            const n = Number(it.quantity), short = live && it.kind === 'PART' && it.in_stock != null && Number(it.in_stock) < n;
+            return (
+              <div key={it.id} className="list-row" style={{ padding: '10px 14px', gap: 10, flexWrap: 'wrap' }}>
+                <div style={{ flex: '1 1 150px', minWidth: 0 }}>
+                  <strong style={{ fontSize: 13.5, overflowWrap: 'anywhere' }}>{live ? '' : `${n}× `}{it.description}</strong>
+                  <div className="muted" style={{ fontSize: 12 }}>{KIND_L[it.kind] ?? it.kind} · {KZ(it.unit_price)}{short ? <b style={{ color: 'var(--danger)' }}> · só há {Number(it.in_stock)} em stock</b> : null}</div>
+                </div>
+                {live ? <Qty value={n} disabled={busy} label={`Quantidade de ${it.description}`} onSave={(v) => void act(() => api.serviceOrders.updateItem(it.id, { quantity: v }))} /> : null}
+                <span style={{ fontWeight: 700 }}>{KZ(Number(it.unit_price) * n)}</span>
+                {live ? <button className="btn sm ghost" disabled={busy} aria-label={`Retirar ${it.description}`} onClick={() => void act(() => api.serviceOrders.removeItem(it.id))}><IconTrash size={14} /></button> : null}
               </div>
-              <span style={{ fontWeight: 700, marginRight: 8 }}>{KZ(Number(it.unit_price) * Number(it.quantity))}</span>
-              <button className="btn sm ghost" onClick={() => void removeItem(it.id)}><IconTrash size={14} /></button>
-            </div>
-          ))}
+            );
+          })}
       </div>
 
       <div className="row" style={{ alignItems: 'center' }}>
@@ -719,13 +767,15 @@ function OSDetail({ detail, onClose, onChanged, onInvoiced }: { detail: ServiceO
         Imprimir {isVehicle ? 'folha de obra' : 'folha de serviço'}{trackingUrl ? ' (com QR de rastreio)' : ''}
       </button>
 
-      {o.status !== 'DELIVERED' && o.status !== 'CANCELLED' ? (
-        <button className="btn lg block success" style={{ marginTop: 12 }} onClick={() => void invoice()} disabled={billing}>
-          {billing ? 'A faturar…' : 'Faturar (AGT) e entregar'}
-        </button>
-      ) : o.status === 'DELIVERED' ? (
+      {(live || unpaid) && total > 0 ? (paying ? (
+        <div style={{ marginTop: 12 }}>
+          <PayForm total={total} busy={busy} onPay={(p) => void invoice(p)} customer={o.customer_id && o.customer_name ? { id: o.customer_id, name: o.customer_name } : null} />
+          <button className="btn ghost" style={{ marginTop: 8 }} onClick={() => setPaying(false)}>Voltar</button>
+        </div>
+      ) : <div style={{ marginTop: 12 }}><button className="btn lg block success" onClick={() => setPaying(true)} disabled={busy}>{unpaid ? 'Cobrar e faturar (AGT)' : 'Faturar (AGT) e entregar'}</button></div>) : null}
+      {o.status === 'DELIVERED' && !unpaid ? (
         <div className="banner success" style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <span style={{ flex: 1 }}>OS entregue e faturada.</span>
+          <span style={{ flex: 1 }}>{o.invoice_id ? `OS entregue e faturada${o.invoice_number ? ` (${o.invoice_number})` : ''}.` : `OS entregue sem cobrar${o.waived_reason ? `: ${o.waived_reason}` : ''}.`}</span>
           {o.invoice_id ? (
             <button className="btn sm" onClick={() => void reprint()} disabled={reprinting}>
               {reprinting ? 'A gerar…' : 'Imprimir 2ª via'}

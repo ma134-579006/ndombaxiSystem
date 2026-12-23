@@ -1021,3 +1021,33 @@ ALTER TABLE IF EXISTS "{{SCHEMA}}"."hotel_reservations" ADD COLUMN IF NOT EXISTS
 ALTER TABLE IF EXISTS "{{SCHEMA}}"."hotel_reservations" ADD COLUMN IF NOT EXISTS checked_in_at TIMESTAMPTZ;
 ALTER TABLE IF EXISTS "{{SCHEMA}}"."hotel_reservations" ADD COLUMN IF NOT EXISTS checked_out_at TIMESTAMPTZ;
 ALTER TABLE IF EXISTS "{{SCHEMA}}"."hotel_reservations" ADD COLUMN IF NOT EXISTS cancel_reason TEXT;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."service_orders" ADD COLUMN IF NOT EXISTS store_id UUID REFERENCES "{{SCHEMA}}"."stores"(id) ON DELETE SET NULL;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."service_orders" ADD COLUMN IF NOT EXISTS customer_email TEXT;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."service_orders" ADD COLUMN IF NOT EXISTS quoted_at TIMESTAMPTZ; -- orcamento apresentado
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."service_orders" ADD COLUMN IF NOT EXISTS quote_total NUMERIC(14,2); -- valor que o cliente aprovou
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."service_orders" ADD COLUMN IF NOT EXISTS quote_refused_at TIMESTAMPTZ; -- o cliente recusou na pagina de acompanhamento
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."service_orders" ADD COLUMN IF NOT EXISTS ready_at TIMESTAMPTZ;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."service_orders" ADD COLUMN IF NOT EXISTS cancel_reason TEXT;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."service_orders" ADD COLUMN IF NOT EXISTS waived_reason TEXT; -- entregue sem faturar pela gerencia (garantia, oferta)
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."service_order_items" ADD COLUMN IF NOT EXISTS iva_code TEXT; -- IVA da mao-de-obra e dos servicos
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."service_order_items" ADD COLUMN IF NOT EXISTS created_by UUID;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_appointments" ADD COLUMN IF NOT EXISTS store_id UUID REFERENCES "{{SCHEMA}}"."stores"(id) ON DELETE SET NULL;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_consultations" ADD COLUMN IF NOT EXISTS store_id UUID REFERENCES "{{SCHEMA}}"."stores"(id) ON DELETE SET NULL;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_prescriptions" ADD COLUMN IF NOT EXISTS store_id UUID REFERENCES "{{SCHEMA}}"."stores"(id) ON DELETE SET NULL;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_beds" ADD COLUMN IF NOT EXISTS store_id UUID REFERENCES "{{SCHEMA}}"."stores"(id) ON DELETE SET NULL;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_admissions" ADD COLUMN IF NOT EXISTS store_id UUID REFERENCES "{{SCHEMA}}"."stores"(id) ON DELETE SET NULL;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_triage" ADD COLUMN IF NOT EXISTS store_id UUID REFERENCES "{{SCHEMA}}"."stores"(id) ON DELETE SET NULL;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_exams" ADD COLUMN IF NOT EXISTS store_id UUID REFERENCES "{{SCHEMA}}"."stores"(id) ON DELETE SET NULL;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_insurer_claims" ADD COLUMN IF NOT EXISTS store_id UUID REFERENCES "{{SCHEMA}}"."stores"(id) ON DELETE SET NULL;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_appointments" ADD COLUMN IF NOT EXISTS patient_phone TEXT; -- sem isto nao havia como ligar a quem marcou no site
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_appointments" ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'MANUAL'; -- MANUAL | ONLINE
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_appointments" ADD COLUMN IF NOT EXISTS confirmed_at TIMESTAMPTZ;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_admissions" ADD COLUMN IF NOT EXISTS accrued NUMERIC(14,2); -- diarias ja fechadas em leitos anteriores
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_admissions" ADD COLUMN IF NOT EXISTS accrued_days INT;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_admissions" ADD COLUMN IF NOT EXISTS rate_since TIMESTAMPTZ; -- inicio no leito atual
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_admissions" ADD COLUMN IF NOT EXISTS days INT; -- diarias cobradas
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_insurers" ADD COLUMN IF NOT EXISTS nif TEXT;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_insurers" ADD COLUMN IF NOT EXISTS customer_id UUID REFERENCES "{{SCHEMA}}"."customers"(id) ON DELETE SET NULL; -- a seguradora como cliente (conta corrente)
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_insurer_claims" ADD COLUMN IF NOT EXISTS claim_invoice_id UUID REFERENCES "{{SCHEMA}}"."invoices"(id) ON DELETE SET NULL; -- fatura ao convenio (ou ao paciente, se recusado)
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_insurer_claims" ADD COLUMN IF NOT EXISTS submitted_at TIMESTAMPTZ;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_insurer_claims" ADD COLUMN IF NOT EXISTS paid_at TIMESTAMPTZ;

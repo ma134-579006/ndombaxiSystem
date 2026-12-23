@@ -54,6 +54,15 @@ export function localIso(d: Date = luandaToday()): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+/** Hora de Angola num campo «data e hora» (AAAA-MM-DDTHH:mm), seja qual for o fuso do aparelho. */
+export function luandaInput(iso?: string | null): string {
+  const t = iso ? Date.parse(iso) : NaN; return Number.isFinite(t) ? new Date(t + 3_600_000).toISOString().slice(0, 16) : '';
+}
+/** O contrário: o que se escreveu no campo é a hora de Angola. */
+export const luandaInstant = (v: string): string => (v ? `${v.slice(0, 16)}:00+01:00` : '');
+/** Data e hora de Angola para ler: «24/12/2026, 10:30». */
+export const luandaWhen = (iso: string, o: Intl.DateTimeFormatOptions = { dateStyle: 'short', timeStyle: 'short' }): string => new Date(iso).toLocaleString('pt-PT', { timeZone: 'Africa/Luanda', ...o });
+
 /** Dia de emissão (AAAA-MM-DD, em Luanda). Aceita 'AAAA-MM-DD' ou data-hora ISO; sem valor, é hoje. */
 export function issueDay(date?: string | null): string {
   if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) return date;
