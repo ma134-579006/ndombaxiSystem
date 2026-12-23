@@ -30,9 +30,9 @@ console.log('User-Agent real do motor:', await (async () => { await wd('POST', `
 for (const [u, nome] of [['/kwanza', 'kwanza'], ['/', 'loja']]) {
   await wd('POST', `${S}/window/rect`, { width: 390, height: 800 }).catch(() => undefined);
   await wd('POST', `${S}/url`, { url: `http://127.0.0.1:${PORTA}${u}` });
-  const t = await ate(`!document.querySelector('[data-arranque]')&&document.querySelector('#root')&&document.querySelector('#root').innerText.trim().length>40`, 30_000);
-  prova(t !== null, `${nome}: abre com conteúdo no Safari ${SAFARI}`, t === null ? 'não abriu' : `${t} ms`); await espera(2500); await foto(`${nome}-1-inicio`);
-  const erros = (await ev('window.__erros')) ?? []; const nossos = erros.filter((e) => !/127\.0\.0\.1:3901|Load failed|Failed to load|NetworkError|cancelled|Not allowed to request|Origin .* is not allowed|due to access control/i.test(e));
+  const t = await ate(`!document.querySelector('[data-arranque]')&&document.querySelector('#root')&&document.querySelector('#root').innerText.trim().length>40`, 30_000); const partiu = await ev(`/Ocorreu um erro|Algo correu mal|erro inesperado/i.test(document.body.innerText)`);
+  prova(t !== null && !partiu, `${nome}: abre com conteúdo no Safari ${SAFARI}`, partiu ? 'ecrã de erro' : t === null ? 'não abriu' : `${t} ms`); await espera(2500); await foto(`${nome}-1-inicio`);
+  const erros = (await ev('window.__erros')) ?? []; const nossos = erros.filter((e) => !/fonts\.googleapis|127\.0\.0\.1:3901|Load failed|Failed to load|NetworkError|cancelled|Not allowed to request|Origin .* is not allowed|due to access control/i.test(e));
   prova(!nossos.length, `${nome}: sem erros de programa`, nossos.slice(0, 6).join(' || '));
   prova(!(await ev(FORA)), `${nome}: nada fora do ecrã`, await ev(FORA));
   const tem = await ev(`!!(${BOTAO})`); prova(tem, `${nome}: o botão Instalar está à vista`);
