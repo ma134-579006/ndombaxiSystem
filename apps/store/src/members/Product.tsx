@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api/client';
 import type { CatalogProduct, PaymentMethod, ProductReviews } from '../api/types';
+import { outLabel } from '../format';
 import { I, P, Pic, Shelf, canBuy, kz, pct, pushRecent, readRecent, useInfinite, useReveal } from './parts';
 
 export function Product({ code: storeCode, token, products, productCode, storeName, methods, cod, contact, onAdd, onBuy, card }: {
@@ -41,7 +42,7 @@ export function Product({ code: storeCode, token, products, productCode, storeNa
       <div className="kw-side-price"><b>{kz(p.grossPrice)}</b>{d > 0 && p.listPrice ? <s>{kz(p.listPrice)}</s> : null}</div>
       <div className="kw-side-row">Vendido por: <b>{storeName}</b></div>
       <ul className="kw-side-list">
-        <li><I d={P.box} size={16} /><span><b>{ok ? 'Disponível' : 'Esgotado'}</b>{ok && p.stockQty != null && !p.madeToOrder ? <small>{Math.floor(p.stockQty)} em stock</small> : null}</span></li>
+        <li><I d={P.box} size={16} /><span><b>{ok ? 'Disponível' : outLabel(p)}</b>{ok && p.stockQty != null && !p.madeToOrder ? <small>{Math.floor(p.stockQty)} em stock</small> : null}</span></li>
         <li><I d={P.truck} size={16} /><span><b>Acompanhamento</b><small>Estado da encomenda em tempo real</small></span></li>
         {cod ? <li><I d={P.card} size={16} /><span><b>Pagamento na entrega</b></span></li> : null}
       </ul>
@@ -127,7 +128,7 @@ export function Product({ code: storeCode, token, products, productCode, storeNa
             <table className="kw-spec"><tbody>
               <tr><th>Código</th><td>{p.code}</td></tr>
               {p.category ? <tr><th>Categoria</th><td>{p.category}</td></tr> : null}
-              <tr><th>Disponibilidade</th><td>{ok ? 'Disponível' : 'Esgotado'}</td></tr>
+              <tr><th>Disponibilidade</th><td>{ok ? 'Disponível' : outLabel(p)}</td></tr>
               {p.stockQty != null && !p.madeToOrder ? <tr><th>Stock</th><td>{Math.floor(p.stockQty)}</td></tr> : null}
               <tr><th>IVA</th><td>{p.ivaCode}</td></tr>
               <tr><th>Preço sem IVA</th><td>{kz(p.netPrice)}</td></tr>

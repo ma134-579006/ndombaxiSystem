@@ -928,7 +928,8 @@ export class KwanzaService implements OnModuleInit {
     // Falha de leitura NÃO é «sem produtos»: antes, um erro momentâneo da base tirava do marketplace
     // todos os produtos da empresa. Fica como está e a sincronização seguinte corrige.
     if (!pubs || !catalog) return;
-    const byCode = new Map(catalog.map((p) => [p.code, p]));
+    // Medicamentos com receita não entram no marketplace: só se vendem na farmácia.
+    const byCode = new Map(catalog.filter((p) => !p.needsPrescription).map((p) => [p.code, p]));
     const rows = buildListingRows(pubs, byCode);
     const live = rows.map((r) => String(r.code));
     const upsert = (chunk: Record<string, unknown>[]) => this.prisma.$executeRaw(Prisma.sql`

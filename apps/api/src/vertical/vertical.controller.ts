@@ -6,6 +6,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../rbac/roles.enum';
 import { TenantContext } from '../tenancy/tenant-context';
 import { PrismaService } from '../prisma/prisma.service';
+import { workerOf } from '../common/vertical-scope';
 import { VerticalService } from './vertical.service';
 
 /** Métricas/relatório adaptados ao vertical da empresa. */
@@ -20,12 +21,12 @@ export class VerticalController {
 
   @Get('metrics')
   @Roles(Role.CASHIER)
-  @ApiOperation({ summary: 'KPIs do vertical (hotelaria/serviços/restauração)' })
+  @ApiOperation({ summary: 'Resumo do ramo da empresa (hotelaria, serviços, restauração, farmácia, clínica)' })
   async metrics(@CurrentUser() user: JwtPayload) {
     const company = user.tenantId
       ? await this.prisma.company.findUnique({ where: { id: user.tenantId }, select: { sector: true } })
       : null;
     const businessType = company?.sector || 'RETAIL';
-    return this.svc.metrics(this.ctx.requireTenantSchema(), businessType);
+    return this.svc.metrics(this.ctx.requireTenantSchema(), businessType, workerOf(user).storeId);
   }
 }

@@ -6,6 +6,7 @@ import { TenantAuditService } from './tenant-audit.service';
 import { allocateDocumentNumber, formatCounterNumber } from '../common/document-counter';
 import type { CountItemDto, CreateCountDto, StockWriteOffDto } from './dto/cashbox.dto';
 import { luandaYear } from '../common/luanda-date';
+import { fitLots, moveLots } from '../common/stock-lots';
 
 interface Actor { id?: string | null; name?: string | null }
 
@@ -239,6 +240,7 @@ export class InventoryService {
         quantity: Math.abs(dto.quantity), reference: `${reference} (entrada)`, createdBy: actor.id ?? null,
         allowNegative: true,
       });
+      await moveLots(tx, dto.productId, dto.fromWarehouseId, dto.toWarehouseId, dto.quantity);
       await this.audit.recordInTx(tx, {
         actorId: actor.id, actorName: actor.name, action: 'STOCK_TRANSFER',
         entity: 'product', entityId: dto.productId,
@@ -313,6 +315,7 @@ export class InventoryService {
           createdBy: actor.id ?? null,
           allowNegative: true,
         });
+        if (delta < 0) await fitLots(tx, it.product_id, head[0].warehouse_id);
         adjusted += 1;
       }
 

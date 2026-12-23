@@ -602,6 +602,7 @@ export class RestaurantService {
             productId: n.id, warehouseId: n.wh, type: 'OUT', quantity: -n.need,
             reference: ref, createdBy: actor.id ?? null, allowNegative: false,
           });
+          await this.invoices.consumeBatchesFefo(tx, n.id, n.wh, n.need, luandaDate());
         } else {
           await tx.$executeRaw(Prisma.sql`UPDATE products SET stock_qty = stock_qty - ${n.need}, updated_at = now() WHERE id = ${n.id}::uuid`);
         }

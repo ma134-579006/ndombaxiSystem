@@ -1,90 +1,108 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { NET_SALES } from '../common/net-sales';
+import { inStore } from '../common/vertical-scope';
 import { PrismaService } from '../prisma/prisma.service';
 
 export interface VerticalKpi { label: string; value: string; hint?: string; tone?: 'ok' | 'warn' | 'info' }
 export interface VerticalMetrics { businessType: string; title: string; kpis: VerticalKpi[] }
 
 const KZ = (n: number) => new Intl.NumberFormat('pt-PT').format(Math.round(n)) + ' Kz';
-const pct = (n: number) => `${Math.round(n)}%`;
+type Tx = Prisma.TransactionClient;
 
 /**
- * Métricas/relatório adaptados ao VERTICAL da empresa (Hotelaria, Serviços,
- * Restauração). Lê as tabelas próprias do schema do tenant. Para Retalho não há
- * KPIs próprios — usa os relatórios de vendas normais.
+ * O resumo do ramo da empresa (hotelaria, serviços, restauração, farmácia, clínica), com as mesmas contas dos painéis de cada um:
+ * vendas líquidas de devoluções e, para quem é de uma loja, só o que é dela. No retalho não há números próprios.
  */
 @Injectable()
 export class VerticalService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async metrics(schema: string, businessType: string): Promise<VerticalMetrics> {
-    if (businessType === 'HOSPITALITY') return this.hospitality(schema);
-    if (businessType === 'SERVICES') return this.services(schema);
-    if (businessType === 'RESTAURANT') return this.restaurant(schema);
-    return { businessType, title: 'Resumo', kpis: [] };
+  async metrics(schema: string, businessType: string, storeId?: string | null): Promise<VerticalMetrics> {
+    const of = { HOSPITALITY: this.hospitality, SERVICES: this.services, RESTAURANT: this.restaurant, PHARMACY: this.pharmacy, CLINIC: this.clinic }[businessType];
+    if (!of) return { businessType, title: 'Resumo', kpis: [] };
+    const r = await this.prisma.runInTenant(schema, (tx) => of.call(this, tx, storeId ?? null)); return { businessType, ...r };
   }
 
-  private async hospitality(schema: string): Promise<VerticalMetrics> {
-    const r = await this.prisma.runInTenant(schema, async (tx) => {
-      const rooms = await tx.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT COUNT(*)::int AS n FROM hotel_rooms WHERE is_active = TRUE`);
-      const occupied = await tx.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT COUNT(*)::int AS n FROM hotel_reservations WHERE status = 'CHECKED_IN'`);
-      const booked = await tx.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT COUNT(*)::int AS n FROM hotel_reservations WHERE status = 'BOOKED'`);
-      const onlinePending = await tx.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT COUNT(*)::int AS n FROM hotel_reservations WHERE status = 'BOOKED' AND source = 'ONLINE'`);
-      const arrivals = await tx.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT COUNT(*)::int AS n FROM hotel_reservations WHERE check_in = CURRENT_DATE AND status IN ('BOOKED','CHECKED_IN')`);
-      const rev = await tx.$queryRaw<{ s: number }[]>(Prisma.sql`SELECT COALESCE(SUM(total),0)::float8 AS s FROM hotel_reservations WHERE status = 'CHECKED_OUT' AND updated_at >= now() - interval '30 days'`);
-      return { rooms: rooms[0]?.n ?? 0, occupied: occupied[0]?.n ?? 0, booked: booked[0]?.n ?? 0, onlinePending: onlinePending[0]?.n ?? 0, arrivals: arrivals[0]?.n ?? 0, rev: rev[0]?.s ?? 0 };
-    });
-    const occRate = r.rooms > 0 ? (r.occupied / r.rooms) * 100 : 0;
-    return {
-      businessType: 'HOSPITALITY', title: '🏨 Hotelaria — resumo',
-      kpis: [
-        { label: 'Ocupação agora', value: pct(occRate), hint: `${r.occupied}/${r.rooms} quartos`, tone: occRate >= 80 ? 'warn' : 'ok' },
-        { label: 'Hóspedes alojados', value: String(r.occupied), hint: 'check-in feito' },
-        { label: 'Reservas por confirmar', value: String(r.booked), hint: r.onlinePending ? `${r.onlinePending} da loja online` : 'balcão', tone: r.booked ? 'info' : undefined },
-        { label: 'Entradas hoje', value: String(r.arrivals), hint: 'check-ins previstos' },
-        { label: 'Receita (30 dias)', value: KZ(r.rev), hint: 'estadias concluídas' },
-      ],
-    };
+  private async one<T>(tx: Tx, sql: Prisma.Sql): Promise<T> { return (await tx.$queryRaw<T[]>(sql))[0]; }
+  /** Vendas da loja nos últimos `days` dias (0 = só hoje), já sem as devoluções. */
+  private async sales(tx: Tx, storeId: string | null, days: number): Promise<{ total: number; n: number }> {
+    return this.one(tx, Prisma.sql`SELECT COALESCE(SUM(s.gross), 0)::float8 AS total, COALESCE(SUM(s.sale), 0)::int AS n FROM ${NET_SALES} s
+      WHERE s.invoice_date > CURRENT_DATE - ${days + 1}::int AND ${inStore(Prisma.sql`s.store_id`, storeId)}`);
   }
 
-  private async services(schema: string): Promise<VerticalMetrics> {
-    const r = await this.prisma.runInTenant(schema, async (tx) => {
-      const open = await tx.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT COUNT(*)::int AS n FROM service_orders WHERE status = 'OPEN'`);
-      const inProg = await tx.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT COUNT(*)::int AS n FROM service_orders WHERE status IN ('QUOTED','APPROVED','IN_PROGRESS')`);
-      const ready = await tx.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT COUNT(*)::int AS n FROM service_orders WHERE status = 'READY'`);
-      const onlinePending = await tx.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT COUNT(*)::int AS n FROM service_orders WHERE status = 'OPEN' AND source = 'ONLINE'`);
-      const rev = await tx.$queryRaw<{ s: number }[]>(Prisma.sql`SELECT COALESCE(SUM(total),0)::float8 AS s FROM service_orders WHERE status = 'DELIVERED' AND updated_at >= now() - interval '30 days'`);
-      return { open: open[0]?.n ?? 0, inProg: inProg[0]?.n ?? 0, ready: ready[0]?.n ?? 0, onlinePending: onlinePending[0]?.n ?? 0, rev: rev[0]?.s ?? 0 };
-    });
-    return {
-      businessType: 'SERVICES', title: '🔧 Serviços — resumo',
-      kpis: [
-        { label: 'OS abertas', value: String(r.open), hint: r.onlinePending ? `${r.onlinePending} da loja online` : 'por diagnosticar', tone: r.open ? 'info' : undefined },
-        { label: 'Em curso', value: String(r.inProg), hint: 'orçamento/execução' },
-        { label: 'Prontas a entregar', value: String(r.ready), hint: 'aguardam cliente', tone: r.ready ? 'warn' : undefined },
-        { label: 'Receita (30 dias)', value: KZ(r.rev), hint: 'OS entregues' },
-      ],
-    };
+  private async hospitality(tx: Tx, storeId: string | null) {
+    const r = await this.one<{ rooms: number; occupied: number; pending: number; arrivals: number }>(tx, Prisma.sql`SELECT
+      (SELECT COUNT(*)::int FROM hotel_rooms WHERE is_active = TRUE AND ${inStore(Prisma.sql`store_id`, storeId)}) AS rooms,
+      COUNT(*) FILTER (WHERE status = 'CHECKED_IN')::int AS occupied,
+      COUNT(*) FILTER (WHERE status = 'BOOKED' AND source = 'ONLINE' AND confirmed_at IS NULL)::int AS pending,
+      COUNT(*) FILTER (WHERE status = 'BOOKED' AND check_in <= CURRENT_DATE)::int AS arrivals
+      FROM hotel_reservations WHERE ${inStore(Prisma.sql`store_id`, storeId)}`);
+    const pct = r.rooms > 0 ? Math.round((r.occupied / r.rooms) * 100) : 0;
+    return { title: 'Hotelaria', kpis: [
+      { label: 'Ocupação agora', value: `${pct}%`, hint: `${r.occupied} de ${r.rooms} quartos`, tone: pct >= 80 ? 'warn' : 'ok' },
+      { label: 'Chegadas de hoje', value: String(r.arrivals), hint: 'por dar entrada' },
+      { label: 'Reservas por confirmar', value: String(r.pending), hint: 'pedidas na loja online', tone: r.pending ? 'info' : undefined },
+      { label: 'Vendas (30 dias)', value: KZ((await this.sales(tx, storeId, 29)).total), hint: 'já sem devoluções' },
+    ] as VerticalKpi[] };
   }
 
-  private async restaurant(schema: string): Promise<VerticalMetrics> {
-    const r = await this.prisma.runInTenant(schema, async (tx) => {
-      const openTables = await tx.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT COUNT(*)::int AS n FROM restaurant_orders WHERE status = 'OPEN'`);
-      const openTotal = await tx.$queryRaw<{ s: number }[]>(Prisma.sql`SELECT COALESCE(SUM(total),0)::float8 AS s FROM restaurant_orders WHERE status = 'OPEN'`);
-      // `restaurant_orders` não tem `updated_at` (só created_at/closed_at) — usar
-      // closed_at (preenchido no fecho da comanda) senão dá 42703 "column updated_at".
-      const todayN = await tx.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT COUNT(*)::int AS n FROM restaurant_orders WHERE status = 'CLOSED' AND closed_at::date = CURRENT_DATE`);
-      const todayRev = await tx.$queryRaw<{ s: number }[]>(Prisma.sql`SELECT COALESCE(SUM(total),0)::float8 AS s FROM restaurant_orders WHERE status = 'CLOSED' AND closed_at::date = CURRENT_DATE`);
-      return { openTables: openTables[0]?.n ?? 0, openTotal: openTotal[0]?.s ?? 0, todayN: todayN[0]?.n ?? 0, todayRev: todayRev[0]?.s ?? 0 };
-    });
-    return {
-      businessType: 'RESTAURANT', title: '🍔 Restauração — resumo',
-      kpis: [
-        { label: 'Mesas abertas', value: String(r.openTables), hint: 'comandas a decorrer', tone: r.openTables ? 'info' : undefined },
-        { label: 'Em aberto (mesas)', value: KZ(r.openTotal), hint: 'por fechar' },
-        { label: 'Contas hoje', value: String(r.todayN), hint: 'comandas fechadas' },
-        { label: 'Receita hoje', value: KZ(r.todayRev), hint: 'mesas fechadas' },
-      ],
-    };
+  private async services(tx: Tx, storeId: string | null) {
+    const r = await this.one<{ open: number; online: number; doing: number; ready: number; unpaid: number }>(tx, Prisma.sql`SELECT
+      COUNT(*) FILTER (WHERE status = 'OPEN')::int AS open, COUNT(*) FILTER (WHERE status = 'OPEN' AND source = 'ONLINE' AND received_at IS NULL)::int AS online,
+      COUNT(*) FILTER (WHERE status IN ('QUOTED','APPROVED','IN_PROGRESS'))::int AS doing, COUNT(*) FILTER (WHERE status = 'READY')::int AS ready,
+      COUNT(*) FILTER (WHERE status = 'DELIVERED' AND invoice_id IS NULL AND total > 0 AND waived_reason IS NULL)::int AS unpaid
+      FROM service_orders WHERE ${inStore(Prisma.sql`store_id`, storeId)}`);
+    return { title: 'Assistência técnica', kpis: [
+      { label: 'Ordens abertas', value: String(r.open), hint: r.online ? `${r.online} da loja online` : 'por diagnosticar', tone: r.open ? 'info' : undefined },
+      { label: 'Em curso', value: String(r.doing), hint: 'do orçamento à reparação' },
+      { label: 'Prontas a entregar', value: String(r.ready), hint: 'à espera do cliente', tone: r.ready ? 'warn' : undefined },
+      { label: 'Entregues por cobrar', value: String(r.unpaid), hint: 'sem fatura', tone: r.unpaid ? 'warn' : undefined },
+      { label: 'Vendas (30 dias)', value: KZ((await this.sales(tx, storeId, 29)).total), hint: 'já sem devoluções' },
+    ] as VerticalKpi[] };
+  }
+
+  private async restaurant(tx: Tx, storeId: string | null) {
+    const r = await this.one<{ open: number; value: number }>(tx, Prisma.sql`SELECT COUNT(*)::int AS open, COALESCE(SUM(total), 0)::float8 AS value FROM restaurant_orders WHERE status = 'OPEN' AND ${inStore(Prisma.sql`store_id`, storeId)}`);
+    const today = await this.sales(tx, storeId, 0);
+    return { title: 'Restauração', kpis: [
+      { label: 'Contas abertas', value: String(r.open), hint: 'mesas e balcão', tone: r.open ? 'info' : undefined },
+      { label: 'Por cobrar agora', value: KZ(r.value), hint: 'nas contas abertas' },
+      { label: 'Faturas de hoje', value: String(today.n), hint: 'já emitidas' },
+      { label: 'Vendas de hoje', value: KZ(today.total), hint: 'já sem devoluções' },
+    ] as VerticalKpi[] };
+  }
+
+  private async pharmacy(tx: Tx, storeId: string | null) {
+    const mine = inStore(Prisma.sql`warehouse_id`, storeId);
+    const r = await this.one<{ expired: number; soon: number; low: number; rx: number }>(tx, Prisma.sql`SELECT
+      (SELECT COUNT(*)::int FROM product_batches WHERE quantity > 0 AND expiry_date < CURRENT_DATE AND ${mine}) AS expired,
+      (SELECT COUNT(*)::int FROM product_batches WHERE quantity > 0 AND expiry_date BETWEEN CURRENT_DATE AND CURRENT_DATE + 30 AND ${mine}) AS soon,
+      (SELECT COUNT(*)::int FROM stock_items si JOIN products p ON p.id = si.product_id AND p.is_active = TRUE WHERE si.min_qty > 0 AND si.quantity <= si.min_qty AND ${inStore(Prisma.sql`si.warehouse_id`, storeId)}) AS low,
+      (SELECT COUNT(*)::int FROM products WHERE is_active = TRUE AND requires_prescription = TRUE) AS rx`);
+    return { title: 'Farmácia', kpis: [
+      { label: 'Lotes expirados', value: String(r.expired), hint: r.expired ? 'retire-os da prateleira' : 'nenhum', tone: r.expired ? 'warn' : 'ok' },
+      { label: 'Expiram em 30 dias', value: String(r.soon), hint: 'venda-os primeiro', tone: r.soon ? 'warn' : undefined },
+      { label: 'Stock baixo', value: String(r.low), hint: 'no mínimo ou abaixo', tone: r.low ? 'warn' : undefined },
+      { label: 'Exigem receita', value: String(r.rx), hint: 'medicamentos' },
+      { label: 'Vendas de hoje', value: KZ((await this.sales(tx, storeId, 0)).total), hint: 'já sem devoluções' },
+    ] as VerticalKpi[] };
+  }
+
+  private async clinic(tx: Tx, storeId: string | null) {
+    const mine = inStore(Prisma.sql`store_id`, storeId);
+    const r = await this.one<{ today: number; waiting: number; inside: number; beds: number; rx: number }>(tx, Prisma.sql`SELECT
+      (SELECT COUNT(*)::int FROM clinic_appointments WHERE scheduled_at::date = CURRENT_DATE AND status = 'SCHEDULED' AND ${mine}) AS today,
+      (SELECT COUNT(*)::int FROM clinic_triage WHERE status = 'WAITING' AND ${mine}) AS waiting,
+      (SELECT COUNT(*)::int FROM clinic_admissions WHERE status = 'ADMITTED' AND ${mine}) AS inside,
+      (SELECT COUNT(*)::int FROM clinic_beds WHERE is_active = TRUE AND ${mine}) AS beds,
+      (SELECT COUNT(*)::int FROM clinic_prescriptions WHERE status = 'ISSUED' AND ${mine}) AS rx`);
+    return { title: 'Clínica', kpis: [
+      { label: 'Marcações de hoje', value: String(r.today), hint: 'por atender' },
+      { label: 'Emergência', value: String(r.waiting), hint: 'à espera', tone: r.waiting ? 'warn' : undefined },
+      { label: 'Internados', value: String(r.inside), hint: `${r.beds} leito${r.beds === 1 ? '' : 's'}` },
+      { label: 'Receitas por dispensar', value: String(r.rx), hint: 'na farmácia', tone: r.rx ? 'info' : undefined },
+      { label: 'Vendas (30 dias)', value: KZ((await this.sales(tx, storeId, 29)).total), hint: 'já sem devoluções' },
+    ] as VerticalKpi[] };
   }
 }

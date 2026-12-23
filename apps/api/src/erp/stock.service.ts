@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantAuditService } from '../cashbox/tenant-audit.service';
 import { luandaDate } from '../common/luanda-date';
+import { fitLots, moveLots } from '../common/stock-lots';
 
 export type MovementType = 'IN' | 'OUT' | 'ADJUST' | 'TRANSFER';
 
@@ -431,6 +432,7 @@ export class StockService {
         type: 'TRANSFER', quantity: input.quantity,
         reference: ref, createdBy: input.createdBy ?? null, allowNegative: true,
       });
+      await moveLots(tx, input.productId, input.fromStoreId, input.toStoreId, input.quantity);
       // Auditoria: fica registado QUEM transferiu, o quê e entre que lojas.
       await this.audit.recordInTx(tx, {
         actorId: input.createdBy ?? null, actorName: null,
@@ -478,6 +480,7 @@ export class StockService {
         reference: input.reason ?? 'Acerto de inventário',
         createdBy: input.createdBy ?? null,
       });
+      if (delta < 0) await fitLots(tx, input.productId, input.warehouseId);
       // Auditoria: fica registado QUEM ajustou, de quanto para quanto e porquê.
       await this.audit.recordInTx(tx, {
         actorId: input.createdBy ?? null, actorName: null,

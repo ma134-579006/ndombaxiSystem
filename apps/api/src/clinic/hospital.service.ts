@@ -11,6 +11,7 @@ import { ReceivablesService } from '../receivables/receivables.service';
 import { StockService } from '../erp/stock.service';
 import { TenantAuditService } from '../cashbox/tenant-audit.service';
 import { allocateDocumentNumber, formatCounterNumber } from '../common/document-counter';
+import { takeLots } from '../common/stock-lots';
 import { allergyHits } from './allergies';
 
 const IVA_NOR = 14; // taxa normal — os preços de atos clínicos são guardados COM IVA incluído
@@ -249,10 +250,10 @@ export class HospitalService {
         if (!it.product_id) continue; // medicamento externo (sem stock na farmácia)
         const need = Number(it.quantity);
         // Unidades de lotes CADUCADOS não se dispensam (continuam no saldo até à baixa).
-        const exp = await tx.$queryRaw<{ q: string }[]>(Prisma.sql`
-          SELECT COALESCE(SUM(quantity),0) AS q FROM product_batches
-          WHERE product_id = ${it.product_id}::uuid AND quantity > 0 AND expiry_date < ${luandaDate()}::date`).catch(() => [{ q: '0' }]);
-        const have = Number(it.stock_qty ?? 0) - Number(exp[0]?.q ?? 0);
+        const here = wh ? (await tx.$queryRaw<{ stock: string | null; expired: string }[]>(Prisma.sql`SELECT
+          (SELECT quantity FROM stock_items WHERE product_id = ${it.product_id}::uuid AND warehouse_id = ${wh}::uuid) AS stock,
+          (SELECT COALESCE(SUM(quantity), 0) FROM product_batches WHERE product_id = ${it.product_id}::uuid AND warehouse_id = ${wh}::uuid AND quantity > 0 AND expiry_date < ${luandaDate()}::date) AS expired`))[0] : undefined;
+        const have = Math.max(0, Number(wh ? here?.stock ?? 0 : it.stock_qty ?? 0) - Number(here?.expired ?? 0));
         if (have < need) {
           throw new BadRequestException(
             `Stock insuficiente na farmácia: ${it.name ?? it.medication} (disponível ${have}, receita pede ${need}).`);
@@ -272,22 +273,9 @@ export class HospitalService {
           } else {
             await tx.$executeRaw(Prisma.sql`UPDATE products SET stock_qty = stock_qty - ${need}, updated_at = now() WHERE id = ${it.product_id}::uuid`);
           }
-          // FEFO: abate dos lotes por validade mais próxima (rastreabilidade).
-          let remaining = need;
-          const batchTrace: Array<{ code: string | null; qty: number }> = [];
-          const batches = await tx.$queryRaw<{ id: string; batch_code: string | null; quantity: string }[]>(
-            Prisma.sql`SELECT id, batch_code, quantity FROM product_batches
-                       WHERE product_id = ${it.product_id}::uuid AND quantity > 0 ${wh ? Prisma.sql`AND warehouse_id = ${wh}::uuid` : Prisma.empty}
-                         AND (expiry_date IS NULL OR expiry_date >= ${luandaDate()}::date)
-                       ORDER BY expiry_date NULLS LAST, created_at FOR UPDATE`);
-          for (const b of batches) {
-            if (remaining <= 0) break;
-            const take = Math.min(remaining, Number(b.quantity));
-            await tx.$executeRaw(Prisma.sql`UPDATE product_batches SET quantity = quantity - ${take} WHERE id = ${b.id}::uuid`);
-            batchTrace.push({ code: b.batch_code, qty: take });
-            remaining -= take;
-          }
-          dispensedDetail.push({ medication: it.medication, qty: need, batches: batchTrace });
+          // FEFO: abate dos lotes por validade mais próxima; fica escrito de que lote saiu (rastreabilidade).
+          const batches = wh ? (await takeLots(tx, it.product_id, wh, need)).map((l) => ({ code: l.code, qty: l.qty })) : [];
+          dispensedDetail.push({ medication: it.medication, qty: need, batches });
         }
         await tx.$executeRaw(Prisma.sql`UPDATE clinic_prescription_items SET dispensed_qty = ${need} WHERE id = ${it.id}::uuid`);
       }
@@ -843,7 +831,7 @@ export class HospitalService {
     return this.prisma.runInTenant(schema, (tx) =>
       tx.$queryRaw(Prisma.sql`
         SELECT p.id, p.code, p.name, p.active_ingredient, p.requires_prescription, p.stock_qty, p.unit,
-               (SELECT MIN(b.expiry_date) FROM product_batches b WHERE b.product_id = p.id AND b.quantity > 0) AS next_expiry
+               (SELECT MIN(b.expiry_date) FROM product_batches b WHERE b.product_id = p.id AND b.quantity > 0 AND b.expiry_date >= ${luandaDate()}::date) AS next_expiry
         FROM products p WHERE p.is_active = TRUE${cond}
         ORDER BY p.name LIMIT 30`));
   }

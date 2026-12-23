@@ -53,6 +53,8 @@ export interface CatalogProduct {
   availability?: 'FREE' | 'BUSY' | 'OUT';
   /** Pode ser solicitado à produção mesmo esgotado (encomenda p/ aprovação). */
   canProduce?: boolean;
+  /** Medicamento sujeito a receita: vê-se na montra, mas só se vende na farmácia. */
+  needsPrescription?: boolean;
   imageUrl: string | null;
   gallery: string[];
   category?: string | null;

@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { IVA_RATE, IvaCode, isIvaCode } from '@nexus/agt-xml';
 import { PrismaService } from '../prisma/prisma.service';
 import { StockService } from '../erp/stock.service';
+import { takeLots } from '../common/stock-lots';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const fmtKz = (n: number) => `${n.toLocaleString('pt-PT')} Kz`;
@@ -140,6 +141,7 @@ export class SelfConsumptionService {
           createdBy: actor.userId ?? null,
           allowNegative: true,
         });
+        await takeLots(tx, p.id, actor.storeId, qty);
       } else {
         await tx.$executeRaw(
           Prisma.sql`UPDATE products SET stock_qty = stock_qty - ${qty}, updated_at = now()
@@ -209,6 +211,7 @@ export class SelfConsumptionService {
             productId: p.id, warehouseId: actor.storeId, type: 'OUT', quantity: -qty,
             reference: 'CONSUMO PRÓPRIO', createdBy: actor.userId ?? null, allowNegative: true,
           });
+          await takeLots(tx, p.id, actor.storeId, qty);
         } else {
           await tx.$executeRaw(
             Prisma.sql`UPDATE products SET stock_qty = stock_qty - ${qty}, updated_at = now()

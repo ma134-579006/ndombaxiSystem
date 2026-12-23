@@ -32,6 +32,7 @@ import { EinvoiceService } from '../einvoice/einvoice.service';
 import { StockService } from '../erp/stock.service';
 import { TenantAuditService } from '../cashbox/tenant-audit.service';
 import { luandaDate, luandaDateTime, luandaYear } from '../common/luanda-date';
+import { returnLots } from '../common/stock-lots';
 
 export interface EmitInvoiceInput {
   docType: DocumentType;
@@ -752,6 +753,7 @@ export class InvoiceService {
                 quantity: -(ing.quantity * line.quantity), reference: number, referenceId: invoiceId,
                 createdBy: input.cashierId ?? null, allowNegative: true,
               });
+              if (hasBatches) await this.consumeBatchesFefo(tx, ing.ingredientId, store, ing.quantity * line.quantity, luandaDate());
             } else {
               await tx.$executeRaw(Prisma.sql`UPDATE products SET stock_qty = stock_qty - ${ing.quantity * line.quantity}, updated_at = now() WHERE id = ${ing.ingredientId}::uuid`);
             }
@@ -1266,6 +1268,7 @@ export class InvoiceService {
             reference: args.reference, referenceId: args.referenceId, createdBy: args.actorId,
             allowNegative: true,
           });
+          await returnLots(tx, ing.ingredientId, wh, qty);
         } else {
           await tx.$executeRaw(
             Prisma.sql`UPDATE products SET stock_qty = stock_qty + ${qty}, updated_at = now() WHERE id = ${ing.ingredientId}::uuid`,
@@ -1281,6 +1284,7 @@ export class InvoiceService {
         reference: args.reference, referenceId: args.referenceId, createdBy: args.actorId,
         allowNegative: true,
       });
+      await returnLots(tx, args.productId, wh, args.quantity);
     } else {
       await tx.$executeRaw(
         Prisma.sql`UPDATE products SET stock_qty = stock_qty + ${args.quantity}, updated_at = now() WHERE id = ${args.productId}::uuid`,
