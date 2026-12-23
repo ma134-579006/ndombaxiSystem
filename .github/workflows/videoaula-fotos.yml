@@ -15,7 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         # Num ramo ci/video-ios27… corre só esse (para repetir sem esperar pelos outros)
-        include: ${{ fromJSON(startsWith(github.ref_name, 'ci/video-ios27') && '[{"nome": "iOS 27", "mac": "xcode-27", "ios": "iOS-27", "xcode": "27.1"}]' || '[{"nome": "iOS 18", "mac": "macos-15", "ios": "iOS-18", "xcode": "16.4"}, {"nome": "iOS 26", "mac": "macos-26", "ios": "iOS-26", "xcode": "26.6"}, {"nome": "iOS 27", "mac": "xcode-27", "ios": "iOS-27", "xcode": "27.1"}, {"nome": "iPad 18", "mac": "macos-15", "ios": "iOS-18", "xcode": "16.4", "aparelho": "iPad"}, {"nome": "iPad 26", "mac": "macos-26", "ios": "iOS-26", "xcode": "26.6", "aparelho": "iPad"}, {"nome": "iPad 27", "mac": "xcode-27", "ios": "iOS-27", "xcode": "27.1", "aparelho": "iPad"}]') }}
+        include: ${{ fromJSON(startsWith(github.ref_name, 'ci/video-ios27') && '[{"nome":"iOS 27","mac":"xcode-27","ios":"iOS-27","xcode":"27.1"}]' || '[{"nome":"iOS 18","mac":"macos-15","ios":"iOS-18","xcode":"16.4"},{"nome":"iOS 26","mac":"macos-26","ios":"iOS-26","xcode":"26.6"},{"nome":"iOS 27","mac":"xcode-27","ios":"iOS-27","xcode":"27.1"},{"nome":"iPad 18","mac":"macos-15","ios":"iOS-18","xcode":"16.4","aparelho":"iPad"},{"nome":"iPad 26","mac":"macos-26","ios":"iOS-26","xcode":"26.6","aparelho":"iPad"},{"nome":"iPad 27","mac":"xcode-27","ios":"iOS-27","xcode":"27.1","aparelho":"iPad"}]') }}
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
