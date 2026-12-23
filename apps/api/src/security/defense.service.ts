@@ -49,6 +49,9 @@ export class DefenseService implements OnModuleInit, OnModuleDestroy {
   private readonly crowd = new Window(10 * MIN, 100, 500);
   /** Redes de onde o Super Admin trabalhou nas últimas 24 h: nunca se travam (o dono não fica à porta). */
   private readonly owner = new Map<string, number>();
+  /** Quantos pedidos chegam sem se ver de quem são: se forem quase todos, a defesa está cega. */
+  private sight = { from: 0, all: 0, hidden: 0 };
+  get eyesight() { return { ...this.sight, blind: this.sight.all >= 50 && this.sight.hidden / this.sight.all > 0.9 }; }
   private readonly salt = randomBytes(8);
   private timers: NodeJS.Timeout[] = []; private busy = false; private phone: number[] = []; private lastMail = 0;
   private readonly prefix = (process.env.API_PREFIX ?? '').replace(/^\/|\/$/g, '');
@@ -77,7 +80,8 @@ export class DefenseService implements OnModuleInit, OnModuleDestroy {
 
   /** true = pedido recusado aqui. */
   gate(req: Request, res: Response, now = Date.now()): boolean {
-    const ip = clean(clientIpOf(req)); if (neverBlock(ip) && !this.rehearsal) return false;
+    const ip = clean(clientIpOf(req)), hidden = neverBlock(ip); if (now - this.sight.from > HOUR) this.sight = { from: now, all: 0, hidden: 0 }; this.sight.all++; if (hidden) this.sight.hidden++;
+    if (hidden && !this.rehearsal) return false;
     const url = req.originalUrl ?? req.url ?? '/', path = this.pathOf(url), door = doorOf(path), auth = req.headers.authorization;
     const s = inspect({ method: req.method, url, headers: req.headers });
     if (s) { this.attack(ip, s, door, path, now); return this.refuse(res, s.kind === 'SONDA' ? 404 : 403, s.kind === 'SONDA' ? 'Não encontrado.' : 'Pedido recusado por segurança.'); }

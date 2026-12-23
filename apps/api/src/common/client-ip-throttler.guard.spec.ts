@@ -18,6 +18,18 @@ describe('IP do cliente atrás da ponte do site (Cloudflare)', () => {
   it('pedido direto → req.ip (o X-Forwarded-For de quem não é o Cloudflare é ignorado)', () => {
     expect(clientIpOf({ ip: '41.63.10.5', headers: { 'x-forwarded-for': '1.2.3.4' } })).toBe('41.63.10.5');
   });
+  it('no Render (atrás do Cloudflare) vê cada cliente e não o endereço partilhado', () => {
+    process.env.RENDER = 'true';
+    try {
+      // o que acontecia em produção: req.ip era do Cloudflare ou interno
+      for (const ip of ['172.68.1.1', '10.17.3.4', '::ffff:10.17.3.4']) expect(clientIpOf({ ip, headers: { 'cf-connecting-ip': '41.63.10.5', 'x-forwarded-for': '1.1.1.7, 41.63.10.5, 172.68.1.1' } })).toBe('41.63.10.5');
+      expect(clientIpOf({ ip: '10.17.3.4', headers: { 'x-forwarded-for': '9.9.9.9, 41.63.10.5, 172.68.1.1' } })).toBe('41.63.10.5'); // sem o cabeçalho: o da direita, nunca o inventado à esquerda
+      expect(clientIpOf({ ip: '10.17.3.4', headers: { 'cf-worker': 'lpsvendas.com.de', 'cf-connecting-ip': '2a06:98c0:3600::103', 'x-forwarded-for': '41.63.10.6, 2a06:98c0:3600::103' } })).toBe('41.63.10.6');
+      expect(clientIpOf({ ip: '10.17.3.4', headers: { 'cf-worker': 'atacante.workers.dev', 'cf-connecting-ip': '2a06:98c0:3600::103', 'x-forwarded-for': '41.63.10.6, 2a06:98c0:3600::103' } })).toBe('2a06:98c0:3600::103');
+      expect(clientIpOf({ ip: '10.17.3.4', headers: {} })).toBe('10.17.3.4');
+    } finally { delete process.env.RENDER; }
+  });
+  it('fora do Render ninguém se faz passar por outro com esse cabeçalho', () => expect(clientIpOf({ ip: '41.63.10.5', headers: { 'cf-connecting-ip': '1.2.3.4' } })).toBe('41.63.10.5'));
   it('cabeçalho inválido → fica o IP do Cloudflare', () => {
     expect(clientIpOf({ ip: '172.68.1.1', headers: { 'cf-worker': 'lpsvendas.com.de', 'x-forwarded-for': 'lixo' } })).toBe('172.68.1.1');
   });

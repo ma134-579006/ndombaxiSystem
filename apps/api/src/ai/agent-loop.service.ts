@@ -3,7 +3,8 @@ import type { AiProvider } from '@prisma/client';
 import { AiConfigService } from './ai-config.service';
 import { AiProviderClient, type AgentMessage, type AgentReply, type Effort } from './ai-provider.client';
 import type { ToolDef, ToolOutcome } from './agent-tools.service';
-import { FAST_MODELS, freeHost, maxRequestChars } from './free-models';
+import { currentModel, FAST_MODELS, FREE_MODELS, freeHost, maxRequestChars } from './free-models';
+import { ModelHealth, race } from './model-race';
 
 /**
  * MOTOR DE AGENTE COMUM a todos os assistentes (painel, super admin, site, LPS Kwanza e Loja online).
@@ -48,6 +49,7 @@ export interface AgentRun {
 export interface AgentOutcome { text: string; steps: { tool: string; ok: boolean; file?: string }[]; stopped: 'answer' | 'limit' | 'quota' }
 
 type Provider = { provider: AiProvider; apiKey: string | null };
+type Cand = Provider & { key: string; reserve: boolean };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const msg = (e: unknown) => (e as Error)?.message ?? '';
 export const isQuota = (e: unknown): boolean => /\b(429|413)\b|quota|resource_exhausted|rate.?limit|too large/i.test(msg(e));
@@ -81,42 +83,59 @@ export function unsupportedNumbers(answer: string, sources: string[]): string[] 
 @Injectable()
 export class AgentLoopService {
   private readonly logger = new Logger(AgentLoopService.name);
+  private readonly health = new ModelHealth();
   constructor(private readonly cfg: AiConfigService, private readonly client: AiProviderClient) {}
 
-  /** Uma «conversa» com os modelos, que se lembra do fornecedor que está a responder. */
-  async session(fast = false): Promise<{ ask(messages: AgentMessage[], system: string, defs: ToolDef[], o?: { short?: string; effort?: Effort; maxTokens?: number }): Promise<AgentReply> }> {
-    const providers: Provider[] = (await this.cfg.resolveAllForCapability('CHAT', fast)).map((p) => { const h = fast ? freeHost(p.provider) : null; return h ? { ...p, provider: { ...p.provider, model: FAST_MODELS[h][0] } } : p; });
+  /** Modelos por onde perguntar, do preferido para o de recurso, com o fornecedor certo de cada um. */
+  private candidates(providers: Provider[], fast: boolean): Cand[] {
+    const lists = providers.map((p) => {
+      const h = freeHost(p.provider), first = currentModel(p.provider, fast), names = h ? [...new Set([fast ? FAST_MODELS[h][0] : first, ...(fast ? FAST_MODELS : FREE_MODELS)[h]])] : [p.provider.model];
+      return names.map((model) => ({ key: `${p.provider.id}:${model ?? ''}`, provider: { ...p.provider, model } as AiProvider, apiKey: p.apiKey, reserve: h === 'nvidia' }));
+    });
+    // Rápido: alterna fornecedores (se um está lento, o seguinte é de outra casa). Normal: os dois melhores do primeiro fornecedor e só depois os outros.
+    const out: Cand[] = [], step = fast ? 1 : 2; for (let at = 0; at < Math.max(0, ...lists.map((l) => l.length)); at += step) for (const l of lists) out.push(...l.slice(at, at + step));
+    return [...out.filter((c) => !c.reserve), ...out.filter((c) => c.reserve)];
+  }
+
+  /** Uma «conversa» com os modelos, que se lembra do que está a responder. */
+  async session(fast = false, signal?: AbortSignal): Promise<{ ask(messages: AgentMessage[], system: string, defs: ToolDef[], o?: { short?: string; effort?: Effort; maxTokens?: number }): Promise<AgentReply> }> {
+    const providers: Provider[] = await this.cfg.resolveAllForCapability('CHAT', fast);
     if (!providers.length) throw new BadRequestException('Nenhum provedor de IA configurado (painel do Super Admin → Inteligência Artificial).');
-    let at = 0, waited = 0;
+    const all = this.candidates(providers, fast), gapMs = fast ? 3500 : 12_000, tooSlow = fast ? 7000 : 25_000; let current: string | null = null;
     return {
       ask: async (messages, system, defs, o = {}) => {
-        let last: unknown = null, onlyQuota = true;
-        for (let i = 0; i < providers.length; i++) {
-          const k = (at + i) % providers.length; const p = providers[k]; const max = maxRequestChars(p.provider);
-          const fit = max ? compact(messages, o.short ?? system, defs, max) : { messages, system, defs };
-          for (let tries = 0; tries < 3; tries++) {
-            try {
-              const r = await this.cfg.withModelFallback(p.provider, p.apiKey, (pr, key) => this.client.chatTools(pr, key, fit.messages, fit.system, fit.defs, { effort: o.effort, maxTokens: o.maxTokens }), fast);
-              at = k; this.cfg.noteOk(p.provider.id); return r;
-            } catch (e) {
-              last = e; const m = msg(e); this.logger.warn(`Agente: ${p.provider.name} (${p.provider.model ?? '?'}) falhou: ${m.slice(0, 160)}`); this.cfg.notePaused(p.provider.id, e);
-              if (!isQuota(e)) onlyQuota = false;
-              // Servidor sobrecarregado: vale a pena repetir no mesmo sítio. Limite por minuto: espera-se o que ele pedir, se for pouco.
-              if (tries < 2 && /\b(500|502|503|504)\b|unavailable|overloaded|try again/i.test(m) && !isQuota(e)) { await wait(700 * (tries + 1)); continue; }
-              const s = Number(m.match(/retry in (\d+(?:\.\d+)?)s/i)?.[1] ?? NaN) * 1000 + 300;
-              if (tries < 1 && isQuota(e) && s <= 20_300 && waited + s <= 20_000 && providers.length < 2) { waited += s; await wait(s); continue; }
-              break;
-            }
+        for (let turn = 0; ; turn++) {
+          let onlyQuota = true, last = ''; const ranked = this.health.order(all, tooSlow), stay = ranked.findIndex((c) => c.key === current);
+          if (stay > 0 && !this.health.report().some((x) => x.key === current && (x.resting || (x.ms ?? 0) > tooSlow))) ranked.unshift(...ranked.splice(stay, 1)); // continua com quem já conhece a conversa
+          try {
+            return await race(ranked, (c, sig) => {
+              const max = maxRequestChars(c.provider), fit = max ? compact(messages, o.short ?? system, defs, max) : { messages, system, defs };
+              return this.client.chatTools(c.provider, c.apiKey, fit.messages, fit.system, fit.defs, { effort: o.effort, maxTokens: o.maxTokens, signal: sig });
+            }, {
+              gapMs, signal, onOk: (c, ms) => { current = c.key; this.health.ok(c.key, ms); this.cfg.noteOk(c.provider.id); }, onLate: (c, ms) => { if (ms >= gapMs) this.health.slow(c.key, ms); },
+              onFail: (c, e) => {
+                const m = msg(e); last = m; if (!isQuota(e)) onlyQuota = false; this.logger.warn(`Agente: ${c.key.split(':').slice(1).join(':')} falhou: ${m.slice(0, 160)}`);
+                // Chave recusada: não vale a pena experimentar os outros modelos da mesma chave.
+                if (/respondeu (401|403)/.test(m)) { this.cfg.notePaused(c.provider.id, e); for (const x of all) if (x.provider.id === c.provider.id) this.health.fail(x.key, m); } else this.health.fail(c.key, m);
+              },
+            });
+          } catch (e) {
+            if (signal?.aborted) throw e;
+            // Tudo ocupado ao mesmo tempo: espera uma vez o que pedirem, se for pouco.
+            const s = isQuota(e) ? Number(last.match(/retry in (\d+(?:\.\d+)?)s/i)?.[1] ?? NaN) * 1000 + 300 : /\b(500|502|503|504)\b|unavailable|overloaded|try again/i.test(last) ? 1200 : NaN;
+            if (turn === 0 && s <= 20_300) { await wait(s); continue; }
+            if (onlyQuota) throw new BadRequestException('A quota gratuita das chaves de IA acabou por agora. Volta sozinha; para não parar, junte outra chave gratuita no Super Admin → Inteligência Artificial (Gemini, Groq ou NVIDIA).');
+            throw e;
           }
         }
-        if (onlyQuota) throw new BadRequestException('A quota gratuita das chaves de IA acabou por agora. Volta sozinha; para não parar, junte outra chave gratuita no Super Admin → Inteligência Artificial (Gemini, Groq ou NVIDIA).');
-        throw last ?? new Error('Todos os provedores de IA falharam.');
       },
     };
   }
+  /** Como têm respondido os modelos (para o Super Admin). */
+  report(): { model: string; ms: number | null; resting: boolean }[] { return this.health.report().map((x) => ({ model: x.key.split(':').slice(1).join(':'), ms: x.ms, resting: x.resting })); }
 
   async run(r: AgentRun): Promise<AgentOutcome> {
-    const llm = await this.session(r.fast); const t0 = Date.now(); const messages = [...r.messages]; const names = new Set(r.defs.map((d) => d.name));
+    const llm = await this.session(r.fast, r.signal); const t0 = Date.now(); const messages = [...r.messages]; const names = new Set(r.defs.map((d) => d.name));
     const steps: AgentOutcome['steps'] = []; const seen: string[] = [r.messages.map((m) => m.content).join('\n')]; const done = new Map<string, string>(); let checked = false;
     const ask = (defs: ToolDef[], effort = r.effort) => llm.ask(messages, r.system, defs, { short: r.systemShort, effort, maxTokens: r.maxTokens });
     const files = () => steps.map((s) => s.file).filter(Boolean) as string[];
