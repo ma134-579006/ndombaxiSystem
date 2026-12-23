@@ -1,0 +1,41 @@
+# Fotografias de cada passo da instalação no Windows, no Chrome e no Edge, em português, para montar a videoaula.
+name: Videoaula — fotografias do Windows
+on:
+  workflow_dispatch:
+  push: { branches: ['ci/video-windows*'], paths: ['qa/videoaula/windows.py', '.github/workflows/videoaula-windows.yml'] }
+permissions: { contents: read }
+concurrency: { group: 'videoaula-windows-${{ github.ref }}', cancel-in-progress: true }
+jobs:
+  fotos:
+    name: ${{ matrix.v }} · ${{ matrix.nav }}
+    runs-on: ${{ matrix.so }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { v: Windows 10, so: windows-2022, nav: chrome }
+          - { v: Windows 10, so: windows-2022, nav: edge }
+          - { v: Windows 11, so: windows-11-arm, nav: chrome }
+          - { v: Windows 11, so: windows-11-arm, nav: edge }
+          # O último Chrome que corre no Windows 7, 8 e 8.1 é o 109
+          - { v: Windows 7, so: windows-2022, nav: chrome, zip: builds/chromium/1041/chromium-win64.zip }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: Instalar e fotografar
+        shell: pwsh
+        run: |
+          $env:PYTHONIOENCODING = 'utf-8'; python -m pip install -q uiautomation pillow websocket-client
+          Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Search' SearchboxTaskbarMode 0 -ErrorAction SilentlyContinue
+          if ('${{ matrix.nav }}' -eq 'edge') { $exe = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1 }
+          elseif ('${{ matrix.zip }}') { curl.exe -sfL -o m.zip 'https://cdn.playwright.dev/dbazure/download/playwright/${{ matrix.zip }}'; Expand-Archive m.zip motor; $exe = (Get-ChildItem motor -Recurse -Filter chrome.exe | Select-Object -First 1).FullName }
+          else {
+            $exe = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+            if (-not $exe) { curl.exe -sfL -o c.msi 'https://dl.google.com/dl/chrome/install/googlechromestandaloneenterprise_arm64.msi'; Start-Process msiexec -ArgumentList '/i c.msi /qn' -Wait; $exe = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe" }
+          }
+          "NAVEGADOR $exe $((Get-Item $exe).VersionInfo.ProductVersion)"; (Get-CimInstance Win32_OperatingSystem).Caption
+          New-Item -ItemType Directory -Force sai | Out-Null; python -u qa/videoaula/windows.py sai ${{ matrix.nav }} "$exe" 2>&1 | Tee-Object sai/registo.txt; exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'cenas-${{ matrix.v }} ${{ matrix.nav }}', path: sai, retention-days: 30 }
