@@ -96,7 +96,10 @@ final class InstalarTests: XCTestCase {
     guard let a = add else { XCTFail("sem Adicionar ao ecrã principal"); nota("\(chave): ERRO não achei Adicionar ao ecrã principal"); foto("\(chave)-sem-adicionar"); arvore(safari, "\(chave)-sem-adicionar"); return }
     a.tap(); _ = safari.textFields.firstMatch.waitForExistence(timeout: 60); Thread.sleep(forTimeInterval: 2); foto("\(chave)-nome"); arvore(safari, "\(chave)-nome")
     let campo = safari.textFields.firstMatch; nota("\(chave): nome proposto pelo iPhone «\(campo.exists ? String(describing: campo.value ?? "") : "?")»")
-    if let ok = achar(safari, ["Adicionar", "Add"], tipos: [.button], espera: 5) { ok.tap() } else { nota("\(chave): ERRO sem botão Adicionar") }
+    // O botão certo tem este nome exato e só fica ativo quando a Apple acaba de ler o nome e o ícone.
+    let ok = safari.buttons.matching(NSPredicate(format: "label IN %@", ["Adicionar", "Add"])).firstMatch; _ = ok.waitForExistence(timeout: 20)
+    for _ in 0..<40 where !(ok.exists && ok.isEnabled) { Thread.sleep(forTimeInterval: 1) }
+    if ok.exists && ok.isEnabled { ok.tap() } else { nota("\(chave): ERRO sem botão Adicionar") }
     Thread.sleep(forTimeInterval: 4); foto("\(chave)-depois")
 
     var depois = icones("LPS"); for _ in 0..<10 where depois.count <= antes { Thread.sleep(forTimeInterval: 3); depois = icones("LPS") }
