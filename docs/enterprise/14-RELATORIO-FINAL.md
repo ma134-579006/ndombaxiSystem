@@ -23,7 +23,7 @@ A lista completa, com correção e reteste, está no [registo da missão](README
 
 | Gravidade | Problema | Antes | Depois |
 |---|---|---|---|
-| P0 | Kwanza e Loja no Safari 14 (iPhone e Mac antigos) | não abriam | abrem e mostram como instalar |
+| P0 | Kwanza e Loja em iPhones com iOS 11 a 14 | não abriam ou davam erro | abrem e mostram como instalar |
 | P1 | Servidor levado a visitar endereços internos (SSRF) | 6 de 11 ataques passavam | 0 de 11 |
 | P1 | Entrar só com e-mail e senha | procurava em 100 empresas | procura em todas |
 | P1 | Backup sem as regras que protegem as faturas | faltavam no ficheiro | reposto e comparado, igual |
@@ -68,7 +68,7 @@ O limite é o processador de um só servidor, não a base: houve sempre 7 ou 8 l
 
 ## 15. Melhorias feitas
 
-PRs #462 a #481. Além das correções acima: 60 clientes a enviar GPS ao mesmo tempo sem misturar pontos; ecrã do cliente legível em 8 tamanhos; telefone da conta na encomenda; instaladores 3.5.763.
+PRs #462 a #486. Além das correções acima: 60 clientes a enviar GPS ao mesmo tempo sem misturar pontos; ecrã do cliente legível em 8 tamanhos; telefone da conta na encomenda; instaladores 3.5.763.
 
 ## 16. Funcionalidades novas
 

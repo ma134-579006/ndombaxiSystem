@@ -101,10 +101,11 @@ export function detectEnv(): Env {
 const ShareGlyph = () => <svg className="kap-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l4.2 4.2-1.4 1.4L13 6.3V15h-2V6.3L9.2 8.1 7.8 6.7zM5 10h3v2H6v8h12v-8h-2v-2h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V11a1 1 0 0 1 1-1" /></svg>;
 const MoreGlyph = () => <svg className="kap-glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>;
 const MaisGlyph = () => <svg className="kap-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.4 8.2 12 14.8l6.6-6.6L20 9.6l-8 8-8-8z" /></svg>;
+const MenuGlyph = () => <svg className="kap-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h10v2H4z" /></svg>;
 const DotsV = () => <svg className="kap-glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="12" cy="19" r="2" /></svg>;
 
 /** Onde fica o botão a tocar (para a seta do «Mostrar onde tocar»). */
-type Spot = 'bottom' | 'bottom-right' | 'top-right' | 'top-left';
+type Spot = 'bottom' | 'bottom-menu' | 'bottom-right' | 'top-right' | 'top-left';
 
 /** Evento do Chrome/Edge para instalar com um toque (guardado cedo: só dispara uma vez por página). */
 interface InstallEvent extends Event { prompt(): Promise<void>; userChoice: Promise<{ outcome: string }> }
@@ -186,13 +187,15 @@ function guideFor(env: Env): { at: Spot; steps: React.ReactNode[] } | null {
   } : null;
   if (env.os !== 'ios' || env.browser === 'inapp' || (env.browser !== 'safari' && env.ios > 0 && env.ios < 16.04)) return null;
   // iOS 26: a lista vem encolhida. O último botão da fila de baixo abre-a: «Mais» até ao 26.2, «Ver mais» nos seguintes.
-  const add = env.ios >= 26 ? <>Na fila de baixo, toque no último botão (<MoreGlyph /> <b>{n.mais}</b> ou <MaisGlyph /> <b>{n.verMais}</b>) e depois em <b>{n.ecra}</b></> : <>Deslize e toque em <b>{n.ecra}</b></>;
+  const add = env.ios >= 27 ? <>Desça a lista (se aparecer <MaisGlyph /> <b>{n.verMais}</b>, toque nele) e toque em <b>{n.ecra}</b></> : env.ios >= 26 ? <>Na fila de baixo, toque no último botão (<MoreGlyph /> <b>{n.mais}</b> ou <MaisGlyph /> <b>{n.verMais}</b>) e depois em <b>{n.ecra}</b></> : <>Deslize e toque em <b>{n.ecra}</b></>;
   if (env.browser === 'safari') {
     const ios26 = env.ios >= 26;
     return {
-      at: env.ipad ? 'top-right' : ios26 ? 'bottom-right' : 'bottom',
+      // iOS 27: o Partilhar saiu do «···» (que já não existe) para o menu da página, à esquerda do endereço.
+      at: env.ipad ? 'top-right' : env.ios >= 27 ? 'bottom-menu' : ios26 ? 'bottom-right' : 'bottom',
       steps: [
-        env.ipad ? <>Toque em <b>{n.partilhar}</b> <ShareGlyph /> em cima, à direita{ios26 ? <> (ou em <MoreGlyph /> ▸ <b>{n.partilhar}</b>)</> : null}</>
+        env.ipad ? <>Toque em <b>{n.partilhar}</b> <ShareGlyph /> em cima, à direita{ios26 ? <> (ou em {env.ios >= 27 ? <MenuGlyph /> : <MoreGlyph />} ▸ <b>{n.partilhar}</b>)</> : null}</>
+          : env.ios >= 27 ? <>Em baixo, à <b>esquerda do endereço</b>, toque em <MenuGlyph /> (<b>{n.menu}</b>) e depois em <b>{n.partilhar}</b> <ShareGlyph />. Se já vir <ShareGlyph /> em baixo, toque logo aí</>
           : ios26 ? <>Toque em <MoreGlyph /> (<b>{n.mais}</b>), em baixo à direita, e depois em <b>{n.partilhar}</b> <ShareGlyph /></>
             : <>Toque em <b>{n.partilhar}</b> <ShareGlyph />, na barra de baixo</>,
         add,
