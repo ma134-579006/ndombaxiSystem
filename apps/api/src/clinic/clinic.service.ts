@@ -52,17 +52,16 @@ export class ClinicService {
         const linked = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM clinic_patients WHERE customer_id = ${customerId}::uuid AND is_active = TRUE LIMIT 1`);
         if (linked[0]) return linked[0].id;
       }
-      // por nome+telefone, para não duplicar fichas já criadas na receção
-      if (phone?.trim()) {
-        const byPhone = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM clinic_patients WHERE phone = ${phone.trim()} AND is_active = TRUE LIMIT 1`);
-        if (byPhone[0]) {
-          if (customerId) await tx.$executeRaw(Prisma.sql`UPDATE clinic_patients SET customer_id = ${customerId}::uuid WHERE id = ${byPhone[0].id}::uuid AND customer_id IS NULL`);
-          return byPhone[0].id;
-        }
-      }
+      // SEGREDO CLÍNICO: o telefone que a pessoa escreve no site não prova quem ela é (e uma família partilha o mesmo).
+      // Nunca se liga a conta da loja a uma ficha que já existe: via-se ali a saúde de outra pessoa. Abre-se uma ficha
+      // nova e deixa-se o recado à receção, que confirma a identidade ao balcão.
+      const mesmoTelefone = phone?.trim()
+        ? await tx.$queryRaw<{ name: string }[]>(Prisma.sql`SELECT name FROM clinic_patients WHERE phone = ${phone.trim()} AND is_active = TRUE ORDER BY created_at LIMIT 1`)
+        : [];
+      const recado = mesmoTelefone[0] ? `Ficha aberta pela marcação online. Já existe uma ficha com este telefone (${mesmoTelefone[0].name}): confirme a identidade antes de juntar.` : null;
       const rows = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`
-        INSERT INTO clinic_patients (customer_id, name, phone)
-        VALUES (${customerId}::uuid, ${name.trim() || 'Paciente'}, ${phone?.trim() || null}) RETURNING id`);
+        INSERT INTO clinic_patients (customer_id, name, phone, notes)
+        VALUES (${customerId}::uuid, ${name.trim() || 'Paciente'}, ${phone?.trim() || null}, ${recado}) RETURNING id`);
       return rows[0].id;
     });
   }

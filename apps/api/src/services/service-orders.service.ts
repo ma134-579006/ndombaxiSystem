@@ -336,10 +336,9 @@ export class ServiceOrdersService {
       // Faturada = fechada (reabrir deixava a OS diferente da fatura); entregar faz-se ao faturar.
       if (cur[0].invoice_id && cur[0].status !== status) throw new BadRequestException('OS já faturada — o estado já não pode ser alterado.');
       if (cur[0].status === 'CANCELLED' && status !== 'CANCELLED') throw new BadRequestException('OS cancelada — crie uma nova.');
-      return 
       // Ao ENTREGAR: marca a data de entrega e calcula o fim da garantia
       // (entrega + warranty_days). Só define se houver garantia configurada.
-      tx.$executeRaw(Prisma.sql`UPDATE service_orders SET status = ${status}, updated_at = now(),
+      await tx.$executeRaw(Prisma.sql`UPDATE service_orders SET status = ${status}, updated_at = now(),
         delivered_at = CASE WHEN ${status} = 'DELIVERED' THEN now() ELSE delivered_at END,
         warranty_until = CASE WHEN ${status} = 'DELIVERED' AND warranty_days > 0
                               THEN (now()::date + warranty_days) ELSE warranty_until END
