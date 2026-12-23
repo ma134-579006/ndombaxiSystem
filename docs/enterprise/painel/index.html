@@ -168,6 +168,7 @@ E('provas').innerHTML=[
 ['Ecrã duplo no Windows','app publicada: atualiza-se, troca de ecrã, toque e escrita',21,0],
 ['Instalar em 6 navegadores','Safari 14 e atual, Chrome 93 e atual, Firefox 89 e atual',144,0],
 ['iPhone, simulador da Apple','instalar o Kwanza e a Loja: guia, um só ícone, abrir com conteúdo; iOS 18 e iOS 26',4,0],
+['iPhones antigos','Kwanza e Loja no motor verdadeiro do Safari do iOS 11 ao 17',112,0],
 ['Testes de programa','servidor, caixa, documentos fiscais, motor sem internet',718,0],
 ].map(([a,b,c,d])=>`<tr><td><b>${a}</b></td><td>${b}</td><td class="n ok">${num(c)} certas</td><td class="n">${d} falhas</td></tr>`).join('');
 E('fotos').innerHTML=[['caixa','Caixa','seis artigos no pedido'],['obrigado','Ecrã do cliente','venda paga, com o troco'],['gestao','Gestão','painel do dia'],['escuro','Tema escuro','textos com mais contraste'],['kwanza','LPS Kwanza','página inicial'],['superadmin','Super Admin','estado da plataforma']].map(([f,a,b])=>`<figure><img src="img/${f}.jpg" alt="${a}: ${b}" loading="lazy"><figcaption><b>${a}</b>, ${b}</figcaption></figure>`).join('');
@@ -175,6 +176,8 @@ E('tel').innerHTML=[['tel-caixa','Caixa no telemóvel'],['tel-kwanza','Kwanza no
 const c='Corrigido';
 E('probs').innerHTML=[
 ['P0','LPS Kwanza e Loja não abriam em iPhone e Mac antigos (Safari anterior ao 15.4)',c],
+['P0','Em iPhones com iOS 11 e 12.0 o Kwanza e a Loja não abriam; até ao iOS 13.3 o Kwanza dava erro',c],
+['P1','«Instalar» no iPhone ficava preso em «Já deve ter o LPS Kwanza», sem ícone nenhum (visto pelo dono)',c],
 ['P1','Kwanza e Loja com o ecrã branco enquanto carregavam (visto no iPhone do dono)',c],
 ['P1','Fluxo de Caixa mostrava as vendas no dia anterior',c],
 ['P1','Fatura em PDF tirada mais tarde saía com a data de hoje',c],

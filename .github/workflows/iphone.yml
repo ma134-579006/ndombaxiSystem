@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       mac: { description: 'Máquina (vazio: a normal; macos-15-intel se não houver lugar)', default: '' }
-      site: { description: 'Site a testar (vazio: o desta versão, servido no Mac)', default: 'https://loja.lpsvendas.com.de' }
+      site: { description: 'Site a testar (local: o desta versão, servido no Mac)', default: 'https://loja.lpsvendas.com.de' }
   pull_request:
     paths: ['apps/store/**', 'qa/iphone/**', '.github/workflows/iphone.yml']
 
@@ -40,7 +40,8 @@ jobs:
       - name: Construir a loja e servi-la neste Mac
         run: |
           S="${{ inputs.site }}"
-          if [ -z "$S" ]; then
+          mkdir -p "$(pnpm store path)" # com o site publicado não se instala nada, e a arrumação final pedia esta pasta
+          if [ -z "$S" ] || [ "$S" = local ]; then
             pnpm install --frozen-lockfile --filter "@nexus/store..." --ignore-scripts >/dev/null
             (cd apps/store && pnpm exec vite build --outDir /tmp/site --emptyOutDir | tail -1)
             cp qa/iphone/partilhar.html /tmp/site/
