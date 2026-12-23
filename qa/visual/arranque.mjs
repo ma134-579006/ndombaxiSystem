@@ -22,8 +22,16 @@ await Promise.all(['/kwanza', '/'].map(async (u) => {
   const morta = await tel(); await morta.s('Network.setBlockedURLs', { urls: ['*/assets/index-*.js'] }); await morta.ir(SITE + u);
   prova(await morta.esperar(`/Não foi possível abrir/.test(document.body?.innerText??'')&&!!document.querySelector('[data-arranque] button')`, 20_000) !== null, `${u}: sem resposta, explica e dá um botão`);
   await morta.foto(`qa/out/arranque${u === '/' ? '-loja' : '-kwanza'}.jpg`); await morta.fechar();
+  // Rede que cai logo a seguir à página: nem o arranque.js chega. O aviso e o botão são só CSS.
+  const nua = await tel(); await nua.s('Network.setBlockedURLs', { urls: ['*/arranque.js', '*/assets/*', '*.png*', '*/fonts/*'] }); await nua.ir(SITE + u); await sleep(500);
+  prova(await nua.ev(`getComputedStyle(document.querySelector('.arr-l')).visibility`) === 'hidden', `${u}: o aviso não aparece logo`);
+  prova(await nua.esperar(`(()=>{const l=document.querySelector('.arr-l'),b=l.querySelector('a').getBoundingClientRect(),r=document.querySelector('.arr-r').getBoundingClientRect();return getComputedStyle(l).visibility==='visible'&&b.height>=44&&b.bottom<innerHeight&&l.getBoundingClientRect().top>=r.bottom-1})()`, 34_000) !== null, `${u}: sem nenhum ficheiro, o botão aparece na mesma`);
+  await nua.foto(`qa/out/sem-ficheiros${u === '/' ? '-loja' : '-kwanza'}.jpg`); await nua.s('Network.setBlockedURLs', { urls: [] }); await nua.ev(`document.querySelector('.arr-l a').click()`);
+  prova(await nua.esperar(aberta, 25_000) !== null, `${u}: e o botão abre a app quando a rede volta`); await nua.fechar();
   const ip = await tel(`Object.defineProperty(navigator,'userAgent',{get:()=>${JSON.stringify(IPH)}});`); await ip.s('Emulation.setUserAgentOverride', { userAgent: IPH, platform: 'iPhone' }); await ip.ir(SITE + u); await ip.esperar(aberta, 20_000);
   const botao = `[...document.querySelectorAll('button')].find((b)=>/instalar|baixar/i.test((b.getAttribute('aria-label')||'')+b.textContent)&&b.offsetParent&&!b.closest('dialog'))`;
+  const abre = await ip.esperar(`(()=>{const l=document.querySelector('link[rel="apple-touch-startup-image"]');if(!l)return 0;const i=window.__i||(window.__i=Object.assign(new Image(),{src:l.href}));return i.naturalWidth===Math.round(screen.width*devicePixelRatio)&&i.naturalHeight===Math.round(screen.height*devicePixelRatio)})()`, 8000);
+  prova(abre !== null, `${u}: iPhone, a imagem de abertura tem o tamanho exato do ecrã`);
   await ip.ev(`${botao}.click()`); await ip.esperar(`document.querySelector('.kap-point')`, 4000);
   await ip.ev(`(()=>{Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>'hidden'});document.dispatchEvent(new Event('visibilitychange'));Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>'visible'})})()`); await sleep(400);
   await ip.ev(`${botao}.click()`); prova(await ip.esperar(`/dois ícones/.test(document.querySelector('dialog.kap[open]')?.innerText??'')`, 4000) !== null, `${u}: iPhone que já adicionou, avisa antes de criar um 2.º ícone`); await ip.foto(`qa/out/icone${u === '/' ? '-loja' : '-kwanza'}.jpg`);

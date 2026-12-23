@@ -1,0 +1,121 @@
+import XCTest
+
+/// Instala o LPS Kwanza e a Loja no Safari VERDADEIRO do iPhone (simulador da Apple), como uma pessoa:
+/// abre o site, toca em Instalar, Partilhar, Adicionar ao ecrã principal, Adicionar. Depois conta os
+/// ícones, lê os nomes, abre a app pelo ícone e confirma que mostra conteúdo.
+final class InstalarTests: XCTestCase {
+  let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+  let casa = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+  let pasta = "/tmp/lps-iphone"
+  var passo = 0
+
+  override func setUp() { continueAfterFailure = true; try? FileManager.default.createDirectory(atPath: pasta, withIntermediateDirectories: true) }
+
+  func foto(_ nome: String) {
+    passo += 1
+    let s = XCUIScreen.main.screenshot()
+    try? s.pngRepresentation.write(to: URL(fileURLWithPath: String(format: "%@/%02d-%@.png", pasta, passo, nome)))
+    let a = XCTAttachment(screenshot: s); a.name = nome; a.lifetime = .keepAlways; add(a)
+  }
+  func nota(_ t: String) {
+    print("PROVA \(t)")
+    let u = URL(fileURLWithPath: "\(pasta)/notas.txt"); let d = (t + "\n").data(using: .utf8)!
+    if let h = try? FileHandle(forWritingTo: u) { h.seekToEndOfFile(); h.write(d); h.closeFile() } else { try? d.write(to: u) }
+  }
+  func arvore(_ app: XCUIApplication, _ nome: String) {
+    let t = app.debugDescription; try? t.write(toFile: "\(pasta)/arvore-\(nome).txt", atomically: true, encoding: .utf8)
+    // Resumo no registo: só o que tem nome (assim lê-se sem descarregar nada).
+    let linhas = t.split(separator: "\n").filter { $0.contains("label: '") || $0.contains("identifier: '") }.map { l -> String in
+      let tipo = l.trimmingCharacters(in: .whitespaces).prefix(while: { $0 != "," }); let r = l.range(of: "identifier: '") ?? l.range(of: "label: '")
+      return "\(tipo) \(r.map { String(l[$0.lowerBound...].prefix(90)) } ?? "")" }
+    nota("  [\(nome)] " + linhas.prefix(18).joined(separator: " | "))
+  }
+  /// Endereço do site: o publicado, ou o que o workflow serve no próprio Mac.
+  var site: String { (try? String(contentsOfFile: "/tmp/lps-site.txt", encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "https://loja.lpsvendas.com.de" }
+
+  /// Primeiro elemento à vista cujo nome começa por um destes textos.
+  func achar(_ app: XCUIApplication, _ nomes: [String], tipos: [XCUIElement.ElementType] = [.button, .cell, .staticText, .menuItem, .other], espera: TimeInterval = 8) -> XCUIElement? {
+    let p = NSPredicate(format: nomes.map { _ in "label BEGINSWITH[c] %@ OR identifier == %@" }.joined(separator: " OR "), argumentArray: nomes.flatMap { [$0, $0] })
+    let fim = Date().addingTimeInterval(espera)
+    repeat {
+      for t in tipos { let q = app.descendants(matching: t).matching(p); for i in 0..<min(q.count, 6) { let e = q.element(boundBy: i); if e.exists && e.isHittable { return e } } }
+      Thread.sleep(forTimeInterval: 0.4)
+    } while Date() < fim
+    return nil
+  }
+  func avisos() { for n in ["Continuar", "Continue", "Agora não", "Not Now", "Fechar", "Close", "OK"] { let b = safari.buttons[n]; if b.exists && b.isHittable { b.tap() } } }
+
+  func icones(_ parte: String) -> [String] {
+    XCUIDevice.shared.press(.home); Thread.sleep(forTimeInterval: 1.2)
+    var nomes: [String] = []
+    let q = casa.icons.matching(NSPredicate(format: "label CONTAINS[c] %@", parte))
+    for i in 0..<q.count { nomes.append(q.element(boundBy: i).label) }
+    return nomes
+  }
+
+  func instalar(_ url: String, app: String, chave: String) {
+    let antes = icones("LPS").count
+    // Simulador acabado de ligar: abre-se primeiro o Safari, senão o endereço perde-se no arranque dele.
+    if safari.state != .runningForeground { safari.launch(); _ = safari.wait(for: .runningForeground, timeout: 90); Thread.sleep(forTimeInterval: 3) }
+    XCUIDevice.shared.system.open(URL(string: url)!); Thread.sleep(forTimeInterval: 2); let t0 = Date(); var repetiu = false
+    func textos() -> Int { safari.state == .runningForeground ? safari.webViews.staticTexts.count : 0 }
+    while textos() < 4 && Date().timeIntervalSince(t0) < 150 {
+      if safari.state == .runningForeground { avisos() } else { _ = safari.wait(for: .runningForeground, timeout: 10) }
+      if !repetiu && Date().timeIntervalSince(t0) > 25 { repetiu = true; nota("\(chave): o Safari não abriu o endereço à primeira, repete"); XCUIDevice.shared.system.open(URL(string: url)!) }
+      let outra = safari.webViews.links["Tentar de novo"].firstMatch.exists ? safari.webViews.links["Tentar de novo"].firstMatch : safari.webViews.buttons["Tentar de novo"].firstMatch
+      if textos() < 4 && outra.exists && outra.isHittable { nota("\(chave): apareceu «Tentar de novo», toca nele"); foto("\(chave)-tentar"); outra.tap(); Thread.sleep(forTimeInterval: 5) }
+      Thread.sleep(forTimeInterval: 1)
+    }
+    nota("\(chave): o site apareceu em \(Int(Date().timeIntervalSince(t0))) s"); Thread.sleep(forTimeInterval: 2); avisos()
+    foto("\(chave)-site"); arvore(safari, "\(chave)-site")
+    var texto = safari.webViews.staticTexts.count
+    if texto == 0 { // 1.ª abertura do Safari: pode ter um ecrã de boas-vindas por cima
+      let sb = casa.alerts.buttons.allElementsBoundByIndex.map { $0.label }; nota("\(chave): avisos do sistema \(sb)"); avisos(); Thread.sleep(forTimeInterval: 2)
+      safari.terminate(); XCUIDevice.shared.system.open(URL(string: url)!); Thread.sleep(forTimeInterval: 10); avisos(); foto("\(chave)-site-2"); arvore(safari, "\(chave)-site-2"); texto = safari.webViews.staticTexts.count
+    }
+    nota("\(chave): o site mostra \(texto) textos, \(safari.webViews.count) páginas")
+    if let b = achar(safari, ["Instalar app", "Instalar a app", "Instalar", "Baixar a app"], tipos: [.button], espera: 10) { nota("\(chave): botão «\(b.label)»"); b.tap() } else { nota("\(chave): ERRO sem botão Instalar"); XCTFail("sem botão Instalar") }
+    Thread.sleep(forTimeInterval: 1.5); foto("\(chave)-seta")
+
+    // Partilhar: na barra (iOS 18 e anteriores) ou dentro de «···» (iOS 26)
+    var part = achar(safari, ["ShareButton", "Partilhar", "Share"], tipos: [.button], espera: 3)
+    if part == nil, let mais = achar(safari, ["MoreMenuButton", "Mais", "More", "PageFormatMenuButton"], tipos: [.button], espera: 3) { mais.tap(); Thread.sleep(forTimeInterval: 1); foto("\(chave)-mais"); arvore(safari, "\(chave)-mais"); part = achar(safari, ["Partilhar", "Share"], espera: 4) }
+    guard let p = part else { XCTFail("sem Partilhar"); nota("\(chave): ERRO não achei Partilhar"); arvore(safari, "\(chave)-sem-partilhar"); return }
+    p.tap(); Thread.sleep(forTimeInterval: 2); foto("\(chave)-partilhar"); arvore(safari, "\(chave)-partilhar")
+    let nomes = ["Adicionar ao ecrã principal", "Adicionar ao ecrã Principal", "Adicionar ao Ecrã", "Add to Home Screen", "Adicionar à Tela de Início"]
+    // Só botões e células do iPhone: o nosso guia tem o mesmo texto escrito na página.
+    let accoes: [XCUIElement.ElementType] = [.cell, .button]
+    var add = achar(safari, nomes, tipos: accoes, espera: 2)
+    if add == nil, let ver = achar(safari, ["Ver mais", "View More", "Mostrar mais"], espera: 1) { ver.tap(); Thread.sleep(forTimeInterval: 1); add = achar(safari, nomes, tipos: accoes, espera: 2) }
+    for _ in 0..<4 where add == nil { safari.swipeUp(); Thread.sleep(forTimeInterval: 0.8); add = achar(safari, nomes, tipos: accoes, espera: 1) }
+    guard let a = add else { XCTFail("sem Adicionar ao ecrã principal"); nota("\(chave): ERRO não achei Adicionar ao ecrã principal"); foto("\(chave)-sem-adicionar"); arvore(safari, "\(chave)-sem-adicionar"); return }
+    a.tap(); Thread.sleep(forTimeInterval: 3); foto("\(chave)-nome"); arvore(safari, "\(chave)-nome")
+    let campo = safari.textFields.firstMatch; nota("\(chave): nome proposto pelo iPhone «\(campo.exists ? String(describing: campo.value ?? "") : "?")»")
+    if let ok = achar(safari, ["Adicionar", "Add"], tipos: [.button], espera: 5) { ok.tap() } else { nota("\(chave): ERRO sem botão Adicionar") }
+    Thread.sleep(forTimeInterval: 4); foto("\(chave)-depois")
+
+    let depois = icones("LPS"); nota("\(chave): ícones LPS antes \(antes), agora \(depois.count): \(depois)"); foto("\(chave)-ecra-principal"); arvore(casa, "\(chave)-ecra")
+    XCTAssertEqual(depois.count, antes + 1, "\(chave): devia ficar UM ícone novo")
+
+    // Abrir pelo ícone
+    let ic = casa.icons.matching(NSPredicate(format: "label == %@", app)).firstMatch
+    guard ic.exists else { nota("\(chave): ERRO não há ícone chamado «\(app)»"); XCTFail("sem ícone \(app)"); return }
+    var virou = 0 // sem lugar na 1.ª página, o iPhone põe o ícone na seguinte: vira-se a página, como uma pessoa
+    while !ic.isHittable && virou < 6 { casa.swipeLeft(); virou += 1; Thread.sleep(forTimeInterval: 1) }
+    nota("\(chave): o ícone está na página \(virou + 1) do ecrã principal"); foto("\(chave)-icone")
+    ic.tap(); let aberta = Date(); let clip = XCUIApplication(bundleIdentifier: "com.apple.webapp")
+    Thread.sleep(forTimeInterval: 1); foto("\(chave)-app-aberta-1s"); Thread.sleep(forTimeInterval: 2); foto("\(chave)-app-aberta-3s")
+    // O Mac do GitHub é lento: até 90 s para mostrar conteúdo. «A abrir…» sozinho não conta.
+    while clip.staticTexts.count < 5 && Date().timeIntervalSince(aberta) < 90 { Thread.sleep(forTimeInterval: 1) }
+    let n = clip.staticTexts.count; Thread.sleep(forTimeInterval: 4); foto("\(chave)-app-aberta-fim"); arvore(clip, "\(chave)-app")
+    nota("\(chave): app aberta mostra \(n) textos e \(clip.buttons.count) botões ao fim de \(Int(Date().timeIntervalSince(aberta))) s")
+    XCTAssertGreaterThanOrEqual(n, 5, "\(chave): a app abriu sem conteúdo")
+    // Fechar e abrir outra vez, como no dia a dia: tem de aparecer logo o logótipo (a 1.ª app web do simulador começa a preto).
+    clip.terminate(); XCUIDevice.shared.press(.home); Thread.sleep(forTimeInterval: 2); for _ in 0..<6 where !ic.isHittable { casa.swipeLeft(); Thread.sleep(forTimeInterval: 1) }
+    if ic.isHittable { ic.tap(); for t in 1...4 { Thread.sleep(forTimeInterval: 1); foto("\(chave)-reabrir-\(t)s") } }
+    XCUIDevice.shared.press(.home)
+  }
+
+  func test1Kwanza() { instalar("\(site)/kwanza", app: "LPS Kwanza", chave: "kwanza") }
+  func test2Loja() { instalar("\(site)/", app: "LPS Loja", chave: "loja") }
+}

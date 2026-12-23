@@ -1,0 +1,17 @@
+name: Prova
+options: { bundleIdPrefix: com.lps.prova, deploymentTarget: { iOS: "16.4" } }
+settings: { base: { GENERATE_INFOPLIST_FILE: YES, CODE_SIGNING_ALLOWED: NO, SWIFT_VERSION: "5.0" } }
+targets:
+  Casca:
+    type: application
+    platform: iOS
+    sources: [App]
+  Testes:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Testes]
+    dependencies: [{ target: Casca }]
+schemes:
+  Prova:
+    build: { targets: { Casca: all, Testes: [test] } }
+    test: { targets: [Testes] }

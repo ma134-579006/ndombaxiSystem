@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { KWANZA_APP } from '../config';
 import { isNativeApp } from '../native';
+import { appleSplash } from './appleSplash';
 import '../kwanza/apps.css';
 
 /**
@@ -20,9 +21,9 @@ import '../kwanza/apps.css';
 export type WebApp = 'kwanza' | 'loja';
 type Os = 'android' | 'ios' | 'windows' | 'mac';
 
-const APPS: Record<WebApp, { name: string; manifest: string; icon: string; theme: string; url: string }> = {
-  kwanza: { name: 'LPS Kwanza', manifest: '/kwanza.webmanifest', icon: '/kwanza-icon-192.png', theme: '#1a24c4', url: 'https://loja.lpsvendas.com.de/kwanza' },
-  loja: { name: 'LPS Loja', manifest: '/loja.webmanifest', icon: '/loja-icon-192.png', theme: '#0f62fe', url: 'https://loja.lpsvendas.com.de/' },
+const APPS: Record<WebApp, { name: string; manifest: string; icon: string; theme: string; fundo: string; url: string }> = {
+  kwanza: { name: 'LPS Kwanza', manifest: '/kwanza.webmanifest', icon: '/kwanza-icon-192.png', theme: '#1a24c4', fundo: '#0a1445', url: 'https://loja.lpsvendas.com.de/kwanza' },
+  loja: { name: 'LPS Loja', manifest: '/loja.webmanifest', icon: '/loja-icon-192.png', theme: '#0f62fe', fundo: '#f8fbff', url: 'https://loja.lpsvendas.com.de/' },
 };
 
 /**
@@ -168,7 +169,9 @@ export function useWebAppManifest(app: WebApp): void {
     if (app === 'kwanza') meta('apple-mobile-web-app-status-bar-style', 'black-translucent');
     // O service worker (o mesmo das notificações) torna a app instalável no Chrome/Edge.
     void navigator.serviceWorker?.register('/push-sw.js', { scope: '/' }).catch(() => undefined);
-    return () => { for (const e of els) e.remove(); };
+    // iPhone e iPad: ao abrir pelo ícone vê-se logo o logótipo, e não um ecrã branco.
+    const semSplash = detectOs() === 'ios' && !RUNS_INSTALLED ? appleSplash(a.icon.replace('192', '512'), a.fundo, detectEnv().ipad) : undefined;
+    return () => { semSplash?.(); for (const e of els) e.remove(); };
   }, [app]);
 }
 
@@ -189,7 +192,7 @@ function guideFor(env: Env): { at: Spot; steps: React.ReactNode[] } | null {
           : ios26 ? <>Toque em <MoreGlyph /> (<b>Mais</b>), em baixo à direita, e depois em <b>Partilhar</b> <ShareGlyph /></>
             : <>Toque em <b>Partilhar</b> <ShareGlyph />, na barra de baixo</>,
         add,
-        ios26 ? <>Deixe <b>Abrir como app web</b> ligado e toque em <b>Adicionar</b></> : <>Toque em <b>Adicionar</b>, em cima à direita</>,
+        ios26 ? <>Deixe <b>Abrir como app web</b> ligado e toque em <b>Adicionar</b>. O ícone pode ficar na página ao lado do ecrã principal</> : <>Toque em <b>Adicionar</b>, em cima à direita. O ícone pode ficar na página ao lado do ecrã principal</>,
       ],
     };
   }
@@ -327,7 +330,7 @@ function InstallDialog({ app }: { app: WebApp }) {
   </>;
   else if (have) body = <>
     <p className="kap-ok">Já deve ter o {a.name} neste aparelho.</p>
-    <p className="kap-lead">Procure o ícone no ecrã principal e abra por lá. Se adicionar outra vez, fica com dois ícones iguais.</p>
+    <p className="kap-lead">Procure o ícone no ecrã principal: se a primeira página estiver cheia, fica na página ao lado (deslize para a esquerda). Se adicionar outra vez, fica com dois ícones iguais.</p>
     {acts(<button key="k" type="button" className="kap-btn" onClick={() => dialogRef.current?.close()}><span>Vou abrir pelo ícone</span></button>,
       <button key="o" type="button" className="kap-btn ghost" onClick={() => { noteIcon(app, false); point(); }}><span>Não vejo o ícone</span><small>mostrar os passos outra vez</small></button>)}
   </>;
