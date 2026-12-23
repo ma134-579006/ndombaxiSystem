@@ -12,7 +12,7 @@ const servico = (rows: unknown[]) => {
 
 describe('quem vendeu, numa venda sem internet que sobe mais tarde', () => {
   it('é a pessoa da caixa, com a loja dela, e o dinheiro entra no turno certo', async () => {
-    const { s } = servico([{ id: M, name: 'Mariza Noé', email: 'm@x.ao', role: 'CASHIER', store_id: 'loja-2' }]);
+    const { s } = servico([{ id: M, name: 'Mariza Noé', email: 'm@x.ao', role: 'CASHIER', store_id: 'loja-2' }, { id: D, name: 'Dina', email: 'd@x.ao', role: 'CASHIER', store_id: 'loja-2' }]);
     expect(await s.offlineSeller('t', gerente, { operatorId: M, shiftOperatorId: D, deviceKey: ' caixa-1 ' })).toEqual({ cashierId: M, cashierName: 'Mariza Noé', storeId: 'loja-2', shiftUserIds: [M, D, G], syncedBy: { id: G, name: 'Gerente' }, said: null, deviceKey: 'caixa-1' });
   });
   it('sem indicação (caixa antiga) fica como sempre foi e não pergunta nada à base', async () => {
@@ -27,7 +27,9 @@ describe('quem vendeu, numa venda sem internet que sobe mais tarde', () => {
   });
   it('não aceita o nome de quem é de outra loja nem de quem não pode usar a caixa, e guarda-o para a auditoria', async () => {
     const deOutraLoja = servico([{ id: M, name: 'Mariza Noé', email: 'm@x.ao', role: 'CASHIER', store_id: 'loja-2' }]).s;
-    expect(await deOutraLoja.offlineSeller('t', colega, { operatorId: M })).toMatchObject({ cashierId: G, cashierName: 'Rui', storeId: 'loja-1', syncedBy: null, said: 'Mariza Noé' });
+    // Nem o dinheiro: indicar também o turno dela não o leva para a gaveta dela.
+    expect(await deOutraLoja.offlineSeller('t', colega, { operatorId: M, shiftOperatorId: M })).toMatchObject({ cashierId: G, cashierName: 'Rui', storeId: 'loja-1', shiftUserIds: [G], syncedBy: null, said: 'Mariza Noé' });
+    expect(await deOutraLoja.offlineSeller('t', colega, { shiftOperatorId: M })).toMatchObject({ cashierId: G, shiftUserIds: [G], said: null });
     const semCaixa = servico([{ id: M, name: 'Atendente', email: 'a@x.ao', role: 'ATTENDANT', store_id: 'loja-1' }]).s;
     expect(await semCaixa.offlineSeller('t', colega, { operatorId: M })).toMatchObject({ cashierId: G, syncedBy: null, said: 'Atendente' });
   });

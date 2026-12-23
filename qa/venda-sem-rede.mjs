@@ -83,6 +83,8 @@ async function main() {
 
   const l1 = await vender(outra, { operatorId: joao.id, shiftOperatorId: joao.id, deviceKey: caixaA });
   R.check('SR-LOJA-1', 'quem é de outra loja não vende em nome do João: fica em nome de quem enviou e na auditoria', l1.vendedor === outra.id && l1.turno === null && !!l1.aud.operatorRefused && !l1.aud.syncedBy, j(l1));
+  const l4 = await vender(outra, { shiftOperatorId: joao.id, deviceKey: caixaA });
+  R.check('SR-LOJA-4', 'nem põe dinheiro no turno dele, mesmo sabendo qual é a caixa', l4.vendedor === outra.id && l4.turno === null, j(l4));
   const l2 = await vender(maria, { operatorId: contabilista.id, deviceKey: caixaB });
   R.check('SR-LOJA-2', 'nem em nome de quem não pode usar a caixa', l2.vendedor === maria.id && !!l2.aud.operatorRefused, j(l2));
   const falso = uuid(), l3 = await vender(maria, { operatorId: falso, deviceKey: caixaB });

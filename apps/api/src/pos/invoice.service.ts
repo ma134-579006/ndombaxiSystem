@@ -934,13 +934,20 @@ export class InvoiceService {
   async offlineSeller(schema: string, user: JwtPayload, from: { operatorId?: unknown; shiftOperatorId?: unknown; deviceKey?: unknown }): Promise<OfflineSeller> {
     const id = (v: unknown) => (typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
     const deviceKey = typeof from.deviceKey === 'string' ? from.deviceKey.trim() || null : null, name = user.name ?? user.email;
-    const seller = id(from.operatorId), owner = id(from.shiftOperatorId), order = (first: string) => [...new Set([first, ...(owner ? [owner] : []), user.sub])];
-    const mine: OfflineSeller = { cashierId: user.sub, cashierName: name, storeId: user.storeId ?? null, shiftUserIds: order(user.sub), syncedBy: null, said: null, deviceKey };
-    if (!seller || seller === user.sub) return mine;
-    const u = (await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ id: string; name: string | null; email: string; role: string; store_id: string | null }[]>(Prisma.sql`SELECT id::text AS id, name, email, role, store_id::text AS store_id FROM users WHERE id = ${seller}::uuid`)))[0];
-    if (!u) return { ...mine, said: seller };
-    const here = storeScopeOf(user), there = storeScopeOf({ role: u.role, storeId: u.store_id ?? undefined } as unknown as JwtPayload);
-    if (!roleHasAtLeast(u.role as Role, Role.CASHIER) || (here && there && here !== there)) return { ...mine, said: u.name || u.email };
+    const seller = id(from.operatorId), owner = id(from.shiftOperatorId), others = [...new Set([seller, owner])].filter((x): x is string => !!x && x !== user.sub);
+    const mine: OfflineSeller = { cashierId: user.sub, cashierName: name, storeId: user.storeId ?? null, shiftUserIds: [user.sub], syncedBy: null, said: null, deviceKey };
+    if (!others.length) return mine;
+    const people = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ id: string; name: string | null; email: string; role: string; store_id: string | null }[]>(Prisma.sql`
+      SELECT id::text AS id, name, email, role, store_id::text AS store_id FROM users WHERE id IN (${Prisma.join(others.map((x) => Prisma.sql`${x}::uuid`))})`));
+    const here = storeScopeOf(user), colleague = (x: string | null) => {
+      const u = people.find((p) => p.id === x), there = u && storeScopeOf({ role: u.role, storeId: u.store_id ?? undefined } as unknown as JwtPayload);
+      return u && roleHasAtLeast(u.role as Role, Role.CASHIER) && !(here && there && here !== there) ? u : null;
+    };
+    const shift = colleague(owner)?.id, order = (first: string) => [...new Set([first, ...(shift ? [shift] : []), user.sub])];
+    if (!seller || seller === user.sub) return { ...mine, shiftUserIds: order(user.sub) };
+    // Nome recusado: nem a venda nem o dinheiro vão para mais ninguém.
+    const u = colleague(seller), no = people.find((p) => p.id === seller);
+    if (!u) return { ...mine, said: no ? no.name || no.email : seller };
     return { cashierId: u.id, cashierName: u.name || u.email, storeId: u.store_id ?? mine.storeId, shiftUserIds: order(u.id), syncedBy: { id: user.sub, name }, said: null, deviceKey };
   }
 
