@@ -48,7 +48,10 @@ async function aparelho([nome, w, h, ua, toque]) {
       // 1.º: responde logo ao toque. 2.º: se o navegador não abrir a janela dele em ~20 s (aqui, sem ecrã, nunca abre), há sempre saída.
       let v = null; for (let i = 0; i < 10 && !v; i++) { await wait(150); v = await pg.evaluate(VISTO); }
       prova(!!v, `${id}: responde logo ao 1.º toque`, v ? v.t.replace(/\s+/g, ' ').slice(0, 130) : 'nada'); prova(!!v?.cabe, `${id}: a espera cabe no ecrã`, JSON.stringify(v?.r));
-      for (let i = 0; i < 60 && !(v && !/A abrir|A preparar/.test(v.t)); i++) { await wait(500); v = await pg.evaluate(VISTO); }
+      const livre = async () => { for (let i = 0; i < 60 && !(v && !/A abrir|A preparar/.test(v.t)); i++) { await wait(500); v = await pg.evaluate(VISTO); } };
+      await livre();
+      // Chrome antigos: ao fim de 10 s pedem mais um toque («Continuar»); se nem assim autorizarem, aparecem os passos.
+      if (/Falta só mais um toque/.test(v?.t ?? '')) { prova(!!v.cabe, `${id}: «Continuar» cabe no ecrã`, JSON.stringify(v.r)); await pg.evaluate(`[...document.querySelectorAll('dialog.kap[open] button')].find((b)=>/^Continuar/.test(b.textContent)).click()`); await wait(300); v = await pg.evaluate(VISTO); await livre(); }
       prova(!!v && /adicionar|instalar|chrome|edge/i.test(v.t), `${id}: nunca fica preso à espera: acaba por mostrar como instalar`, v ? v.t.replace(/\s+/g, ' ').slice(0, 130) : 'nada');
       prova(!!v?.cabe, `${id}: cabe no ecrã`, JSON.stringify(v?.r));
       await pg.screenshot({ path: path.join(OUT, `${ROTULO}-${nome}-${app}.png`.replace(/\s+/g, '_')) }).catch(() => undefined);

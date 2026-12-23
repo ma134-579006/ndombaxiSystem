@@ -2,45 +2,37 @@
 name: Videoaula — fotografias do Android
 on:
   workflow_dispatch:
-  push: { branches: ['ci/video-android*'], paths: ['qa/videoaula/android.py', 'qa/videoaula/ligar-android.sh', '.github/workflows/videoaula-android.yml'] }
+  push: { branches: ['ci/video-android/**'] }
 permissions: { contents: read }
 concurrency: { group: 'videoaula-android-${{ github.ref }}', cancel-in-progress: true }
 jobs:
+  lista:
+    runs-on: ubuntu-latest
+    outputs: { androids: '${{ steps.l.outputs.androids }}' }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      # O ramo pode dizer só alguns: ci/…/7+9+10
+      - id: l
+        run: node -e "const so=(process.env.GITHUB_REF_NAME.split('/')[2]||'').split('+').filter(Boolean);const a=require('./qa/videoaula/androids.json').filter(x=>!so.length||so.includes(x.v));require('fs').appendFileSync(process.env.GITHUB_OUTPUT,'androids='+JSON.stringify(a)+'\n');console.log(a.map(x=>x.v).join(' '))"
   fotos:
-    name: Android ${{ matrix.v }}
+    name: Android ${{ matrix.a.v }}
+    needs: lista
     runs-on: ubuntu-latest
     timeout-minutes: 35
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - { v: '5', api: 21, img: google_apis }
-          - { v: '5.1', api: 22, img: google_apis }
-          - { v: '6', api: 23, img: google_apis }
-          - { v: '7', api: 24, img: google_apis }
-          - { v: '7.1', api: 25, img: google_apis }
-          - { v: '8', api: 26, img: google_apis }
-          - { v: '8.1', api: 27, img: google_apis, abi: x86 }
-          - { v: '9', api: 28, img: google_apis }
-          - { v: '10', api: 29, img: google_apis }
-          - { v: '11', api: 30, img: google_apis }
-          - { v: '12', api: 31, img: google_apis }
-          - { v: '13', api: 33, img: google_apis }
-          - { v: '14', api: 34, img: google_apis }
-          - { v: '15', api: 35, img: google_apis }
-          - { v: '16', api: 36, img: google_apis }
-          - { v: '17', api: '37.0', img: google_apis_ps16k }
-          - { v: '18', api: '38.0-beta2', img: google_apis_ps16k }
+      matrix: { a: '${{ fromJSON(needs.lista.outputs.androids) }}' }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
       - name: Ligar o Android em português
         timeout-minutes: 14
-        run: bash qa/videoaula/ligar-android.sh ${{ matrix.api }} ${{ matrix.img }} ${{ matrix.abi || 'x86_64' }}
+        run: bash qa/videoaula/ligar-android.sh ${{ matrix.a.api }} ${{ matrix.a.img }} ${{ matrix.a.abi }}
       - name: Instalar e fotografar
         run: |
           pip install -q websocket-client; mkdir -p sai; r=0; timeout 1100 python -u qa/videoaula/android.py sai | tee sai/registo.txt; r=${PIPESTATUS[0]}
           [ $r = 0 ] || adb exec-out screencap -p > sai/fim.png; exit $r
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: 'cenas-Android ${{ matrix.v }}', path: sai, retention-days: 30 }
+        with: { name: 'cenas-Android ${{ matrix.a.v }}', path: sai, retention-days: 30 }
