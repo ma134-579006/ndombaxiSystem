@@ -16,11 +16,13 @@ export const sentBy = (a: Pick<Actor, 'syncedBy' | 'said'>) => ({ ...(a.syncedBy
 /**
  * O turno (de outra pessoa) é desta caixa? Uma venda que sobe com a sessão de um colega só
  * mexe no dinheiro de quem abriu o turno NESTE aparelho: sem isto, bastava indicar o nome de
- * alguém para lhe pôr dinheiro em falta na gaveta. Turnos sem aparelho registado passam.
+ * alguém para lhe pôr dinheiro em falta na gaveta. Sem aparelho escrito no turno, não se mexe;
+ * só passam os que já estavam abertos quando o aparelho começou a ser guardado.
  */
-export const sameTill = (deviceKey: string | null | undefined) => Prisma.sql`NOT EXISTS (
-  SELECT 1 FROM tenant_audit_log a WHERE a.action = 'SHIFT_OPEN' AND a.entity_id = cash_sessions.id::text
-    AND COALESCE(a.details->>'deviceKey', '') NOT IN ('', ${deviceKey?.trim() || '-'}))`;
+export const sameTill = (deviceKey: string | null | undefined) => Prisma.sql`(EXISTS (
+  SELECT 1 FROM tenant_audit_log a WHERE a.action = 'SHIFT_OPEN' AND a.entity_id = cash_sessions.id::text AND a.details->>'deviceKey' = ${deviceKey?.trim() || '-'})
+  OR (cash_sessions.opened_at < '2026-12-25T00:00:00+01:00' AND NOT EXISTS (
+    SELECT 1 FROM tenant_audit_log a WHERE a.action = 'SHIFT_OPEN' AND a.entity_id = cash_sessions.id::text AND COALESCE(a.details->>'deviceKey', '') <> '')))`;
 
 interface SessionRow {
   id: string; status: string; opening_float: string; store_id: string | null;

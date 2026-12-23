@@ -98,6 +98,12 @@ async function main() {
   const fecho = await turno(maria, 'update', { countedCash: 700, operatorId: joao.id, deviceKey: caixaA });
   R.check('SR-TURNO-5', 'e fecha-se pela fila da mesma caixa', fecho.status === 'applied', j(fecho.status));
 
+  // Um turno sem a caixa escrita (aberto por um programa antigo) não serve de porta: o dinheiro fica com quem enviou.
+  const semCaixa = (await ok('POST', '/cashbox/session/open', { token: joao.token, body: { openingFloat: 100 } })).id;
+  await c.query(`UPDATE cash_sessions SET opened_at = '2027-01-02T09:00:00+01:00' WHERE id = $1`, [semCaixa]);
+  const a6 = await vender(maria, { operatorId: joao.id, shiftOperatorId: joao.id, deviceKey: caixaB }), a7 = await vender(maria, { operatorId: joao.id, shiftOperatorId: joao.id, deviceKey: caixaA });
+  R.check('SR-CAIXA-5', 'um turno sem a caixa escrita não recebe dinheiro enviado por outra pessoa', a6.turno === turnoMaria && a7.turno === turnoMaria, j([a6.turno, a7.turno]));
+
   for (const x of [joao, maria, outra, gerente]) await fechar(x.token);
   await c.end();
   const sum = R.summary();
