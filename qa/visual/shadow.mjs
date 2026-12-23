@@ -46,7 +46,7 @@ for (const [w, h] of [[360, 740], [768, 1024], [1366, 768]]) {
   for (const s of ['overview', 'users', 'products']) { await vai(s); await sleep(1800); const r = await p.ev(ROLOS); prova(r && r.pagina <= 0 && r.fundo === 0 && r.largo <= 0, `${w} px · ${s}: uma só barra de deslizar`, JSON.stringify(r)); }
   await vai('users'); await p.esperar(`document.querySelector('.us-table tbody tr')`, 15_000); await sleep(900); await p.foto(`qa/out/visual/superadmin/shadow-${w}.jpg`);
   if (w >= 768) {
-    const r = await p.ev(`(async()=>{const c=document.querySelector('.admin .content'),t=c.querySelector('.us-table'),b=t.tBodies[0];while(b.rows.length<40)b.append(b.rows[b.rows.length%3].cloneNode(true));c.scrollTop=420;await new Promise(r=>setTimeout(r,400));
+    const r = await p.ev(`(async()=>{const c=document.querySelector('.admin .content'),t=c.querySelector('.us-table'),b=t.tBodies[0];while(b.rows.length<40)b.append(b.rows[0].cloneNode(true));c.scrollTop=420;await new Promise(r=>setTimeout(r,400));
       const th=t.tHead.rows[0].cells[0],q=th.getBoundingClientRect(),cor=getComputedStyle(th).backgroundColor,m=(cor.match(/[\\d.]+/g)||[]).map(Number);const em=document.elementFromPoint(q.left+q.width/2,q.top+q.height/2);
       return {cor,opaca:m.length===3||m[3]===1,preso:Math.abs(q.top-c.getBoundingClientRect().top)<2,porCima:em===th||th.contains(em)}})()`);
     prova(r?.opaca && r.preso && r.porCima, `${w} px · o cabeçalho da tabela tapa as linhas que passam por trás`, JSON.stringify(r)); await p.foto(`qa/out/visual/superadmin/cabecalho-${w}.jpg`);

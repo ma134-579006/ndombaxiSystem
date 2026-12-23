@@ -73,9 +73,10 @@ export function SecurityAgent({ onOpen }: { onOpen(): void }) {
   // sempre para deslizar até aos botões que ela tapava (ex.: «Entrar no painel» da última empresa da lista).
   useLayoutEffect(() => {
     const d = box.current, root = document.documentElement; if (!shown || !d) return undefined;
-    const fit = () => root.style.setProperty('--sga-alto', `${Math.ceil(d.getBoundingClientRect().height)}px`);
-    fit(); const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit); ro?.observe(d);
-    return () => { ro?.disconnect(); root.style.removeProperty('--sga-alto'); };
+    // Do topo da conversa ao fundo do ecrã (conta a margem dela), mais um pouco de ar. offsetHeight não apanha a animação de entrada.
+    const fit = () => root.style.setProperty('--sga-alto', `${Math.ceil(d.offsetHeight + (parseFloat(getComputedStyle(d).bottom) || 0) + 12)}px`);
+    fit(); const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit); ro?.observe(d); window.addEventListener('resize', fit);
+    return () => { ro?.disconnect(); window.removeEventListener('resize', fit); root.style.removeProperty('--sga-alto'); };
   }, [shown]);
   if (!shown) return null;
   const say = (t: string, bad?: boolean) => setLines((l) => [...l, { who: 'agente', text: t, bad }]);
