@@ -1,7 +1,7 @@
 import XCTest
 import Vision
 
-/// Fotografias limpas dos passos no Mac (Safari ▸ Partilhar ▸ Adicionar ao Dock), em português, para a videoaula.
+/// Fotografias limpas dos passos no Mac (Safari ▸ Partilhar ▸ Adicionar à Dock), em português, para a videoaula.
 /// A folha de partilha do Mac pertence a outro programa e não aparece na árvore do Safari: lê-se a própria imagem.
 final class VideoMacTests: XCTestCase {
   let safari = XCUIApplication(bundleIdentifier: "com.apple.Safari"); let dock = XCUIApplication(bundleIdentifier: "com.apple.dock")
@@ -43,9 +43,9 @@ final class VideoMacTests: XCTestCase {
     if add == nil { // a mesma ação existe no menu Ficheiro: serve para saber que o Mac a tem
       safari.typeKey(.escape, modifierFlags: []); pausa(1); print("MENUS \(safari.menuBars.menuBarItems.allElementsBoundByIndex.map { $0.title })"); let f = safari.menuBars.menuBarItems.matching(NSPredicate(format: "title IN %@", ["Ficheiro", "File", "Arquivo"])).firstMatch
       if f.exists { f.click(); pausa(2); print("FICHEIRO \(f.menuItems.allElementsBoundByIndex.map { $0.title })"); cena("2-ficheiro") }
-      return XCTFail("sem Adicionar ao Dock")
+      return XCTFail("sem Adicionar à Dock")
     }
-    cena("2-folha", add, "Adicionar ao Dock"); clica(add!); pausa(7)
+    cena("2-folha", add, "Adicionar à Dock"); clica(add!); pausa(7)
     let bt = safari.buttons.matching(NSPredicate(format: "title IN %@ OR label IN %@", ["Adicionar", "Add"], ["Adicionar", "Add"])).firstMatch
     cena("3-nome", bt.waitForExistence(timeout: 20) ? bt.frame : nil, "Adicionar"); XCTAssertTrue(bt.exists, "sem Adicionar"); bt.click(); pausa(9)
     let ic = dock.descendants(matching: .any).matching(NSPredicate(format: "title == %@ OR label == %@", app, app)).firstMatch; _ = ic.waitForExistence(timeout: 20); cena("4-dock", ic.exists ? ic.frame : nil, app); XCTAssertTrue(ic.exists, "sem ícone no Dock")

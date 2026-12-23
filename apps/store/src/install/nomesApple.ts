@@ -5,7 +5,7 @@
  */
 export interface NomesApple { partilhar: string; mais: string; menu: string; verMais: string; ecra: string; adicionar: string; appWeb: string; ficheiro: string; dock: string }
 
-const PT: NomesApple = { partilhar: 'Partilhar', mais: 'Mais', menu: 'Menu Página', verMais: 'Ver mais', ecra: 'Adicionar ao ecrã principal', adicionar: 'Adicionar', appWeb: 'Abrir como aplicação web', ficheiro: 'Ficheiro', dock: 'Adicionar ao Dock' };
+const PT: NomesApple = { partilhar: 'Partilhar', mais: 'Mais', menu: 'Menu Página', verMais: 'Ver mais', ecra: 'Adicionar ao ecrã principal', adicionar: 'Adicionar', appWeb: 'Abrir como aplicação web', ficheiro: 'Ficheiro', dock: 'Adicionar à Dock' };
 const EN: NomesApple = { partilhar: 'Share', mais: 'More', menu: 'Page Menu', verMais: 'View More', ecra: 'Add to Home Screen', adicionar: 'Add', appWeb: 'Open as Web App', ficheiro: 'File', dock: 'Add to Dock' };
 const LINGUAS: Record<string, NomesApple> = {
   pt: PT, en: EN,

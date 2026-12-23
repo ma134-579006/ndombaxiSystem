@@ -17,7 +17,7 @@ import '../kwanza/apps.css';
  *  • iPhone e iPad: nenhum navegador deixa um site instalar-se com um botão (regra da Apple). Damos os
  *    passos certos, já com a seta a apontar o botão, para CADA navegador e versão (Safari 26 tem o Partilhar dentro de «···»; Chrome,
  *    Edge e Firefox do iOS 16.4+ também adicionam ao ecrã principal) e o botão «Mostrar onde tocar».
- *  • Mac: Safari 17+ «Adicionar ao Dock»; Chrome/Edge «Instalar»; Firefox e Safari antigo → outro navegador.
+ *  • Mac: Safari 17+ «Adicionar à Dock»; Chrome/Edge «Instalar»; Firefox e Safari antigo → outro navegador.
  *  • Navegador dentro de outra app (Instagram, Facebook, TikTok…): «Abrir no Safari/Chrome» ou copiar a ligação.
  */
 export type WebApp = 'kwanza' | 'loja';
@@ -184,7 +184,7 @@ function guideFor(env: Env): { at: Spot; steps: React.ReactNode[] } | null {
   const n = nomesApple();
   if (env.os === 'mac') return env.browser === 'safari' && env.safari >= 17 ? {
     at: 'top-right',
-    steps: [<>Clique em <b>{n.partilhar}</b> <ShareGlyph />, em cima à direita (ou menu <b>{n.ficheiro}</b>)</>, <>Escolha <b>{n.dock}</b></>, <>Clique em <b>{n.adicionar}</b>: a app fica no Dock</>],
+    steps: [<>Clique em <b>{n.partilhar}</b> <ShareGlyph />, em cima à direita (ou menu <b>{n.ficheiro}</b>)</>, <>Escolha <b>{n.dock}</b></>, <>Clique em <b>{n.adicionar}</b>: a app fica {n.dock.includes("ao Dock") ? "no" : "na"} Dock</>],
   } : null;
   if (env.os !== 'ios' || env.browser === 'inapp' || (env.browser !== 'safari' && env.ios > 0 && env.ios < 16.04)) return null;
   // iOS 26: a lista vem encolhida. O último botão da fila de baixo abre-a: «Mais» até ao 26.2, «Ver mais» nos seguintes.

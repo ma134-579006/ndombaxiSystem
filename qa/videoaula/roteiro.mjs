@@ -20,7 +20,7 @@ const APARELHO = { iphone: 'iPhone', ipad: 'iPad', mac: 'Mac' };
 export function roteiro(app, id, tem) {
   const a = APPS[app]; const [ap, v, nav] = id.split('-'); const no = APARELHO[ap]; const um = PRIMEIRO[nav === 'chrome' ? 'chrome' : id] ?? PRIMEIRO[ap];
   const P = [{ cena: 'capa', txt: `Pôr o ${a.nome} no seu ${no}`, fala: `Olá! Vou mostrar-lhe como pôr o ${a.dito} no seu ${no}. É rápido, e só precisa de o fazer uma vez.` }, { cena: '1-site', txt: um[0], fala: um[1] }];
-  if (ap === 'mac') P.push({ cena: '2-folha', txt: 'Clique em Adicionar ao Dock', fala: 'Na lista que abriu, clique em Adicionar ao Dock.' }, { cena: '3-nome', txt: 'Clique em Adicionar', fala: 'Agora, clique em Adicionar.' }, { cena: '4-dock', txt: `O ${a.nome} já está no Dock`, fala: `Pronto! O ${a.dito} já está no Dock, em baixo no ecrã.` }, { cena: '5-app', txt: a.fim[0].replace('Toque', 'Clique'), fala: a.fim[1].replace('tocar', 'clicar'), fim: true });
+  if (ap === 'mac') P.push({ cena: '2-folha', txt: 'Clique em Adicionar à Dock', fala: 'Na lista que abriu, clique em Adicionar à Dock.' }, { cena: '3-nome', txt: 'Clique em Adicionar', fala: 'Agora, clique em Adicionar.' }, { cena: '4-dock', txt: `O ${a.nome} já está na Dock`, fala: `Pronto! O ${a.dito} já está na Dock, em baixo no ecrã.` }, { cena: '5-app', txt: a.fim[0].replace('Toque', 'Clique'), fala: a.fim[1].replace('tocar', 'clicar'), fim: true });
   else {
     if (tem.includes('2-menu')) P.push({ cena: '2-menu', txt: 'Toque em Partilhar', fala: 'No menu que abriu, toque em Partilhar.' });
     if (tem.includes('3-folha')) P.push({ cena: '3-folha', txt: 'Toque no último botão da fila de baixo', fala: 'Agora, na fila de baixo, toque no último botão, para ver a lista toda.' });

@@ -20,15 +20,17 @@ const c = await abrirChrome();
 const caso = async ([nome, w, h, ua, toques, espera], app) => {
   const p = await c.pagina({ w, h, movel: toques > 0, inicio: `Object.defineProperty(navigator,'userAgent',{get:()=>${JSON.stringify(ua)}});Object.defineProperty(navigator,'maxTouchPoints',{get:()=>${toques}});` });
   await p.s('Network.setUserAgentOverride', { userAgent: ua, platform: /Mac/.test(ua) ? 'MacIntel' : 'Win32', acceptLanguage: 'pt-PT' }); const N = `${nome} · ${app}`; const q = `${nome.replace(/ /g, '-')}-${app}`;
-  await p.ir(`${SITE}/${app === 'kwanza' ? 'kwanza' : ''}?instalar=1`); const id = `${app}-${espera}`;
+  // A aula exata ou, no iPad e no Mac (onde os botões estão no mesmo sítio), a da versão mais próxima; sem nenhuma, não há botão.
+  const [ap, , nav] = (espera ?? '').split('-'); const id = LISTA[`${app}-${espera}`] || ap === 'iphone' ? `${app}-${espera}` : Object.keys(LISTA).find((k) => k.startsWith(`${app}-${ap}-`) && k.endsWith(nav)); const ha = !!(espera && LISTA[id]);
+  await p.ir(`${SITE}/${app === 'kwanza' ? 'kwanza' : ''}?instalar=1`);
   const veio = await p.esperar(`document.querySelector('.kap-point,dialog.kap[open]')`, 25_000); await sleep(500);
-  if (!espera) { prova(!(await p.ev(`!!document.querySelector('.kap-aula-b')`)), `${N}: sem videoaula, como deve ser`); return p.fechar(); }
+  if (!ha) { prova(!(await p.ev(`!!document.querySelector('.kap-aula-b')`)), `${N}: sem videoaula, como deve ser`); return p.fechar(); }
   if (veio === null || !(await p.esperar(`document.querySelector('.kap-aula-b')`, 3000) !== null)) { prova(false, `${N}: não apareceu o botão «Ver videoaula»`); await p.foto(`qa/out/aula-${q}-erro.jpg`); return p.fechar(); }
   await p.foto(`qa/out/aula-${q}-passos.jpg`);
   const cabe = (sel, dentro) => `(()=>{const L=innerWidth,A=innerHeight;return [...document.querySelectorAll(${JSON.stringify(sel)})].filter(e=>e.offsetParent!==null).every(e=>{const r=e.getBoundingClientRect();return r.left>=-1&&r.right<=L+1&&r.width>0${dentro ? '&&r.top>=-1&&r.bottom<=A+1' : ''}&&e.scrollWidth<=e.clientWidth+1})})()`;
   prova(await p.ev(cabe('.kap-point-card,.kap-point-card button', true)), `${N}: os passos e o botão cabem inteiros no ecrã`);
   await p.ev(`document.querySelector('.kap-aula-b').click()`); prova(await p.esperar(`document.querySelector('dialog.kap-aula[open] video')?.src`, 3000) !== null, `${N}: a videoaula abre ao toque`);
-  const src = await p.ev(`document.querySelector('dialog.kap-aula video').getAttribute('src')`); prova(src?.split('?')[0] === `/aulas/${id}.mp4`, `${N}: recebe a aula certa (${src})`);
+  const src = await p.ev(`document.querySelector('dialog.kap-aula video').getAttribute('src')`); prova(ap === 'iphone' ? src?.split('?')[0] === `/aulas/${id}.mp4` : new RegExp(`^/aulas/${app}-${ap}-\\d+-${nav}\\.mp4`).test(src ?? ''), `${N}: recebe a aula certa (${src})`);
   const real = LISTA[id] && fs.existsSync(`apps/store/public/aulas/${id}.mp4`);
   if (real) { prova(await p.esperar(`(()=>{const v=document.querySelector('dialog.kap-aula video');return v.readyState>=2&&v.duration>15&&!v.error})()`, 20_000) !== null, `${N}: o vídeo carrega e toca`); const d = await p.ev(`document.querySelector('dialog.kap-aula video').duration`); prova(Math.abs(d - LISTA[id].seg) < 2, `${N}: dura o que está escrito (${Math.round(d)} s)`); }
   await sleep(350); await p.foto(`qa/out/aula-${q}.jpg`);
