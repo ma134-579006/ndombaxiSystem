@@ -1,42 +1,34 @@
-import { ArrayMaxSize, IsArray, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Length, Max, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Length, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
-import { PaymentPartDto } from '../../pos/dto/emit-invoice.dto';
+import { VerticalPayDto } from '../../pos/dto/vertical-pay.dto';
 
 export class CreateTableDto {
   @IsOptional() @IsString() @Length(1, 20) code?: string;
   @IsString() @Length(1, 60) name!: string;
   @IsOptional() @IsString() @Length(1, 60) area?: string;
   @IsOptional() @IsInt() @Min(1) @Max(50) seats?: number;
+  /** Loja da mesa (só a gestão geral escolhe; quem é de uma loja cria na sua). */
+  @IsOptional() @IsUUID() storeId?: string;
 }
 
 export class OpenOrderDto {
-  @IsString() tableId!: string;
+  @IsUUID() tableId!: string;
   @IsOptional() @IsInt() @Min(1) @Max(50) guests?: number;
   @IsOptional() @IsString() @Length(1, 120) customerName?: string;
 }
 
 export class AddItemDto {
   @IsString() productCode!: string;
-  @IsNumber() @Min(0.001) quantity!: number;
-  @IsOptional() @IsString() @Length(1, 200) notes?: string;
+  @IsNumber() @Min(0.001) @Max(9999) quantity!: number;
+  @IsOptional() @IsString() @MaxLength(200) notes?: string;
 }
 
 export class KitchenStatusDto {
   @IsString() status!: string; // PENDING | PREPARING | READY | SERVED
 }
 
-/** Faturar a comanda: meio de pagamento (ou pagamento misto) e cliente opcional. */
-export class InvoiceOrderDto {
-  @IsOptional() @IsIn(['CASH', 'CARD', 'TRANSFER', 'REFERENCE', 'EXPRESS', 'CREDIT'])
-  paymentType?: 'CASH' | 'CARD' | 'TRANSFER' | 'REFERENCE' | 'EXPRESS' | 'CREDIT';
-  @IsOptional() @IsNumber() @Min(0) tendered?: number;
-  @IsOptional() @IsUUID() customerId?: string;
-  @IsOptional() @IsArray() @ArrayMaxSize(4) @ValidateNested({ each: true }) @Type(() => PaymentPartDto)
-  payments?: PaymentPartDto[];
-}
-
 export class CloseOrderDto {
-  @IsOptional() @IsString() chargeToReservationId?: string;
+  @IsOptional() @IsUUID() chargeToReservationId?: string;
 }
 
 export class RecipeItemDto {
@@ -69,7 +61,27 @@ export class SplitPartDto {
 }
 
 /** Dividir a conta: artigos a pagar agora + pagamento (como em Faturar). */
-export class SplitInvoiceDto extends InvoiceOrderDto {
+export class SplitInvoiceDto extends VerticalPayDto {
   @IsArray() @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => SplitPartDto)
   items!: SplitPartDto[];
+}
+
+export class ReasonDto {
+  @IsOptional() @IsString() @MaxLength(300) reason?: string;
+}
+export class MinutesDto {
+  @IsNumber() @Min(1) @Max(240) minutes!: number;
+}
+export class PriorityDto {
+  @IsInt() @Min(0) @Max(2) priority!: number;
+}
+export class SetZoneDto {
+  /** KITCHEN, BAR ou null (decide pelo nome da categoria). */
+  @IsOptional() @IsIn(['KITCHEN', 'BAR']) zone?: 'KITCHEN' | 'BAR' | null;
+}
+/** Pedido de balcão que a caixa manda para a cozinha. */
+export class CounterOrderDto {
+  @IsArray() @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => AddItemDto)
+  items!: AddItemDto[];
+  @IsOptional() @IsString() @MaxLength(120) customerName?: string;
 }

@@ -1001,3 +1001,12 @@ ALTER TABLE "{{SCHEMA}}"."users" ADD COLUMN IF NOT EXISTS phone_verified_num TEX
 -- Caixa em que cada documento foi feito (lista de Documentos): procura o movimento pela venda ou pelo numero da NC.
 CREATE INDEX IF NOT EXISTS cash_movements_ref_id_idx ON "{{SCHEMA}}"."cash_movements"(reference_id);
 CREATE INDEX IF NOT EXISTS cash_movements_ref_idx ON "{{SCHEMA}}"."cash_movements"(reference);
+
+-- 2026-12-23 · MODULOS — multi-loja, conta paga na caixa, conta do quarto e faturacao sem perdas
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."restaurant_tables" ADD COLUMN IF NOT EXISTS store_id UUID REFERENCES "{{SCHEMA}}"."stores"(id) ON DELETE SET NULL;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."restaurant_orders" ADD COLUMN IF NOT EXISTS store_id UUID REFERENCES "{{SCHEMA}}"."stores"(id) ON DELETE SET NULL;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."restaurant_orders" ADD COLUMN IF NOT EXISTS billing_at TIMESTAMPTZ;      -- fatura em curso: a comanda nao muda entretanto
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."restaurant_orders" ADD COLUMN IF NOT EXISTS to_pay_at TIMESTAMPTZ;       -- mesa que vai pagar na caixa
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."restaurant_orders" ADD COLUMN IF NOT EXISTS reservation_id UUID;         -- lancada na conta deste quarto
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."hotel_folio_items" ADD COLUMN IF NOT EXISTS stock_done BOOLEAN NOT NULL DEFAULT FALSE; -- o stock ja baixou no consumo
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."hotel_folio_items" ADD COLUMN IF NOT EXISTS created_by UUID;
