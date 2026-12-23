@@ -1,0 +1,57 @@
+# Fotografias de cada passo da instalação em cada Android (emulador da Google, em português), para montar a videoaula.
+name: Videoaula — fotografias do Android
+on:
+  workflow_dispatch:
+  push: { branches: ['ci/video-android*'], paths: ['qa/videoaula/android.py', '.github/workflows/videoaula-android.yml'] }
+permissions: { contents: read }
+concurrency: { group: 'videoaula-android-${{ github.ref }}', cancel-in-progress: true }
+jobs:
+  fotos:
+    name: Android ${{ matrix.v }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { v: '5', api: 21, img: google_apis }
+          - { v: '5.1', api: 22, img: google_apis }
+          - { v: '6', api: 23, img: google_apis }
+          - { v: '7', api: 24, img: google_apis }
+          - { v: '7.1', api: 25, img: google_apis }
+          - { v: '8', api: 26, img: google_apis }
+          - { v: '8.1', api: 27, img: google_apis, abi: x86 }
+          - { v: '9', api: 28, img: google_apis }
+          - { v: '10', api: 29, img: google_apis }
+          - { v: '11', api: 30, img: google_apis }
+          - { v: '12', api: 31, img: google_apis }
+          - { v: '13', api: 33, img: google_apis }
+          - { v: '14', api: 34, img: google_apis }
+          - { v: '15', api: 35, img: google_apis }
+          - { v: '16', api: 36, img: google_apis }
+          - { v: '17', api: '37.0', img: google_apis_ps16k }
+          - { v: '18', api: '38.0-beta2', img: google_apis_ps16k }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: Ligar o Android em português
+        timeout-minutes: 14
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          SDK=$ANDROID_HOME; export PATH="$SDK/cmdline-tools/latest/bin:$SDK/platform-tools:$SDK/emulator:$PATH"; echo "PATH=$PATH" >> "$GITHUB_ENV"
+          export ANDROID_AVD_HOME=$HOME/.android/avd; mkdir -p $ANDROID_AVD_HOME; ABI=${{ matrix.abi || 'x86_64' }}
+          yes | sdkmanager --install platform-tools emulator "system-images;android-${{ matrix.api }};${{ matrix.img }};$ABI" 2>&1 | grep -vE "^ *\[|^$" | tail -3
+          echo no | avdmanager create avd -n lps -k "system-images;android-${{ matrix.api }};${{ matrix.img }};$ABI" -d pixel_5 --force | tail -1
+          printf 'hw.ramSize=4096\nhw.keyboard=yes\nhw.gpu.enabled=yes\ndisk.dataPartition.size=4G\n' >> ~/.android/avd/lps.avd/config.ini
+          nohup emulator -avd lps -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 -camera-back none > emu.log 2>&1 &
+          adb wait-for-device; for i in $(seq 150); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 2; done
+          adb root; sleep 3; adb wait-for-device; adb shell "setprop persist.sys.locale pt-PT; setprop persist.sys.language pt; setprop persist.sys.country PT; setprop persist.sys.timezone Africa/Luanda; stop; sleep 2; start"; sleep 15
+          adb wait-for-device; for i in $(seq 90); do [ -n "$(adb shell 'pm path android 2>/dev/null' | tr -d '\r')" ] && adb shell dumpsys window 2>/dev/null | grep -q mCurrentFocus && break; sleep 2; done; sleep 20
+          adb shell "pm list packages | grep -iE 'chrome|browser|webview|gms|launcher'"; adb shell dumpsys package com.android.chrome | grep versionName
+      - name: Instalar e fotografar
+        run: |
+          pip install -q websocket-client; mkdir -p sai; r=0; timeout 1100 python -u qa/videoaula/android.py sai | tee sai/registo.txt; r=${PIPESTATUS[0]}
+          [ $r = 0 ] || adb exec-out screencap -p > sai/fim.png; exit $r
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'cenas-Android ${{ matrix.v }}', path: sai, retention-days: 30 }
