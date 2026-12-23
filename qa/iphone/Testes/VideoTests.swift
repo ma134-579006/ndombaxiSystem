@@ -44,7 +44,8 @@ final class VideoTests: XCTestCase {
     let nome = "Adicionar ao ecrã principal"; let add = safari.cells[nome].firstMatch
     let abre = safari.cells.matching(NSPredicate(format: "identifier == 'actionGroupCell' AND label IN %@", ["Ver mais", "Mais"])).firstMatch
     if !(add.exists && add.isHittable) && abre.exists { cena("3-folha", abre); abre.tap(); pausa(2) } else if !(add.exists && add.isHittable) { cena("3-folha") }
-    for _ in 0..<5 where !(add.exists && add.isHittable) { safari.swipeUp(velocity: .slow); pausa(1.5) }
+    let folha = safari.otherElements["ActivityListView"].firstMatch // no iPad a folha é uma janela pequena: desliza-se nela, não na página
+    for _ in 0..<5 where !(add.exists && add.isHittable) { (folha.exists ? folha : safari).swipeUp(velocity: .slow); pausa(1.5) }
     XCTAssertTrue(add.exists && add.isHittable, "não achei \(nome)"); cena("4-lista", add); add.tap()
     // 3. Nome e «Adicionar»
     let ok = safari.buttons["Adicionar"].firstMatch; _ = safari.textFields.firstMatch.waitForExistence(timeout: ESPERA)

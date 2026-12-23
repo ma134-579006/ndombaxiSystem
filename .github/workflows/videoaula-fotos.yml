@@ -2,7 +2,7 @@
 name: Videoaula — fotografias do iPhone
 on:
   workflow_dispatch:
-  push: { branches: ['feat/videoaula-iphone', 'ci/video-*'], paths: ['qa/iphone/Testes/VideoTests.swift', '.github/workflows/videoaula-fotos.yml'] }
+  push: { branches: ['feat/videoaula-iphone', 'ci/video-*'], paths: ['qa/iphone/Testes/VideoTests.swift', 'qa/iphone/TestesMac/**', 'qa/iphone/project.yml', '.github/workflows/videoaula-fotos.yml'] }
 permissions: { contents: read }
 jobs:
   fotos:
@@ -16,6 +16,9 @@ jobs:
           - { nome: iOS 18, mac: macos-15, ios: 'iOS-18', xcode: '16.4' }
           - { nome: iOS 26, mac: macos-26, ios: 'iOS-26', xcode: '26.6' }
           - { nome: iOS 27, mac: xcode-27, ios: 'iOS-27', xcode: '27.1' }
+          - { nome: iPad 18, mac: macos-15, ios: 'iOS-18', xcode: '16.4', aparelho: iPad }
+          - { nome: iPad 26, mac: macos-26, ios: 'iOS-26', xcode: '26.6', aparelho: iPad }
+          - { nome: iPad 27, mac: xcode-27, ios: 'iOS-27', xcode: '27.1', aparelho: iPad }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
@@ -29,7 +32,9 @@ jobs:
           # Só as versões simples (iOS-27-0): há outras feitas para um único aparelho (iOS-27-1-iPhone19…).
           k=sorted([x for x in d if d[x] and '${{ matrix.ios }}-' in x and re.search(r'iOS-[0-9]+-[0-9]+(-[0-9]+)?$',x)],key=lambda x:[int(n) for n in x.split('iOS-')[1].split('-')])
           print([(x,[e['name'] for e in d[x]][:3]) for x in d if 'iOS' in x],file=__import__('sys').stderr)
-          c=[e for r in reversed(k) for e in d[r] if e['name'].startswith('iPhone 1') and 'Pro' not in e['name'] and 'e' not in e['name'][7:]] or [e for r in reversed(k) for e in d[r] if 'iPhone' in e['name']]
+          if '${{ matrix.aparelho }}'=='iPad':
+            c=[e for r in reversed(k) for e in d[r] if e['name'].startswith('iPad Air 11') or e['name'].startswith('iPad (')]
+          else: c=[e for r in reversed(k) for e in d[r] if e['name'].startswith('iPhone 1') and 'Pro' not in e['name'] and 'e' not in e['name'][7:]] or [e for r in reversed(k) for e in d[r] if 'iPhone' in e['name']]
           print(c[0]['udid'])")
           echo "ID=$ID" >> "$GITHUB_ENV"; grep -n "$ID" d.json | head -1
           xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" >/dev/null
@@ -46,3 +51,22 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'cenas-${{ matrix.nome }}', path: /tmp/lps-video, retention-days: 30 }
+  mac:
+    name: Fotos · Mac ${{ matrix.mac }}
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix: { mac: [macos-15, macos-26, xcode-27] }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: Instalar no Dock e fotografar
+        run: |
+          brew install xcodegen >/dev/null 2>&1; sw_vers; system_profiler SPDisplaysDataType | grep Resolution || true
+          sudo automationmodetool enable-automationmode-without-authentication >/dev/null 2>&1 || true
+          cd qa/iphone && xcodegen generate >/dev/null; r=0; xcodebuild test -project Prova.xcodeproj -scheme ProvaMac -destination 'platform=macOS' > /tmp/mac.log 2>&1 || r=$?
+          grep -E "^CENA|^BOTOES|^PASTA|^ARVORE|error:|Test Case.*(passed|failed)" /tmp/mac.log | cut -c1-1500; mkdir -p /tmp/sai; cp -R ~/lps-video/* /tmp/sai/ 2>/dev/null || true; tail -60 /tmp/mac.log > /tmp/sai/fim.log; find /tmp/sai -name '*.png'; exit $r
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'cenas-${{ matrix.mac }}', path: /tmp/sai, retention-days: 30 }
