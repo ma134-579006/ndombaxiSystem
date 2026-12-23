@@ -22,6 +22,12 @@ final class VideoTests: XCTestCase {
   func primeiro(_ q: XCUIElementQuery, _ nomes: [String], _ espera: TimeInterval) -> XCUIElement? {
     let e = q.matching(NSPredicate(format: "label IN %@ OR identifier IN %@", nomes, nomes)).firstMatch; return e.waitForExistence(timeout: espera) ? e : nil
   }
+  /// Quantas cores diferentes há no ecrã (sem a barra das horas): uma página ainda vazia tem uma ou duas.
+  func cores() -> Int {
+    guard let cg = XCUIScreen.main.screenshot().image.cgImage else { return 0 }; let w = 24, h = 48; var px = [UInt8](repeating: 0, count: w * h * 4)
+    guard let c = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return 0 }
+    c.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h)); var s = Set<Int>(); for i in (w * 5)..<(w * h) { s.insert(Int(px[i * 4] >> 3) << 10 | Int(px[i * 4 + 1] >> 3) << 5 | Int(px[i * 4 + 2] >> 3)) }; return s.count
+  }
   func pausa(_ s: TimeInterval) { Thread.sleep(forTimeInterval: s) }
 
   func gravar(_ url: String, app: String, chave: String) {
@@ -58,7 +64,8 @@ final class VideoTests: XCTestCase {
     for _ in 0..<6 where !ic.isHittable { casa.swipeLeft(); pausa(1.5) }
     pausa(2); cena("6-ecra", ic); ic.tap()
     let clip = XCUIApplication(bundleIdentifier: "com.apple.webapp"); _ = clip.wait(for: .runningForeground, timeout: ESPERA)
-    pausa(40); cena("7-app"); XCUIDevice.shared.press(.home); safari.terminate()
+    let t0 = Date(); while cores() < 25 && Date().timeIntervalSince(t0) < 240 { pausa(2) }
+    print("CENA abrir \(chave): \(cores()) cores aos \(Int(Date().timeIntervalSince(t0))) s"); pausa(20); cena("7-app"); XCUIDevice.shared.press(.home); safari.terminate()
   }
   func test1Kwanza() { gravar("https://loja.lpsvendas.com.de/kwanza", app: "LPS Kwanza", chave: "kwanza") }
   func test2Loja() { gravar("https://loja.lpsvendas.com.de/", app: "LPS Loja", chave: "loja") }
