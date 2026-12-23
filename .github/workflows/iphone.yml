@@ -20,7 +20,7 @@ jobs:
   iphone:
     name: iPhone · ${{ matrix.nome }}
     runs-on: ${{ matrix.mac }}
-    timeout-minutes: 45
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
@@ -54,10 +54,11 @@ jobs:
           c=[e for r in reversed(k) for e in d[r] if e['name'].startswith('iPhone 1') and 'Pro' not in e['name'] and 'e' not in e['name'][7:]] or [e for r in reversed(k) for e in d[r] if 'iPhone' in e['name']]
           print(c[0]['udid'])")
           echo "ID=$ID" >> "$GITHUB_ENV"; grep -n "$ID" d.json | head -1
-          xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" >/dev/null
-          xcrun simctl spawn "$ID" defaults write "Apple Global Domain" AppleLanguages -array pt-PT
-          xcrun simctl spawn "$ID" defaults write "Apple Global Domain" AppleLocale -string pt_PT
-          xcrun simctl shutdown "$ID"; xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" >/dev/null
+          # O idioma escreve-se ANTES de o ligar pela primeira vez: poupa um arranque inteiro (nos Macs Intel eram 20 min).
+          G="$HOME/Library/Developer/CoreSimulator/Devices/$ID/data/Library/Preferences"; mkdir -p "$G"
+          defaults write "$G/.GlobalPreferences" AppleLanguages -array pt-PT; defaults write "$G/.GlobalPreferences" AppleLocale -string pt_PT
+          time xcrun simctl boot "$ID"; time xcrun simctl bootstatus "$ID" >/dev/null
+          xcrun simctl spawn "$ID" defaults read "Apple Global Domain" AppleLanguages
           wait $B; which xcodegen
       - name: Instalar como uma pessoa
         run: |

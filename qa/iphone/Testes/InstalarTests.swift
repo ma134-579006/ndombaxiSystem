@@ -107,9 +107,12 @@ final class InstalarTests: XCTestCase {
     Thread.sleep(forTimeInterval: 1); foto("\(chave)-app-aberta-1s"); Thread.sleep(forTimeInterval: 2); foto("\(chave)-app-aberta-3s")
     // O Mac do GitHub é lento: até 90 s para mostrar conteúdo. «A abrir…» sozinho não conta.
     while clip.staticTexts.count < 5 && Date().timeIntervalSince(aberta) < 90 { Thread.sleep(forTimeInterval: 1) }
-    let n = clip.staticTexts.count; foto("\(chave)-app-aberta-fim"); arvore(clip, "\(chave)-app")
+    let n = clip.staticTexts.count; Thread.sleep(forTimeInterval: 4); foto("\(chave)-app-aberta-fim"); arvore(clip, "\(chave)-app")
     nota("\(chave): app aberta mostra \(n) textos e \(clip.buttons.count) botões ao fim de \(Int(Date().timeIntervalSince(aberta))) s")
     XCTAssertGreaterThanOrEqual(n, 5, "\(chave): a app abriu sem conteúdo")
+    // Fechar e abrir outra vez, como no dia a dia: tem de aparecer logo o logótipo (a 1.ª app web do simulador começa a preto).
+    clip.terminate(); XCUIDevice.shared.press(.home); Thread.sleep(forTimeInterval: 2); for _ in 0..<6 where !ic.isHittable { casa.swipeLeft(); Thread.sleep(forTimeInterval: 1) }
+    if ic.isHittable { ic.tap(); for t in 1...4 { Thread.sleep(forTimeInterval: 1); foto("\(chave)-reabrir-\(t)s") } }
     XCUIDevice.shared.press(.home)
   }
 

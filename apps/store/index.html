@@ -16,6 +16,10 @@
     <style>
       .arr { position: fixed; top: 0; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #f8fbff; color: #475069; font: 15px system-ui, sans-serif; text-align: center; }
       .arr-k { background: #0a1445; color: #dbe2f3; }
+      /* iPhone, app aberta pelo ícone: nos primeiros instantes a altura vem curta e ficava uma faixa branca em baixo. */
+      .arr { box-shadow: 0 120px 0 #f8fbff; }
+      .arr-k { box-shadow: 0 120px 0 #0a1445; }
+      :root:has(.arr-k) { background: #0a1445; }
       .arr-r { position: relative; width: 116px; height: 116px; margin-bottom: 18px; }
       .arr-r b { position: absolute; top: 18px; left: 18px; width: 80px; height: 80px; border-radius: 20px; background: center / cover no-repeat; }
       .arr-r i { position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: 50%; border: 4px solid transparent; border-top-color: #0f62fe; border-right-color: #0f62fe; animation: arr 1.2s cubic-bezier(.5, .1, .5, .9) infinite; }
