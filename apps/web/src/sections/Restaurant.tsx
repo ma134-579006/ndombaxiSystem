@@ -4,6 +4,7 @@ import { IVA_RATE } from '../api/types';
 import type { ManagerProduct, RecipeIngredient, RestaurantKitchenItem, RestaurantOrderDetail, RestaurantSalesReport, RestaurantTableMapRow } from '../api/types';
 import { confirmDialog, toast } from '../components/feedback';
 import { InvoiceShareModal } from '../components/InvoiceShare';
+import { PayForm, type PayInput } from '../components/PayForm';
 import { IconPlus, IconSearch, IconTrash } from '../components/Icons';
 import { Modal } from '../components/ui';
 import { formatKz } from '../format';
@@ -18,11 +19,11 @@ const NEXT: Record<string, string> = { PENDING: 'PREPARING', PREPARING: 'READY',
 
 /** Restauração: mapa de mesas + comanda (lançar itens, conta) e ecrã de cozinha (KDS). */
 /** Junta linhas iguais da comanda (mesmo prato, preço e estado) numa só, com a quantidade somada; remover tira a última linha do grupo. */
-function groupItems<T extends { id: string; description: string; unit_price: string | number; kitchen_status: string; quantity: string | number }>(items: T[]): T[] {
+function groupItems<T extends { id: string; description: string; unit_price: string | number; kitchen_status: string; quantity: string | number; notes?: string | null }>(items: T[]): T[] {
   const out: T[] = [];
   const idx = new Map<string, number>();
   for (const it of items) {
-    const k = `${it.description}|${it.unit_price}|${it.kitchen_status}`;
+    const k = `${it.description}|${it.unit_price}|${it.kitchen_status}|${it.notes ?? ''}`;
     const i = idx.get(k);
     if (i === undefined) { idx.set(k, out.length); out.push({ ...it }); }
     else out[i] = { ...out[i], id: it.id, quantity: Number(out[i].quantity) + Number(it.quantity) };
@@ -62,9 +63,17 @@ export function Restaurant({ onGo }: { onGo?: (section: string) => void }) {
 
   const [tablesLoaded, setTablesLoaded] = useState(false);
   const loadTables = useCallback(async () => { try { setTables(await api.restaurant.tableMap()); } catch { /* */ } finally { setTablesLoaded(true); } }, []);
+  // Contas que vão ser pagas na caixa: ficam à vista até alguém as cobrar.
+  const [bills, setBills] = useState<{ id: string; label: string; total: string; waitMin: number; ready: boolean; fromTable?: boolean }[]>([]);
+  const loadBills = useCallback(async () => { try { setBills(await api.restaurant.openBills()); } catch { /* fica o último estado */ } }, []);
   const loadKds = useCallback(async () => { try { setKds(await api.restaurant.kitchen()); } catch { /* */ } }, []);
   const loadProducts = useCallback(() => { void api.products.list().then(setProducts).catch(() => undefined); }, []);
-  useEffect(() => { void loadTables(); loadProducts(); }, [loadTables, loadProducts]);
+  useEffect(() => { void loadTables(); void loadBills(); loadProducts(); }, [loadTables, loadBills, loadProducts]);
+  // O mapa vive: outro empregado abre, transfere ou cobra uma mesa e aqui vê-se sem recarregar a página.
+  useEffect(() => {
+    if (tab !== 'mesas') return undefined;
+    const t = window.setInterval(() => { if (document.visibilityState === 'visible') { void loadTables(); void loadBills(); } }, 15_000); return () => window.clearInterval(t);
+  }, [tab, loadTables, loadBills]);
   useEffect(() => {
     if (tab !== 'cozinha') return;
     void loadKds(); const t = window.setInterval(loadKds, 5000); return () => window.clearInterval(t);
@@ -100,28 +109,30 @@ export function Restaurant({ onGo }: { onGo?: (section: string) => void }) {
     finally { setBusy(false); }
   };
   const refreshDetail = async (id: string) => { setDetail(await api.restaurant.order(id)); await loadTables(); };
+  // Quantidade e recado para a cozinha do próximo artigo (ex.: 3 · «sem cebola»).
+  const [launchQty, setLaunchQty] = useState('1'); const [launchNote, setLaunchNote] = useState('');
   const addProduct = async (code: string) => {
     if (!detail) return;
-    try { await api.restaurant.addItem(detail.order.id, code, 1); await refreshDetail(detail.order.id); }
+    const mult = Math.max(0.001, Number(launchQty.replace(',', '.')) || 1);
+    try { await api.restaurant.addItem(detail.order.id, code, mult, launchNote.trim() || undefined); setLaunchQty('1'); setLaunchNote(''); await refreshDetail(detail.order.id); }
     catch (e) { toast.error(e instanceof ApiError ? e.message : 'Falha ao lançar.'); }
   };
   const removeItem = async (itemId: string) => {
     if (!detail) return;
-    await api.restaurant.removeItem(itemId).catch(() => undefined);
-    await refreshDetail(detail.order.id);
+    try { await api.restaurant.removeItem(itemId); await refreshDetail(detail.order.id); }
+    catch (e) { toast.error(e instanceof ApiError ? e.message : 'Falha ao retirar o artigo.'); }
   };
   // FATURAR A COMANDA: emite a fatura a partir dos artigos e fecha-a ligada a ela
   // (antes "Fechar conta" só mudava o estado e a cobrança no caixa ficava à parte).
   const [payOpen, setPayOpen] = useState(false);
-  const [payType, setPayType] = useState('CASH');
   const [paying, setPaying] = useState(false);
-  const invoiceOrder = async () => {
+  const invoiceOrder = async (pay: PayInput) => {
     if (!detail || paying) return;
     setPaying(true);
     try {
-      const r = await api.restaurant.invoiceOrder(detail.order.id, { paymentType: payType });
+      const r = await api.restaurant.invoiceOrder(detail.order.id, pay);
       toast.success(`Fatura ${r.invoiceNumber} emitida — ${KZ(r.grossTotal)}. Comanda fechada.`);
-      setPayOpen(false); setDetail(null); await loadTables();
+      setPayOpen(false); setDetail(null); await loadTables(); await loadBills();
       setLastInv({ id: r.invoiceId, number: r.invoiceNumber, total: Number(r.grossTotal) });
     } catch (e) { toast.error(e instanceof ApiError ? e.message : 'Falha ao faturar.'); }
     finally { setPaying(false); }
@@ -141,13 +152,13 @@ export function Restaurant({ onGo }: { onGo?: (section: string) => void }) {
   const [splitOpen, setSplitOpen] = useState(false);
   const [splitQty, setSplitQty] = useState<Record<string, number>>({});
   const splitTotal = detail ? detail.items.reduce((s2, it) => s2 + (splitQty[it.id] ?? 0) * Number(it.unit_price), 0) : 0;
-  const doSplit = async () => {
+  const doSplit = async (pay: PayInput) => {
     if (!detail || paying) return;
     const items = Object.entries(splitQty).filter(([, q]) => q > 0).map(([itemId, quantity]) => ({ itemId, quantity }));
     if (!items.length) { toast.warning('Escolha os artigos a pagar.'); return; }
     setPaying(true);
     try {
-      const r = await api.restaurant.splitInvoice(detail.order.id, { paymentType: payType, items });
+      const r = await api.restaurant.splitInvoice(detail.order.id, { ...pay, items });
       toast.success(`Fatura ${r.invoiceNumber} emitida — ${KZ(r.grossTotal)}. O resto fica na mesa.`);
       setSplitOpen(false); setSplitQty({}); await refreshDetail(detail.order.id);
       setLastInv({ id: r.invoiceId, number: r.invoiceNumber, total: Number(r.grossTotal) });
@@ -171,12 +182,19 @@ export function Restaurant({ onGo }: { onGo?: (section: string) => void }) {
       <p>Este documento não serve de fatura</p><script>window.onload=()=>{window.print();setTimeout(()=>window.close(),300)}<\/script></body></html>`);
     w.document.close();
   };
+  /** Mesa que paga na caixa: a mesa fica livre e a conta aparece na caixa (Pedidos da cozinha) e aqui, até ser cobrada. */
   const closeOrder = async () => {
     if (!detail) return;
-    if (!(await confirmDialog({ message: `Fechar a conta da ${detail.order.table_name}? Total ${KZ(detail.order.total)}.` }))) return;
-    await api.restaurant.closeOrder(detail.order.id).catch(() => undefined);
-    toast.success('Conta fechada. Cobre no caixa.');
-    setDetail(null); await loadTables();
+    if (!(await confirmDialog({ title: 'Cobrar na caixa', message: `A ${detail.order.table_name ?? 'mesa'} fica livre e a conta de ${KZ(detail.order.total)} passa para a caixa.`, confirmLabel: 'Enviar para a caixa' }))) return;
+    try {
+      await api.restaurant.closeOrder(detail.order.id);
+      toast.success(`Conta da ${detail.order.table_name ?? 'mesa'} enviada para a caixa.`);
+      setDetail(null); await loadTables(); await loadBills();
+    } catch (e) { toast.error(e instanceof ApiError ? e.message : 'Falha ao enviar para a caixa.'); }
+  };
+  const openBill = async (id: string) => {
+    try { setPayOpen(false); setCancelOpen(false); setSplitOpen(false); setTransferOpen(false); setDetail(await api.restaurant.order(id)); }
+    catch (e) { toast.error(e instanceof ApiError ? e.message : 'Falha ao abrir a conta.'); await loadBills(); }
   };
 
   const filtered = q.trim()
@@ -226,6 +244,12 @@ export function Restaurant({ onGo }: { onGo?: (section: string) => void }) {
               </div>
             </div>
           </div>
+          {bills.length ? (
+            <div className="vd-card rt-bills">
+              <strong>Por cobrar na caixa</strong>
+              <ul>{bills.map((b) => <li key={b.id}><button type="button" onClick={() => void openBill(b.id)}><span>{b.label}</span><span className="muted">{b.ready ? `há ${b.waitMin} min` : 'na cozinha'}</span><b>{KZ(b.total)}</b></button></li>)}</ul>
+            </div>
+          ) : null}
           {!tablesLoaded ? <div className="vd-card"><div className="loading">A carregar…</div></div> : shownTables.length === 0 ? (
             <div className="vd-card"><div className="vd-empty">{tables.length === 0 ? 'Ainda não há mesas.' : 'Sem mesas.'}</div></div>
           ) : (
@@ -272,11 +296,11 @@ export function Restaurant({ onGo }: { onGo?: (section: string) => void }) {
                     <tr key={i.id}>
                       <td className="num"><b>{Number(i.quantity)}</b></td>
                       <td><strong>{i.description}</strong></td>
-                      <td>{i.table_name ?? 'Balcão'}</td>
+                      <td>{i.table_name ?? 'Balcão'}{i.paid ? <span className="sub">Já pago</span> : null}</td>
                       <td>{i.notes || '—'}</td>
                       <td className="ctr"><span className={`vd-badge${i.kitchen_status === 'PENDING' ? ' warn' : ''}`}>{KITCHEN_LABEL[i.kitchen_status] ?? i.kitchen_status}</span></td>
                       <td className="num">
-                        <button className="vd-btn sm" onClick={async () => { await api.restaurant.itemKitchen(i.id, NEXT[i.kitchen_status] ?? 'SERVED').catch(() => undefined); await loadKds(); }}>
+                        <button className="vd-btn sm" onClick={async () => { try { await api.restaurant.itemKitchen(i.id, NEXT[i.kitchen_status] ?? 'SERVED'); } catch (e) { toast.error(e instanceof ApiError ? e.message : 'Falha ao mudar o estado.'); } await loadKds(); }}>
                           {i.kitchen_status === 'PENDING' ? 'Iniciar' : i.kitchen_status === 'PREPARING' ? 'Pronto' : 'Servido'}
                         </button>
                       </td>
@@ -291,12 +315,16 @@ export function Restaurant({ onGo }: { onGo?: (section: string) => void }) {
 
       {/* Comanda da mesa */}
       {detail ? (
-        <Modal title={`Comanda — ${detail.order.table_name ?? 'Mesa'}`} onClose={() => setDetail(null)}>
+        <Modal title={`Comanda — ${detail.order.table_name ?? 'Mesa'}`} onClose={() => { setDetail(null); setPayOpen(false); setSplitOpen(false); setTransferOpen(false); }}>
           <div className="card" style={{ padding: '2px 12px', marginBottom: 10 }}>
             <div className="row"><IconSearch size={18} />
               <input style={{ flex: 1, background: 'transparent', border: 'none', outline: 'none', padding: '11px 0', color: 'var(--text)' }}
                 value={q} onChange={(e) => setQ(e.target.value)} placeholder="Procurar prato/produto para lançar…" />
             </div>
+          </div>
+          <div className="rt-next">
+            <label className="vd-f"><span>Quantidade</span><input inputMode="decimal" autoComplete="off" value={launchQty} onChange={(e) => setLaunchQty(e.target.value.replace(/[^\d.,]/g, ''))} onFocus={(e) => e.currentTarget.select()} /></label>
+            <label className="vd-f grow"><span>Recado para a cozinha (opcional)</span><input maxLength={200} value={launchNote} placeholder="ex.: sem cebola, bem passado" onChange={(e) => setLaunchNote(e.target.value)} /></label>
           </div>
           <div className="rt-menu">
             {filtered.map((p) => (
@@ -314,7 +342,7 @@ export function Restaurant({ onGo }: { onGo?: (section: string) => void }) {
                 <div key={it.id} className="list-row" style={{ padding: '10px 14px' }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <strong style={{ fontSize: 13.5 }}>{Number(it.quantity)}× {it.description}</strong>
-                    <div className="muted" style={{ fontSize: 12 }}>{KZ(it.unit_price)} · {KITCHEN_LABEL[it.kitchen_status] ?? it.kitchen_status}</div>
+                    <div className="muted" style={{ fontSize: 12 }}>{KZ(it.unit_price)} · {KITCHEN_LABEL[it.kitchen_status] ?? it.kitchen_status}{it.notes ? ` · ${it.notes}` : ''}</div>
                   </div>
                   <span style={{ fontWeight: 700, marginRight: 8 }}>{KZ(Number(it.unit_price) * Number(it.quantity))}</span>
                   <button className="btn sm ghost" onClick={() => void removeItem(it.id)} title="Remover"><IconTrash size={14} /></button>
@@ -343,28 +371,19 @@ export function Restaurant({ onGo }: { onGo?: (section: string) => void }) {
           ) : (
             <div className="rt-actions">
               {payOpen ? (
-                <>
-                  <select aria-label="Meio de pagamento" value={payType} onChange={(e) => setPayType(e.target.value)} style={{ flex: 1 }}>
-                    <option value="CASH">Numerário</option>
-                    <option value="CARD">Multicaixa (TPA)</option>
-                    <option value="TRANSFER">Transferência</option>
-                    <option value="EXPRESS">Multicaixa Express</option>
-                    <option value="REFERENCE">Referência</option>
-                  </select>
-                  <button className="btn lg" onClick={() => void invoiceOrder()} disabled={paying}>{paying ? 'A faturar…' : `Faturar ${KZ(detail.order.total)}`}</button>
-                </>
+                <div style={{ flex: '1 1 100%' }}><PayForm total={Number(detail.order.total)} busy={paying} onPay={(p) => void invoiceOrder(p)} /></div>
               ) : (
-                <button className="btn lg rt-pay" onClick={() => setPayOpen(true)} disabled={detail.items.length === 0}>Faturar e fechar</button>
+                <button className="btn lg rt-pay" onClick={() => { setPayOpen(true); setSplitOpen(false); setTransferOpen(false); }} disabled={detail.items.length === 0}>Faturar e fechar</button>
               )}
-              <button className="btn ghost" onClick={() => void closeOrder()} disabled={detail.items.length === 0} title="Fechar sem faturar aqui (cobrança no caixa)">Fechar (cobrar no caixa)</button>
+              {detail.order.table_id ? <button className="btn ghost" onClick={() => void closeOrder()} disabled={detail.items.length === 0} title="A mesa fica livre e a conta aparece na caixa">Cobrar na caixa</button> : null}
               <button className="btn ghost" onClick={() => setCancelOpen(true)} title="Cancelar a comanda com motivo (auditado)">Cancelar comanda</button>
             </div>
           )}
           {!cancelOpen ? (
             <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
               <button className="vd-btn outline sm" onClick={printCheck} disabled={detail.items.length === 0}>Consulta de mesa</button>
-              <button className="vd-btn outline sm" onClick={() => { setTransferOpen((v) => !v); setSplitOpen(false); }}>Transferir mesa</button>
-              <button className="vd-btn outline sm" onClick={() => { setSplitOpen((v) => !v); setTransferOpen(false); setSplitQty({}); }} disabled={detail.items.length === 0}>Dividir conta</button>
+              <button className="vd-btn outline sm" onClick={() => { setTransferOpen((v) => !v); setSplitOpen(false); }}>{detail.order.table_id ? 'Transferir mesa' : 'Voltar a uma mesa'}</button>
+              <button className="vd-btn outline sm" onClick={() => { setSplitOpen((v) => !v); setTransferOpen(false); setPayOpen(false); setSplitQty({}); }} disabled={detail.items.length === 0}>Dividir conta</button>
             </div>
           ) : null}
           {transferOpen ? (
@@ -394,13 +413,7 @@ export function Restaurant({ onGo }: { onGo?: (section: string) => void }) {
                   ))}
                 </tbody>
               </table>
-              <div className="row" style={{ gap: 8, marginTop: 10, alignItems: 'center' }}>
-                <select aria-label="Meio de pagamento" value={payType} onChange={(e) => setPayType(e.target.value)} style={{ flex: 1 }}>
-                  <option value="CASH">Numerário</option><option value="CARD">Multicaixa (TPA)</option><option value="TRANSFER">Transferência</option>
-                  <option value="EXPRESS">Multicaixa Express</option><option value="REFERENCE">Referência</option>
-                </select>
-                <button className="vd-btn" onClick={() => void doSplit()} disabled={paying || splitTotal <= 0}>{paying ? 'A faturar…' : `Faturar ${KZ(splitTotal)}`}</button>
-              </div>
+              <div style={{ marginTop: 12 }}><PayForm total={Math.round(splitTotal * 100) / 100} busy={paying} onPay={(p) => void doSplit(p)} /></div>
             </div>
           ) : null}
         </Modal>

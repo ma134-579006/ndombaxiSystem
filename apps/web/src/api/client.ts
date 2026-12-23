@@ -1,3 +1,4 @@
+import type { PayInput } from '../components/PayForm';
 import { API_URL, isNativeApp } from '../config';
 import type { ResetDelivery } from '../components/ResetDeliveryNote';
 import { checkCloudNow, cloudReady } from '../cloudApi';
@@ -1422,7 +1423,7 @@ export const api = {
     removeItem: (itemId: string) => request<{ ok: boolean }>('DELETE', `/restaurant/items/${itemId}`),
     itemKitchen: (itemId: string, status: string) => request<{ ok: boolean }>('POST', `/restaurant/items/${itemId}/kitchen`, { status }),
     /** Fatura a comanda (FT ligada à comanda) e fecha-a. */
-    invoiceOrder: (id: string, dto: { paymentType: string; tendered?: number }) =>
+    invoiceOrder: (id: string, dto: PayInput) =>
       request<{ invoiceId: string; invoiceNumber: string; grossTotal: number }>('POST', `/restaurant/orders/${id}/invoice`, dto),
     /** Zonas de preparação (cozinha/bar) por categoria. */
     zones: () => request<Array<{ id: string; name: string; prep_zone: string | null; effective: 'KITCHEN' | 'BAR' }>>('GET', '/restaurant/zones'),
@@ -1430,9 +1431,12 @@ export const api = {
     /** Transfere a comanda para outra mesa livre. */
     transferOrder: (id: string, tableId: string) => request<{ ok: boolean; tableName: string }>('POST', `/restaurant/orders/${id}/transfer`, { tableId }),
     /** Divide a conta: fatura só os artigos escolhidos; o resto fica na mesa. */
-    splitInvoice: (id: string, dto: { paymentType: string; items: { itemId: string; quantity: number }[] }) =>
+    splitInvoice: (id: string, dto: PayInput & { items: { itemId: string; quantity: number }[] }) =>
       request<{ invoiceId: string; invoiceNumber: string; grossTotal: number }>('POST', `/restaurant/orders/${id}/split-invoice`, dto),
-    closeOrder: (id: string, chargeToReservationId?: string) => request<{ ok: boolean; chargedToFolio?: boolean }>('POST', `/restaurant/orders/${id}/close`, chargeToReservationId ? { chargeToReservationId } : {}),
+    /** Manda a conta para a caixa (a mesa fica livre) ou, com a reserva, para a conta do quarto. */
+    closeOrder: (id: string, chargeToReservationId?: string) => request<{ ok: boolean; chargedToFolio?: boolean; sentToTill?: boolean }>('POST', `/restaurant/orders/${id}/close`, chargeToReservationId ? { chargeToReservationId } : {}),
+    /** Contas à espera de pagamento na caixa: mesas que pediram para pagar lá e pedidos de balcão. */
+    openBills: () => request<{ id: string; label: string; total: string; waitMin: number; ready: boolean; fromTable?: boolean }[]>('GET', '/restaurant/counter-orders/ready'),
     kitchen: () => request<RestaurantKitchenItem[]>('GET', '/restaurant/kitchen'),
     dashboard: () => request<RestaurantDashboard>('GET', '/restaurant/dashboard'),
     onlineQueue: () => request<RestaurantOnlineTicket[]>('GET', '/restaurant/online-queue'),

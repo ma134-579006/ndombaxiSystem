@@ -463,10 +463,14 @@ export class InvoiceService {
         if (input.payments.some((p) => !(Number(p.amount) > 0) || !['CASH', 'CARD', 'TRANSFER', 'REFERENCE', 'EXPRESS'].includes(p.type))) {
           throw new BadRequestException('Pagamento misto inválido (valores positivos; crédito não se divide).');
         }
-        if (Math.abs(soma - totals.grossTotal) > 0.01) {
+        // Nos módulos o cliente paga a soma dos preços com IVA que viu; a fatura arredonda por linha e pode diferir em cêntimos. Essa
+        // diferença entra na maior parcela em vez de recusar o pagamento.
+        const acerto = round2(totals.grossTotal - soma);
+        if (Math.abs(acerto) > (input.allowAnyOpenSession ? 1 : 0.01)) {
           throw new BadRequestException(`As parcelas (${soma}) não somam o total da venda (${totals.grossTotal}).`);
         }
         parcelas = input.payments.map((p) => ({ type: p.type, amount: round2(Number(p.amount)) }));
+        if (acerto && input.allowAnyOpenSession) { const m = parcelas.reduce((a, p) => (p.amount > a.amount ? p : a)); m.amount = round2(m.amount + acerto); }
         const cashPart = parcelas.filter((p) => p.type === 'CASH').reduce((a, p) => a + p.amount, 0);
         if (input.tendered != null && cashPart > 0 && !input.offline && input.tendered < cashPart - 1) {
           throw new BadRequestException(`Valor entregue (${input.tendered}) inferior à parte em numerário (${cashPart}).`);
