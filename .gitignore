@@ -52,3 +52,7 @@ pdf_text.txt
 **/win-unpacked/
 qa/.state.json
 qa/out/
+
+# Videoaulas: vêm da Release «videoaulas» ao construir a loja (apps/store/aulas.ts)
+apps/store/public/aulas/*.mp4
+apps/store/public/aulas/*.jpg
