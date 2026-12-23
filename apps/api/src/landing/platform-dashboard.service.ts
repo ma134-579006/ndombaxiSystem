@@ -1,9 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { luandaDate } from '../common/luanda-date';
+import { currentTrialDays, planValidity, SUB_VALIDITY, subscriptionEnd, subscriptionInForce } from '../common/plan-validity';
 import { PrismaService } from '../prisma/prisma.service';
 
 export interface PlatformKpis {
-  companies: { total: number; pending: number; active: number; suspended: number; newToday: number; new7d: number };
+  /** `active`: com acesso ao sistema. `expired`: aprovadas mas com o plano acabado, logo SEM acesso. */
+  companies: { total: number; pending: number; active: number; expired: number; suspended: number; newToday: number; new7d: number };
   subscriptions: { total: number; active: number; inReview: number; pendingPayment: number };
   revenue: { activeMonthlyKz: number; collectedKz: number; pendingKz: number };
   plans: { tier: string; name: string; companies: number; priceKz: number; periodMonths: number }[];
@@ -40,25 +42,22 @@ export class PlatformDashboardService {
 
   async kpis(): Promise<PlatformKpis> {
     const [
-      total, pending, active, suspended, newToday, new7d,
-      subsTotal, subsActive, subsReview, subsPending,
-      effectiveSubs, collectedRow, pendingRow, planRows,
+      total, pending, approved, suspended, newToday, new7d,
+      subsTotal, subsReview, subsPending,
+      activeSubs, collectedRow, pendingRow, planRows, trialDays,
     ] = await Promise.all([
       this.prisma.company.count(),
       this.prisma.company.count({ where: { status: 'PENDING' } }),
-      this.prisma.company.count({ where: { status: 'ACTIVE' } }),
+      this.prisma.company.findMany({ where: { status: 'ACTIVE' }, select: { subscriptions: { select: SUB_VALIDITY } } }),
       this.prisma.company.count({ where: { status: 'SUSPENDED' } }),
       this.prisma.company.count({ where: { createdAt: { gte: startOfToday() } } }),
       this.prisma.company.count({ where: { createdAt: { gte: daysAgo(7) } } }),
       this.prisma.subscription.count(),
-      // Subscrições realmente em vigor: ACTIVE e não expiradas (uma por empresa, a mais longa).
-      this.prisma.subscription.count({ where: { status: 'ACTIVE', OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] } }),
       this.prisma.subscription.count({ where: { status: 'IN_REVIEW' } }),
       this.prisma.subscription.count({ where: { status: 'PENDING_PAYMENT' } }),
-      // MRR: por empresa, a subscrição paga em vigor (não expirada) mais longa, dividida pela sua duração em meses.
       this.prisma.subscription.findMany({
-        where: { status: 'ACTIVE', amountKz: { gt: 0 }, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
-        select: { companyId: true, amountKz: true, durationMonths: true, durationDays: true, expiresAt: true },
+        where: { status: 'ACTIVE' },
+        select: { ...SUB_VALIDITY, companyId: true, amountKz: true, durationMonths: true, durationDays: true },
       }),
       // Cobrado = soma de todos os comprovativos de subscrições ACTIVE.
       this.prisma.subscription.aggregate({ _sum: { amountKz: true }, where: { status: 'ACTIVE' } }),
@@ -71,13 +70,18 @@ export class PlatformDashboardService {
         orderBy: { sortOrder: 'asc' },
         include: { _count: { select: { companies: true } } },
       }),
+      currentTrialDays(this.prisma),
     ]);
+    const expired = approved.filter((c) => planValidity(c.subscriptions, trialDays).expired).length;
+    // Em vigor de verdade: aprovadas e por acabar (o teste grátis segue os dias de teste atuais).
+    const inForce = activeSubs.filter((s) => subscriptionInForce(s, trialDays)).map((s) => ({ ...s, expiresAt: subscriptionEnd(s, trialDays) }));
 
     return {
-      companies: { total, pending, active, suspended, newToday, new7d },
-      subscriptions: { total: subsTotal, active: subsActive, inReview: subsReview, pendingPayment: subsPending },
+      companies: { total, pending, active: approved.length - expired, expired, suspended, newToday, new7d },
+      subscriptions: { total: subsTotal, active: inForce.length, inReview: subsReview, pendingPayment: subsPending },
       revenue: {
-        activeMonthlyKz: monthlyRecurring(effectiveSubs),
+        // Por empresa, a subscrição paga em vigor mais longa, dividida pela sua duração em meses.
+        activeMonthlyKz: monthlyRecurring(inForce.filter((s) => s.amountKz > 0)),
         collectedKz: collectedRow._sum.amountKz ?? 0,
         pendingKz: pendingRow._sum.amountKz ?? 0,
       },

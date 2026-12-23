@@ -6,6 +6,8 @@
   background: var(--nx-surface, #fff); color: var(--nx-text, #1a1a1a); border: 1px solid var(--nx-border, #e5e7eb); border-radius: 16px; box-shadow: 0 12px 40px rgba(9, 14, 21, .2);
   animation: sgaIn .22s ease-out both;
 }
+/* Espaço no fundo da página do tamanho da conversa: nada fica preso atrás dela. */
+.admin .content::after { content: ""; display: block; height: var(--sga-alto, 0px); }
 @keyframes sgaIn { from { opacity: 0; transform: translateY(12px); } }
 .sga-h { flex: none; display: flex; align-items: center; gap: 12px; padding: 12px 8px 12px 16px; border-bottom: 1px solid var(--nx-border, #e5e7eb); }
 .sga-h > div { flex: 1; min-width: 0; } .sga-h strong { display: block; font-size: 15px; } .sga-h small { display: block; color: var(--nx-text-muted, #64748b); font-size: 12.5px; }
