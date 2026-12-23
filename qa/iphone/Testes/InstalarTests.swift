@@ -91,7 +91,9 @@ final class InstalarTests: XCTestCase {
     // Só botões e células do iPhone: o nosso guia tem o mesmo texto escrito na página.
     let accoes: [XCUIElement.ElementType] = [.cell, .button]
     var add = achar(safari, nomes, tipos: accoes, espera: 2)
-    if add == nil, let ver = achar(safari, ["Ver mais", "View More", "Mostrar mais"], espera: 1) { ver.tap(); Thread.sleep(forTimeInterval: 1); add = achar(safari, nomes, tipos: accoes, espera: 2) }
+    // iOS 26: a lista abre-se no último botão da fila de baixo («Mais» até ao 26.2, «Ver mais» depois). Há outro «Mais», o das apps: não é esse.
+    let abrir = safari.cells.matching(NSPredicate(format: "identifier == 'actionGroupCell' AND label IN %@", ["Ver mais", "View More", "Mais", "More"])).firstMatch
+    if add == nil && abrir.exists { nota("\(chave): lista encolhida, toca em «\(abrir.label)»"); XCTAssertTrue(safari.webViews.staticTexts[abrir.label].firstMatch.exists, "\(chave): o guia não fala do botão «\(abrir.label)»"); abrir.tap(); Thread.sleep(forTimeInterval: 2); foto("\(chave)-lista"); add = achar(safari, nomes, tipos: accoes, espera: 6) }
     for _ in 0..<4 where add == nil { safari.swipeUp(); Thread.sleep(forTimeInterval: 0.8); add = achar(safari, nomes, tipos: accoes, espera: 1) }
     guard let a = add else { XCTFail("sem Adicionar ao ecrã principal"); nota("\(chave): ERRO não achei Adicionar ao ecrã principal"); foto("\(chave)-sem-adicionar"); arvore(safari, "\(chave)-sem-adicionar"); return }
     a.tap(); _ = safari.textFields.firstMatch.waitForExistence(timeout: 60); Thread.sleep(forTimeInterval: 2); foto("\(chave)-nome"); arvore(safari, "\(chave)-nome")
@@ -113,15 +115,15 @@ final class InstalarTests: XCTestCase {
     while !ic.isHittable && virou < 6 { casa.swipeLeft(); virou += 1; Thread.sleep(forTimeInterval: 1) }
     nota("\(chave): o ícone está na página \(virou + 1) do ecrã principal"); foto("\(chave)-icone")
     ic.tap(); let aberta = Date(); let clip = XCUIApplication(bundleIdentifier: "com.apple.webapp")
-    Thread.sleep(forTimeInterval: 1); foto("\(chave)-app-aberta-1s"); Thread.sleep(forTimeInterval: 2); foto("\(chave)-app-aberta-3s")
+    _ = clip.wait(for: .runningForeground, timeout: 90); foto("\(chave)-app-aberta-0s"); Thread.sleep(forTimeInterval: 1); foto("\(chave)-app-aberta-1s"); Thread.sleep(forTimeInterval: 2); foto("\(chave)-app-aberta-3s")
     // O Mac do GitHub é lento: até 90 s para mostrar conteúdo. «A abrir…» sozinho não conta.
-    while clip.staticTexts.count < 5 && Date().timeIntervalSince(aberta) < 90 { Thread.sleep(forTimeInterval: 1) }
+    while (clip.state != .runningForeground || clip.staticTexts.count < 5) && Date().timeIntervalSince(aberta) < 90 { Thread.sleep(forTimeInterval: 1) }
     let n = clip.staticTexts.count; Thread.sleep(forTimeInterval: 4); foto("\(chave)-app-aberta-fim"); arvore(clip, "\(chave)-app")
     nota("\(chave): app aberta mostra \(n) textos e \(clip.buttons.count) botões ao fim de \(Int(Date().timeIntervalSince(aberta))) s")
     XCTAssertGreaterThanOrEqual(n, 5, "\(chave): a app abriu sem conteúdo")
     // Fechar e abrir outra vez, como no dia a dia: tem de aparecer logo o logótipo (a 1.ª app web do simulador começa a preto).
     clip.terminate(); XCUIDevice.shared.press(.home); Thread.sleep(forTimeInterval: 2); for _ in 0..<6 where !ic.isHittable { casa.swipeLeft(); Thread.sleep(forTimeInterval: 1) }
-    if ic.isHittable { ic.tap(); for t in 1...4 { Thread.sleep(forTimeInterval: 1); foto("\(chave)-reabrir-\(t)s") } }
+    if ic.isHittable { ic.tap(); _ = clip.wait(for: .runningForeground, timeout: 60); for t in 1...4 { Thread.sleep(forTimeInterval: 1); foto("\(chave)-reabrir-\(t)s") } }
     XCUIDevice.shared.press(.home)
   }
 
