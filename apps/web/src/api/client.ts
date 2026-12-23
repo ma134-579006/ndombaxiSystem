@@ -1759,8 +1759,8 @@ export const api = {
     countItem: (id: string, productId: string, countedQty: number) =>
       request<void>('POST', `/inventory/counts/${id}/item`, { productId, countedQty }),
     closeCount: (id: string) => request<{ adjusted: number }>('POST', `/inventory/counts/${id}/close`),
-    writeOff: (productId: string, warehouseId: string, quantity: number, reason: string) =>
-      request<{ balanceAfter: number }>('POST', '/inventory/write-off', { productId, warehouseId, quantity, reason }),
+    writeOff: (productId: string, warehouseId: string, quantity: number, reason: string, batchId?: string) =>
+      request<{ balanceAfter: number }>('POST', '/inventory/write-off', { productId, warehouseId, quantity, reason, ...(batchId ? { batchId } : {}) }),
     stockEntry: (dto: StockEntryInput) =>
       request<{ balanceAfter: number }>('POST', '/erp/stock/entry', dto),
     transfer: (dto: { productId: string; fromStoreId: string; toStoreId: string; quantity: number; note?: string }) =>

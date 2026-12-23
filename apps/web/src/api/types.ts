@@ -961,7 +961,7 @@ export interface HotelReservationRow {
 export interface RecipeIngredient { id: string; ingredient_id: string; ingredient_name: string; ingredient_code: string; quantity: string; ingredient_unit?: string | null; waste_pct?: string | number | null }
 
 // ── Farmácia ───────────────────────────────────────────────
-export interface PharmacyBatch { id: string; batch_code: string | null; quantity: string; expiry_date: string; days_left: number; product_name: string; product_code: string; active_ingredient: string | null }
+export interface PharmacyBatch { id: string; batch_code: string | null; quantity: string; expiry_date: string; days_left: number; product_id: string; product_name: string; product_code: string; active_ingredient: string | null; warehouse_id: string | null; store_name: string | null }
 
 // ── Clínica / Saúde ────────────────────────────────────────
 export interface ClinicPatient { id: string; name: string; phone: string | null; nif: string | null; birth_date: string | null; sex: string | null; blood_type: string | null; allergies: string | null; notes: string | null; customer_id: string | null; insurer?: string | null; insurer_id?: string | null }

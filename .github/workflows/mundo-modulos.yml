@@ -1,0 +1,107 @@
+# MUNDO POR RAMO: 1 000 empresas fictícias de cada ramo (restaurante, hotel, serviços, clínica, farmácia e comércio)
+# a trabalhar um dia inteiro, cada ramo numa cópia isolada (API e base próprias, apagadas no fim). Nunca toca na produção.
+name: Mundo por ramo
+
+on:
+  workflow_dispatch:
+    inputs:
+      empresas: { description: 'Quantas empresas de cada ramo', default: '1000' }
+  push:
+    branches: ['ci/ramos/**']
+  pull_request:
+    paths: ['qa/mundo-modulos.mjs', 'qa/modulos/**', '.github/workflows/mundo-modulos.yml', 'apps/api/src/restaurant/**', 'apps/api/src/hotel/**', 'apps/api/src/services/**', 'apps/api/src/clinic/**', 'apps/api/src/pharmacy/**', 'apps/api/src/pos/**', 'apps/api/src/cashbox/**', 'apps/api/src/erp/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mundo-modulos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mundo:
+    name: ${{ matrix.nome }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nome: Restaurante, modulo: RESTAURANT }
+          - { nome: Hotel, modulo: HOSPITALITY }
+          - { nome: Serviços, modulo: SERVICES }
+          - { nome: Clínica, modulo: CLINIC }
+          - { nome: Farmácia, modulo: PHARMACY }
+          - { nome: Comércio, modulo: RETAIL }
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: qa, POSTGRES_DB: nexus_qa }
+        ports: ['5432:5432']
+        options: >-
+          --name base --shm-size 1g
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      NODE_ENV: development
+      PORT: '3901'
+      API_PREFIX: ''
+      DATABASE_URL: postgresql://postgres:qa@127.0.0.1:5432/nexus_qa
+      QA_API: http://127.0.0.1:3901
+      QA_DB: postgresql://postgres:qa@127.0.0.1:5432/nexus_qa
+      SUPER_ADMIN_EMAIL: qa-admin@qa.test
+      SUPER_ADMIN_PASSWORD: Laboratorio-Admin-2026
+      JWT_ACCESS_SECRET: laboratorio-acesso-0123456789abcdef0123456789
+      JWT_REFRESH_SECRET: laboratorio-refresh-0123456789abcdef0123456789
+      RATE_LIMIT_SESSION_PER_MIN: '1000000'
+      RATE_LIMIT_IP_PER_MIN: '1000000'
+      RATE_LIMIT_TENANT_PER_MIN: '1000000'
+      AUTH_RATE_LIMIT_PER_MIN: '1000000'
+      MODULO: ${{ matrix.modulo }}
+      # Num ramo ci/ramos/<n> correm <n> empresas (para afinar depressa); num PR, 60; à mão, as que se pedirem.
+      EMPRESAS: ${{ inputs.empresas || (github.event_name == 'pull_request' && '60') || '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: pnpm }
+      - name: Instalar e construir a API
+        run: |
+          pnpm install --frozen-lockfile --filter "@nexus/api..." --filter "@nexus/local-server..."
+          pnpm --filter @nexus/types build && pnpm --filter @nexus/agt-xml build && pnpm --filter @nexus/replication build
+          pnpm --filter @nexus/api exec prisma generate && pnpm --filter @nexus/api build
+      - name: Cortar a internet (nada sai para as Finanças, e-mail ou WhatsApp)
+        run: |
+          sudo iptables -I OUTPUT 1 -o lo -j ACCEPT
+          sudo iptables -I OUTPUT 2 -m state --state ESTABLISHED,RELATED -j ACCEPT
+          sudo iptables -I OUTPUT 3 -d 172.16.0.0/12 -j ACCEPT
+          sudo iptables -A OUTPUT -j REJECT
+          curl -s -m 5 https://dns.google >/dev/null && { echo "a internet continua ligada"; exit 1; } || echo "sem internet"
+      - name: Base de dados e API
+        run: |
+          # Sem esperar pelo disco em cada gravação: mede-se o sistema, não o disco do servidor de testes.
+          docker exec base psql -U postgres -c "ALTER SYSTEM SET synchronous_commit = off" -c "SELECT pg_reload_conf()"
+          (cd apps/api && pnpm exec prisma db push --skip-generate && pnpm prisma:seed)
+          mkdir -p qa/out
+          (cd apps/api && nohup node dist/main.js > ../../qa/out/api.log 2>&1 &)
+          for i in $(seq 1 60); do curl -sf -m 2 http://127.0.0.1:3901/health >/dev/null && { echo "API pronta"; exit 0; }; sleep 1; done
+          tail -50 qa/out/api.log; exit 1
+      - name: Um dia de trabalho
+        run: |
+          [ -n "$EMPRESAS" ] || export EMPRESAS="${GITHUB_REF_NAME##*/}"
+          # Memória e disco da base ao longo da corrida (cada ligação guarda na memória as tabelas que já abriu).
+          (while sleep 10; do echo "$(date +%T) $(docker stats --no-stream --format '{{.MemUsage}} {{.CPUPerc}}' base) livre: $(free -m | awk '/Mem:/{print $7}') MB disco: $(df -m / | awk 'NR==2{print $4}') MB"; done > qa/out/recursos.txt 2>&1) & M=$!
+          r=0; node qa/mundo-modulos.mjs || r=$?
+          kill $M || true; sed -n '1p;$p' qa/out/recursos.txt; sort -t: -k4 -n qa/out/recursos.txt | head -1
+          docker inspect base --format 'base: a correr={{.State.Running}} sem memória={{.State.OOMKilled}} reinícios={{.RestartCount}}'
+          docker logs base 2>&1 | grep -E 'FATAL|PANIC|terminated by signal|out of memory|out of shared|No space' | sed -E 's/^[0-9: .-]+UTC //' | sort | uniq -c | sort -rn | head -12 | tee qa/out/base.txt
+          cat qa/out/modulo-*.md >> "$GITHUB_STEP_SUMMARY" || true
+          grep -aE 'ERROR|WARN' qa/out/api.log | sed -E 's/\x1b\[[0-9;]*m//g; s/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/:id/g; s/tenant_[0-9a-f]+/tenant_x/g; s/^.*(ERROR|WARN)/\1/' | cut -c1-200 | sort | uniq -c | sort -rn | head -15 > qa/out/erros-api.txt; cat qa/out/erros-api.txt
+          exit $r
+      - name: Voltar a ligar a internet (para entregar os resultados)
+        if: always()
+        run: sudo iptables -F OUTPUT
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'ramo-${{ matrix.modulo }}', path: qa/out, retention-days: 30 }
