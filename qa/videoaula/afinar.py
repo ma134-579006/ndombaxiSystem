@@ -32,6 +32,7 @@ for c in C:
     else:
         r = min(R, key=lambda r: abs(r[1] + r[3] / 2 - y - h / 2)); cy = r[1] + r[3] / 2
         novo = [x, cy - h / 2, w, h] if abs(cy - y - h / 2) > 6 else c["alvo"]
+        if c["nome"] == "4-lista" and abs(r[0] - 48 - x) > 25: novo = [r[0] - 48, cy - h / 2, w, h] # iPad: a folha é uma janela pequena e a medida conta a partir dela
     if novo != c["alvo"]: print(f"ACERTO {c['nome']}: «{c['texto']}» {c['alvo']} → {[round(v, 1) for v in novo]}"); c["alvo"] = [round(v, 1) for v in novo]
     else: print(f"CERTO {c['nome']}: «{c['texto']}»")
 json.dump(C, open(P / "cenas.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)

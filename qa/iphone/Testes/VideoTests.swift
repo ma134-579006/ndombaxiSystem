@@ -33,7 +33,10 @@ final class VideoTests: XCTestCase {
   func gravar(_ url: String, app: String, chave: String) {
     continueAfterFailure = false; pasta = "/tmp/lps-video/\(chave)"; cenas = []; try? FileManager.default.createDirectory(atPath: pasta, withIntermediateDirectories: true); ecra = casa.frame
     safari.launch(); _ = safari.wait(for: .runningForeground, timeout: ESPERA); pausa(4)
-    for _ in 0..<3 { if #available(iOS 16.4, *) { XCUIDevice.shared.system.open(URL(string: url)!) }; let t = Date(); while safari.webViews.staticTexts.count < 4 && Date().timeIntervalSince(t) < 100 { pausa(2) }; if safari.webViews.staticTexts.count > 3 { break } }
+    // A página certa tem de estar mesmo aberta (o simulador às vezes dá «O Safari não consegue abrir a página»)
+    let certo = safari.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", chave == "loja" ? "Abrir loja" : "Compra às lojas")).firstMatch
+    for _ in 0..<4 { if #available(iOS 16.4, *) { XCUIDevice.shared.system.open(URL(string: url)!) }; if certo.waitForExistence(timeout: 90) { break } }
+    XCTAssertTrue(certo.exists, "\(chave): a página não abriu")
     pausa(14) // as imagens dos produtos acabam de chegar
     for n in ["Fechar", "Agora não", "Continuar"] { let b = safari.buttons[n].firstMatch; if b.exists && !safari.webViews.buttons[n].exists { b.tap(); pausa(1) } }
 
@@ -60,7 +63,7 @@ final class VideoTests: XCTestCase {
     for b in [safari.buttons["Continuar"].firstMatch, casa.buttons["Continuar"].firstMatch] where b.exists && b.isHittable { b.tap(); pausa(1) } // dica do teclado
     pausa(8); cena("5-nome", ok, extra: safari.switches.firstMatch); ok.tap(); pausa(5)
     // 4. O ícone e a app
-    XCUIDevice.shared.press(.home); pausa(2); let ic = casa.icons.matching(NSPredicate(format: "label == %@", app)).firstMatch; XCTAssertTrue(ic.waitForExistence(timeout: 30), "sem ícone")
+    XCUIDevice.shared.press(.home); pausa(2); let ic = casa.icons.matching(NSPredicate(format: "label == %@", app)).firstMatch; XCTAssertTrue(ic.waitForExistence(timeout: 60), "sem ícone")
     for _ in 0..<6 where !ic.isHittable { casa.swipeLeft(); pausa(1.5) }
     pausa(2); cena("6-ecra", ic); ic.tap()
     let clip = XCUIApplication(bundleIdentifier: "com.apple.webapp"); _ = clip.wait(for: .runningForeground, timeout: ESPERA)
