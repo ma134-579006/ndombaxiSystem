@@ -19,6 +19,9 @@ export function tempoParado(): number {
   return PARADO_MS;
 }
 
+/** Última posição conhecida do rato. Vive fora do vigia: ele é rearmado (o utilizador é relido, desbloqueia-se) e, antes, esquecia-a e
+ *  deitava fora o primeiro movimento seguinte. */
+let rx = NaN; let ry = NaN;
 const ATIVIDADE = 'lps:atividade';
 /** Trabalho que não passa pelo teclado nem pelo rato (ex.: a câmara leu um código de barras). */
 export const houveAtividade = (): void => { window.dispatchEvent(new Event(ATIVIDADE)); };
@@ -26,7 +29,7 @@ export const houveAtividade = (): void => { window.dispatchEvent(new Event(ATIVI
 export interface Vigia { ms: number; inicio: number; aoMexer(quando: number): void; aoParar(ultimo: number): void }
 /** Vigia a pessoa e avisa UMA vez quando ela parou. Devolve a função que desliga a vigia. */
 export function vigiarInatividade(o: Vigia): () => void {
-  let ultimo = Math.min(o.inicio, Date.now()); let fim = false; let relogio = 0; let gravado = 0; let x = NaN; let y = NaN;
+  let ultimo = Math.min(o.inicio, Date.now()); let fim = false; let relogio = 0; let gravado = 0;
   const conferir = (): boolean => {
     if (fim) return true;
     const agora = Date.now(); if (agora < ultimo) ultimo = agora; // acertaram o relógio do computador para trás
@@ -41,9 +44,11 @@ export function vigiarInatividade(o: Vigia): () => void {
   const gesto = (e: Event) => { if (e.isTrusted !== false && !(e as KeyboardEvent).repeat) mexeu(); };
   const rato = (e: MouseEvent) => {
     if (e.isTrusted === false) return;
-    if (!Number.isNaN(x) && Math.abs(e.screenX - x) + Math.abs(e.screenY - y) < 4) return;
-    const primeiro = Number.isNaN(x); x = e.screenX; y = e.screenY;
-    if (primeiro) conferir(); else mexeu();
+    // Sem posição anterior vale o que o navegador diz que andou (0 nos «mousemove» inventados).
+    const andou = Number.isNaN(rx) ? Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0) : Math.abs(e.screenX - rx) + Math.abs(e.screenY - ry);
+    if (!Number.isNaN(rx) && andou < 4) return;
+    rx = e.screenX; ry = e.screenY;
+    if (andou < 4) conferir(); else mexeu();
   };
   const voltou = () => { if (!document.hidden) conferir(); };
   const guardar = () => { if (!fim) o.aoMexer(ultimo); };
