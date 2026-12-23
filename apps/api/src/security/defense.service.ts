@@ -24,6 +24,11 @@ export function neverBlock(raw: string): boolean { const ip = clean(raw), v = is
 
 interface Hit { ip: string; kind: ThreatKind; door: string; path: string; n: number; first: number; last: number; action: DefenseAction; until: number | null; level: number }
 const ORDER: DefenseAction[] = ['AVISO', 'RECUSADO', 'VIGIADO', 'BLOQUEADO', 'PORTA_FECHADA'];
+/** Junta os avisos de vários endereços num só («*»): vale a ação mais forte e o total de pedidos. */
+function mergeHits(g: Hit[]): Hit {
+  const top = g.reduce((a, b) => (ORDER.indexOf(b.action) > ORDER.indexOf(a.action) ? b : a)), sum = (l: Hit[]) => l.reduce((n, h) => n + h.n, 0);
+  return { ...top, ip: '*', n: Math.max(sum(g.filter((h) => h.ip !== '*')), sum(g.filter((h) => h.ip === '*'))), first: Math.min(...g.map((h) => h.first)), last: Math.max(...g.map((h) => h.last)) };
+}
 const LOGIN = new Set(['login', 'login-super', 'kwanza-login', 'loja-login']);
 
 /**
@@ -118,9 +123,10 @@ export class DefenseService implements OnModuleInit, OnModuleDestroy {
     const cur = this.ledger.status(ip, now);
     let action: DefenseAction = mine && s.points >= LIMIT ? 'AVISO' : cur ? (cur.level >= 2 ? 'BLOQUEADO' : 'VIGIADO') : 'RECUSADO', until = cur?.until ?? null;
     // Muitos endereços contra a mesma porta: bloquear um a um não chega.
-    if (s.points >= 50 && door.closable && this.crowd.add(door.id, ip, now).distinct >= 8 && !this.shut.has(door.id)) {
+    const crowd = s.points >= 50 && door.closable ? this.crowd.add(door.id, ip, now) : null;
+    if (crowd && crowd.distinct >= 8 && !this.shut.has(door.id)) {
       this.crowd.clear(door.id);
-      if (door.auto) { until = now + 15 * MIN; this.shutDoor(door, until, 'auto', s.kind); action = 'PORTA_FECHADA'; ip = '*'; } else { this.note({ ip: '*', kind: s.kind, door: door.id, path, n: 8, first: now, last: now, action: 'AVISO', until: null, level: 0 }); }
+      if (door.auto) { until = now + 15 * MIN; this.shutDoor(door, until, 'auto', s.kind); action = 'PORTA_FECHADA'; ip = '*'; n = crowd.n; } else { this.note({ ip: '*', kind: s.kind, door: door.id, path: safePath(shape(path)), n: crowd.n, first: now, last: now, action: 'AVISO', until: null, level: 0 }); }
     }
     this.note({ ip, kind: s.kind, door: door.id, path: safePath(shape(path)), n, first: now, last: now, action, until, level: cur?.level ?? 0 });
   }
@@ -156,8 +162,9 @@ export class DefenseService implements OnModuleInit, OnModuleDestroy {
     if (this.busy || !this.hits.size) return; this.busy = true;
     try {
       let list = [...this.hits.values()]; this.hits.clear();
-      // Rede de robôs: em vez de dezenas de mensagens iguais, uma só por tipo e porta.
-      if (list.length > 30) { const m = new Map<string, Hit>(); for (const h of list) { const k = `${h.kind}|${h.door}`, e = m.get(k); if (!e) m.set(k, { ...h }); else { e.ip = '*'; e.n += h.n; e.last = Math.max(e.last, h.last); if (ORDER.indexOf(h.action) > ORDER.indexOf(e.action)) { e.action = h.action; e.until = h.until; e.level = h.level; } } } list = [...m.values()]; }
+      // Rede de robôs: em vez de muitas mensagens iguais, uma só por tipo e porta, com o total.
+      const groups = new Map<string, Hit[]>(); for (const h of list) { const k = `${h.kind}|${h.door}`; groups.set(k, [...(groups.get(k) ?? []), h]); }
+      list = [...groups.values()].flatMap((g) => (g.length < 5 && !g.some((h) => h.ip === '*') ? g : [mergeHits(g)]));
       for (const h of list) await this.save(h);
     } catch (e) { this.log.warn(`registo: ${(e as Error).message}`); } finally { this.busy = false; }
   }
@@ -167,6 +174,8 @@ export class DefenseService implements OnModuleInit, OnModuleDestroy {
     const data = { lastAt: new Date(h.last), severity: Math.max(sev, old?.severity ?? 0), ...(worse || h.action === old?.action ? { action: h.action, until: h.until ? new Date(h.until) : null } : {}) };
     const row = old ? await this.prisma.securityAttack.update({ where: { id: old.id }, data: { ...data, count: { increment: h.n }, ...(worse ? { seenAt: null } : {}) } })
       : await this.prisma.securityAttack.create({ data: { ip: h.ip, kind: h.kind, door: h.door, path: h.path || null, count: h.n, firstAt: new Date(h.first), action: h.action, ...data } });
+    // A mensagem de grupo substitui as individuais que ainda estavam por ver.
+    if (h.ip === '*') await this.prisma.securityAttack.updateMany({ where: { kind: h.kind, door: h.door, ip: { not: '*' }, seenAt: null, lastAt: { gte: new Date(h.first - 30 * MIN) } }, data: { seenAt: new Date() } });
     if (worse && row.severity >= 2) void this.tell(row).catch((e) => this.log.warn(`aviso: ${(e as Error).message}`));
   }
 
