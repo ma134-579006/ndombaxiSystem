@@ -19,11 +19,14 @@
  *  • Os ecrãs só ficam separados ENQUANTO há publicidade. Num PC que trabalhava em «Duplicar», desligar
  *    a publicidade, minimizar ou fechar a app volta a «Duplicar»: fora da app tudo fica como antes
  *    (o mesmo nos dois ecrãs, e o toque a responder onde se toca).
+ *  • SAIR DA CAIXA por qualquer caminho também duplica: a janela de imprimir ou de escolher um ficheiro,
+ *    outro programa à frente, o navegador, a Gestão. Ao voltar à caixa estende outra vez, a publicidade
+ *    reaparece e escreve-se logo onde se estava (ver watchHost).
  *  • O 2.º ecrã desligado: a janela da publicidade esconde-se (não cai em cima da caixa) e volta
  *    sozinha quando o ecrã for ligado de novo.
  */
 import { app, BrowserWindow, dialog, screen, shell, type Display, type WebContents } from 'electron';
-import { execFile, spawn } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -128,7 +131,8 @@ async function extendIfMirrored(mirrored?: boolean): Promise<boolean> {
   // Sem 2.º ecrã à vista também se tenta (pode estar ligado e apagado em «Só o ecrã do PC»): não faz mal nenhum.
   const two = mirrored ?? (await activeMonitors()) >= 2;
   // 0x84 = aplicar a disposição «Expandir» guardada pelo Windows.
-  await powershell(`${DC} [Lps.Dc]::SetDisplayConfig(0, [IntPtr]::Zero, 0, [IntPtr]::Zero, 0x84)`, 15_000);
+  if (fs.existsSync(helperFile())) await helper('[LpsEcras]::Topology(0x84)');
+  else await powershell(`${DC} [Lps.Dc]::SetDisplayConfig(0, [IntPtr]::Zero, 0, [IntPtr]::Zero, 0x84)`, 15_000);
   if (await waitForSecond(two ? 4000 : 2500)) return true;
   if (oldDisplaySwitch()) await run(path.join(sys32(), 'DisplaySwitch.exe'), ['/extend'], 8000);
   return waitForSecond(two ? 8000 : 2500);
@@ -198,15 +202,53 @@ public static class LpsEcras {
 }`;
 
 /**
+ * PowerShell com o ajudante já carregado, enquanto há publicidade: cada ordem aos ecrãs responde em milésimos.
+ * Abrir um PowerShell de cada vez demora 1 a 3 s num PC de loja — ao imprimir, os ecrãs só mudavam quando a
+ * pessoa já estava a tentar carregar em «Imprimir». Se não responder, volta-se ao modo de sempre.
+ */
+let live: { proc: ChildProcess; wait: ((out: string | null) => void)[] } | null = null;
+function startLive(): void {
+  if (process.platform !== 'win32' || live) return;
+  const boot = helperCommand('"=pronto"');
+  if (!boot) return;
+  try {
+    const proc = spawn(path.join(sys32(), 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoLogo', '-NoProfile', '-NoExit', '-ExecutionPolicy', 'Bypass', '-Command', '-'], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
+    const me = { proc, wait: [(out: string | null) => { if (out === null) return; note('ajudante dos ecrãs pronto'); }] as ((out: string | null) => void)[] };
+    let text = '';
+    proc.stdout?.on('data', (b: Buffer) => {
+      text += b.toString('utf8');
+      for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n')) { const line = text.slice(0, i).trim(); text = text.slice(i + 1); if (line.startsWith('=')) me.wait.shift()?.(line.slice(1).trim()); }
+    });
+    const gone = () => { if (live === me) live = null; for (const w of me.wait.splice(0)) w(null); };
+    proc.on('exit', gone); proc.on('error', gone); proc.stdin?.on('error', gone);
+    live = me;
+    proc.stdin?.write(boot + '\n');
+  } catch { live = null; }
+}
+function stopLive(): void { const l = live; live = null; if (!l) return; for (const w of l.wait.splice(0)) w(null); try { l.proc.kill(); } catch { /* já saiu */ } }
+function askLive(call: string, ms: number): Promise<string | null> {
+  const l = live;
+  if (!l?.proc.stdin?.writable) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    // Sem resposta a tempo: não se confia mais nele (as respostas deixariam de bater com as perguntas).
+    const timer = setTimeout(() => { if (live === l) stopLive(); resolve(null); }, ms);
+    l.wait.push((out) => { clearTimeout(timer); resolve(out); });
+    l.proc.stdin!.write(`try { $lps = @($(${call})) -join ' ' } catch { $lps = 'erro ' + $_.Exception.Message }; "=" + $lps\n`);
+  });
+}
+
+/**
  * Corre uma função do ajudante. Compilar o C# leva ~10 s num PC lento: fica guardado no perfil da
  * app e as vezes seguintes são rápidas.
  */
 async function helper(call: string): Promise<string> {
-  const cmd = helperCommand(call);
-  const out = cmd ? (await powershell(cmd, 45_000)).trim() : '';
-  note(`${call.slice(0, 60)} → ${out || '(sem resposta)'} [ecrãs=${screen.getAllDisplays().length}]`);
+  const t0 = Date.now();
+  let out = await askLive(call, 15_000);
+  if (out === null) { const cmd = helperCommand(call); out = cmd ? (await powershell(cmd, 45_000)).trim() : ''; }
+  note(`${call.slice(0, 60)} → ${out || '(sem resposta)'} em ${Date.now() - t0} ms [ecrãs=${screen.getAllDisplays().length}]`);
   return out;
 }
+const helperFile = () => path.join(app.getPath('userData'), 'ecras', 'ecras-3.dll');
 function helperCommand(call: string): string {
   if (process.platform !== 'win32') return '';
   const dir = path.join(app.getPath('userData'), 'ecras');
@@ -277,7 +319,8 @@ async function makePrimary(d: Display): Promise<void> {
 /** O teclado (físico e leitor de códigos) volta para a caixa: ao mudar de monitor a janela perdia o foco. */
 function focusHost(): void {
   const h = deps?.host();
-  if (!h || h.isDestroyed() || h.isMinimized()) return;
+  // Entretanto a pessoa foi para outro sítio: não se lhe tira a janela da frente.
+  if (!h || h.isDestroyed() || h.isMinimized() || paused.size) return;
   h.focus(); h.webContents.focus();
 }
 
@@ -339,16 +382,26 @@ export async function swapDisplays(): Promise<{ ok: boolean; error?: string }> {
 }
 let swapTurn = 0;
 
+/** Aviso da própria app: a caixa perde o teclado enquanto está aberto, mas ninguém saiu dela. */
+let ownDialogs = 0;
+async function ask(h: BrowserWindow, o: Electron.MessageBoxOptions): Promise<Electron.MessageBoxReturnValue> {
+  ownDialogs++;
+  try { return await dialog.showMessageBox(h, o); } finally { ownDialogs--; }
+}
+/** Até esta hora os ecrãs ficam separados mesmo sem a caixa à frente (acerto do toque, definições dos ecrãs). */
+let holdUntil = 0;
+
 /** O Windows recusou: abre o sítio certo das definições, com os passos à vista. */
 async function primaryRefused(): Promise<void> {
   const h = deps?.host();
   if (!h || h.isDestroyed()) return;
-  const r = await dialog.showMessageBox(h, {
+  const r = await ask(h, {
     type: 'warning', noLink: true, buttons: ['Abrir definições', 'Fechar'], defaultId: 0, cancelId: 1,
     title: 'Ecrã principal', message: 'Falta mudar o ecrã principal do Windows',
     detail: `O Windows não deixou a app fazê-lo (${primaryAnswer || 'sem resposta'}).\n\n1. Clique em «Identificar» e veja o número do ecrã da caixa.\n2. Clique nesse número no desenho.\n3. Mais abaixo, marque «Tornar este o meu ecrã principal».`,
   });
-  if (r.response === 0) void shell.openExternal('ms-settings:display').catch(() => undefined);
+  // As definições dos ecrãs precisam deles separados: não se duplica enquanto lá estiver.
+  if (r.response === 0) { holdUntil = Date.now() + 10 * 60_000; void shell.openExternal('ms-settings:display').catch(() => undefined); }
 }
 
 /**
@@ -376,7 +429,7 @@ async function offerTouchSetup(): Promise<void> {
   const h = deps?.host();
   // O ecrã da caixa é agora o principal, por isso o seu canto é 0,0.
   if (!wanted || !h || h.isDestroyed() || panelCount(out) !== 1 || out === '0,0') return;
-  const r = await dialog.showMessageBox(h, {
+  const r = await ask(h, {
     type: 'question', noLink: true, buttons: ['Acertar agora', 'Agora não'], defaultId: 0, cancelId: 1,
     title: 'Toque no Windows',
     message: 'O Windows ainda tem o toque no outro ecrã',
@@ -390,6 +443,8 @@ async function offerTouchSetup(): Promise<void> {
 /** Assistente do próprio Windows que liga o painel tátil ao monitor certo (pede para tocar no ecrã). */
 export function openTouchSetup(): { ok: boolean; error?: string } {
   if (process.platform !== 'win32') return { ok: false, error: 'Só no Windows.' };
+  // O assistente mostra uma frase em cada ecrã: precisa deles separados até acabar.
+  holdUntil = Date.now() + 5 * 60_000;
   void powershell(`Start-Process -FilePath '${path.join(sys32(), 'MultiDigiMon.exe')}' -ArgumentList '-touch' -Verb RunAs`, 60_000);
   return { ok: true };
 }
@@ -472,10 +527,12 @@ function place(): void {
   win.showInactive();
 }
 
+/** Última vez que os ecrãs mudaram: nesse instante as janelas perdem e ganham o foco sozinhas, e isso não é sair da caixa. */
+let changedAt = 0;
 function listen(): void {
   if (listening) return;
   listening = true;
-  const again = () => { if (wanted) setTimeout(place, 400); };
+  const again = () => { changedAt = Date.now(); if (wanted) setTimeout(place, 400); };
   screen.on('display-added', again);
   screen.on('display-removed', again);
   screen.on('display-metrics-changed', again);
@@ -519,6 +576,8 @@ export function openCustomerDisplay(auto = false): Promise<{ ok: boolean; error?
 async function doOpen(auto: boolean): Promise<{ ok: boolean; error?: string }> {
   if (!deps) return { ok: false, error: 'Indisponível.' };
   let mirrored: boolean | undefined;
+  // A caixa está bloqueada, minimizada ou atrás de outra janela: a publicidade espera (antes separava os ecrãs na mesma).
+  if (!wanted && paused.size && isMirrorPc() && !(auto && !suspended)) { suspended = true; note(`publicidade à espera (${[...paused].join(', ')})`); return { ok: true }; }
   if (auto) {
     if (screen.getAllDisplays().length > 1) return { ok: false };
     mirrored = (await activeMonitors()) >= 2;
@@ -534,7 +593,11 @@ async function doOpen(auto: boolean): Promise<{ ok: boolean; error?: string }> {
   const s = readSettings();
   if (mirrored) { if (!s.mirrorScreens) writeSettings({ mirrorScreens: true }); }
   else if (s.mirrorScreens === undefined && screen.getAllDisplays().length > 1) writeSettings({ mirrorScreens: !!s.cashierDisplay });
-  const two = await extendIfMirrored(mirrored);
+  // Na mesma fila do «Duplicar»: imprimir e fechar logo a janela nunca deixa as duas ordens trocadas.
+  const job = layout.then(() => (wanted ? extendIfMirrored(mirrored) : false)).catch(() => false);
+  layout = job;
+  const two = await job;
+  if (!wanted) return { ok: true }; // saiu-se da caixa entretanto
   if (!two && screen.getAllDisplays().length < 2) {
     wanted = false;
     if (win && !win.isDestroyed()) win.close();
@@ -545,32 +608,78 @@ async function doOpen(auto: boolean): Promise<{ ok: boolean; error?: string }> {
   void findPanels().catch(() => undefined);
   if (!win || win.isDestroyed()) win = create();
   else place();
+  if (isMirrorPc() && fs.existsSync(helperFile())) startLive();
   return { ok: true };
 }
 
 /**
- * Pausa da publicidade: a caixa minimizada, a caixa bloqueada por inatividade, o Windows bloqueado ou
- * a adormecer. Num PC que trabalhava em «Duplicar» os ecrãs voltam ao normal (o toque funciona em todo
- * o lado, também no ecrã de entrada do Windows) e a publicidade volta quando TODOS os motivos acabarem.
+ * Pausa da publicidade: a caixa saiu da frente (minimizada, a imprimir, outro programa), bloqueada por
+ * inatividade, o Windows bloqueado ou a adormecer. Num PC que trabalhava em «Duplicar» os ecrãs voltam ao
+ * normal (o toque funciona em todo o lado, também na janela de imprimir e no ecrã de entrada do Windows) e a
+ * publicidade volta quando TODOS os motivos acabarem.
  */
-export type PauseReason = 'minimize' | 'lock' | 'windows-lock' | 'sleep';
+export type PauseReason = 'minimize' | 'away' | 'print' | 'lock' | 'windows-lock' | 'sleep';
 const paused = new Set<PauseReason>();
 let suspended = false;
 export function suspendCustomerDisplay(reason: PauseReason = 'minimize'): void {
-  if (suspended) { paused.add(reason); return; }
-  if (!wanted || !isMirrorPc()) return;
+  // O motivo fica sempre anotado: se a publicidade só for ligada depois, já sabe que tem de esperar.
   paused.add(reason);
+  if (suspended || !wanted || !isMirrorPc()) return;
   suspended = true; wanted = false;
   note(`pausa (${reason}): ecrãs a voltar a «Duplicar»`);
   if (win && !win.isDestroyed()) { win.setFullScreen(false); win.hide(); }
   void mirrorAgain();
 }
-export function resumeCustomerDisplay(reason: PauseReason = 'minimize'): void {
-  paused.delete(reason);
+export function resumeCustomerDisplay(...reasons: PauseReason[]): void {
+  for (const r of reasons.length ? reasons : ['minimize'] as PauseReason[]) paused.delete(r);
   if (!suspended || paused.size) return;
-  suspended = false;
-  note(`fim da pausa (${reason}): publicidade de volta`);
-  void openCustomerDisplay();
+  suspended = false; resumedAt = Date.now();
+  note('fim da pausa: publicidade de volta');
+  // No fim, o teclado e o leitor de códigos ficam na caixa, no campo onde se estava.
+  void openCustomerDisplay().finally(() => { for (const ms of [500, 1500, 3000]) setTimeout(() => { if (wanted) focusHost(); }, ms); });
+}
+
+/** A caixa ficou sem o foco. Confirma-se daí a pouco: um aviso do Windows que aparece e some não mexe nos ecrãs. */
+let leaving: NodeJS.Timeout | null = null, resumedAt = 0;
+function hostLeft(ms = Date.now() - resumedAt < 6000 ? 2500 : 600): void {
+  if (leaving) clearTimeout(leaving);
+  leaving = setTimeout(() => {
+    leaving = null; const h = deps?.host();
+    if (!h || h.isDestroyed() || h.isFocused() || !(wanted || suspended)) return;
+    // Os ecrãs ainda a mudar, um aviso da própria app ou o acerto do toque: vê-se outra vez daí a pouco.
+    if (ownDialogs || Date.now() < holdUntil || Date.now() - changedAt < 1500 || settingPrimary) { hostLeft(800); return; }
+    suspendCustomerDisplay('away');
+  }, ms);
+}
+/** A caixa voltou a ter o foco: quem está nela já não está a imprimir, nem com o Windows bloqueado. */
+let returning: NodeJS.Timeout | null = null;
+function hostBack(): void {
+  if (leaving) { clearTimeout(leaving); leaving = null; }
+  if (returning) clearTimeout(returning);
+  returning = setTimeout(() => {
+    returning = null; const h = deps?.host();
+    if (h && !h.isDestroyed() && h.isFocused()) { holdUntil = 0; resumeCustomerDisplay('away', 'print', 'minimize', 'windows-lock', 'sleep'); }
+  }, 350);
+}
+/** A caixa mandou imprimir (`true`) ou acabou. Sem janela de impressão (impressora direta), a pausa acaba sozinha. */
+export function hostPrinting(on: boolean): void {
+  if (!on) { setTimeout(() => resumeCustomerDisplay('print'), 300); return; }
+  if (!wanted) return;
+  suspendCustomerDisplay('print');
+  const still = () => { const h = deps?.host(); if (!paused.has('print')) return; if (!h || h.isDestroyed() || h.isFocused()) resumeCustomerDisplay('print'); else setTimeout(still, 2000); };
+  setTimeout(still, 4000);
+}
+/**
+ * Segue a janela da caixa. Tudo o que a tira da frente devolve os ecrãs a «Duplicar» (janela de imprimir, de
+ * guardar ou escolher ficheiros, navegador, outro programa, minimizar); voltar a ela separa-os outra vez.
+ * Mudar para a Gestão ou para o início fecha a publicidade: ao entrar de novo na caixa ela reabre sozinha.
+ */
+export function watchHost(h: BrowserWindow, isCashier: (url: string) => boolean): void {
+  h.on('minimize', () => suspendCustomerDisplay('minimize'));
+  h.on('restore', () => resumeCustomerDisplay('minimize'));
+  h.on('blur', () => hostLeft());
+  h.on('focus', hostBack);
+  h.webContents.on('did-navigate', (_e, url) => { paused.delete('lock'); if (!isCashier(url) && (wanted || suspended)) { note('saiu da caixa para outro módulo'); closeCustomerDisplay(); } });
 }
 /** A publicidade está ligada (ou em pausa)? */
 export const customerDisplayActive = () => wanted || suspended;
@@ -582,7 +691,7 @@ export const customerDisplayActive = () => wanted || suspended;
 export async function closeForQuit(ms = 6000): Promise<void> {
   const had = wanted || suspended;
   note(`a fechar a app (publicidade ${had ? 'ligada' : 'desligada'})`);
-  wanted = false; suspended = false; paused.clear();
+  wanted = false; suspended = false;
   if (win && !win.isDestroyed()) win.close();
   win = null;
   const h = deps?.host();
@@ -595,10 +704,11 @@ export async function closeForQuit(ms = 6000): Promise<void> {
 
 export function closeCustomerDisplay(quitting = false): void {
   const had = wanted || (quitting && suspended);
-  wanted = false; suspended = false; paused.clear();
+  wanted = false; suspended = false;
   if (win && !win.isDestroyed()) win.close();
   win = null;
   const h = deps?.host();
   try { if (h && !h.isDestroyed() && h.webContents.debugger.isAttached()) h.webContents.debugger.detach(); } catch { /* já solto */ }
-  if (quitting) { if (had) mirrorAfterQuit(); } else if (had) void mirrorAgain();
+  if (quitting) { if (had) mirrorAfterQuit(); } else if (had) void mirrorAgain().finally(() => { if (!wanted && !suspended) stopLive(); });
+  else stopLive();
 }
