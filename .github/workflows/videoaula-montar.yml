@@ -32,14 +32,15 @@ jobs:
         with: { python-version: '3.11' }
       - uses: actions/download-artifact@v4
         with: { name: frases }
-      - run: |
-          pip install -q "chatterbox-tts @ git+https://github.com/resemble-ai/chatterbox.git" soundfile faster-whisper 2>&1 | tail -2
+      - env: { GITHUB_TOKEN: '${{ github.token }}' }
+        run: |
+          set -o pipefail; pip install -q "chatterbox-tts @ git+https://github.com/resemble-ai/chatterbox.git" soundfile faster-whisper 2>&1 | tail -2
           python qa/videoaula/falar.py frases.json fala ${{ matrix.p }} 8 | tee fala.log; grep ^FALA fala.log >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with: { name: 'fala-${{ matrix.p }}', path: fala, retention-days: 90 }
   video:
     needs: [lista, voz]
-    if: always() && needs.lista.result == 'success' && needs.voz.result != 'failure'
+    if: always() && needs.lista.result == 'success' && needs.lista.outputs.fotos != '' && needs.voz.result != 'failure'
     name: Vídeo · ${{ matrix.v.id }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -68,7 +69,7 @@ jobs:
         with: { name: 'ver-${{ matrix.v.id }}', path: ver, retention-days: 30 }
   juntar:
     needs: video
-    if: always()
+    if: always() && needs.video.result != 'skipped'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

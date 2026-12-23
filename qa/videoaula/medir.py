@@ -4,7 +4,7 @@ from faster_whisper import WhisperModel
 import importlib.util
 src = pathlib.Path(__file__).with_name("vozes.py").read_text(encoding="utf-8"); FALAS = eval(re.search(r"FALAS = (\[.*?\])\n", src, re.S).group(1)); 
 n = lambda t: re.sub(r"[^a-z0-9 ]", " ", unicodedata.normalize("NFD", t.lower()).encode("ascii", "ignore").decode()).split()
-alvo = n(" ".join(FALAS)); W = WhisperModel("medium", device="cpu", compute_type="int8"); mos = torch.hub.load("tarepan/SpeechMOS:v1.2.0", "utmos22_strong", trust_repo=True)
+alvo = n(" ".join(FALAS)); W = WhisperModel("medium", device="cpu", compute_type="int8"); mos = torch.hub.load("tarepan/SpeechMOS:v1.2.0", "utmos22_strong", trust_repo=True, skip_validation=True)
 def erro(a, b):
     d = list(range(len(b) + 1))
     for i, x in enumerate(a, 1):

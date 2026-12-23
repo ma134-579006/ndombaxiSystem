@@ -1,13 +1,13 @@
 """Narração da videoaula. Cada frase é dita várias vezes e fica a que soa mais natural (UTMOS) entre as que têm as palavras
-todas certas (Whisper). O timbre é o de qa/videoaula/voz.ogg, uma voz inventada por computador: não imita ninguém.
+todas certas (Whisper). O timbre é o de qa/videoaula/voz.wav, uma voz inventada por computador: não imita ninguém.
 Uso: python falar.py frases.json <pasta> <parte> <partes>"""
 import sys, json, pathlib, re, unicodedata, time
 import numpy as np, soundfile as sf, torch, librosa
 from modelo_pt import carregar
 from faster_whisper import WhisperModel
 F, OUT, P, N = json.load(open(sys.argv[1], encoding="utf-8")), pathlib.Path(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4]); OUT.mkdir(parents=True, exist_ok=True)
-AQUI = pathlib.Path(__file__).parent; m = carregar(); m.prepare_conditionals(str(AQUI / "voz.ogg"), exaggeration=.5)
-W = WhisperModel("small", device="cpu", compute_type="int8"); mos = torch.hub.load("tarepan/SpeechMOS:v1.2.0", "utmos22_strong", trust_repo=True)
+AQUI = pathlib.Path(__file__).parent; m = carregar(); m.prepare_conditionals(str(AQUI / "voz.wav"), exaggeration=.5)
+W = WhisperModel("small", device="cpu", compute_type="int8"); mos = torch.hub.load("tarepan/SpeechMOS:v1.2.0", "utmos22_strong", trust_repo=True, skip_validation=True)
 def pal(t):
     t = unicodedata.normalize("NFD", t.lower()).encode("ascii", "ignore").decode(); t = re.sub(r"[^a-z0-9 ]", " ", t)
     return re.sub(r"\b(ele pe esse|l p s|elepes\w*|ele pes\w*)\b", "lps", re.sub(r"\b[ck]u?wanza\b|\bcuanza\b|\bquanza\b", "kwanza", re.sub(r" +", " ", t))).split()
