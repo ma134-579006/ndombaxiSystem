@@ -881,7 +881,7 @@ export const api = {
     start: (name?: string) =>
       request<{ chatId: string; greeting: string }>('POST', '/public/support/chats', { name }, { auth: false }),
     send: (chatId: string, body: string, history?: { role: 'user' | 'assistant'; content: string }[]) =>
-      request<{ reply: string; imageSvg: string | null; escalated: boolean }>('POST', `/public/support/chats/${chatId}/messages`, { body, history }, { auth: false }),
+      request<{ reply: string; imageSvg: string | null; escalated: boolean; cards?: SupportMsg['cards']; links?: SupportMsg['links'] }>('POST', `/public/support/chats/${chatId}/messages`, { body, history }, { auth: false }),
     messages: (chatId: string, after?: string) =>
       request<SupportMsg[]>('GET', `/public/support/chats/${chatId}/messages${after ? `?after=${encodeURIComponent(after)}` : ''}`, undefined, { auth: false }),
     /** O visitante deixa o WhatsApp para receber as respostas da equipa também lá. */

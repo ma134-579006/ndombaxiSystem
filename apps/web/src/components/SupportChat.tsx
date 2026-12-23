@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { AgentExtras } from './AgentExtras';
 import { RichAnswer } from './RichAnswer';
 import { api } from '../api/client';
 import type { SupportMsg } from '../api/types';
@@ -7,7 +8,7 @@ import { LOGO_ROUND, LOGO_WIDE } from '../brand';
 import '../helpdesk.css';
 
 /** Perguntas rápidas (lista "Perguntas frequentes" da gaveta e atalhos do chat). */
-const QUICK = ['Quanto custa?', 'Funciona com a AGT?', 'Como começar?'];
+const QUICK = ['Quanto custa?', 'Funciona com a AGT?', 'Como começar?', 'Serve para o meu negócio?'];
 
 const Ico = {
   close: <svg width="18" height="18" aria-hidden viewBox="0 0 24 24" fill="currentColor"><path d="M13.41 12l4.3-4.29a1 1 0 1 0-1.42-1.42L12 10.59l-4.29-4.3a1 1 0 0 0-1.42 1.42l4.3 4.29-4.3 4.29a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l4.29-4.3 4.29 4.3a1 1 0 0 0 1.42 0 1 1 0 0 0 0-1.42z" /></svg>,
@@ -247,7 +248,7 @@ export function SupportChat() {
       .slice(-10)
       .map((m) => ({
         role: m.sender === 'VISITOR' ? ('user' as const) : ('assistant' as const),
-        content: m.body.replace(/\[\[SVG\]\][\s\S]*?\[\[\/SVG\]\]/g, '').trim().slice(0, 600),
+        content: m.body.replace(/\[\[SVG\]\][\s\S]*?\[\[\/SVG\]\]/g, '').trim().slice(0, 1200),
       }))
       .filter((t) => t.content.length > 0);
     setMsgs((p) => [...p, { id: `v${Date.now()}`, sender: 'VISITOR', body: text, created_at: new Date().toISOString() }]);
@@ -257,7 +258,7 @@ export function SupportChat() {
       const r = await api.support.send(chatId, text, history);
       if (r.reply) {
         const body = r.imageSvg ? `${r.reply}\n[[SVG]]${r.imageSvg}[[/SVG]]` : r.reply;
-        setMsgs((p) => [...p, { id: `b${Date.now()}`, sender: 'BOT', body, created_at: new Date().toISOString() }]);
+        setMsgs((p) => [...p, { id: `b${Date.now()}`, sender: 'BOT', body, created_at: new Date().toISOString(), cards: r.cards, links: r.links }]);
       } else if (r.escalated && !human) {
         // 1.ª vez em modo humano: explica o silêncio do bot (a equipa responde aqui).
         setMsgs((p) => [...p, { id: `h${Date.now()}`, sender: 'BOT', body: 'A nossa equipa foi chamada e vai responder aqui mesmo. Se preferires voltar ao assistente automático, toca em ⟳ (nova conversa) no topo.', created_at: new Date().toISOString() }]);
@@ -404,6 +405,7 @@ export function SupportChat() {
                   <div key={m.id} className={`sc-msg ${m.sender === 'VISITOR' ? 'me' : m.sender === 'ADMIN' ? 'adm' : 'bot'}`}>
                     {m.sender === 'ADMIN' ? <span className="sc-who">Equipa LPS Vendas</span> : null}
                     <MsgBody body={m.body} sender={m.sender} />
+                    <AgentExtras cards={m.cards} links={m.links} />
                   </div>
                 ))}
                 {busy ? <div className="sc-msg bot sc-typing" aria-label="a escrever"><i /><i /><i /></div> : null}

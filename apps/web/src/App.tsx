@@ -116,6 +116,7 @@ const Migration = lazyRetry(() => import('./sections/Migration').then((m) => ({ 
    IA=faíscas, integrações=ficha, e-mail=envelope…). Uma só biblioteca. */
 const PLATFORM_NAV: NavItem[] = [
   { key: 'dashboard', label: 'Dashboard', icon: IconActivity },
+  { key: 'assistant', label: 'Assistente IA', icon: IconSparkles },
   { key: 'tenants', label: 'Empresas', icon: IconBuilding },
   { key: 'subs', label: 'Subscrições & Pagamentos', icon: IconCard },
   { key: 'support', label: 'Suporte do site', icon: IconHeadset },
@@ -298,6 +299,7 @@ function PlatformPanel() {
     <Shell nav={PLATFORM_NAV} section={section} setSection={setSection} roleLabel="Super Admin" subtitle="Administração">
       <React.Suspense fallback={<div className="pg-load" role="status"><i aria-hidden="true" /><span>A carregar…</span></div>}>
       {section === 'dashboard' ? <PlatformDashboard /> : null}
+      {section === 'assistant' ? <Assistant plataforma /> : null}
       {section === 'tenants' ? <Tenants /> : null}
       {section === 'subs' ? <SubsAdmin /> : null}
       {section === 'support' ? <SupportAdmin /> : null}

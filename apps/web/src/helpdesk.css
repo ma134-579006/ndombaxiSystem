@@ -167,3 +167,17 @@
 .hd-wa-msg { margin: 6px 0 0; font-size: 12px; color: var(--hd-muted); }
 .hd-wa-on { margin: 0; padding: 8px 14px; border-top: 1px solid var(--hd-line); background: #ecfdf3; color: #067647; font-size: 12.5px; }
 .hd-wa-ic { width: 32px; height: 32px; place-items: center; border-radius: 50%; }
+/* Cartões e botões que o assistente junta à resposta */
+.hd-extra { display: grid; gap: 10px; margin-top: 10px; min-width: 0; }
+.hd-cards { display: grid; grid-auto-flow: column; grid-auto-columns: 132px; gap: 8px; overflow-x: auto; overscroll-behavior-x: contain; padding-bottom: 4px; scrollbar-width: thin; }
+.hd-card { position: relative; display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 6px 6px 8px; border: 1px solid var(--hd-line, #e6e8ee); border-radius: 12px; background: #fff; color: #1a1a1a; text-decoration: none; }
+.hd-card:hover, .hd-card:focus-visible { border-color: #2563eb; }
+.hd-card img, .hd-card-i { width: 100%; aspect-ratio: 1; border-radius: 8px; object-fit: cover; background: #f1f3f8; }
+.hd-card-i { display: grid; place-items: center; font-size: 30px; font-weight: 800; color: #2563eb; }
+.hd-card-t { margin-top: 4px; font-size: 12.5px; font-weight: 600; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.hd-card-s { font-size: 11.5px; color: #5f6a80; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hd-card-p { font-size: 13px; font-weight: 700; } .hd-card-p s { margin-left: 6px; font-size: 11px; font-weight: 500; color: #5f6a80; }
+.hd-card-b { position: absolute; top: 10px; left: 10px; padding: 2px 7px; border-radius: 999px; background: #1a1a1a; color: #fff; font-size: 11px; font-style: normal; font-weight: 700; }
+.hd-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.hd-links a, .hd-links button { display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border: 0; border-radius: 10px; background: #2563eb; color: #fff; font: inherit; font-size: 13.5px; font-weight: 700; text-decoration: none; cursor: pointer; }
+.hd-links a:hover, .hd-links button:hover { background: #1d4ed8; }

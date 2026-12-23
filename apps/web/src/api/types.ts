@@ -1307,7 +1307,10 @@ export interface MigrationPreview {
 export interface MigrationApplyResult { kind: MigrationKind; created: number; updated: number; skipped: number; errors: string[]; warnings?: string[] }
 
 // ── Suporte (chat do site) + comentários públicos ───────────
-export interface SupportMsg { id: string; sender: 'VISITOR' | 'BOT' | 'ADMIN'; body: string; created_at: string }
+/** Cartões e botões das respostas do assistente. */
+export interface AgentCard { title: string; subtitle?: string; price?: string; oldPrice?: string; image?: string | null; url: string; badge?: string }
+export interface AgentLink { label: string; url: string }
+export interface SupportMsg { id: string; sender: 'VISITOR' | 'BOT' | 'ADMIN'; body: string; created_at: string; cards?: AgentCard[]; links?: AgentLink[] }
 export interface SiteFeedback { id: string; author_name: string; body: string; likes: number; dislikes: number; created_at: string }
 export interface SiteFeedbackAdmin extends SiteFeedback { seen_by_admin: boolean }
 export interface AdminChat {

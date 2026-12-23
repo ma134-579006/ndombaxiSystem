@@ -123,6 +123,12 @@ const BADGE_ICONS: Record<'android' | 'windows' | 'store' | 'kwanza', React.Reac
 };
 
 export function Landing({ onGoLogin, onGoRegister }: Props) {
+  // Botões que o assistente do site mostra na conversa («Criar conta», «Entrar»).
+  useEffect(() => {
+    const abrir = (e: Event) => { const a = (e as CustomEvent<string>).detail; if (a === 'registar') openRegister(); else if (a === 'entrar') onGoLogin(); };
+    window.addEventListener('lps:abrir', abrir);
+    return () => window.removeEventListener('lps:abrir', abrir);
+  }, [onGoLogin, onGoRegister]);
   const { loginTenant } = useAuth();
   const [data, setData] = useState<PublicLanding | null>(null);
   const [showRegister, setShowRegister] = useState(false);
