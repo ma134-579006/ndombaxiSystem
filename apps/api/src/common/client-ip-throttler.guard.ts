@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ThrottlerGuard } from '@nestjs/throttler';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { BlockList, isIP } from 'node:net';
 
 /**
@@ -61,10 +62,31 @@ export function clientIpOf(req: { ip?: string; headers?: Record<string, string |
   return ip;
 }
 
-/** ThrottlerGuard com o IP real dos clientes que passam pela ponte do site. */
+/**
+ * Sessão de quem faz o pedido (`tipo:id`), com a assinatura CONFERIDA: ninguém ganha pedidos a inventar sessões.
+ * Serve só para contar; quem autoriza continua a ser o JwtStrategy de cada área.
+ */
+export function sessionOf(req: { headers?: Record<string, string | string[] | undefined> }): string | null {
+  const t = /^Bearer\s+([\w-]{1,512})\.([\w-]{1,4096})\.([\w-]{43})$/i.exec(String(req.headers?.authorization ?? '')); const secret = process.env.JWT_ACCESS_SECRET;
+  if (!t || !secret) return null;
+  const given = Buffer.from(t[3], 'base64url');
+  const ok = [secret, `${secret}::kwanza`].some((k) => { const mine = createHmac('sha256', k).update(`${t[1]}.${t[2]}`).digest(); return mine.length === given.length && timingSafeEqual(mine, given); });
+  if (!ok) return null;
+  try {
+    const p = JSON.parse(Buffer.from(t[2], 'base64url').toString('utf8')) as { sub?: unknown; email?: unknown; exp?: unknown; typ?: unknown; tenantId?: unknown };
+    const id = String(p.sub ?? p.email ?? ''); if (!id || (typeof p.exp === 'number' && p.exp * 1000 < Date.now())) return null;
+    return `s:${String(p.typ ?? '')}:${String(p.tenantId ?? '')}:${id}`;
+  } catch { return null; }
+}
+
+/**
+ * Limite de pedidos. Uma loja inteira (várias caixas, o painel, a cozinha) sai para a internet pelo MESMO endereço, e nas redes
+ * móveis são milhares de pessoas: contar só por endereço cortava quem estava a trabalhar. Por isso, com sessão conta-se por
+ * sessão. As tentativas de palavra-passe e de PIN de quem ainda não entrou continuam a contar por endereço.
+ */
 @Injectable()
 export class ClientIpThrottlerGuard extends ThrottlerGuard {
   protected async getTracker(req: Record<string, any>): Promise<string> {
-    return clientIpOf(req);
+    return sessionOf(req) ?? clientIpOf(req);
   }
 }

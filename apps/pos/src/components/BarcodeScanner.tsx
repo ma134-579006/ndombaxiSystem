@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { houveAtividade } from '@nexus/tokens/inatividade';
 import { isTouchDevice, makeDetector } from '../scan/decoder';
 
 /**
@@ -78,7 +79,7 @@ export function BarcodeScanner({
                 const matched = onDetected(raw) === true;
                 if (matched) {
                   // Encontrou um produto cadastrado → bip e FECHA a câmara.
-                  setLast(raw);
+                  setLast(raw); houveAtividade(); // quem lê com a câmara está a trabalhar
                   beep();
                   stop();
                   return;

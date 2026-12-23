@@ -23,6 +23,9 @@ purgePersisted();
 export function setRememberSession(_on: boolean): void { purgePersisted(); }
 export function isRememberSession(): boolean { return false; }
 
+/** Estado do ecrã de bloqueio (components/IdleLock): vive e morre com a sessão. */
+export const LOCK_KEY = 'ndombaxi.pos.idle';
+
 /** Mesmo contrato que sessionStorage (getItem/setItem/removeItem). */
 export const sess = {
   getItem(k: string): string | null {

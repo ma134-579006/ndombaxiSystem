@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { UserAvatar, displayName } from './UserAvatar';
 import { api, ApiError } from '../api/client';
 import { LOGO_SRC, SYSTEM_NAME } from '../brand';
@@ -8,8 +8,9 @@ import { verifyOffline } from '../offline/session';
 import { PassButton, PassScanDialog } from '../pass/PassScanDialog';
 import { usePassWedge } from '../pass/usePassWedge';
 import { useLockFocus } from './useLockFocus';
+import { porCimaDeTudo, tempoParado, vigiarInatividade } from '@nexus/tokens/inatividade';
 
-const IDLE_MS = 5 * 60 * 1000; // 5 min sem atividade no painel de gestão (empresa e super admin) → ecrã de bloqueio
+const IDLE_MS = tempoParado(); // 5 min sem atividade no painel de gestão (empresa e super admin) → ecrã de bloqueio
 const LOCK_KEY = 'ndombaxi.admin.idle';
 type LockState = { who: string; last: number; locked: boolean };
 function readLockState(who: string): LockState | null {
@@ -86,50 +87,32 @@ export function IdleLock({ photo, name, role }: { photo: string | null; name: st
   const [passOpen, setPassOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const timer = useRef<number | null>(null);
+  const dlg = useRef<HTMLDialogElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  // Hora da última interação real. O temporizador sozinho falha quando o
-  // computador suspende ou o separador fica em segundo plano (os timers param
-  // ou atrasam): por isso confere-se também a hora real, a cada 15 s e ao voltar.
+  /** Hora do último gesto de alguém. */
   const lastActivity = useRef(saved && !locked ? saved.last : Date.now());
   const setLocked = useCallback((v: boolean) => {
     setLockedRaw(v);
     if (!v) lastActivity.current = Date.now();
     writeLockState(who, { last: lastActivity.current, locked: v });
   }, [who]);
-  const lastWrite = useRef(0);
-  const arm = useCallback(() => {
-    const t = Date.now();
-    lastActivity.current = t;
-    // Grava no máximo 1x/5 s (mousemove dispara dezenas de vezes por segundo).
-    if (t - lastWrite.current > 5000) { lastWrite.current = t; writeLockState(who, { last: t, locked: false }); }
-    if (timer.current) window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setLocked(true), IDLE_MS);
-  }, [who, setLocked]);
 
+  // 5 minutos sem ninguém mexer → bloqueia (regras em packages/tokens/inatividade.ts).
   useEffect(() => {
     if (locked) return;
-    arm();
-    const reset = () => arm();
-    const check = () => { if (Date.now() - lastActivity.current >= IDLE_MS) setLocked(true); };
-    const onVisible = () => { if (!document.hidden) check(); };
-    const evs: (keyof WindowEventMap)[] = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll', 'wheel'];
-    evs.forEach((e) => window.addEventListener(e, reset, { passive: true }));
-    const iv = window.setInterval(check, 15_000);
-    document.addEventListener('visibilitychange', onVisible);
-    window.addEventListener('focus', check);
-    return () => {
-      if (timer.current) window.clearTimeout(timer.current);
-      window.clearInterval(iv);
-      document.removeEventListener('visibilitychange', onVisible);
-      window.removeEventListener('focus', check);
-      evs.forEach((e) => window.removeEventListener(e, reset));
-    };
-  }, [locked, arm]);
+    writeLockState(who, { last: lastActivity.current, locked: false });
+    return vigiarInatividade({
+      ms: IDLE_MS, inicio: lastActivity.current,
+      aoMexer: (t) => { lastActivity.current = t; writeLockState(who, { last: t, locked: false }); },
+      aoParar: (t) => { lastActivity.current = t; setLocked(true); },
+    });
+  }, [locked, who, setLocked]);
+  // Bloqueado: por cima de tudo (janelas, assistente, avisos), e nada do que está atrás responde.
+  useLayoutEffect(() => (locked && dlg.current ? porCimaDeTudo(dlg.current) : undefined), [locked]);
 
   // Minimizar ou trocar de janela NÃO bloqueia: só a inatividade. Ao voltar, confere-se a hora real
-  // (onVisible, acima) — se passaram 5 minutos, aparece bloqueado.
+  // — se passaram 5 minutos, aparece bloqueado.
 
   useEffect(() => {
     if (!locked) return;
@@ -166,7 +149,7 @@ export function IdleLock({ photo, name, role }: { photo: string | null; name: st
       if (ok) { try { localStorage.removeItem('lps.lockAfterUpdate'); } catch { /* ignora */ } setLocked(false); setPw(''); }
       else { setErr('Senha incorreta. Tenta novamente.'); setPw(''); inputRef.current?.focus(); }
     } catch (e) {
-      setErr(e instanceof ApiError ? e.message : 'Não foi possível validar. Tenta de novo.');
+      setErr(e instanceof ApiError ? (e.status === 429 ? 'Muitas tentativas seguidas. Espera um minuto e tenta de novo.' : e.message) : 'Não foi possível validar. Tenta de novo.');
     } finally { setBusy(false); }
   };
 
@@ -193,7 +176,7 @@ export function IdleLock({ photo, name, role }: { photo: string | null; name: st
     const dateLabel = `${WEEKDAYS[now.getDay()]}, ${now.getDate()} de ${MONTHS[now.getMonth()]} de ${now.getFullYear()}`;
 
   return (
-    <div className="lock-screen v3" role="dialog" aria-modal="true" aria-label="Ecrã bloqueado">
+    <dialog ref={dlg} className="lock-screen v3" aria-label="Ecrã bloqueado">
       <div className="lock-bg" aria-hidden="true" />
       <header className="lock-top">
         <span className="lock-brand"><img className="lock-logo" src={LOGO_SRC} alt="" /><span>{SYSTEM_NAME}</span></span>
@@ -242,6 +225,6 @@ export function IdleLock({ photo, name, role }: { photo: string | null; name: st
       </div>
 
       <div className="lock-hint">Bloqueado por inatividade · introduza a palavra-passe para continuar</div>
-    </div>
+    </dialog>
   );
 }

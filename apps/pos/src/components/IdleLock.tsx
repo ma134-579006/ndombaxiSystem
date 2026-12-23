@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import { UserAvatar, displayName } from './UserAvatar';
 import { LOGO_SRC, SYSTEM_NAME } from '../brand';
@@ -8,8 +8,15 @@ import { PassButton, PassScanDialog } from '../pass/PassScanDialog';
 import { usePassWedge } from '../pass/usePassWedge';
 import { useLockFocus } from './useLockFocus';
 import { screenLock } from '../ads/customerScreen';
+import { porCimaDeTudo, tempoParado, vigiarInatividade } from '@nexus/tokens/inatividade';
+import { LOCK_KEY, sess } from '../auth/sessionStore';
 
-const IDLE_MS = 5 * 60 * 1000; // 5 min sem atividade → bloqueia (não faz logout)
+const IDLE_MS = tempoParado(); // 5 min sem atividade → bloqueia (não faz logout)
+type Estado = { who: string; last: number; locked: boolean };
+/** Estado do bloqueio, guardado ao lado da sessão: recarregar a página (F5) não desbloqueia sem PIN. Apaga-se ao sair. */
+function lerEstado(who: string): Estado | null {
+  try { const v = JSON.parse(sess.getItem(LOCK_KEY) ?? 'null') as Estado | null; return v && v.who === who && typeof v.last === 'number' ? v : null; } catch { return null; }
+}
 const WEEKDAYS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
 const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 
@@ -23,13 +30,25 @@ export function IdleLock({ photo, name, role }: { photo: string | null; name: st
   const { logout, loginPin, companyCode, user } = useAuth();
   // Atualizou-se sozinha e reabriu com a sessão lembrada (ninguém fez login): abre bloqueada,
   // pede o PIN e continua exatamente onde estava (carrinho e ecrã guardados).
-  const [locked, setLocked] = useState(() => {
+  const who = user?.sub ?? '';
+  const antes = useRef(lerEstado(who)).current;
+  const [locked, setLockedRaw] = useState(() => {
+    if (antes && (antes.locked || Date.now() - antes.last >= IDLE_MS)) return true;
     try {
       const t = Number(localStorage.getItem('lps.lockAfterUpdate') || 0);
       if (!t) return false;
       return Date.now() - t < 15 * 60 * 1000; // apagado ao desbloquear ou ao mostrar o login
     } catch { return false; }
   });
+  /** Hora do último gesto de alguém. */
+  const ultimo = useRef(antes && !locked ? antes.last : Date.now());
+  const guardar = useCallback((v: boolean) => sess.setItem(LOCK_KEY, JSON.stringify({ who, last: ultimo.current, locked: v })), [who]);
+  const setLocked = useCallback((v: boolean) => {
+    if (!v) { ultimo.current = Date.now(); try { localStorage.removeItem('lps.lockAfterUpdate'); } catch { /* ignora */ } }
+    guardar(v); setLockedRaw(v);
+  }, [guardar]);
+  // Operador SEM PIN (entrou com e-mail e palavra-passe ou com o Google): desbloqueia com a palavra-passe.
+  const [comSenha, setComSenha] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const [pin, setPin] = useState('');
   const [passOpen, setPassOpen] = useState(false);
@@ -45,7 +64,7 @@ export function IdleLock({ photo, name, role }: { photo: string | null; name: st
   });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const timer = useRef<number | null>(null);
+  const dlg = useRef<HTMLDialogElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   // O cursor fica sempre no campo do PIN/senha (o passe lido pelo leitor entra aí e o Enter dele desbloqueia).
   useLockFocus(locked && !passOpen && !busy, inputRef);
@@ -55,43 +74,27 @@ export function IdleLock({ photo, name, role }: { photo: string | null; name: st
   const wasLocked = useRef(false);
   useEffect(() => { if (locked !== wasLocked.current) { wasLocked.current = locked; screenLock(locked); } }, [locked]);
 
-  // Hora da última interação: com a app minimizada ou o computador suspenso o temporizador para —
-  // ao voltar confere-se a hora real.
-  const lastActivity = useRef(Date.now());
-  const arm = useCallback(() => {
-    lastActivity.current = Date.now();
-    if (timer.current) window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setLocked(true), IDLE_MS);
-  }, []);
-
-  // Re-arma o temporizador a cada interação — exceto quando já está bloqueado.
+  // 5 minutos sem ninguém mexer → bloqueia (regras em packages/tokens/inatividade.ts).
   useEffect(() => {
     if (locked) return;
-    arm();
-    const reset = () => arm();
-    const evs: (keyof WindowEventMap)[] = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll', 'wheel'];
-    evs.forEach((e) => window.addEventListener(e, reset, { passive: true }));
-    const check = () => { if (!document.hidden && Date.now() - lastActivity.current >= IDLE_MS) setLocked(true); };
-    const iv = window.setInterval(check, 15_000);
-    document.addEventListener('visibilitychange', check);
-    window.addEventListener('focus', check);
-    return () => {
-      window.clearInterval(iv);
-      document.removeEventListener('visibilitychange', check);
-      window.removeEventListener('focus', check);
-      if (timer.current) window.clearTimeout(timer.current);
-      evs.forEach((e) => window.removeEventListener(e, reset));
-    };
-  }, [locked, arm]);
+    guardar(false);
+    return vigiarInatividade({
+      ms: IDLE_MS, inicio: ultimo.current,
+      aoMexer: (t) => { ultimo.current = t; guardar(false); },
+      aoParar: (t) => { ultimo.current = t; setLocked(true); },
+    });
+  }, [locked, guardar, setLocked]);
+  // Bloqueado: por cima de tudo, e nada do que está atrás responde.
+  useLayoutEffect(() => (locked && dlg.current ? porCimaDeTudo(dlg.current) : undefined), [locked]);
 
   // Bloqueio manual (sub-botão "Bloquear" do perfil) via evento global.
   useEffect(() => {
     const lockNow = () => setLocked(true);
     window.addEventListener('ndx-lock', lockNow);
     return () => window.removeEventListener('ndx-lock', lockNow);
-  }, []);
+  }, [setLocked]);
 
-  // Minimizar ou trocar de janela NÃO bloqueia: só a inatividade (ver `check`, acima).
+  // Minimizar ou trocar de janela NÃO bloqueia: só a inatividade.
 
   // Relógio em tempo real (só corre enquanto bloqueado).
   useEffect(() => {
@@ -102,14 +105,17 @@ export function IdleLock({ photo, name, role }: { photo: string | null; name: st
   }, [locked]);
 
   useEffect(() => {
-    if (locked) { setPin(''); setErr(null); setTimeout(() => inputRef.current?.focus(), 120); }
+    if (locked) { setPin(''); setErr(null); setComSenha(false); setTimeout(() => inputRef.current?.focus(), 120); }
   }, [locked]);
 
   const unlock = async () => {
     if (busy) return;
-    if (!/^\d{4,8}$/.test(pin)) { setErr('Introduz o teu PIN.'); return; }
+    if (comSenha ? !pin : !/^\d{4,8}$/.test(pin)) { setErr(comSenha ? 'Introduz a tua palavra-passe.' : 'Introduz o teu PIN.'); return; }
     setBusy(true); setErr(null);
     try {
+      if (comSenha) {
+        if (!(await api.verifyPassword(pin)).ok) throw new ApiError(401, 'Palavra-passe incorreta. Tenta novamente.');
+      } else
       // RE-AUTENTICA com o PIN (a credencial do operador). Devolve SEMPRE o acesso
       // e renova a sessão, mesmo que o token de 15min tenha expirado durante o
       // bloqueio — NUNCA faz logout. (Antes usava verifyPin: com o token expirado
@@ -136,11 +142,14 @@ export function IdleLock({ photo, name, role }: { photo: string | null; name: st
         const r = await api.verifyPin(pin); // sem dados p/ re-login → verifica na sessão atual
         if (!r.ok) throw new ApiError(401, 'PIN incorreto. Tenta novamente.');
       }
-      try { localStorage.removeItem('lps.lockAfterUpdate'); } catch { /* ignora */ }
       setLocked(false); setPin('');
     } catch (e) {
+      const semPin = !comSenha && e instanceof ApiError && /sem PIN/i.test(e.message);
+      if (semPin) setComSenha(true);
       const m = e instanceof ApiError
-        ? (e.status === 401 || e.status === 400 ? 'PIN incorreto. Tenta novamente.'
+        ? (semPin ? 'A tua conta não tem PIN: escreve a palavra-passe.'
+           : e.status === 401 || e.status === 400 ? (comSenha ? 'Palavra-passe incorreta. Tenta novamente.' : 'PIN incorreto. Tenta novamente.')
+           : e.status === 429 ? 'Muitas tentativas seguidas. Espera um minuto e tenta de novo.'
            : e.status === 0 ? 'Sem ligação. Tenta de novo.' : e.message)
         : 'Não foi possível validar. Tenta de novo.';
       setErr(m); setPin(''); inputRef.current?.focus();
@@ -154,7 +163,7 @@ export function IdleLock({ photo, name, role }: { photo: string | null; name: st
     const dateLabel = `${WEEKDAYS[now.getDay()]}, ${now.getDate()} de ${MONTHS[now.getMonth()]} de ${now.getFullYear()}`;
 
   return (
-    <div className="lock-screen v3" role="dialog" aria-modal="true" aria-label="Ecrã bloqueado">
+    <dialog ref={dlg} className="lock-screen v3" aria-label="Ecrã bloqueado">
       <div className="lock-bg" aria-hidden="true" />
       <header className="lock-top">
         <span className="lock-brand"><img className="lock-logo" src={LOGO_SRC} alt="" /><span>{SYSTEM_NAME}</span></span>
@@ -180,13 +189,13 @@ export function IdleLock({ photo, name, role }: { photo: string | null; name: st
               ref={inputRef}
               className="lock-pin"
               type="password"
-              inputMode="numeric"
+              inputMode={comSenha ? 'text' : 'numeric'}
               autoComplete="off"
-              placeholder="PIN" aria-label="PIN"
+              placeholder={comSenha ? 'Palavra-passe' : 'PIN'} aria-label={comSenha ? 'Palavra-passe' : 'PIN'}
               data-pass-wedge="1"
               value={pin}
-              maxLength={8}
-              onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
+              maxLength={comSenha ? 128 : 8}
+              onChange={(e) => setPin(comSenha ? e.target.value : e.target.value.replace(/\D/g, ''))}
             />
             <button className="lock-go" type="submit" disabled={busy} aria-label="Desbloquear" title="Desbloquear">
               {busy
@@ -204,7 +213,7 @@ export function IdleLock({ photo, name, role }: { photo: string | null; name: st
         </button>
       </div>
 
-      <div className="lock-hint">Bloqueado por inatividade · introduza a PIN para continuar</div>
-    </div>
+      <div className="lock-hint">Bloqueado por inatividade · introduza {comSenha ? 'a palavra-passe' : 'o PIN'} para continuar</div>
+    </dialog>
   );
 }
