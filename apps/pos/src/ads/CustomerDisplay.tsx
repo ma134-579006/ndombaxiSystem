@@ -194,7 +194,7 @@ export function CustomerDisplay() {
   useEffect(() => {
     const el = listRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => setBox(el.clientHeight));
+    const ro = new ResizeObserver(() => setBox(el.clientHeight * 10_000 + el.clientWidth)); // a letra segue a largura
     ro.observe(el);
     return () => ro.disconnect();
   }, [!!cart]);

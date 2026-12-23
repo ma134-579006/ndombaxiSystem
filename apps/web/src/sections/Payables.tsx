@@ -9,7 +9,7 @@ import type {
 } from '../api/types';
 import { IconPlus, IconSearch, IconTruck } from '../components/Icons';
 import { Modal } from '../components/ui';
-import { formatKz, localIso } from '../format';
+import { formatKz, localIso, luandaToday } from '../format';
 
 const FILTERS: { key: string; label: string }[] = [
   { key: 'open', label: 'Por Pagar' },
@@ -29,7 +29,7 @@ function statusInfo(p: Payable): { label: string; cls: string } {
   if (p.status === 'PARTIAL') return { label: 'Parcial', cls: '' };
   return { label: 'Em aberto', cls: '' };
 }
-function todayISO(d = new Date()): string { return localIso(d); }
+function todayISO(d = luandaToday()): string { return localIso(d); }
 
 /** Faturas de fornecedores (contas a pagar) no formato do Vendus: Compras › Faturas. */
 export function Payables() {
@@ -211,7 +211,7 @@ function NewModal({ onClose, onCreated }: { onClose(): void; onCreated(): void }
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
   const [reference, setReference] = useState('');
-  const [dueDate, setDueDate] = useState(todayISO(new Date(Date.now() + 30 * 86400000)));
+  const [dueDate, setDueDate] = useState(todayISO(luandaToday(Date.now() + 30 * 86400000)));
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);

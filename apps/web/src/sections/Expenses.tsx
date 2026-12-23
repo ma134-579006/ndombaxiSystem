@@ -13,14 +13,14 @@ import {
 } from '../api/types';
 import { IconPlus, IconReceipt, IconTrash } from '../components/Icons';
 import { Modal } from '../components/ui';
-import { formatKz, localIso } from '../format';
+import { formatKz, localIso, luandaToday } from '../format';
 import { pollEvery, stopPoll } from '../poll';
 
 const PAYMENT_LABELS: Record<ExpensePayment, string> = {
   CASH: 'Dinheiro', TRANSFER: 'Transferência', REFERENCE: 'Referência', CARD: 'Cartão',
 };
 
-function todayISO(d = new Date()): string { return localIso(d); }
+function todayISO(d = luandaToday()): string { return localIso(d); }
 
 interface FormState {
   category: ExpenseCategory;
@@ -39,7 +39,7 @@ const EMPTY: FormState = {
 /** Despesas operacionais do gestor: registo por categoria, filtro por datas,
  *  repartição em gráfico, total e impressão. Liga ao lucro líquido (página Lucros). */
 export function Expenses() {
-  const [from, setFrom] = useState(todayISO(new Date(Date.now() - 29 * 86400000)));
+  const [from, setFrom] = useState(todayISO(luandaToday(Date.now() - 29 * 86400000)));
   const [to, setTo] = useState(todayISO());
   const [catFilter, setCatFilter] = useState<ExpenseCategory | ''>('');
   const [list, setList] = useState<Expense[]>([]);
@@ -77,7 +77,7 @@ export function Expenses() {
   }, [load]);
 
   const setPreset = (days: number) => {
-    setFrom(todayISO(new Date(Date.now() - (days - 1) * 86400000)));
+    setFrom(todayISO(luandaToday(Date.now() - (days - 1) * 86400000)));
     setTo(todayISO());
   };
 

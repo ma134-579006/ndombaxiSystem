@@ -33,6 +33,14 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      # As bibliotecas do Android ficam guardadas: sem pedidos repetidos ao Maven Central, que os recusa (429).
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-mobile-shell-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: gradle-mobile-shell-
       - name: Instalar dependências
         run: pnpm install --frozen-lockfile
       - name: Compilar pacotes partilhados
@@ -61,7 +69,7 @@ jobs:
           cp apps/mobile-shell/keystore/debug.keystore ~/.android/debug.keystore
       - name: Compilar APK (release, assinatura de sempre)
         working-directory: apps/mobile-shell/android
-        run: ./gradlew assembleRelease --no-daemon
+        run: bash "$GITHUB_WORKSPACE/scripts/ci-gradle.sh" assembleRelease
       # Nunca publicar com outra chave: os telemóveis recusariam a atualização.
       - name: Conferir a assinatura
         run: bash scripts/ci-android-assinatura.sh apps/mobile-shell/android/app/build/outputs/apk/release/*.apk

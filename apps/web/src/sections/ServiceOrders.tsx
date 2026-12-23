@@ -5,7 +5,7 @@ import type { ManagerProduct, ServiceAgendaRow, ServiceChecklistItem, ServiceEqu
 import { toast, runTransfer } from '../components/feedback';
 import { IconPlus, IconSearch, IconTrash } from '../components/Icons';
 import { Modal } from '../components/ui';
-import { formatKz, localIso } from '../format';
+import { formatKz, localIso, luandaToday } from '../format';
 import { useAuth } from '../auth/AuthContext';
 import { STORE_URL } from '../config';
 import { UiIcon } from '../components/UiIcon';
@@ -141,7 +141,7 @@ function AgendaTab({ onOpen }: { onOpen(id: string): void }) {
     const m = new Map<string, ServiceAgendaRow[]>();
     for (const r of rows) {
       const d = new Date(r.scheduled_at);
-      const key = localIso(d);
+      const key = localIso(luandaToday(d));
       (m.get(key) ?? m.set(key, []).get(key)!).push(r);
     }
     return Array.from(m.entries()).sort(([a], [b]) => a.localeCompare(b));

@@ -3,14 +3,14 @@ import { printSectionReport } from "../pdf/printDoc";
 import { api, ApiError } from '../api/client';
 import type { CommissionReport } from '../api/types';
 import { IconChart } from '../components/Icons';
-import { formatKz, localIso } from '../format';
+import { formatKz, localIso, luandaToday } from '../format';
 
 function iso(d: Date): string { return localIso(d); }
 
 /** Comissões de vendedores: vendas por operador no período × % configurável. */
 export function Commissions() {
-  const [from, setFrom] = useState(iso(new Date(Date.now() - 29 * 86400000)));
-  const [to, setTo] = useState(iso(new Date()));
+  const [from, setFrom] = useState(iso(luandaToday(Date.now() - 29 * 86400000)));
+  const [to, setTo] = useState(iso(luandaToday()));
   const [rep, setRep] = useState<CommissionReport | null>(null);
   const [rates, setRates] = useState<Record<string, string>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
@@ -31,8 +31,8 @@ export function Commissions() {
   useEffect(() => { void load(); }, [load]);
 
   const setPreset = (days: number) => {
-    setFrom(iso(new Date(Date.now() - (days - 1) * 86400000)));
-    setTo(iso(new Date()));
+    setFrom(iso(luandaToday(Date.now() - (days - 1) * 86400000)));
+    setTo(iso(luandaToday()));
   };
 
   const saveRate = async (userId: string, current: number) => {
@@ -60,7 +60,7 @@ export function Commissions() {
           <div className="field" style={{ margin: 0 }}><label>Data inicial</label>
             <input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} /></div>
           <div className="field" style={{ margin: 0 }}><label>Data final</label>
-            <input type="date" value={to} min={from} max={iso(new Date())} onChange={(e) => setTo(e.target.value)} /></div>
+            <input type="date" value={to} min={from} max={iso(luandaToday())} onChange={(e) => setTo(e.target.value)} /></div>
           <div style={{ display: 'flex', gap: 6 }}>
             <button className="chip" onClick={() => setPreset(7)}>7 dias</button>
             <button className="chip" onClick={() => setPreset(30)}>30 dias</button>

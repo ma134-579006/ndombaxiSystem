@@ -2,7 +2,7 @@ import { VWindow } from './VWindow';
 import React, { useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import type { MyLeave } from '../api/types';
-import { localIso } from '../format';
+import { localIso, luandaToday } from '../format';
 import { UiIcon } from './UiIcon';
 
 const TYPES: { id: MyLeave['type']; label: string; hint: string }[] = [
@@ -17,7 +17,7 @@ const STATUS: Record<MyLeave['status'], { label: string; cls: string }> = {
   REJECTED: { label: 'Rejeitado', cls: 'danger' },
 };
 const TYPE_LABEL = Object.fromEntries(TYPES.map((t) => [t.id, t.label])) as Record<string, string>;
-const iso = (d = new Date()) => localIso(d);
+const iso = (d = luandaToday()) => localIso(d);
 const fmt = (s: string) => { try { return new Date(s.slice(0, 10) + 'T00:00:00').toLocaleDateString('pt-PT'); } catch { return s; } };
 
 /**

@@ -12,7 +12,7 @@ import { REPORT_TABS, type ReportTab } from './reportMenu';
 import { AreaChart } from '../components/AreaChart';
 import { ColumnChart } from '../components/ColumnChart';
 import { DonutChart } from '../components/DonutChart';
-import { formatKz, localIso } from '../format';
+import { formatKz, localIso, luandaToday } from '../format';
 
 type Tab = ReportTab;
 type TimeTab = 'hour' | 'weekday' | 'daily' | 'month';
@@ -25,7 +25,7 @@ const PRESETS: { k: Preset; l: string }[] = [
   { k: 'today', l: 'Hoje' }, { k: 'yesterday', l: 'Ontem' }, { k: 'week', l: 'Últimos 7 dias' },
   { k: 'month', l: 'Mês' }, { k: 'lastmonth', l: 'Mês anterior' }, { k: 'year', l: 'Ano' }, { k: 'custom', l: 'Personalizado' },
 ];
-const todayISO = (d = new Date()) => localIso(d);
+const todayISO = (d = luandaToday()) => localIso(d);
 const fmtDT = (s: string) => { try { return new Date(s).toLocaleString('pt-PT'); } catch { return s; } };
 const PAY_LABEL: Record<string, string> = {
   CASH: 'Numerário', CARD: 'Multicaixa/Cartão', TRANSFER: 'Transferência',
@@ -40,7 +40,7 @@ const DOC_LABEL: Record<string, string> = { FT: 'Fatura', FS: 'Fatura simplifica
 export function Reports({ tab = 'product' }: { tab?: Tab } = {}) {
   const [preset, setPreset] = useState<Preset>('month');
   const [chartView, setChartView] = useState<'evo' | 'top'>('evo');
-  const [from, setFrom] = useState(() => { const d = new Date(); return todayISO(new Date(d.getFullYear(), d.getMonth(), 1)); });
+  const [from, setFrom] = useState(() => { const d = luandaToday(); return todayISO(new Date(d.getFullYear(), d.getMonth(), 1)); });
   const [to, setTo] = useState(todayISO());
   const [docType, setDocType] = useState('');
   const [storeId, setStoreId] = useState('');
@@ -189,7 +189,7 @@ export function Reports({ tab = 'product' }: { tab?: Tab } = {}) {
   const applyPreset = (p: Preset) => {
     setPreset(p);
     if (p === 'custom') return;
-    const now = new Date();
+    const now = luandaToday();
     const y = now.getFullYear(), m = now.getMonth(), d = now.getDate();
     const range: Record<Exclude<Preset, 'custom'>, [Date, Date]> = {
       today: [now, now],

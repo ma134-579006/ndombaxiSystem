@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import type { CustomerRow, ManagerProduct } from '../api/types';
-import { formatKz, localIso } from '../format';
+import { formatKz, localIso, luandaToday } from '../format';
 import { invoicePdf } from '../components/InvoiceShare';
 import { confirmDialog, toast } from '../components/feedback';
 
@@ -17,7 +17,7 @@ interface Line { product: ManagerProduct; quantity: number; discountPct: number 
 
 const IVA: Record<string, number> = { NOR: 14, INT: 7, RED: 5, ISE: 0, OUT: 0 };
 const PAY_LABEL: Record<Pay, string> = { CASH: 'Numerário', CARD: 'Multicaixa (TPA)', TRANSFER: 'Transferência', REFERENCE: 'Referência', EXPRESS: 'Multicaixa Express' };
-const plusDays = (n: number) => { return localIso(new Date(Date.now() + n * 864e5)); };
+const plusDays = (n: number) => localIso(luandaToday(Date.now() + n * 864e5));
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
 export function CreateDocument({ onDone }: { onDone?: () => void }) {

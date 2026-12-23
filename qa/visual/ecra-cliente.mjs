@@ -51,7 +51,10 @@ const MEDIR = `(()=>{const W=innerWidth,H=innerHeight,mal=[];const d=document.do
  return {mal:[...new Set(mal)].slice(0,4),total:parseFloat(getComputedStyle(document.querySelector('.cd-total strong')??document.body).fontSize)}})()`;
 async function tamanhos(id, nome) {
   const mal = []; const letras = [];
-  for (const [w, h] of TAM) { await cli.tamanho(w, h); await sleep(750); const m = await cli.ev(MEDIR); if (!m) { mal.push(`${w}×${h}: sem resposta`); continue; } letras.push(`${w}:${Math.round(m.total)}px`); m.mal.forEach((x) => mal.push(`${w}×${h}: ${x}`)); await cli.foto(path.join(OUT, `${nome}-${w}x${h}.jpg`)); }
+  for (const [w, h] of TAM) { await cli.tamanho(w, h); await sleep(750); let m = await cli.ev(MEDIR);
+    // Máquina lenta em 4K: o ecrã tem até 3 s para assentar; o que estiver mesmo cortado continua cortado.
+    for (let k = 0; k < 9 && (!m || m.mal.length); k++) { await sleep(250); m = await cli.ev(MEDIR); }
+    if (!m) { mal.push(`${w}×${h}: sem resposta`); continue; } letras.push(`${w}:${Math.round(m.total)}px`); m.mal.forEach((x) => mal.push(`${w}×${h}: ${x}`)); await cli.foto(path.join(OUT, `${nome}-${w}x${h}.jpg`)); }
   await cli.tamanho(1920, 1080);
   R.check(id, `${nome}: cabe em ${TAM.length} tamanhos de ecrã`, !mal.length, mal.slice(0, 4).join(' | ') || (nome.startsWith('pedido') ? `total ${letras.join(' ')}` : ''));
 }

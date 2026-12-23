@@ -4,7 +4,7 @@ import { api, ApiError } from '../api/client';
 import type { CashflowForecast, CashflowPoint, CashflowSummary } from '../api/types';
 import { AreaChart, type AreaPoint } from '../components/AreaChart';
 import { IconCard, IconChart } from '../components/Icons';
-import { formatKz, localIso } from '../format';
+import { formatKz, localIso, luandaToday } from '../format';
 import { pollEvery, stopPoll } from '../poll';
 
 function iso(d: Date): string { return localIso(d); }
@@ -13,8 +13,8 @@ function ddmm(s: string): string { const d = new Date(s); return `${String(d.get
 /** Fluxo de caixa do gestor: entradas vs saídas, saldo do período, gráfico e
  *  previsão para os próximos 30 dias. Filtro por datas e impressão. */
 export function Cashflow() {
-  const [from, setFrom] = useState(iso(new Date(Date.now() - 29 * 86400000)));
-  const [to, setTo] = useState(iso(new Date()));
+  const [from, setFrom] = useState(iso(luandaToday(Date.now() - 29 * 86400000)));
+  const [to, setTo] = useState(iso(luandaToday()));
   const [sum, setSum] = useState<CashflowSummary | null>(null);
   const [series, setSeries] = useState<CashflowPoint[]>([]);
   const [fc, setFc] = useState<CashflowForecast | null>(null);
@@ -44,8 +44,8 @@ export function Cashflow() {
   }, [load]);
 
   const setPreset = (days: number) => {
-    setFrom(iso(new Date(Date.now() - (days - 1) * 86400000)));
-    setTo(iso(new Date()));
+    setFrom(iso(luandaToday(Date.now() - (days - 1) * 86400000)));
+    setTo(iso(luandaToday()));
   };
 
   const chartPoints: AreaPoint[] = series.map((p) => ({ label: ddmm(p.day), value: p.inflow, sub: p.outflow }));
@@ -66,7 +66,7 @@ export function Cashflow() {
           <div className="field" style={{ margin: 0 }}><label>Data inicial</label>
             <input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} /></div>
           <div className="field" style={{ margin: 0 }}><label>Data final</label>
-            <input type="date" value={to} min={from} max={iso(new Date())} onChange={(e) => setTo(e.target.value)} /></div>
+            <input type="date" value={to} min={from} max={iso(luandaToday())} onChange={(e) => setTo(e.target.value)} /></div>
           <div style={{ display: 'flex', gap: 6 }}>
             <button className="chip" onClick={() => setPreset(7)}>7 dias</button>
             <button className="chip" onClick={() => setPreset(30)}>30 dias</button>

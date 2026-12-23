@@ -41,15 +41,22 @@ export function formatKzShort(value: number): string {
   return Number.isInteger(value) ? `${formatInt(value)} Kz` : formatKz(value);
 }
 
+/** O dia de hoje em Luanda (UTC+1, sem hora de verão), mesmo num aparelho com o fuso errado ou fora de Angola.
+ *  Devolve a meia-noite local desse dia, pronta para somar dias e escrever a data. */
+export function luandaToday(at: Date | number = Date.now()): Date {
+  const l = new Date(Number(at) + 3_600_000);
+  return new Date(l.getUTCFullYear(), l.getUTCMonth(), l.getUTCDate());
+}
+
 /** Data LOCAL no formato AAAA-MM-DD (para campos de data e filtros por dia).
  *  Não usar toISOString(): em UTC+1 a meia-noite local cai no dia anterior. */
-export function localIso(d: Date = new Date()): string {
+export function localIso(d: Date = luandaToday()): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-/** Dia de emissão (AAAA-MM-DD, hora local). Aceita 'AAAA-MM-DD' ou data-hora ISO; sem valor, é hoje. */
+/** Dia de emissão (AAAA-MM-DD, em Luanda). Aceita 'AAAA-MM-DD' ou data-hora ISO; sem valor, é hoje. */
 export function issueDay(date?: string | null): string {
   if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) return date;
   const d = date ? new Date(date) : new Date();
-  return localIso(Number.isNaN(d.getTime()) ? new Date() : d);
+  return localIso(luandaToday(Number.isNaN(d.getTime()) ? Date.now() : d));
 }

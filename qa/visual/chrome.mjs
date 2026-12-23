@@ -7,10 +7,16 @@ import { sleep } from '../lib.mjs';
 
 export async function abrirChrome() {
   const exe = process.env.CHROME ?? (process.platform === 'win32' ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : 'google-chrome');
-  const porta = 9300 + Math.floor(Math.random() * 400); const perfil = fs.mkdtempSync(path.join(os.tmpdir(), 'visual-'));
-  const proc = spawn(exe, ['--headless=new', '--no-sandbox', `--remote-debugging-port=${porta}`, `--user-data-dir=${perfil}`, '--no-first-run', '--disable-extensions', '--lang=pt-PT', '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required',
-    '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', 'about:blank'], { stdio: 'ignore' });
-  let ws; for (let i = 0; i < 100 && !ws; i++) { try { ws = (await (await fetch(`http://127.0.0.1:${porta}/json/version`)).json()).webSocketDebuggerUrl; } catch { await sleep(200); } }
+  // Máquina ocupada ou porta já usada: tenta até 3 vezes, sempre com outra porta e outro perfil.
+  let ws, proc, perfil;
+  for (let vez = 1; vez <= 3 && !ws; vez++) {
+    const porta = 9300 + Math.floor(Math.random() * 4000); perfil = fs.mkdtempSync(path.join(os.tmpdir(), 'visual-')); let caiu = false;
+    proc = spawn(exe, ['--headless=new', '--no-sandbox', `--remote-debugging-port=${porta}`, `--user-data-dir=${perfil}`, '--no-first-run', '--disable-extensions', '--lang=pt-PT', '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required',
+      '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', 'about:blank'], { stdio: 'ignore' });
+    proc.once('exit', () => { caiu = true; }); proc.once('error', () => { caiu = true; });
+    for (let i = 0; i < 100 && !ws && !caiu; i++) { try { ws = (await (await fetch(`http://127.0.0.1:${porta}/json/version`)).json()).webSocketDebuggerUrl; } catch { await sleep(200); } }
+    if (!ws) { console.log(`o Chrome não abriu à ${vez}.ª (${caiu ? 'fechou-se' : 'não respondeu em 20 s'})`); proc.kill(); }
+  }
   if (!ws) throw new Error('O Chrome não abriu.');
   const so = new WebSocket(ws); await new Promise((r) => so.addEventListener('open', r, { once: true }));
   let id = 0; const pend = new Map(); const ouvir = new Set();

@@ -44,6 +44,14 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      # As bibliotecas do Android ficam guardadas: sem pedidos repetidos ao Maven Central, que os recusa (429).
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ matrix.shell }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: gradle-${{ matrix.shell }}-
       - run: pnpm install --frozen-lockfile
       - name: Preparar (Vendas)
         if: matrix.app == 'vendas'
@@ -66,7 +74,7 @@ jobs:
       - name: Compilar
         run: |
           mkdir -p ~/.android && cp apps/mobile-shell/keystore/debug.keystore ~/.android/debug.keystore
-          cd apps/${{ matrix.shell }}/android && ./gradlew assembleRelease --no-daemon
+          cd apps/${{ matrix.shell }}/android && bash "$GITHUB_WORKSPACE/scripts/ci-gradle.sh" assembleRelease
           mkdir -p "$GITHUB_WORKSPACE/prova" && cp app/build/outputs/apk/release/*.apk "$GITHUB_WORKSPACE/prova/nova.apk"
           curl -fsSL -o "$GITHUB_WORKSPACE/prova/antiga.apk" "https://github.com/ma134-579006/ndombaxiSystem/releases/download/${{ matrix.tag }}/${{ matrix.apk }}"
           ls -l "$GITHUB_WORKSPACE/prova"
