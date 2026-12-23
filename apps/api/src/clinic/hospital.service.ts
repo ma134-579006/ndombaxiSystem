@@ -211,11 +211,13 @@ export class HospitalService {
         FROM clinic_prescriptions p LEFT JOIN clinic_patients pt ON pt.id = p.patient_id LEFT JOIN clinic_professionals pr ON pr.id = p.professional_id WHERE p.id = ${id}::uuid`);
       if (!rx[0]) throw new NotFoundException('Receita não encontrada.');
       assertInStore(rx[0].store_id, w, 'Esta receita');
-      const items = await tx.$queryRaw(Prisma.sql`
+      const items = await tx.$queryRaw<{ product_id: string | null; unit_price: string | null; iva_code: string | null; quantity: string; dispensed_qty: string | null }[]>(Prisma.sql`
         SELECT i.*, pr.code AS product_code, pr.stock_qty AS product_stock, pr.unit_price, pr.iva_code
         FROM clinic_prescription_items i LEFT JOIN products pr ON pr.id = i.product_id
         WHERE i.prescription_id = ${id}::uuid ORDER BY i.medication`);
-      return { prescription: rx[0], items };
+      // O mesmo cálculo da fatura (invoicePrescription): o que se mostra é o que se cobra.
+      const total = round2(items.reduce((s, it) => s + (it.product_id && Number(it.unit_price) > 0 ? grossOf(it.unit_price!, it.iva_code ?? 'NOR') * Number(Number(it.dispensed_qty) > 0 ? it.dispensed_qty : it.quantity) : 0), 0));
+      return { prescription: rx[0], items, total };
     });
   }
 

@@ -38,6 +38,8 @@ export function Clinic({ role }: { role?: string }) {
   }, []);
   const [issued, setIssued] = useState<{ inv: IssuedInvoice; phone: string | null } | null>(null);
   const [paying, setPaying] = useState<Act | null>(null);
+  /** Muda depois de cada cobrança: os separadores do hospital voltam a carregar. */
+  const [ver, setVer] = useState(0);
   const [kpi, setKpi] = useState<{ todayAppointments: number; todayConsultations: number; patients: number; revenue30: number; unbilled?: number } | null>(null);
   const [day, setDay] = useState(todayISO());
   const [appts, setAppts] = useState<ClinicAppointment[]>([]);
@@ -69,7 +71,7 @@ export function Clinic({ role }: { role?: string }) {
     if (s === 'CANCELLED' && !(await confirmDialog({ title: 'Cancelar a marcação?', message: `${a.patient_name || 'Paciente'}, às ${hm(a.scheduled_at)}. Avise o paciente.`, confirmLabel: 'Cancelar marcação', cancelLabel: 'Voltar', danger: true }))) return;
     await act(() => api.clinic.appointmentStatus(a.id, s), s === 'CANCELLED' ? 'Marcação cancelada.' : s === 'NO_SHOW' ? 'Marcada como falta.' : 'Marcação reativada.');
   };
-  const paid = async (inv: IssuedInvoice | null, phone: string | null) => { setPaying(null); setUnbilled(null); await refresh(); if (inv) setIssued({ inv, phone }); };
+  const paid = async (inv: IssuedInvoice | null, phone: string | null) => { setPaying(null); setUnbilled(null); setVer((v) => v + 1); await refresh(); if (inv) setIssued({ inv, phone }); };
   const openUnbilled = async () => { try { setUnbilled(await api.clinic.unbilledConsultations()); } catch (e) { why(e); } };
 
   return (
@@ -111,10 +113,10 @@ export function Clinic({ role }: { role?: string }) {
       </div>
 
       {tab === 'emergency' ? <EmergencyTab />
-        : tab === 'beds' ? <BedsTab manager={manager} onPay={setPaying} />
-        : tab === 'prescriptions' ? <PrescriptionsTab manager={manager} onPay={setPaying} />
-        : tab === 'exams' ? <ExamsTab onPay={setPaying} />
-        : tab === 'insurers' ? <InsurersTab manager={manager} onPay={setPaying} />
+        : tab === 'beds' ? <BedsTab manager={manager} ver={ver} onPay={setPaying} />
+        : tab === 'prescriptions' ? <PrescriptionsTab manager={manager} ver={ver} onPay={setPaying} />
+        : tab === 'exams' ? <ExamsTab ver={ver} onPay={setPaying} />
+        : tab === 'insurers' ? <InsurersTab manager={manager} ver={ver} onPay={setPaying} />
         : tab === 'professionals' ? <ProfessionalsTab manager={manager} />
         : tab === 'agenda' ? (
         <>
