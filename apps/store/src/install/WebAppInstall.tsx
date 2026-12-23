@@ -185,8 +185,8 @@ function guideFor(env: Env): { at: Spot; steps: React.ReactNode[] } | null {
     steps: [<>Clique em <b>{n.partilhar}</b> <ShareGlyph />, em cima à direita (ou menu <b>{n.ficheiro}</b>)</>, <>Escolha <b>{n.dock}</b></>, <>Clique em <b>{n.adicionar}</b>: a app fica no Dock</>],
   } : null;
   if (env.os !== 'ios' || env.browser === 'inapp' || (env.browser !== 'safari' && env.ios > 0 && env.ios < 16.04)) return null;
-  // iOS 26: a lista vem encolhida e o botão está atrás de «Ver mais».
-  const add = env.ios >= 26 ? <>Toque em <MaisGlyph /> (<b>{n.verMais}</b>), se aparecer, e em <b>{n.ecra}</b></> : <>Deslize e toque em <b>{n.ecra}</b></>;
+  // iOS 26: a lista vem encolhida. O último botão da fila de baixo abre-a: «Mais» até ao 26.2, «Ver mais» nos seguintes.
+  const add = env.ios >= 26 ? <>Na fila de baixo, toque no último botão (<MoreGlyph /> <b>{n.mais}</b> ou <MaisGlyph /> <b>{n.verMais}</b>) e depois em <b>{n.ecra}</b></> : <>Deslize e toque em <b>{n.ecra}</b></>;
   if (env.browser === 'safari') {
     const ios26 = env.ios >= 26;
     return {

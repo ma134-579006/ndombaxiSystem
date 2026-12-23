@@ -91,7 +91,9 @@ final class InstalarTests: XCTestCase {
     // Só botões e células do iPhone: o nosso guia tem o mesmo texto escrito na página.
     let accoes: [XCUIElement.ElementType] = [.cell, .button]
     var add = achar(safari, nomes, tipos: accoes, espera: 2)
-    if add == nil, let ver = achar(safari, ["Ver mais", "View More", "Mostrar mais"], espera: 1) { ver.tap(); Thread.sleep(forTimeInterval: 1); add = achar(safari, nomes, tipos: accoes, espera: 2) }
+    // iOS 26: a lista abre-se no último botão da fila de baixo («Mais» até ao 26.2, «Ver mais» depois). Há outro «Mais», o das apps: não é esse.
+    let abrir = safari.cells.matching(NSPredicate(format: "identifier == 'actionGroupCell' AND label IN %@", ["Ver mais", "View More", "Mais", "More"])).firstMatch
+    if add == nil && abrir.exists { nota("\(chave): lista encolhida, toca em «\(abrir.label)»"); XCTAssertTrue(safari.webViews.staticTexts[abrir.label].firstMatch.exists, "\(chave): o guia não fala do botão «\(abrir.label)»"); abrir.tap(); Thread.sleep(forTimeInterval: 2); foto("\(chave)-lista"); add = achar(safari, nomes, tipos: accoes, espera: 6) }
     for _ in 0..<4 where add == nil { safari.swipeUp(); Thread.sleep(forTimeInterval: 0.8); add = achar(safari, nomes, tipos: accoes, espera: 1) }
     guard let a = add else { XCTFail("sem Adicionar ao ecrã principal"); nota("\(chave): ERRO não achei Adicionar ao ecrã principal"); foto("\(chave)-sem-adicionar"); arvore(safari, "\(chave)-sem-adicionar"); return }
     a.tap(); _ = safari.textFields.firstMatch.waitForExistence(timeout: 60); Thread.sleep(forTimeInterval: 2); foto("\(chave)-nome"); arvore(safari, "\(chave)-nome")
