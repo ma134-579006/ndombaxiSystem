@@ -13,7 +13,7 @@
   {"v": "13", "api": "33", "img": "google_apis", "abi": "x86_64"},
   {"v": "14", "api": "34", "img": "google_apis", "abi": "x86_64"},
   {"v": "15", "api": "35", "img": "google_apis", "abi": "x86_64"},
-  {"v": "16", "api": "36", "img": "google_apis", "abi": "x86_64"},
+  {"v": "16", "api": "36", "img": "google_apis_ps16k", "abi": "x86_64"},
   {"v": "17", "api": "37.0", "img": "google_apis_ps16k", "abi": "x86_64"},
   {"v": "18", "api": "38.0-beta2", "img": "google_apis_ps16k", "abi": "x86_64"}
 ]

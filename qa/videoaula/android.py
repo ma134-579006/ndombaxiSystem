@@ -177,7 +177,7 @@ def provar(app):
     if k: toca(k[4]); time.sleep(3)
     ic = icone(nome); c.foto("3-ecra", ic and ic[4]); print("PROVA", app, "OK" if ic else "FALHOU", f": {toques} toque(s), janela do Chrome em ~{s} s, pronta antes do toque={guardado}, pergunta do ecrã principal={'sim' if k else 'não'}, ícone={'sim' if ic else 'NÃO'}")
     if not ic: dizer(); return False
-    toca(ic[4]); time.sleep(12); c.foto("4-app"); modo = Pagina().alguma(ONDE, "matchMedia('(display-mode: standalone)').matches"); print("APP aberta sem barra do navegador:", modo); return True in modo
+    toca(ic[4]); time.sleep(12); c.foto("4-app"); modo = Pagina().alguma(ONDE, "matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches"); print("APP aberta sem barra do navegador:", modo); return True in modo
 if PROVA: gravar = provar
 preparar(); r = []
 for a in QUAIS:
