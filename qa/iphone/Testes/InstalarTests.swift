@@ -59,9 +59,11 @@ final class InstalarTests: XCTestCase {
     if safari.state != .runningForeground { safari.launch(); _ = safari.wait(for: .runningForeground, timeout: 90); Thread.sleep(forTimeInterval: 3) }
     XCUIDevice.shared.system.open(URL(string: url)!); Thread.sleep(forTimeInterval: 2); let t0 = Date(); var repetiu = false
     func textos() -> Int { safari.state == .runningForeground ? safari.webViews.staticTexts.count : 0 }
-    while textos() < 4 && Date().timeIntervalSince(t0) < 75 {
+    while textos() < 4 && Date().timeIntervalSince(t0) < 150 {
       if safari.state == .runningForeground { avisos() } else { _ = safari.wait(for: .runningForeground, timeout: 10) }
       if !repetiu && Date().timeIntervalSince(t0) > 25 { repetiu = true; nota("\(chave): o Safari não abriu o endereço à primeira, repete"); XCUIDevice.shared.system.open(URL(string: url)!) }
+      let outra = safari.webViews.links["Tentar de novo"].firstMatch.exists ? safari.webViews.links["Tentar de novo"].firstMatch : safari.webViews.buttons["Tentar de novo"].firstMatch
+      if textos() < 4 && outra.exists && outra.isHittable { nota("\(chave): apareceu «Tentar de novo», toca nele"); foto("\(chave)-tentar"); outra.tap(); Thread.sleep(forTimeInterval: 5) }
       Thread.sleep(forTimeInterval: 1)
     }
     nota("\(chave): o site apareceu em \(Int(Date().timeIntervalSince(t0))) s"); Thread.sleep(forTimeInterval: 2); avisos()
@@ -101,9 +103,13 @@ final class InstalarTests: XCTestCase {
     var virou = 0 // sem lugar na 1.ª página, o iPhone põe o ícone na seguinte: vira-se a página, como uma pessoa
     while !ic.isHittable && virou < 6 { casa.swipeLeft(); virou += 1; Thread.sleep(forTimeInterval: 1) }
     nota("\(chave): o ícone está na página \(virou + 1) do ecrã principal"); foto("\(chave)-icone")
-    ic.tap(); for t in [2.0, 6.0, 10.0] { Thread.sleep(forTimeInterval: t == 2 ? 2 : 4); foto("\(chave)-app-aberta-\(Int(t))s") }
-    let clip = XCUIApplication(bundleIdentifier: "com.apple.webapp"); arvore(clip, "\(chave)-app")
-    nota("\(chave): app aberta mostra \(clip.staticTexts.count) textos e \(clip.buttons.count) botões")
+    ic.tap(); let aberta = Date(); let clip = XCUIApplication(bundleIdentifier: "com.apple.webapp")
+    Thread.sleep(forTimeInterval: 1); foto("\(chave)-app-aberta-1s"); Thread.sleep(forTimeInterval: 2); foto("\(chave)-app-aberta-3s")
+    // O Mac do GitHub é lento: até 90 s para mostrar conteúdo. «A abrir…» sozinho não conta.
+    while clip.staticTexts.count < 5 && Date().timeIntervalSince(aberta) < 90 { Thread.sleep(forTimeInterval: 1) }
+    let n = clip.staticTexts.count; foto("\(chave)-app-aberta-fim"); arvore(clip, "\(chave)-app")
+    nota("\(chave): app aberta mostra \(n) textos e \(clip.buttons.count) botões ao fim de \(Int(Date().timeIntervalSince(aberta))) s")
+    XCTAssertGreaterThanOrEqual(n, 5, "\(chave): a app abriu sem conteúdo")
     XCUIDevice.shared.press(.home)
   }
 
