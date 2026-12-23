@@ -1,5 +1,6 @@
 import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import type { AiProvider } from '@prisma/client';
+import { isGemini, isGroq, thinks } from './free-models';
 
 export interface ChatTurn {
   role: 'user' | 'assistant' | 'system';
@@ -19,7 +20,14 @@ export const isNvidia = (p: { baseUrl: string }) => /(^|\.)nvidia\.com(\/|$|:)/.
 export const stripThink = (t: string) => t.replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/^[\s\S]*?<\/think>/i, '').trim();
 
 /** Mensagem do loop de AGENTE (function-calling, formato OpenAI-compatível). */
-export interface AgentToolCall { id: string; name: string; argsJson: string }
+export interface AgentToolCall {
+  id: string; name: string; argsJson: string;
+  /**
+   * O que o modelo juntou à chamada e quer receber de volta sem alterações. No Gemini é a assinatura do RACIOCÍNIO
+   * (extra_content.google.thought_signature): sem ela o modelo esquece o que estava a pensar entre passos, ou recusa o pedido.
+   */
+  extra?: Record<string, unknown>;
+}
 export interface AgentMessage {
   role: 'user' | 'assistant' | 'tool';
   content: string;
@@ -28,6 +36,8 @@ export interface AgentMessage {
   name?: string;
 }
 export interface AgentReply { text: string | null; toolCalls: AgentToolCall[]; model: string | null }
+/** Quanto o modelo pensa antes de responder. */
+export type Effort = 'low' | 'medium' | 'high';
 
 /**
  * Cliente HTTP agnóstico ao provedor. Traduz pedidos do assistente para o
@@ -48,7 +58,7 @@ export class AiProviderClient {
     apiKey: string | null,
     messages: ChatTurn[],
     systemPrompt: string,
-    opts?: { maxTokens?: number; temperature?: number },
+    opts?: { maxTokens?: number; temperature?: number; effort?: Effort },
   ): Promise<ChatReply> {
     const settings = (provider.settings ?? {}) as Record<string, unknown>;
     const adapter = provider.adapter;
@@ -94,7 +104,7 @@ export class AiProviderClient {
       temperature: opts?.temperature ?? (settings.temperature as number) ?? 0.7,
       max_tokens: maxTokens,
     };
-    const json = await this.post(provider, apiKey, path, body);
+    const json = await this.post(provider, apiKey, path, this.tune(provider, body, opts?.effort ?? 'low'));
     const responsePath = (settings.responsePath as string) ?? 'choices.0.message.content';
     const text = this.dig(json, responsePath.split('.')) ?? '';
     return { text: this.clean(provider, String(text)), model: body.model, raw: json };
@@ -130,7 +140,7 @@ export class AiProviderClient {
       temperature: opts?.temperature ?? 0.1,
       max_tokens: opts?.maxTokens ?? (settings.maxTokens as number) ?? 300,
     };
-    const json = await this.post(provider, apiKey, path, body, {}, opts?.signal);
+    const json = await this.post(provider, apiKey, path, this.tune(provider, body, 'low'), {}, opts?.signal);
     const responsePath = (settings.responsePath as string) ?? 'choices.0.message.content';
     return this.clean(provider, String(this.dig(json, responsePath.split('.')) ?? ''));
   }
@@ -146,6 +156,7 @@ export class AiProviderClient {
     messages: AgentMessage[],
     systemPrompt: string,
     tools: { name: string; description: string; parameters: Record<string, unknown> }[],
+    opts?: { effort?: Effort; maxTokens?: number },
   ): Promise<AgentReply> {
     const settings = (provider.settings ?? {}) as Record<string, unknown>;
     const wire = messages.map((m) => {
@@ -155,7 +166,7 @@ export class AiProviderClient {
           role: 'assistant',
           // Gemini (OpenAI-compat) rejeita content null → string vazia
           content: m.content || '',
-          tool_calls: m.toolCalls.map((t) => ({ id: t.id, type: 'function', function: { name: t.name, arguments: t.argsJson } })),
+          tool_calls: m.toolCalls.map((t) => ({ id: t.id, type: 'function', function: { name: t.name, arguments: t.argsJson }, ...this.toolExtra(provider, t) })),
         };
       }
       return { role: m.role, content: m.content };
@@ -164,6 +175,7 @@ export class AiProviderClient {
       model: provider.model ?? (provider.adapter === 'openclaw' ? 'openclaw' : 'gpt-4o-mini'),
       messages: [{ role: 'system', content: systemPrompt }, ...wire],
       temperature: (settings.temperature as number) ?? 0.2,
+      ...(opts?.maxTokens ? { max_tokens: opts.maxTokens } : {}),
     };
     // SÓ envia tools/tool_choice quando há ferramentas. Com a lista vazia (turno
     // de fecho textual), o Gemini rejeita: "Function calling config is set
@@ -173,13 +185,13 @@ export class AiProviderClient {
       body.tool_choice = 'auto';
     }
     const path = this.path(provider, 'chatPath', provider.adapter === 'openclaw' ? '/v1/chat/completions' : '/chat/completions');
-    const json = await this.post(provider, apiKey, path, body);
+    const json = await this.post(provider, apiKey, path, this.tune(provider, body, opts?.effort ?? 'medium'));
     const msg = this.dig(json, ['choices', '0', 'message']) as
-      | { content?: string | null; tool_calls?: { id?: string; function?: { name?: string; arguments?: string } }[] }
+      | { content?: string | null; tool_calls?: { id?: string; function?: { name?: string; arguments?: string }; extra_content?: Record<string, unknown> }[] }
       | undefined;
     const toolCalls = (msg?.tool_calls ?? [])
       .filter((t) => t.function?.name)
-      .map((t, i) => ({ id: t.id ?? `call_${i}`, name: String(t.function!.name), argsJson: t.function?.arguments ?? '{}' }));
+      .map((t, i) => ({ id: t.id ?? `call_${i}`, name: String(t.function!.name), argsJson: t.function?.arguments || '{}', ...(t.extra_content ? { extra: t.extra_content } : {}) }));
     return { text: msg?.content != null ? this.clean(provider, msg.content) : null, toolCalls, model: String(body.model ?? '') || null };
   }
 
@@ -267,6 +279,31 @@ export class AiProviderClient {
     }
   }
 
+  /**
+   * Afina o pedido ao modelo. Os Gemini atuais PENSAM sempre antes de responder e esse pensamento gasta os tokens da
+   * resposta: com um limite curto a resposta vinha cortada ou vazia. Dá-se margem para pensar, diz-se quanto deve pensar
+   * e deixa-se a temperatura do próprio modelo (baixá-la nestes modelos piora o raciocínio).
+   */
+  private tune(provider: AiProvider, body: Record<string, unknown>, effort: Effort): Record<string, unknown> {
+    const model = String(body.model ?? '');
+    if (isGroq(provider)) { // no Groq o raciocínio também conta nos tokens e não deve aparecer na resposta
+      if (/gpt-oss/.test(model)) return { ...body, reasoning_effort: effort, include_reasoning: false, ...(body.max_tokens ? { max_tokens: Number(body.max_tokens) + (effort === 'low' ? 500 : 1500) } : {}) };
+      if (/qwen/.test(model)) return { ...body, reasoning_effort: effort, reasoning_format: 'hidden', ...(body.max_tokens ? { max_tokens: Number(body.max_tokens) + 1500 } : {}) };
+      return body;
+    }
+    // NVIDIA: nas respostas rápidas o pensamento desliga-se (ver post); quando o agente trabalha, deixa-se pensar e dá-se margem.
+    if (isNvidia(provider)) return effort === 'low' ? body : { ...body, chat_template_kwargs: { enable_thinking: true }, max_tokens: Math.max(Number(body.max_tokens) || 0, 1500) + 6000 };
+    if (!isGemini(provider) || !thinks(model)) return body;
+    const { temperature: _t, max_tokens: max, ...rest } = body; void _t;
+    return { ...rest, ...(max ? { max_tokens: Number(max) + (effort === 'low' ? 2048 : effort === 'medium' ? 8192 : 16384) } : {}), reasoning_effort: effort };
+  }
+
+  /** Assinatura do raciocínio que o Gemini exige em cada chamada; as que vieram de outro modelo levam a marca de «sem assinatura». */
+  private toolExtra(provider: AiProvider, t: AgentToolCall): Record<string, unknown> {
+    if (!isGemini(provider)) return {};
+    return { extra_content: t.extra ?? { google: { thought_signature: 'skip_thought_signature_validator' } } };
+  }
+
   // ── Helpers de transporte ──────────────────────────────────
   private async post(
     provider: AiProvider,
@@ -281,14 +318,15 @@ export class AiProviderClient {
     // se o modelo não aceitar o parâmetro, repete sem ele.
     if (isNvidia(provider) && body && typeof body === 'object' && 'messages' in (body as object)) {
       const b = body as Record<string, unknown>;
-      const fast = { ...b, chat_template_kwargs: { enable_thinking: false } };
+      const fast = { ...b, chat_template_kwargs: b.chat_template_kwargs ?? { enable_thinking: false } };
       try {
         const res = await this.rawPost(provider, apiKey, path, fast, extraHeaders, signal);
         return (await res.json()) as Record<string, unknown>;
       } catch (e) {
         if (!(e instanceof Error) || !/respondeu (400|422)/.test(e.message)) throw e;
         // Sem poder desligar o raciocínio, ele gasta tokens antes da resposta: dá-se margem só neste caso.
-        body = { ...b, max_tokens: Math.max(Number(b.max_tokens) || 0, 2048) };
+        const { chat_template_kwargs: _k, ...sem } = b; void _k;
+        body = { ...sem, max_tokens: Math.max(Number(b.max_tokens) || 0, 2048) };
       }
     }
     const res = await this.rawPost(provider, apiKey, path, body, extraHeaders, signal);

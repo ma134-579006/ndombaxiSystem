@@ -42,6 +42,9 @@ export interface ToolOutcome {
   imageBase64?: string;
   guideUrl?: string;
   waLink?: string;
+  /** cartões e botões (assistentes do site, do Kwanza e da Loja) */
+  cards?: { title: string; subtitle?: string; price?: string; oldPrice?: string; image?: string | null; url: string; badge?: string }[];
+  links?: { label: string; url: string }[];
 }
 
 const GUIDES: Record<string, string> = {
