@@ -95,7 +95,7 @@ jobs:
             offline) node qa/visual/caixa-offline.mjs || r=$? ;;
             *) node qa/visual/percorrer.mjs ${{ matrix.area }} || r=$? ;;
           esac
-          if [ "${{ matrix.area }}" = loja ]; then node qa/visual/arranque.mjs || r=$?; fi
+          if [ "${{ matrix.area }}" = loja ]; then node qa/visual/arranque.mjs || r=$?; node qa/visual/videoaula.mjs http://127.0.0.1:${{ matrix.porta }} || r=$?; fi
           cat qa/out/visual/${{ matrix.area }}.md >> "$GITHUB_STEP_SUMMARY" || true
           exit $r
       - name: Voltar a ligar a internet (para entregar os resultados)

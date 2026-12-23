@@ -8,6 +8,7 @@ concurrency: { group: 'videoaula-fotos-${{ github.ref }}', cancel-in-progress: t
 jobs:
   fotos:
     name: Fotos · ${{ matrix.nome }}
+    if: ${{ !startsWith(github.ref_name, 'ci/video-mac') }}
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 60
     strategy:
@@ -69,8 +70,21 @@ jobs:
           brew install xcodegen >/dev/null 2>&1; sw_vers; system_profiler SPDisplaysDataType | grep Resolution || true
           sudo automationmodetool enable-automationmode-without-authentication >/dev/null 2>&1 || true
           defaults write com.apple.universalaccess reduceMotion -bool true 2>/dev/null || sudo defaults write com.apple.universalaccess reduceMotion -bool true || true
-          cd qa/iphone && xcodegen generate >/dev/null; r=0; xcodebuild test -project Prova.xcodeproj -scheme ProvaMac -destination 'platform=macOS' > /tmp/mac.log 2>&1 || r=$?
-          grep -E "^CENA|^BOTOES|^PASTA|^ARVORE|error:|Test Case.*(passed|failed)" /tmp/mac.log | cut -c1-1500; mkdir -p /tmp/sai; cp -R ~/lps-video/* /tmp/sai/ 2>/dev/null || true; tail -60 /tmp/mac.log > /tmp/sai/fim.log; find /tmp/sai -name '*.png'; exit $r
+          # Ecrã maior, para o vídeo ficar nítido (se a máquina deixar)
+          brew install displayplacer >/dev/null 2>&1 || brew install jakehilborn/jakehilborn/displayplacer >/dev/null 2>&1 || true
+          displayplacer list 2>/dev/null | grep -E "mode|Resolution|id:" | head -40 || true
+          D=$(displayplacer list 2>/dev/null | awk '/^Persistent screen id/{print $4; exit}'); for r in 1440x900 1280x800 1920x1080; do displayplacer "id:$D res:$r" 2>/dev/null && break; done || true
+          cd qa/iphone && xcodegen generate >/dev/null; r=0; xcodebuild test -project Prova.xcodeproj -scheme ProvaMac -destination 'platform=macOS' -resultBundlePath /tmp/mac.xcresult > /tmp/mac.log 2>&1 || r=$?
+          grep -E "^CENA|^JANELA|^LIDO|^MENUS|^FICHEIRO|error:|Test Case.*(passed|failed)" /tmp/mac.log | cut -c1-1500; mkdir -p /tmp/sai /tmp/anexos; tail -60 /tmp/mac.log > /tmp/sai/fim.log
+          xcrun xcresulttool export attachments --path /tmp/mac.xcresult --output-path /tmp/anexos; python3 - <<'P'
+          import json,pathlib,shutil
+          for t in json.load(open('/tmp/anexos/manifest.json')):
+              for a in t['attachments']:
+                  n=a['suggestedHumanReadableName']
+                  if '__' not in n: continue
+                  k,r=n.split('__',1); ext=pathlib.Path(a['exportedFileName']).suffix; base=r.split('_')[0].rsplit('.',1)[0]; d=pathlib.Path('/tmp/sai')/k; d.mkdir(exist_ok=True); shutil.copy('/tmp/anexos/'+a['exportedFileName'],d/(base+ext)); print(d/(base+ext))
+          P
+          exit $r
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'cenas-${{ matrix.mac }}', path: /tmp/sai, retention-days: 30 }
