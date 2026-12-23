@@ -9,7 +9,7 @@ import { abrirChrome } from '../visual/chrome.mjs'; import { APPS, roteiro } fro
 const AQUI = path.dirname(fileURLToPath(import.meta.url)); const PUB = path.join(AQUI, '../../apps/store/public');
 const [, , CENAS, app, id, VOZ, OUT, ver, inst] = process.argv; const A = APPS[app]; const mac = id.startsWith('mac'); const chrome = id.endsWith('chrome'); const FPS = 30; const [W, H] = mac ? [1280, 800] : [720, 1280];
 export const chave = (fala) => crypto.createHash('sha1').update(fala).digest('hex').slice(0, 12);
-const ONDE = { iphone: (v) => `iPhone · ${v === '18' ? 'iOS 18 e anteriores' : `iOS ${v}`}`, ipad: (v) => `iPad · ${v === '18' ? 'iPadOS 18 e anteriores' : `iPadOS ${v}`}`, mac: (v) => `Mac · macOS ${v}` };
+const ONDE = { iphone: (v) => `iPhone · iOS ${v}`, ipad: (v) => `iPad · iPadOS ${v}`, mac: (v) => `Mac · macOS ${v}` };
 const [ap, v] = id.split('-'); const onde = `${ONDE[ap](v)} · ${chrome ? 'Chrome' : 'Safari'}`;
 const fotos = JSON.parse(fs.readFileSync(path.join(CENAS, 'cenas.json'), 'utf8')); let tem = fotos.map((c) => c.nome); if (chrome) tem = tem.filter((n) => n !== '2-menu');
 const dur = (fala) => { const f = path.join(VOZ, `${chave(fala)}.wav`); if (!fs.existsSync(f)) { if (ver) return fala.length / 15.5; throw new Error(`falta a voz: ${fala}`); } const b = fs.readFileSync(f); const i = b.indexOf('data', 12); return b.readUInt32LE(i + 4) / b.readUInt32LE(28); };

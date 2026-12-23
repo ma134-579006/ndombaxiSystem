@@ -8,7 +8,8 @@ export const APPS = {
   loja: { nome: 'LPS Loja', dito: 'éle pê ésse Loja', icone: 'loja-icon-512.png', fim: ['Toque no ícone para abrir a sua loja', 'A partir de agora, é só tocar no ícone para abrir a sua loja. Até já!'] },
 };
 const PRIMEIRO = {
-  'iphone-18-safari': ['Toque em Partilhar, em baixo ao centro', 'Com o site aberto no Safari, toque no botão Partilhar, em baixo, ao centro. É o quadrado com uma seta para cima.'],
+  'iphone-antigo': [ // até ao iOS 18 o «Partilhar» está sempre à vista
+   'Toque em Partilhar, em baixo ao centro', 'Com o site aberto no Safari, toque no botão Partilhar, em baixo, ao centro. É o quadrado com uma seta para cima.'],
   'iphone-26-safari': ['Toque nos três pontos, em baixo à direita', 'Com o site aberto no Safari, toque nos três pontinhos, em baixo, à direita.'],
   'iphone-27-safari': ['Toque nas três linhas, à esquerda do endereço', 'Com o site aberto no Safari, toque no botão com três linhas, em baixo, à esquerda do endereço.'],
   ipad: ['Toque em Partilhar, em cima à direita', 'Com o site aberto no Safari, toque no botão Partilhar, em cima, à direita. É o quadrado com uma seta para cima.'],
@@ -18,7 +19,7 @@ const PRIMEIRO = {
 const APARELHO = { iphone: 'iPhone', ipad: 'iPad', mac: 'Mac' };
 /** `id`: iphone-27-safari… · `tem`: nomes das cenas fotografadas. Devolve os passos por ordem. */
 export function roteiro(app, id, tem) {
-  const a = APPS[app]; const [ap, v, nav] = id.split('-'); const no = APARELHO[ap]; const um = PRIMEIRO[nav === 'chrome' ? 'chrome' : id] ?? PRIMEIRO[ap];
+  const a = APPS[app]; const [ap, v, nav] = id.split('-'); const no = APARELHO[ap]; const um = PRIMEIRO[nav === 'chrome' ? 'chrome' : ap === 'iphone' && Number(v) < 26 ? 'iphone-antigo' : id] ?? PRIMEIRO[ap];
   const P = [{ cena: 'capa', txt: `Pôr o ${a.nome} no seu ${no}`, fala: `Olá! Vou mostrar-lhe como pôr o ${a.dito} no seu ${no}. É rápido, e só precisa de o fazer uma vez.` }, { cena: '1-site', txt: um[0], fala: um[1] }];
   if (ap === 'mac') P.push({ cena: '2-folha', txt: 'Clique em Adicionar à Dock', fala: 'Na lista que abriu, clique em Adicionar à Dock.' }, { cena: '3-nome', txt: 'Clique em Adicionar', fala: 'Agora, clique em Adicionar.' }, { cena: '4-dock', txt: `O ${a.nome} já está na Dock`, fala: `Pronto! O ${a.dito} já está na Dock, em baixo no ecrã.` }, { cena: '5-app', txt: a.fim[0].replace('Toque', 'Clique'), fala: a.fim[1].replace('tocar', 'clicar'), fim: true });
   else {
