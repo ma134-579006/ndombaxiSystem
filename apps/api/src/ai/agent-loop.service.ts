@@ -3,7 +3,7 @@ import type { AiProvider } from '@prisma/client';
 import { AiConfigService } from './ai-config.service';
 import { AiProviderClient, type AgentMessage, type AgentReply, type Effort } from './ai-provider.client';
 import type { ToolDef, ToolOutcome } from './agent-tools.service';
-import { maxRequestChars } from './free-models';
+import { FAST_MODELS, freeHost, maxRequestChars } from './free-models';
 
 /**
  * MOTOR DE AGENTE COMUM a todos os assistentes (painel, super admin, site, LPS Kwanza e Loja online).
@@ -36,6 +36,8 @@ export interface AgentRun {
   writes?: ReadonlySet<string>;
   maxRounds?: number;
   effort?: Effort;
+  /** Modelos gratuitos leves primeiro (público e respostas curtas): poupa a quota dos melhores. */
+  fast?: boolean;
   maxTokens?: number;
   /** Tempo máximo para começar mais uma ronda (o visitante não fica à espera sem fim). */
   deadlineMs?: number;
@@ -82,8 +84,8 @@ export class AgentLoopService {
   constructor(private readonly cfg: AiConfigService, private readonly client: AiProviderClient) {}
 
   /** Uma «conversa» com os modelos, que se lembra do fornecedor que está a responder. */
-  async session(): Promise<{ ask(messages: AgentMessage[], system: string, defs: ToolDef[], o?: { short?: string; effort?: Effort; maxTokens?: number }): Promise<AgentReply> }> {
-    const providers: Provider[] = await this.cfg.resolveAllForCapability('CHAT');
+  async session(fast = false): Promise<{ ask(messages: AgentMessage[], system: string, defs: ToolDef[], o?: { short?: string; effort?: Effort; maxTokens?: number }): Promise<AgentReply> }> {
+    const providers: Provider[] = (await this.cfg.resolveAllForCapability('CHAT', fast)).map((p) => { const h = fast ? freeHost(p.provider) : null; return h ? { ...p, provider: { ...p.provider, model: FAST_MODELS[h][0] } } : p; });
     if (!providers.length) throw new BadRequestException('Nenhum provedor de IA configurado (painel do Super Admin → Inteligência Artificial).');
     let at = 0, waited = 0;
     return {
@@ -94,7 +96,7 @@ export class AgentLoopService {
           const fit = max ? compact(messages, o.short ?? system, defs, max) : { messages, system, defs };
           for (let tries = 0; tries < 3; tries++) {
             try {
-              const r = await this.cfg.withModelFallback(p.provider, p.apiKey, (pr, key) => this.client.chatTools(pr, key, fit.messages, fit.system, fit.defs, { effort: o.effort, maxTokens: o.maxTokens }));
+              const r = await this.cfg.withModelFallback(p.provider, p.apiKey, (pr, key) => this.client.chatTools(pr, key, fit.messages, fit.system, fit.defs, { effort: o.effort, maxTokens: o.maxTokens }), fast);
               at = k; this.cfg.noteOk(p.provider.id); return r;
             } catch (e) {
               last = e; const m = msg(e); this.logger.warn(`Agente: ${p.provider.name} (${p.provider.model ?? '?'}) falhou: ${m.slice(0, 160)}`); this.cfg.notePaused(p.provider.id, e);
@@ -114,7 +116,7 @@ export class AgentLoopService {
   }
 
   async run(r: AgentRun): Promise<AgentOutcome> {
-    const llm = await this.session(); const t0 = Date.now(); const messages = [...r.messages]; const names = new Set(r.defs.map((d) => d.name));
+    const llm = await this.session(r.fast); const t0 = Date.now(); const messages = [...r.messages]; const names = new Set(r.defs.map((d) => d.name));
     const steps: AgentOutcome['steps'] = []; const seen: string[] = [r.messages.map((m) => m.content).join('\n')]; const done = new Map<string, string>(); let checked = false;
     const ask = (defs: ToolDef[], effort = r.effort) => llm.ask(messages, r.system, defs, { short: r.systemShort, effort, maxTokens: r.maxTokens });
     const files = () => steps.map((s) => s.file).filter(Boolean) as string[];

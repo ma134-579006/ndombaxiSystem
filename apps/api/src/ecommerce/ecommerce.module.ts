@@ -22,6 +22,7 @@ import { CustomerAuthService } from './customer-auth.service';
 import { OrderChatService } from './order-chat.service';
 import { CustomerChatService } from './customer-chat.service';
 import { ShopAiService } from './shop-ai.service';
+import { KwanzaAssistantController, KwanzaAssistantService } from './kwanza-assistant';
 import { KwanzaWaCatalog } from './kwanza-wa-catalog';
 import { StorefrontService } from './storefront.service';
 import { OrdersService } from './orders.service';
@@ -53,13 +54,14 @@ import { KwanzaIdentityController } from './kwanza-identity';
 
 @Module({
   imports: [PosModule, SiteModule, PaymentsModule, AiModule, HotelModule, ServiceOrdersModule, ClinicModule, FiscalModule, JwtModule.register({})],
-  controllers: [StorefrontController, OrdersController, CustomerChatController, MarketingController, MembersController, BannersController, AffiliatesController, KwanzaAffiliateController, KwanzaPublicController, KwanzaVisualController, KwanzaAdminController, KwanzaTrustPublicController, KwanzaTrustAdminController, KwanzaCheckoutController, KwanzaBannersController, MediaR2Controller, KwanzaMediaController, KwanzaIdentityController, KwanzaSelfAccountController, KwanzaAssociatesAdminController, KwanzaPlatformChatsController, KwanzaRankingPublicController, KwanzaCompanyGeoController, KwanzaShareController, KwanzaAdsPublicController, KwanzaAdsAdminController, AdminNotificationsController, KwanzaPayoutsPublicController, KwanzaPayoutsAdminController, KwanzaPayoutsSuperController],
+  controllers: [KwanzaAssistantController, StorefrontController, OrdersController, CustomerChatController, MarketingController, MembersController, BannersController, AffiliatesController, KwanzaAffiliateController, KwanzaPublicController, KwanzaVisualController, KwanzaAdminController, KwanzaTrustPublicController, KwanzaTrustAdminController, KwanzaCheckoutController, KwanzaBannersController, MediaR2Controller, KwanzaMediaController, KwanzaIdentityController, KwanzaSelfAccountController, KwanzaAssociatesAdminController, KwanzaPlatformChatsController, KwanzaRankingPublicController, KwanzaCompanyGeoController, KwanzaShareController, KwanzaAdsPublicController, KwanzaAdsAdminController, AdminNotificationsController, KwanzaPayoutsPublicController, KwanzaPayoutsAdminController, KwanzaPayoutsSuperController],
   providers: [KwanzaRankingService, KwanzaShareService, 
     StorefrontService,
     OrdersService,
     OrderChatService,
     CustomerChatService,
     ShopAiService,
+    KwanzaAssistantService,
     KwanzaWaCatalog,
     CustomerAuthService,
     TenantResolverService,

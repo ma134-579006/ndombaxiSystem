@@ -8,6 +8,7 @@ import { ReportsModule } from '../reports/reports.module';
 import { AgentInsightsService } from './agent-insights.service';
 import { AgentLoopService } from './agent-loop.service';
 import { PlatformAgentService } from './platform-agent.service';
+import { PublicAgentService } from './public-agent.service';
 import { AgentService } from './agent.service';
 import { AgentToolsService } from './agent-tools.service';
 import { AgentEvalService } from './agent-eval.service';
@@ -25,7 +26,7 @@ import { AssistantService } from './assistant.service';
 @Module({
   imports: [AuditModule, IntegrationsModule, PosModule, HrModule, DashboardModule, ReportsModule],
   controllers: [AiController, AiAdminController],
-  providers: [AiConfigService, AiProviderClient, AiMemoryService, AssistantService, AgentLoopService, AgentInsightsService, PlatformAgentService, AgentService, AgentToolsService, AgentEvalService],
-  exports: [AiConfigService, AiProviderClient, AssistantService, AiMemoryService, AgentLoopService],
+  providers: [AiConfigService, AiProviderClient, AiMemoryService, AssistantService, AgentLoopService, AgentInsightsService, PlatformAgentService, PublicAgentService, AgentService, AgentToolsService, AgentEvalService],
+  exports: [AiConfigService, AiProviderClient, AssistantService, AiMemoryService, AgentLoopService, PublicAgentService],
 })
 export class AiModule {}
