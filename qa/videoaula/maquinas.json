@@ -1,5 +1,5 @@
 {
-  "so": ["iOS 26", "iOS 18"],
+  "so": ["iPad 18", "iPad 26"],
   "aparelhos": [
     {"nome": "iOS 18", "mac": "macos-15", "ios": "iOS-18", "xcode": "16.4"},
     {"nome": "iOS 26", "mac": "macos-26", "ios": "iOS-26", "xcode": "26.6"},
