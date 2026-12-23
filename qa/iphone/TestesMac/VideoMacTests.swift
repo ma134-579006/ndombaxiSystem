@@ -20,6 +20,8 @@ final class VideoMacTests: XCTestCase {
     let t = Date(); repeat { let v = textos(XCUIScreen.main.screenshot()); for f in frases { if let a = v.first(where: { $0.0.lowercased().folding(options: .diacriticInsensitive, locale: nil).contains(f) }) { return a.1 } }; pausa(1.5) } while Date().timeIntervalSince(t) < espera
     print("LIDO \(textos(XCUIScreen.main.screenshot()).map { $0.0 })"); return nil
   }
+  /// Escreve o endereço e apaga o que o Safari completa sozinho (senão «…/» vira «…/kwanza»).
+  func abre(_ url: String) { safari.typeKey("l", modifierFlags: .command); pausa(1); safari.typeText(url); safari.typeKey(.forwardDelete, modifierFlags: []); safari.typeText("\n") }
   func clica(_ r: CGRect) { let j = safari.windows.firstMatch; let o = j.frame; j.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: r.midX - o.minX, dy: r.midY - o.minY)).click() }
   func cena(_ nome: String, _ r: CGRect? = nil, _ texto: String = "") {
     let s = XCUIScreen.main.screenshot(); junta(XCTAttachment(data: s.pngRepresentation, uniformTypeIdentifier: "public.png"), nome)
@@ -30,7 +32,7 @@ final class VideoMacTests: XCTestCase {
     continueAfterFailure = false; chave = k; cenas = []
     defer { if let d = try? JSONSerialization.data(withJSONObject: cenas) { junta(XCTAttachment(data: d, uniformTypeIdentifier: "public.json"), "cenas") } }
     safari.launchArguments = ["-AppleLanguages", "(pt-PT)", "-AppleLocale", "pt_PT"]; safari.launch(); XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 60)); pausa(4)
-    safari.typeKey("l", modifierFlags: .command); safari.typeText(url + "\n"); _ = safari.webViews.buttons.firstMatch.waitForExistence(timeout: 60); pausa(14)
+    abre(url); _ = safari.webViews.buttons.firstMatch.waitForExistence(timeout: 60); pausa(14)
     let j = safari.windows.firstMatch; print("JANELA \(j.frame) ecra \(XCUIScreen.main.screenshot().image.size)")
     // A janela ocupa o ecrã sem tapar a barra dos menus nem o Dock (é assim que a maioria das pessoas o usa)
     j.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 5)).doubleClick(); pausa(4); print("JANELA depois \(j.frame)")

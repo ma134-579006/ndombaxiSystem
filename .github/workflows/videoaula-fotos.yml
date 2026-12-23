@@ -82,8 +82,8 @@ jobs:
           # Ecrã maior, para o vídeo ficar nítido (se a máquina deixar)
           brew install displayplacer >/dev/null 2>&1 || brew install jakehilborn/jakehilborn/displayplacer >/dev/null 2>&1 || true
           displayplacer list 2>/dev/null | grep -E "mode|Resolution|id:" | head -40 || true
-          D=$(displayplacer list 2>/dev/null | awk '/^Persistent screen id/{print $4; exit}'); for r in 1440x900 1280x800 1920x1080; do displayplacer "id:$D res:$r" 2>/dev/null && break; done || true
-          cd qa/iphone && xcodegen generate >/dev/null; r=0; xcodebuild test -project Prova.xcodeproj -scheme ProvaMac -destination 'platform=macOS' -resultBundlePath /tmp/mac.xcresult > /tmp/mac.log 2>&1 || r=$?
+          D=$(displayplacer list 2>/dev/null | awk '/^Persistent screen id/{print $4; exit}'); for r in 1280x800 1280x720 1344x756; do displayplacer "id:$D res:$r" 2>/dev/null && break; done || true
+          cd qa/iphone && xcodegen generate >/dev/null; r=0; xcodebuild test -project Prova.xcodeproj -scheme ProvaMac -destination 'platform=macOS' -only-testing:TestesMac/VideoMacTests -resultBundlePath /tmp/mac.xcresult > /tmp/mac.log 2>&1 || r=$?
           grep -E "^CENA|^JANELA|^LIDO|^MENUS|^FICHEIRO|error:|Test Case.*(passed|failed)" /tmp/mac.log | cut -c1-1500; mkdir -p /tmp/sai /tmp/anexos; tail -60 /tmp/mac.log > /tmp/sai/fim.log
           xcrun xcresulttool export attachments --path /tmp/mac.xcresult --output-path /tmp/anexos; python3 - <<'P'
           import json,pathlib,shutil
