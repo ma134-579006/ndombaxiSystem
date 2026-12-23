@@ -67,6 +67,10 @@ export class UseLpsDto {
   @IsString() confirmation!: string;
 }
 
+export class ReceiptOperatorDto {
+  @IsBoolean() show!: boolean;
+}
+
 export class SaftFetchDto {
   @Type(() => Number) @IsInt() @Min(2019) @Max(2100) year!: number;
   @Type(() => Number) @IsInt() @Min(1) @Max(12) month!: number;
@@ -247,6 +251,20 @@ export class FiscalEngineTenantController {
   @Roles(Role.COMPANY_ADMIN)
   retry(@Param('id', ParseUUIDPipe) id: string) {
     return this.svc.retry(this.ctx.requireTenantSchema(), id);
+  }
+
+  @Get('receipt-operator')
+  @Roles(Role.COMPANY_ADMIN)
+  @ApiOperation({ summary: 'O talão do Vendus escreve o operador da conta?' })
+  receiptOperator() {
+    return this.svc.receiptOperator(this.ctx.requireTenantSchema());
+  }
+
+  @Post('receipt-operator')
+  @Roles(Role.COMPANY_ADMIN)
+  @ApiOperation({ summary: 'Mostrar ou esconder, nos modelos de talão do Vendus, o operador da conta' })
+  setReceiptOperator(@Body() dto: ReceiptOperatorDto, @CurrentUser() u: JwtPayload) {
+    return this.svc.setReceiptOperator(this.ctx.requireTenantSchema(), dto.show, actor(u));
   }
 
   @Post('sync/clients')

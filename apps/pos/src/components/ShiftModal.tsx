@@ -32,13 +32,14 @@ interface Props {
   cartCount?: number;
   identity?: DocumentIdentity | null;
   operatorName?: string | null;
+  operatorId?: string | null;
   onOpened(): void;
   onClosed(): void;
   onClose(): void;
 }
 
 /** Abertura / fecho de turno de caixa, com conferência de dinheiro (quebra/sobra). */
-export function ShiftModal({ session, cartCount = 0, identity, operatorName, onOpened, onClosed, onClose }: Props) {
+export function ShiftModal({ session, cartCount = 0, identity, operatorName, operatorId, onOpened, onClosed, onClose }: Props) {
   const [pdfBusy, setPdfBusy] = useState(false);
   const savePdf = async (r: ShiftClose) => {
     setPdfBusy(true);
@@ -134,7 +135,7 @@ export function ShiftModal({ session, cartCount = 0, identity, operatorName, onO
       // voltar. Sem isto, uma loja sem internet não conseguia sequer começar o
       // dia — e depois as vendas subiam sem turno, sem caírem na gaveta.
       if (isNativeApp() && isNetworkFailure(e)) {
-        await abrirTurnoOffline({ openingFloat: float });
+        await abrirTurnoOffline({ openingFloat: float, operatorName, operatorId });
         onOpened();
         return;
       }

@@ -191,6 +191,11 @@ export class VendusClient {
   }
   /** "To obtain a pdf version, just add .pdf extension to the document's id." */
   documentPdf(id: string, mode?: string) { return this.request('GET', `documents/${encodeURIComponent(id)}.pdf`, { binary: true, query: { mode: mode === 'tests' ? 'tests' : undefined } }); }
+  /** Modelos de talão e de A4 da conta (um deles por caixa): GET da lista só traz id, título e tipo. */
+  receipts() { return this.request<any[]>('GET', 'receipts/'); }
+  receipt(id: string) { return this.request('GET', `receipts/${encodeURIComponent(id)}/`); }
+  /** Mostrar ou não o operador no talão. Na API 1.2 a opção passou para dentro de «show». */
+  setReceiptOperator(id: string, show: boolean) { const v = show ? 'yes' : 'no'; return this.request('PATCH', `receipts/${encodeURIComponent(id)}/`, { body: this.opts.version === '1.2' ? { show: { operator: v } } : { show_operator: v } }); }
   saft(year: number, month: number) { return this.request<{ year: number; month: number; xml: string }>('GET', 'taxauthority/saft/', { query: { year, month } }); }
 }
 

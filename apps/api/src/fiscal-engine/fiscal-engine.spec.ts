@@ -197,6 +197,10 @@ describe('corpo de POST /documents/', () => {
   });
   it('consumidor final 999999990 nunca é enviado como cliente', () => {
     expect(buildSaleDocument(sale({ customer: { taxId: '999999990', name: 'Consumidor final' } }), maps, op).body!.client).toBeUndefined();
+    // Quem atendeu sai nas observações (o Vendus põe como operador o dono da chave); sem nome, não se manda nada.
+    expect(buildSaleDocument(sale({ operator: ' Mariza  Noé ' }), maps, op).body!.notes).toBe('Atendido por: Mariza Noé');
+    expect(buildSaleDocument(sale({ operator: null }), maps, op).body).not.toHaveProperty('notes');
+    expect(buildCreditNote({ sourceVendusNumber: 'FR 01P2026/1', reason: 'Troca', operator: 'Mariza', lines: [{ row: 1, reference: 'P1', quantity: 1 }] }, maps, op).body!.notes).toBe('Troca · Atendido por: Mariza');
   });
   it('imposto sem correspondência confirmada → erro (não assume equivalência)', () => {
     const r = buildSaleDocument(sale({ lines: [{ ...sale().lines[0], ivaCode: 'INT', ivaRate: 7 }] }), maps, op);

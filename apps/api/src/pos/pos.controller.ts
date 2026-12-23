@@ -313,7 +313,9 @@ export class PosController {
     // instaladas ainda não se registam, e recusar a venda deixaria lojas
     // paradas por causa de uma funcionalidade nova.
     // Desconto acima da promoção = manual: só com supervisor/gerente (ou o PIN dele).
-    await this.discounts.check(schema, user, dto.lines, { approvalPin: dto.approvalPin, approvalToken: dto.approvalToken, offline: dto.offline === true, clientOpId: dto.clientOpId ?? null });
+    // Sem rede: a venda fica em nome de quem a fez, mesmo que suba com a sessão de outra pessoa.
+    const seller = dto.offline === true ? await this.invoices.offlineSeller(schema, user, dto) : { cashierId: user.sub, cashierName: user.name ?? user.email, storeId: user.storeId ?? null };
+    await this.discounts.check(schema, user, dto.lines, { approvalPin: dto.approvalPin, approvalToken: dto.approvalToken, offline: dto.offline === true, clientOpId: dto.clientOpId ?? null, seller: { id: seller.cashierId, name: seller.cashierName } });
     // Venda com rede só com o turno aberto (como no botão "Abrir Caixa" do POS): sem turno o
     // dinheiro não entrava em nenhuma caixa e o fecho não batia. As vendas da fila offline
     // (offline=true) e o servidor local do posto seguem como antes; o reenvio de uma venda
@@ -340,9 +342,7 @@ export class PosController {
         // número já existia lá, a replicação recusava e a fatura ficava só no posto.
         series: external ? 'VND' : localSeries() ?? deviceSeries ?? dto.series ?? 'A',
         customerId: dto.customerId ?? null,
-        cashierId: user.sub,
-        cashierName: user.name ?? user.email,
-        storeId: user.storeId ?? null,
+        ...seller,
         paymentType: dto.paymentType ?? 'CASH',
         tendered: dto.tendered ?? null,
         changeGiven: dto.changeGiven ?? null,

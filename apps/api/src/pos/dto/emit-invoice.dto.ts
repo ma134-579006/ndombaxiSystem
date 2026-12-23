@@ -113,6 +113,18 @@ export class EmitInvoiceDto {
   @IsBoolean()
   offline?: boolean;
 
+  /**
+   * Só nas vendas sem rede: QUEM vendeu e de quem era o turno. A fila sobe muitas vezes já com outra pessoa ligada (o
+   * gerente, na manhã seguinte) e a fatura e o dinheiro ficavam em nome dele.
+   */
+  @IsOptional()
+  @IsUUID()
+  operatorId?: string;
+
+  @IsOptional()
+  @IsUUID()
+  shiftOperatorId?: string;
+
   /** Desconto manual (acima da promoção): PIN do supervisor/gerente que o aprova. */
   @IsOptional()
   @IsString()
