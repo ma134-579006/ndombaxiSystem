@@ -1,5 +1,5 @@
 name: Prova
-options: { bundleIdPrefix: com.lps.prova, deploymentTarget: { iOS: "16.4" } }
+options: { bundleIdPrefix: com.lps.prova, deploymentTarget: { iOS: "15.0" } }
 settings: { base: { GENERATE_INFOPLIST_FILE: YES, CODE_SIGNING_ALLOWED: NO, SWIFT_VERSION: "5.0" } }
 targets:
   Casca:

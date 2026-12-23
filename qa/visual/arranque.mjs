@@ -1,7 +1,7 @@
 /**
  * ARRANQUE DO KWANZA E DA LOJA — nunca um ecrã branco: com a rede lenta aparece logo o ecrã de arranque;
  * com um ficheiro que a versão nova já apagou, a app recarrega-se sozinha; sem resposta, diz porquê. E no
- * iPhone, quem já adicionou o ícone é avisado antes de criar outro.
+ * iPhone, o botão «Instalar» mostra sempre os passos.
  * Uso: node qa/visual/arranque.mjs [site]
  */
 import { sleep } from '../lib.mjs';
@@ -36,7 +36,11 @@ await Promise.all(['/kwanza', '/'].map(async (u) => {
   const passos = await ip.ev(`document.querySelector('.kap-point')?.innerText??''`); const nomes = u === '/' ? ['Share', 'More', 'View More', 'Add to Home Screen', 'Open as Web App'] : ['Partilhar', 'Mais', 'Ver mais', 'Adicionar ao ecrã principal', 'Abrir como aplicação web'];
   prova(nomes.every((n) => passos.includes(n)), `${u}: iPhone em ${u === '/' ? 'inglês' : 'português'}, o guia usa os nomes que lá aparecem`, nomes.filter((n) => !passos.includes(n)).join(', ')); await ip.foto(`qa/out/guia${u === '/' ? '-loja-en' : '-kwanza-pt'}.jpg`);
   await ip.ev(`(()=>{Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>'hidden'});document.dispatchEvent(new Event('visibilitychange'));Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>'visible'})})()`); await sleep(400);
-  await ip.ev(`${botao}.click()`); prova(await ip.esperar(`/dois ícones/.test(document.querySelector('dialog.kap[open]')?.innerText??'')`, 4000) !== null, `${u}: iPhone que já adicionou, avisa antes de criar um 2.º ícone`); await ip.foto(`qa/out/icone${u === '/' ? '-loja' : '-kwanza'}.jpg`);
-  await ip.ev(`[...document.querySelectorAll('dialog.kap[open] button')].find(b=>/Não vejo/.test(b.textContent)).click()`); prova(await ip.esperar(`document.querySelector('.kap-point')`, 3000) !== null, `${u}: «Não vejo o ícone» volta a mostrar os passos`); await ip.fechar();
+  // Saiu da página com os passos à vista e voltou: os passos continuam lá e, ao tocar outra vez, aparecem SEMPRE.
+  prova(await ip.ev(`!!document.querySelector('.kap-point')`), `${u}: ao voltar à página os passos continuam à vista`);
+  await ip.ev(`document.querySelector('.kap-point-card').click()`); prova(await ip.ev(`!!document.querySelector('.kap-point')`), `${u}: tocar no cartão não o fecha`);
+  await ip.ev(`document.querySelector('.kap-point-x').click()`); await sleep(200); prova(!(await ip.ev(`!!document.querySelector('.kap-point')`)), `${u}: «Fechar» fecha`);
+  await ip.ev(`localStorage.setItem('lps.icone.kwanza','1');localStorage.setItem('lps.icone.loja','1')`); await ip.ev(`${botao}.click()`);
+  prova(await ip.esperar(`document.querySelector('.kap-point')`, 4000) !== null && !(await ip.ev(`!!document.querySelector('dialog.kap[open]')`)), `${u}: tocar outra vez em Instalar mostra sempre os passos`); await ip.fechar();
 }));
 await c.fechar(); console.log(maus ? `${maus} falha(s)` : 'TUDO CERTO'); process.exit(maus ? 1 : 0);
