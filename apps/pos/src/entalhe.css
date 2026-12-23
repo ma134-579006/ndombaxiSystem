@@ -9,3 +9,9 @@ html :is(.modal-bg, .scan-overlay, .xf-bg, .vproc-bg, .vfin-bg, .vw-bg, .va, .au
 html .modal { max-height: min(calc(var(--vvh, 100vh) - 16px - var(--sat) - var(--sab)), calc((92vh - var(--sat) - var(--sab)) / var(--uz, 1))); }
 @supports (height: 1dvh) { html .modal { max-height: min(calc(var(--vvh, 100dvh) - 16px - var(--sat) - var(--sab)), calc((92dvh - var(--sat) - var(--sab)) / var(--uz, 1))); } }
 html dialog:is(.phone-req, .pass-dlg):modal { inset-block: var(--sat) var(--sab); max-height: calc(100vh - 24px - var(--sat) - var(--sab)); max-height: calc(100dvh - 24px - var(--sat) - var(--sab)); }
+/* Barra de topo da caixa */
+html .pos > .topbar.vtop { border-top: var(--sat) solid transparent; background-clip: border-box; }
+/* Folhas e cartões que ocupam a altura toda: a altura conta sem as horas nem a risca, e o que não cabe desliza lá dentro */
+html .modal-bg > .card { max-height: calc(100vh / var(--uz, 1) - 40px - var(--sat) - var(--sab)); max-height: calc(100dvh / var(--uz, 1) - 40px - var(--sat) - var(--sab)); }
+html .modal { overflow-y: auto; }
+@media (max-width: 520px) { html .modal-bg > :is(.cv-sheet, .consume-sheet) { height: calc(100vh / var(--uz, 1) - var(--sat) - var(--sab)); height: calc(100dvh / var(--uz, 1) - var(--sat) - var(--sab)); max-height: none; } }
