@@ -117,12 +117,13 @@ export class Empresa {
     const de = 1000 + this.i * 4, dono = `dono${this.i}@${this.ramo.toLowerCase()}.test`;
     const r = await pedir('POST', '/onboarding/register-simple', { corpo: signup({ email: dono, password: PASS, planTier: 'ENTERPRISE', businessType: this.ramo }), de, espera: 180_000 });
     if (!(r.s < 300 && ficha(r))) { this.achar('a empresa não se conseguiu registar', diz(r)); return; }
-    this.dono = new Pessoa(this, 'dono', ficha(r), de); this.schema = jwtPayload(this.dono.token).tenantSchema; this.code = r.j.companyCode;
-    await this.dono.faz('POST', '/onboarding/complete-setup', { name: this.nome, nif: `5${String(400_000_000 + this.i)}` }, 'acabar o registo');
+    this.dono = new Pessoa(this, 'dono', ficha(r), de); this.schema = jwtPayload(this.dono.token).tenantSchema;
+    // Com o nome vem o código definitivo da empresa (é o endereço da loja online).
+    this.code = (await this.dono.faz('POST', '/onboarding/complete-setup', { name: this.nome, nif: `5${String(400_000_000 + this.i)}` }, 'acabar o registo'))?.companyCode; if (!this.code) return;
     for (const [k, role, nome] of [['gerente', 'STORE_MANAGER', 'Gerente'], ['caixa', 'CASHIER', 'Caixa']]) {
       const email = `${k}${this.i}@${this.ramo.toLowerCase()}.test`, pin = String(100_000 + ((this.i * 7919 + (k === 'caixa' ? 1 : 0)) % 899_999));
       if (!await this.dono.faz('POST', '/staff/users', { name: `${nome} ${this.i}`, email, role, password: PASS, pin, mustResetPw: false }, `contratar ${nome.toLowerCase()}`)) return;
-      const l = await pedir('POST', '/auth/login', { corpo: { companyCode: this.code, email, password: PASS }, de: de + (k === 'caixa' ? 1 : 2) });
+      const l = await pedir('POST', '/auth/login', { corpo: { email, password: PASS }, de: de + (k === 'caixa' ? 1 : 2) });
       if (!ficha(l)) { this.achar(`o ${nome.toLowerCase()} não consegue entrar`, diz(l)); return; }
       this[k] = new Pessoa(this, nome.toLowerCase(), ficha(l), de + (k === 'caixa' ? 1 : 2));
     }
