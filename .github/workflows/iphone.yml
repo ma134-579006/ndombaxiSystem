@@ -20,14 +20,14 @@ jobs:
   iphone:
     name: iPhone · ${{ matrix.nome }}
     runs-on: ${{ matrix.mac }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
-          # Os dois no macos-15: os macos-26 ficaram duas vezes sem máquina livre.
-          - { nome: iOS 18, mac: macos-15, ios: 'iOS-18', xcode: '16.4' }
-          - { nome: iOS 26, mac: macos-15, ios: 'iOS-26', xcode: '26.3' }
+          # Macs Intel: os de processador Apple ficaram várias vezes sem máquina livre (22 e 23/12).
+          - { nome: iOS 18, mac: macos-15-intel, ios: 'iOS-18', xcode: '16.4' }
+          - { nome: iOS 26, mac: macos-26-intel, ios: 'iOS-26', xcode: '26.3' }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
