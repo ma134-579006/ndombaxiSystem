@@ -1,17 +1,17 @@
 {
-  "so": ["iOS 15", "iOS 16", "iOS 17", "iOS 18", "iOS 26", "iPad 15", "iPad 16", "iPad 17"],
+  "so": ["iOS 15", "iOS 16", "iOS 17", "iOS 18", "iOS 26", "iPad 15", "iPad 16", "iPad 17", "iPad 26"],
   "aparelhos": [
-    {"nome": "iOS 15", "mac": "macos-15", "ios": "iOS-15", "xcode": "16.4", "trazer": "15.5", "pacote": "15_5-15.5.1.1653527639", "modelo": "iPhone 13"},
-    {"nome": "iOS 16", "mac": "macos-15", "ios": "iOS-16", "xcode": "16.4", "trazer": "16.4", "modelo": "iPhone 14"},
-    {"nome": "iOS 17", "mac": "macos-15", "ios": "iOS-17", "xcode": "16.4", "trazer": "17.5", "modelo": "iPhone 15"},
-    {"nome": "iOS 18", "mac": "macos-15", "ios": "iOS-18", "xcode": "16.4"},
-    {"nome": "iOS 26", "mac": "macos-26", "ios": "iOS-26", "xcode": "26.6"},
+    {"nome": "iOS 15", "mac": "macos-15-intel", "ios": "iOS-15", "xcode": "16.4", "trazer": "15.5", "pacote": "15_5-15.5.1.1653527639", "modelo": "iPhone 13"},
+    {"nome": "iOS 16", "mac": "macos-15-intel", "ios": "iOS-16", "xcode": "16.4", "trazer": "16.4", "modelo": "iPhone 14"},
+    {"nome": "iOS 17", "mac": "macos-15-intel", "ios": "iOS-17", "xcode": "16.4", "trazer": "17.5", "modelo": "iPhone 15"},
+    {"nome": "iOS 18", "mac": "macos-15-intel", "ios": "iOS-18", "xcode": "16.4"},
+    {"nome": "iOS 26", "mac": "macos-26-intel", "ios": "iOS-26", "xcode": "26.6"},
     {"nome": "iOS 27", "mac": "xcode-27", "ios": "iOS-27", "xcode": "27.1"},
-    {"nome": "iPad 15", "mac": "macos-15", "ios": "iOS-15", "xcode": "16.4", "aparelho": "iPad", "trazer": "15.5", "pacote": "15_5-15.5.1.1653527639", "modelo": "iPad Air (5th generation)"},
-    {"nome": "iPad 16", "mac": "macos-15", "ios": "iOS-16", "xcode": "16.4", "aparelho": "iPad", "trazer": "16.4", "modelo": "iPad Air (5th generation)"},
-    {"nome": "iPad 17", "mac": "macos-15", "ios": "iOS-17", "xcode": "16.4", "aparelho": "iPad", "trazer": "17.5", "modelo": "iPad Air (5th generation)"},
-    {"nome": "iPad 18", "mac": "macos-15", "ios": "iOS-18", "xcode": "16.4", "aparelho": "iPad"},
-    {"nome": "iPad 26", "mac": "macos-26", "ios": "iOS-26", "xcode": "26.6", "aparelho": "iPad"},
+    {"nome": "iPad 15", "mac": "macos-15-intel", "ios": "iOS-15", "xcode": "16.4", "aparelho": "iPad", "trazer": "15.5", "pacote": "15_5-15.5.1.1653527639", "modelo": "iPad Air (5th generation)"},
+    {"nome": "iPad 16", "mac": "macos-15-intel", "ios": "iOS-16", "xcode": "16.4", "aparelho": "iPad", "trazer": "16.4", "modelo": "iPad Air (5th generation)"},
+    {"nome": "iPad 17", "mac": "macos-15-intel", "ios": "iOS-17", "xcode": "16.4", "aparelho": "iPad", "trazer": "17.5", "modelo": "iPad Air (5th generation)"},
+    {"nome": "iPad 18", "mac": "macos-15-intel", "ios": "iOS-18", "xcode": "16.4", "aparelho": "iPad"},
+    {"nome": "iPad 26", "mac": "macos-26-intel", "ios": "iOS-26", "xcode": "26.6", "aparelho": "iPad"},
     {"nome": "iPad 27", "mac": "xcode-27", "ios": "iOS-27", "xcode": "27.1", "aparelho": "iPad"}
   ],
   "macs": ["macos-15", "macos-26", "xcode-27"]
