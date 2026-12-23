@@ -13,7 +13,7 @@ import { store } from './settings';
 const OUT = process.env.OUT || '.';
 app.setPath('userData', path.join(OUT, 'ud'));
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const ps = (c: string) => { try { return execFileSync('powershell.exe', ['-NoProfile', '-Command', c], { encoding: 'utf8', timeout: 60_000 }).trim(); } catch (e) { return 'ERRO ' + String(e).slice(0, 200); } };
+const ps = (c: string) => { try { return execFileSync('powershell.exe', ['-NoProfile', '-Command', c], { encoding: 'utf8', timeout: 60_000, windowsHide: true }).trim(); } catch (e) { return 'ERRO ' + String(e).slice(0, 200); } };
 const WIN = `Add-Type -AssemblyName System.Windows.Forms,System.Drawing;`;
 const primary = () => ps(`${WIN} $s=[Windows.Forms.Screen]::PrimaryScreen; $s.DeviceName`);
 const taskbar = () => ps(`${WIN} Add-Type -Namespace L -Name T -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr FindWindow(string c, string n);'; $h=[L.T]::FindWindow('Shell_TrayWnd',[NullString]::Value); if($h -eq 0){'sem barra'}else{[Windows.Forms.Screen]::FromHandle($h).DeviceName}`);
@@ -244,10 +244,12 @@ app.whenReady().then(async () => {
     ps('Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force'); host.focus(); await voltou('7b. outro programa', 'nota1');
     // A janela de imprimir do Windows.
     const janelas = () => ps(`Add-Type -Namespace L -Name J -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr FindWindow(string c, string n);'; [L.J]::FindWindow('#32770',[NullString]::Value)`);
-    await host.webContents.executeJavaScript('setTimeout(()=>window.print(),60);0'); ms = await ate((x) => x === 1);
+    // Quem tem o teclado do Windows (a janela à frente de todas).
+    const frente = () => ps(`Add-Type -Namespace L -Name W -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n); [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);'; $h=[L.W]::GetForegroundWindow(); $c=New-Object Text.StringBuilder 256; [void][L.W]::GetClassName($h,$c,256); $t=New-Object Text.StringBuilder 256; [void][L.W]::GetWindowText($h,$t,256); "$h $c «$t»"`);
+    await host.webContents.executeJavaScript('setTimeout(()=>window.print(),60);0'); await wait(150); log(`     à frente ao abrir: ${frente()}`); ms = await ate((x) => x === 1);
     const dlg = janelas();
     if (dlg !== '0') {
-      ok(ms >= 0, `7b. janela de imprimir aberta: os ecrãs duplicam (${ms} ms)`); await wait(1200); foto('7b-imprimir');
+      ok(ms >= 0, `7b. janela de imprimir aberta: os ecrãs duplicam (${ms} ms)`); log(`     à frente depois de duplicar: ${frente()}`); await wait(1200); log(`     e daí a pouco: ${frente()}`); foto('7b-imprimir');
       const d0 = screen.getAllDisplays()[0]; log(`     janela ${dlg}, ecrãs ${screen.getAllDisplays().length}, ${d0.bounds.width}x${d0.bounds.height}`);
       ps(`${WIN} [Windows.Forms.SendKeys]::SendWait('{ESC}')`); for (let i = 0; i < 5 && janelas() !== '0'; i++) await wait(500);
       const saiu = janelas() === '0'; ok(saiu, '7b. a janela de imprimir ficou com o teclado (fecha com Esc)');
