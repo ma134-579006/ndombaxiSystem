@@ -10,7 +10,7 @@ import type {
 } from '../api/types';
 import { IconPlus, IconSearch } from '../components/Icons';
 import { Modal } from '../components/ui';
-import { formatKz, localIso } from '../format';
+import { formatKz, localIso, luandaToday } from '../format';
 
 const FILTERS: { key: string; label: string }[] = [
   { key: 'open', label: 'Em aberto' },
@@ -29,7 +29,7 @@ function statusInfo(r: Receivable): { label: string; cls: string } {
   if (r.status === 'PARTIAL') return { label: 'Parcial', cls: '' };
   return { label: 'Em aberto', cls: '' };
 }
-function todayISO(d = new Date()): string { return localIso(d); }
+function todayISO(d = luandaToday()): string { return localIso(d); }
 
 /** Conta Corrente de clientes (vendas a crédito) no formato do Vendus: Clientes › Conta Corrente. */
 export function Receivables() {
@@ -222,7 +222,7 @@ function PayModal({ receivable, onClose, onPaid }: { receivable: Receivable; onC
 function NewModal({ onClose, onCreated }: { onClose(): void; onCreated(): void }) {
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
-  const [dueDate, setDueDate] = useState(todayISO(new Date(Date.now() + 30 * 86400000)));
+  const [dueDate, setDueDate] = useState(todayISO(luandaToday(Date.now() + 30 * 86400000)));
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);

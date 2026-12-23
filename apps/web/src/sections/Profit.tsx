@@ -4,7 +4,7 @@ import { api, ApiError } from '../api/client';
 import type { ProfitAbcRow, ProfitPoint, ProfitProduct, ProfitSummary } from '../api/types';
 import { IconChart } from '../components/Icons';
 import { pollEvery, stopPoll } from '../poll';
-import { localIso, formatKz } from '../format';
+import { localIso, formatKz, luandaToday } from '../format';
 
 function kz(n: number): string {
   return formatKz(n ?? 0);
@@ -14,12 +14,12 @@ function kzShort(n: number): string {
   if (Math.abs(n) >= 1_000) return (n / 1_000).toLocaleString('pt-PT', { maximumFractionDigits: 0 }) + 'k';
   return String(Math.round(n));
 }
-function todayISO(d = new Date()): string { return localIso(d); }
+function todayISO(d = luandaToday()): string { return localIso(d); }
 
 /** Página de Lucros do gestor: vendas, custo, lucro bruto/líquido, gráficos,
  *  filtro por datas e impressão dos dados filtrados. Atualiza em tempo real. */
 export function Profit() {
-  const [from, setFrom] = useState(todayISO(new Date(Date.now() - 29 * 86400000)));
+  const [from, setFrom] = useState(todayISO(luandaToday(Date.now() - 29 * 86400000)));
   const [to, setTo] = useState(todayISO());
   const [sum, setSum] = useState<ProfitSummary | null>(null);
   const [series, setSeries] = useState<ProfitPoint[]>([]);
@@ -57,7 +57,7 @@ export function Profit() {
   const print = () => void printSectionReport();
 
   const setPreset = (days: number) => {
-    setFrom(todayISO(new Date(Date.now() - (days - 1) * 86400000)));
+    setFrom(todayISO(luandaToday(Date.now() - (days - 1) * 86400000)));
     setTo(todayISO());
   };
 

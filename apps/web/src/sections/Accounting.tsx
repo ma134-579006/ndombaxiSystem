@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { printSectionReport } from "../pdf/printDoc";
 import { api, ApiError } from '../api/client';
 import type { ExpenseSummary, ProfitSummary, ReportTaxRow } from '../api/types';
-import { formatKz, localIso } from '../format';
+import { formatKz, localIso, luandaToday } from '../format';
 
 /**
  * CONTABILIDADE — visão profissional alinhada à lógica fiscal angolana (AGT):
@@ -16,7 +16,7 @@ import { formatKz, localIso } from '../format';
  */
 
 function monthRange(offset = 0): { from: string; to: string; label: string } {
-  const d = new Date();
+  const d = luandaToday();
   const first = new Date(d.getFullYear(), d.getMonth() + offset, 1);
   const last = new Date(d.getFullYear(), d.getMonth() + offset + 1, 0);
   const iso = (x: Date) => localIso(x);

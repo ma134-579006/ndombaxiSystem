@@ -4,7 +4,7 @@ import { api, ApiError } from '../api/client';
 import type { StockAnalysis as StockAnalysisData, StockAnalysisRow, WarehouseRow } from '../api/types';
 import { runDownload } from '../components/feedback';
 import { IconAlertCircle, IconSearch } from '../components/Icons';
-import { formatKz, localIso } from '../format';
+import { formatKz, localIso, luandaToday } from '../format';
 
 /** «Período de Comparação» do Vendus: base para as vendas/dia e a previsão. */
 const PERIODS: Array<{ label: string; days: number }> = [
@@ -28,7 +28,7 @@ const ABOUT: Array<[string, string]> = [
   ['U. Entrada Stock', 'Última entrada em stock e respetivas unidades.'],
 ];
 
-const isoMinusDays = (d: number) => localIso(new Date(Date.now() - (d - 1) * 86400000));
+const isoMinusDays = (d: number) => localIso(luandaToday(Date.now() - (d - 1) * 86400000));
 const n = (v: unknown) => Number(v) || 0;
 const q = (v: unknown) => String(Math.round(n(v) * 1000) / 1000).replace('.', ',');
 const dt = (s?: string | null) => (s ? new Date(s).toLocaleDateString('pt-PT') : '—');
