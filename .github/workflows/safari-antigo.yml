@@ -1,5 +1,6 @@
-# LPS Kwanza e Loja num iPhone antigo: motor verdadeiro do Safari do iOS 11, 12 e 13.
-name: iPhone antigo — Safari do iOS 11 a 13
+# LPS Kwanza e Loja num iPhone antigo: motor verdadeiro do Safari do iOS 11 ao 17
+# (do 18 ao 27 é o simulador da Apple: iphone.yml).
+name: iPhone antigo — Safari do iOS 11 a 17
 
 on:
   workflow_dispatch:
@@ -26,6 +27,10 @@ jobs:
           - { rotulo: iOS 12.0, ubuntu: '18.10', nome: cosmic, arquivo: 'http://old-releases.ubuntu.com/ubuntu', ios: '12_0', safari: '12.0' }
           - { rotulo: iOS 12.5, ubuntu: '19.04', nome: disco, arquivo: 'http://old-releases.ubuntu.com/ubuntu', ios: '12_5_7', safari: '12.1.2' }
           - { rotulo: iOS 13, ubuntu: '19.10', nome: eoan, arquivo: 'http://old-releases.ubuntu.com/ubuntu', ios: '13_0', safari: '13.0' }
+          - { rotulo: iOS 14, ubuntu: '20.10', nome: groovy, arquivo: 'http://old-releases.ubuntu.com/ubuntu', ios: '14_0', safari: '14.0' }
+          - { rotulo: iOS 15, ubuntu: '21.10', nome: impish, arquivo: 'http://old-releases.ubuntu.com/ubuntu', ios: '15_0', safari: '15.0' }
+          - { rotulo: iOS 16, ubuntu: '22.10', nome: kinetic, arquivo: 'http://old-releases.ubuntu.com/ubuntu', ios: '16_0', safari: '16.0' }
+          - { rotulo: iOS 17, ubuntu: '23.10', nome: mantic, arquivo: 'http://old-releases.ubuntu.com/ubuntu', ios: '17_0', safari: '17.0' }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }

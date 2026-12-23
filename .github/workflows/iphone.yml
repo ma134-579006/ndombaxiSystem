@@ -25,12 +25,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # iOS 11 a 17: a Apple já não os deixa correr nestes Macs; ver safari-antigo.yml (motor verdadeiro da época).
         include:
           # Macs com processador Apple: 4 a 5 vezes mais rápidos. Se não houver lugar, lançar à mão com mac=macos-15-intel.
           - { nome: iOS 18, mac: macos-15, ios: 'iOS-18', xcode: '16.4', lingua: pt }
           - { nome: iOS 26, mac: macos-15, ios: 'iOS-26', xcode: '26.3', lingua: en }
           - { nome: iOS 27, mac: xcode-27, ios: 'iOS-27', xcode: '27.1', lingua: pt }
-          - { nome: iOS 15, mac: macos-15, ios: 'iOS-15', xcode: '16.4', lingua: pt, baixar: 'iOS 15.0' }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
@@ -47,13 +47,6 @@ jobs:
             nohup node qa/visual/serve.mjs /tmp/site 5175 >/tmp/site.log 2>&1 & S=http://localhost:5175
           fi
           echo "$S" > /tmp/lps-site.txt; cat /tmp/lps-site.txt
-      - name: Trazer o iPhone antigo da Apple
-        if: matrix.baixar
-        run: |
-          df -h / | tail -1; sudo rm -rf /Applications/Xcode_26* /Applications/Xcode_16.0* /Applications/Xcode_16.1* /Applications/Xcode_16.2* /Applications/Xcode_16.3* /Applications/Xcode_16.app; df -h / | tail -1
-          sudo xcodes runtimes install "${{ matrix.baixar }}" 2>&1 | tail -5; xcrun simctl list runtimes
-          R=$(xcrun simctl list runtimes -j | python3 -c "import json,sys;print([r['identifier'] for r in json.load(sys.stdin)['runtimes'] if '${{ matrix.ios }}' in r['identifier']][0])")
-          xcrun simctl create 'iPhone 13' com.apple.CoreSimulator.SimDeviceType.iPhone-13 "$R"
       - name: Preparar o iPhone (iOS 26 em inglês, os outros em português)
         run: |
           sudo xcode-select -s "$(ls -d /Applications/Xcode_${{ matrix.xcode }}*.app | sort -V | tail -1)"

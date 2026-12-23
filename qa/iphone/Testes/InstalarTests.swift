@@ -145,7 +145,8 @@ final class InstalarTests: XCTestCase {
 
   /// Experiência: a folha «Partilhar» aberta pelo site (navigator.share) traz «Adicionar ao ecrã principal»?
   func test0Partilhar() {
-    abrir("\(site)/partilhar.html"); _ = safari.wait(for: .runningForeground, timeout: 60); avisos()
+    safari.launch(); _ = safari.wait(for: .runningForeground, timeout: 90); Thread.sleep(forTimeInterval: 4); avisos()
+    for _ in 0..<3 where !safari.webViews.buttons["Partilhar teste"].firstMatch.exists { abrir("\(site)/partilhar.html"); _ = safari.webViews.buttons["Partilhar teste"].firstMatch.waitForExistence(timeout: 30) }
     guard let b = achar(safari, ["Partilhar teste"], tipos: [.button], espera: 60) else { nota("partilhar: a página não abriu"); return }
     b.tap(); let abriu = achar(safari, ["Copiar", "Copy"], tipos: [.cell, .button], espera: 40) != nil; foto("partilhar-folha")
     for _ in 0..<2 { safari.swipeUp(); Thread.sleep(forTimeInterval: 1) }

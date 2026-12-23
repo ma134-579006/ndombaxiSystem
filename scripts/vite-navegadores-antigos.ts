@@ -2,11 +2,12 @@
  * ESTILOS PARA iPHONES E COMPUTADORES ANTIGOS, gerados a partir dos nossos CSS (que ficam intactos):
  *
  *  1. `clamp(a, b, c)` (Safari 13.1+) passa a `max(a, min(b, c))`, que é a mesma conta e o iOS 11 já entende.
- *  2. O espaço `gap` entre peças em `display:flex` (Safari 14.1+, iOS 14.5) sai também em margens, num ficheiro à
+ *  2. `env(safe-area-inset-…)` (iOS 11.2+): antes vai a mesma medida sem a margem segura.
+ *  3. O espaço `gap` entre peças em `display:flex` (Safari 14.1+, iOS 14.5) sai também em margens, num ficheiro à
  *     parte, `antigo.css`. Só o descarrega quem precisa: packages/tokens/navegadores-antigos.ts (estilosAntigos).
  */
 interface No { type: string; parent?: No }
-interface Decl extends No { prop: string; value: string }
+interface Decl extends No { prop: string; value: string; cloneBefore(o: { value: string }): Decl }
 interface Regra extends No { selector: string; walkDecls(cb: (d: Decl) => void): void }
 interface AtRegra extends No { name: string; params: string }
 interface Raiz { source?: { input?: { file?: string } }; walkDecls(cb: (d: Decl) => void): void; walkRules(cb: (r: Regra) => void): void }
@@ -41,13 +42,16 @@ function aplicar(e: Estado, ds: Decl[]): Estado {
   }
   return r;
 }
-function margens(s: string, e: Estado, antes: Estado): string {
+/** `numero`: a peça tem um ::before à vista (ex.: o número de cada passo), que conta como a primeira peça. */
+function margens(s: string, e: Estado, antes: Estado, numero: boolean): string {
   const tinha = antes.flex && (antes.rg || antes.cg);
   if (!e.flex || (!e.rg && !e.cg)) return tinha ? `${s}>*{margin:0}` : '';
   const zero = (x: string) => (/^0[a-z%]*$/.test(x) || !x ? '0' : x);
+  // Ícone ou quadradinho seguido de texto solto (o CSS não escolhe texto): a margem vai no próprio ícone.
+  const icone = e.col || numero ? '' : ['svg', 'img', 'input', 'i'].map((x) => `${s}>${x}:only-child`).join(',') + `{margin:0 ${zero(e.cg)} 0 0}`;
   if (e.wrap && !e.col) return `${s}>*{margin:0 ${zero(e.cg)} ${zero(e.rg)} 0}`;
   const m = e.col ? (e.inv ? `0 0 ${zero(e.rg)} 0` : `${zero(e.rg)} 0 0 0`) : (e.inv ? `0 ${zero(e.cg)} 0 0` : `0 0 0 ${zero(e.cg)}`);
-  return `${tinha && antes.wrap ? `${s}>*{margin:0}` : ''}${s}>*+*{margin:${m}}`;
+  return `${tinha && antes.wrap ? `${s}>*{margin:0}` : ''}${s}>*${numero ? '' : '+*'}{margin:${m}}${icone}`;
 }
 
 export function navegadoresAntigos() {
@@ -55,8 +59,11 @@ export function navegadoresAntigos() {
   const postcss = {
     postcssPlugin: 'ndombaxi-navegadores-antigos',
     OnceExit(root: Raiz) {
-      root.walkDecls((d) => { if (d.value.includes('clamp(')) d.value = semClamp(d.value); });
-      let css = '';
+      const margemSegura: Decl[] = [];
+      root.walkDecls((d) => { if (d.value.includes('clamp(')) d.value = semClamp(d.value); if (d.value.includes('env(safe-area')) margemSegura.push(d); });
+      for (const d of margemSegura) d.cloneBefore({ value: d.value.replace(/env\(safe-area-inset-\w+(?:\s*,\s*([^()]*))?\)/g, (_, x?: string) => x?.trim() || '0px') });
+      let css = ''; const numeros = new Set<string>();
+      root.walkRules((r) => { let fora = false, tem = false; r.walkDecls((d) => { if (d.prop === 'position' && /absolute|fixed/.test(d.value)) fora = true; if (d.prop === 'content') tem = true; }); if (tem && !fora) for (const s of partes(r.selector)) if (/::?before$/.test(s)) numeros.add(s.replace(/::?before$/, '')); });
       root.walkRules((r) => {
         const em: string[] = []; for (let p = r.parent as AtRegra | undefined; p; p = p.parent as AtRegra | undefined) if (p.type === 'atrule') em.unshift(`@${p.name} ${p.params}`);
         if (em.some((x) => /keyframes|font-face/.test(x))) return;
@@ -65,7 +72,7 @@ export function navegadoresAntigos() {
         for (const s of partes(r.selector)) {
           if (/::|:(before|after|has|where|is)\b/.test(s)) continue;
           const antes = base.get(s) ?? VAZIO; const e = aplicar(antes, ds); if (!em.length) base.set(s, e);
-          const m = margens(s, e, antes); if (m) css += em.reduceRight((c, a) => `${a}{${c}}`, m) + '\n';
+          const m = margens(s, e, antes, numeros.has(s)); if (m) css += em.reduceRight((c, a) => `${a}{${c}}`, m) + '\n';
         }
       });
       if (css) ficheiros.set(root.source?.input?.file ?? String(ficheiros.size), css);
