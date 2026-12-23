@@ -8,7 +8,7 @@
  * Uso: node qa/atualizar-web.mjs <pasta do site> <cdp|app|instalada|webkit|firefox> [executável] [rótulo] [pasta do playwright-core]
  */
 import { spawn } from 'node:child_process'; import fs from 'node:fs'; import http from 'node:http'; import { createRequire } from 'node:module'; import os from 'node:os'; import path from 'node:path';
-const wait = (ms) => new Promise((r) => setTimeout(r, ms)); const K = 30, NOVA = 'NovaVers4o';
+const wait = (ms) => new Promise((r) => setTimeout(r, ms)); const K = 30, NOVA = 'NovaVers4o', SEM = process.env.SEM ?? ''; // SEM: ver safari-antigo/provar.mjs
 
 /** O servidor: a mesma loja em duas versões. `s.versao`: 'A', 'B', 'ciclo' (anuncia sempre outra e nunca a entrega) ou 'fora' (sem rede). */
 export async function servidor(pasta, porta = 5176) {
@@ -21,6 +21,7 @@ export async function servidor(pasta, porta = 5176) {
   const troca = (t) => (s.versao === 'B' ? t.split(velha).join(NOVA) : s.versao === 'ciclo' ? t.replace(new RegExp(`assets/index-${velha}\\.js`), `assets/index-ciclo${++n}.js`) : t);
   const srv = http.createServer((q, r) => {
     if (s.versao === 'fora') { q.socket.destroy(); return; }
+    if (SEM && new RegExp(`\\.(${SEM})$`).test(q.url.split('?')[0])) { r.writeHead(404); r.end(); return; }
     let u = decodeURIComponent(new URL(q.url, 'http://x').pathname); const real = q.headers['sec-fetch-dest'] === 'document' || /text\/html/.test(q.headers.accept ?? '');
     if (/^\/assets\/index-/.test(u) && u.endsWith('.js')) { const pedida = /index-([\w-]+)\.js/.exec(u)[1]; if (pedida !== velha && pedida !== NOVA && !/^ciclo/.test(pedida)) { /* outro ficheiro index-… da própria loja */ } else if ((s.versao === 'A' && pedida !== velha) || (s.versao === 'B' && pedida !== NOVA)) { r.writeHead(404, { 'content-type': 'text/html' }); r.end('não existe'); return; } else u = `/assets/index-${velha}.js`; }
     let f = path.join(pasta, u); if (!f.startsWith(path.resolve(pasta)) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) f = [`${f}.html`, path.join(f, 'index.html')].find((x) => fs.existsSync(x) && fs.statSync(x).isFile()) ?? path.join(pasta, 'index.html');
@@ -61,7 +62,7 @@ export async function provas(p, s, caminho, prova, { real = false } = {}) {
 /** Chrome/Chromium de qualquer idade pelo protocolo de depuração: página normal, janela de aplicação ou app instalada. */
 async function cdp(exe, modo, url) {
   const porta = 9400 + Math.floor(Math.random() * 3000), perfil = fs.mkdtempSync(path.join(os.tmpdir(), 'atual-'));
-  const c = spawn(exe, [...(modo === 'cdp' ? ['--headless', '--disable-gpu'] : []), '--no-sandbox', '--no-first-run', '--no-default-browser-check', '--window-size=900,900', `--remote-debugging-port=${porta}`, '--remote-allow-origins=*', '--enable-features=WebAppInstallation', `--user-data-dir=${perfil}`, ...(modo === 'app' ? [`--app=${url}`] : ['about:blank'])], { stdio: 'ignore' });
+  const c = spawn(exe, [...(modo === 'cdp' ? ['--headless', '--disable-gpu'] : []), '--no-sandbox', '--no-first-run', '--no-default-browser-check', '--window-size=900,900', `--remote-debugging-port=${porta}`, '--remote-allow-origins=*', '--enable-features=WebAppInstallation', '--enable-devtools-pwa-handler', `--user-data-dir=${perfil}`, ...(modo === 'app' ? [`--app=${url}`] : ['about:blank'])], { stdio: 'ignore' });
   const json = async (x) => (await fetch(`http://127.0.0.1:${porta}/json${x}`)).json(); let lista = [];
   for (let i = 0; i < 120 && !lista.some?.((x) => x.type === 'page'); i++) { await wait(250); lista = await json('').catch(() => []); }
   const liga = async (ws) => { const so = new WebSocket(ws); await new Promise((r, j) => { so.onopen = r; so.onerror = () => j(new Error('sem ligação ao navegador')); }); let id = 0; const pend = new Map(); so.onmessage = (m) => { const d = JSON.parse(m.data); pend.get(d.id)?.(d); pend.delete(d.id); }; return (method, params = {}) => new Promise((r) => { const i = ++id; pend.set(i, r); so.send(JSON.stringify({ id: i, method, params })); setTimeout(() => { if (pend.delete(i)) r({ error: { message: 'tempo' } }); }, 15_000); }); };
