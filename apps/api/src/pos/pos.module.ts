@@ -1,3 +1,4 @@
+import { VerticalBillingService } from './vertical-billing.service';
 import { Module } from '@nestjs/common';
 import { FiscalModule } from '../fiscal/fiscal.module';
 import { CashboxModule } from '../cashbox/cashbox.module';
@@ -16,7 +17,7 @@ import { DiscountGuardService } from './discount-guard.service';
 @Module({
   imports: [FiscalModule, CashboxModule, DevicesModule, PromotionsModule],
   controllers: [PosController, PriceGroupsController],
-  providers: [PosRepository, InvoiceService, FiscalSigningService, SaftService, PlanLimitsService, PasswordService, DiscountGuardService],
-  exports: [PosRepository, InvoiceService, FiscalSigningService, SaftService, DiscountGuardService],
+  providers: [PosRepository, InvoiceService, FiscalSigningService, SaftService, PlanLimitsService, PasswordService, DiscountGuardService, VerticalBillingService],
+  exports: [VerticalBillingService, PosRepository, InvoiceService, FiscalSigningService, SaftService, DiscountGuardService],
 })
 export class PosModule {}

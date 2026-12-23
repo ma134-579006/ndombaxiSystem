@@ -358,7 +358,7 @@ export class PosController {
       if (!external || !this.fiscalEngine) return emitted;
       // Documento fiscal no Cegid Vendus (fila com tx_id; nunca bloqueia a venda já registada).
       const fiscal = await this.fiscalEngine
-        .enqueueSale(schema, emitted.id, { paymentType: dto.paymentType ?? 'CASH', payments: (dto.payments ?? null) as { method: string; amount: number }[] | null })
+        .enqueueSale(schema, emitted.id, { paymentType: dto.paymentType ?? 'CASH', payments: dto.payments?.map((p) => ({ method: p.type, amount: p.amount })) ?? null })
         .catch((err: unknown) => ({ id: null, state: 'ERRO_DE_COMUNICACAO', number: null, pdf: false, error: err instanceof Error ? err.message : String(err) }));
       return { ...emitted, internalNumber: emitted.number, fiscal: { engine: 'VENDUS', ...fiscal } };
     } catch (e) {

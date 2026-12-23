@@ -769,17 +769,19 @@ export class InvoiceService {
                      WHERE status = 'OPEN' AND opened_by = ${input.cashierId}::uuid
                      ORDER BY opened_at DESC LIMIT 1 FOR SHARE`,
         );
-        if (!open[0] && input.requireOpenSession && input.offline !== true) {
-          throw new ConflictException('Caixa fechada: abra o turno antes de vender.');
-        }
         // Faturação fora do POS (OS/consulta/reserva no painel): o gestor não tem
         // turno próprio → regista na caixa ABERTA da loja para o dinheiro entrar
         // no Caixa. Só quando explicitamente permitido (nunca afeta o POS).
         if (!open[0] && input.allowAnyOpenSession) {
+          // Só a caixa da MESMA loja: antes o dinheiro de uma loja podia entrar no turno de outra.
           open = await tx.$queryRaw<{ id: string }[]>(
             Prisma.sql`SELECT id FROM cash_sessions
-                       WHERE status = 'OPEN' ORDER BY opened_at DESC LIMIT 1`,
+                       WHERE status = 'OPEN' AND (${input.storeId ?? null}::uuid IS NULL OR store_id IS NULL OR store_id = ${input.storeId ?? null}::uuid)
+                       ORDER BY (store_id IS NOT NULL) DESC, opened_at DESC LIMIT 1 FOR SHARE`,
           );
+        }
+        if (!open[0] && input.requireOpenSession && input.offline !== true) {
+          throw new ConflictException(input.allowAnyOpenSession ? 'Nenhuma caixa aberta nesta loja: abra a caixa antes de receber em dinheiro.' : 'Caixa fechada: abra o turno antes de vender.');
         }
         if (open[0] && parcelas) {
           // Uma linha por meio de pagamento (o fecho conta numerário e TPA à parte).
