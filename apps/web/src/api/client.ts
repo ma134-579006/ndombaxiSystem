@@ -181,7 +181,7 @@ import type {
   AdminChat,
   FeedbackStats,
   TwoFaStatus,
-  SecurityView,
+  SecurityView, AttackView, DefenseView, SecurityExamView,
   PayoutsView,
   KwanzaRules,
   PlatformBackupOverview, KwanzaAdRow, KwanzaAdInput, KwanzaAdCompany, MediaStorageView, MediaStorageInput,
@@ -715,6 +715,13 @@ export const api = {
     save: (dto: Partial<SecurityView['config']>) => request<SecurityView>('PUT', '/super-admin/security', dto),
     test: (channel: 'EMAIL' | 'WHATSAPP', target: string) => request<{ ok: true }>('POST', '/super-admin/security/test', { channel, target }),
     disableUser: (who: string) => request<{ disabled: number }>('POST', '/super-admin/security/disable-user', { who }),
+    defense: () => request<DefenseView>('GET', '/super-admin/security/defense'),
+    feed: () => request<AttackView[]>('GET', '/super-admin/security/defense/feed'),
+    seen: (id: string) => request<{ ok: true }>('POST', '/super-admin/security/defense/seen', { id }),
+    block: (ip: string, hours: number) => request<{ message: string }>('POST', '/super-admin/security/defense/block', { ip, hours }),
+    unblock: (ip: string) => request<{ message: string }>('POST', '/super-admin/security/defense/unblock', { ip }),
+    door: (id: string, minutes: number) => request<{ message: string }>('POST', '/super-admin/security/defense/door', { id, minutes }),
+    exam: () => request<SecurityExamView>('POST', '/super-admin/security/defense/exam'),
   },
   /** Super Admin → Saques do LPS Kwanza (reclamações). */
   kwanzaPayouts: {

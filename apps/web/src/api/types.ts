@@ -1551,6 +1551,16 @@ export interface SecurityView {
   channels: { email: boolean; whatsapp: boolean };
   stats: { total: number; platform: number; tenant: number; kwanza: number; email: number; whatsapp: number };
 }
+/** Ataque contado pelo agente de segurança. */
+export interface AttackView {
+  id: string; at: string; lastAt: string; what: string; where: string; port: string; from: string; ip: string | null; count: number; severity: number; action: string; done: string;
+  until: string | null; seen: boolean; door: { id: string; label: string; closable: boolean }; text: string;
+}
+export interface SecurityExamView { at: string; by: string; ok: number; warn: number; fail: number; items: { id: string; area: string; title: string; state: 'ok' | 'aviso' | 'falha'; detail: string; fix?: string }[] }
+export interface DefenseView {
+  on: boolean; today: { attacks: number; requests: number; kinds: { kind: string; n: number }[] }; attacks: AttackView[];
+  blocks: { ip: string; level: number; watch: boolean; by: string; until: string }[]; doors: { id: string; label: string; closedUntil: string | null }[]; exam: SecurityExamView | null;
+}
 export interface PayoutRow {
   id: string; amount: number; method: string; details: string | null; status: string; escalation: string | null; note?: string | null;
   createdAt: string; dueAt: string; postponedAt?: string | null; complainedAt: string | null; complaint: string | null; notifiedAt: string | null; extendedUntil: string | null;

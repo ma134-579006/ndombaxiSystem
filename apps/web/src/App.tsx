@@ -5,6 +5,7 @@ import { AuthProvider, useAuth } from './auth/AuthContext';
 import { loadSection, restoreDrafts, restoreScroll, saveSection, startDraftCapture } from './workspace';
 import { KeyboardProvider } from './keyboard/KeyboardProvider';
 import { Shell, type NavItem } from './components/Shell';
+import { SecurityAgent } from './components/SecurityAgent';
 import {
   IconArrowLeftRight, IconBadge, IconBank, IconBoxes, IconBuilding, IconCalendar,
   IconCamera, IconCard, IconCartIn, IconCashRegister, IconChart, IconCoins, IconCube,
@@ -131,7 +132,7 @@ const PLATFORM_NAV: NavItem[] = [
   { key: 'kwanza-associates', label: 'Associados LPS Kwanza', icon: IconUserGroup },
   { key: 'kwanza-chats', label: 'Mensagens LPS Kwanza', icon: IconMessage },
   { key: 'kwanza-identity', label: 'Identidade LPS Kwanza', icon: IconShieldCheck },
-  { key: 'security', label: 'Segurança (2FA)', icon: IconLock },
+  { key: 'security', label: 'Segurança', icon: IconShieldCheck },
   { key: 'integrations', label: 'Integrações', icon: IconPlug },
   { key: 'mail', label: 'E-mail (SMTP)', icon: IconMail },
   { key: 'downloads', label: 'Gestão de Downloads', icon: IconDownload },
@@ -323,6 +324,8 @@ function PlatformPanel() {
       {section === 'downloads-wizard' ? <DownloadWizard onDone={() => setSection('downloads')} onCancel={() => setSection('downloads')} /> : null}
       {section === 'profile' ? <Profile /> : null}
       {/* Super Admin: o mesmo botão de mensagens abre as conversas de suporte. */}
+      {/* A defesa do sistema fala com o Super Admin onde ele estiver. */}
+      {section !== 'security' ? <SecurityAgent onOpen={() => setSection('security')} /> : null}
       {section !== 'support' ? <SupportFab onClick={() => setSection('support')} label="Suporte do site" /> : null}
     </React.Suspense>
     </Shell>
