@@ -25,8 +25,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { nome: iOS 18, mac: macos-15, ios: 'iOS-18' }
-          - { nome: iOS 26, mac: macos-26, ios: 'iOS-26' }
+          # Os dois no macos-15: os macos-26 ficaram duas vezes sem máquina livre.
+          - { nome: iOS 18, mac: macos-15, ios: 'iOS-18', xcode: '16.4' }
+          - { nome: iOS 26, mac: macos-15, ios: 'iOS-26', xcode: '26.3' }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
@@ -44,6 +45,7 @@ jobs:
           echo "$S" > /tmp/lps-site.txt; cat /tmp/lps-site.txt
       - name: Preparar o iPhone em português
         run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_${{ matrix.xcode }}*.app | sort -V | tail -1)"
           brew install xcodegen >/dev/null 2>&1 & B=$!
           xcodebuild -version; xcrun simctl list devices available -j > d.json
           ID=$(python3 -c "

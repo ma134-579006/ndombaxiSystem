@@ -55,9 +55,15 @@ final class InstalarTests: XCTestCase {
 
   func instalar(_ url: String, app: String, chave: String) {
     let antes = icones("LPS").count
-    XCUIDevice.shared.system.open(URL(string: url)!)
-    _ = safari.wait(for: .runningForeground, timeout: 20); let t0 = Date()
-    while safari.webViews.staticTexts.count < 4 && Date().timeIntervalSince(t0) < 75 { avisos(); Thread.sleep(forTimeInterval: 1) }
+    // Simulador acabado de ligar: abre-se primeiro o Safari, senão o endereço perde-se no arranque dele.
+    if safari.state != .runningForeground { safari.launch(); _ = safari.wait(for: .runningForeground, timeout: 90); Thread.sleep(forTimeInterval: 3) }
+    XCUIDevice.shared.system.open(URL(string: url)!); Thread.sleep(forTimeInterval: 2); let t0 = Date(); var repetiu = false
+    func textos() -> Int { safari.state == .runningForeground ? safari.webViews.staticTexts.count : 0 }
+    while textos() < 4 && Date().timeIntervalSince(t0) < 75 {
+      if safari.state == .runningForeground { avisos() } else { _ = safari.wait(for: .runningForeground, timeout: 10) }
+      if !repetiu && Date().timeIntervalSince(t0) > 25 { repetiu = true; nota("\(chave): o Safari não abriu o endereço à primeira, repete"); XCUIDevice.shared.system.open(URL(string: url)!) }
+      Thread.sleep(forTimeInterval: 1)
+    }
     nota("\(chave): o site apareceu em \(Int(Date().timeIntervalSince(t0))) s"); Thread.sleep(forTimeInterval: 2); avisos()
     foto("\(chave)-site"); arvore(safari, "\(chave)-site")
     var texto = safari.webViews.staticTexts.count
