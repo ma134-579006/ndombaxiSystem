@@ -23,7 +23,9 @@ export function roteiro(app, id, tem) {
   if (ap === 'mac') P.push({ cena: '2-folha', txt: 'Clique em Adicionar à Dock', fala: 'Na lista que abriu, clique em Adicionar à Dock.' }, { cena: '3-nome', txt: 'Clique em Adicionar', fala: 'Agora, clique em Adicionar.' }, { cena: '4-dock', txt: `O ${a.nome} já está na Dock`, fala: `Pronto! O ${a.dito} já está na Dock, em baixo no ecrã.` }, { cena: '5-app', txt: a.fim[0].replace('Toque', 'Clique'), fala: a.fim[1].replace('tocar', 'clicar'), fim: true });
   else {
     if (tem.includes('2-menu')) P.push({ cena: '2-menu', txt: 'Toque em Partilhar', fala: 'No menu que abriu, toque em Partilhar.' });
-    if (tem.includes('3-folha')) P.push({ cena: '3-folha', txt: 'Toque no último botão da fila de baixo', fala: 'Agora, na fila de baixo, toque no último botão, para ver a lista toda.' });
+    // Até ao iOS 18 a folha abre a meio e a lista sobe com o dedo; do iOS 26 em diante há o botão «Ver mais».
+    if (tem.includes('3-folha') && Number(v) < 26) P.push({ cena: '3-folha', txt: 'Deslize a lista para cima', fala: 'Agora, deslize a lista para cima, para ver todas as opções.', gesto: 'cima' });
+    else if (tem.includes('3-folha')) P.push({ cena: '3-folha', txt: 'Toque no último botão da fila de baixo', fala: 'Agora, na fila de baixo, toque no último botão, para ver a lista toda.' });
     P.push({ cena: '4-lista', txt: 'Toque em Adicionar ao ecrã principal', fala: tem.includes('3-folha') ? 'Procure Adicionar ao ecrã principal, e toque nessa linha.' : 'Desça a lista até encontrar Adicionar ao ecrã principal, e toque nessa linha.' },
       { cena: '5-nome', txt: 'Toque em Adicionar, em cima à direita', fala: Number(v) >= 26 ? 'Deixe ligado Abrir como aplicação web, e toque em Adicionar, em cima, à direita.' : 'Por fim, toque em Adicionar, em cima, à direita.' },
       { cena: '6-ecra', txt: `O ${a.nome} já está no ecrã principal`, fala: `Pronto! O ${a.dito} já está no seu ecrã principal. Se ele não aparecer logo, passe para a página ao lado.` },
