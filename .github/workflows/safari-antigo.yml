@@ -1,0 +1,49 @@
+# LPS Kwanza e Loja num iPhone antigo: motor verdadeiro do Safari do iOS 11, 12 e 13.
+name: iPhone antigo — Safari do iOS 11 a 13
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['apps/store/**', 'packages/tokens/**', 'scripts/vite-*.ts', 'qa/safari-antigo/**', '.github/workflows/safari-antigo.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: safari-antigo-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  safari:
+    name: Safari · ${{ matrix.rotulo }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { rotulo: iOS 11, ubuntu: '18.04', nome: bionic, arquivo: 'http://archive.ubuntu.com/ubuntu', ios: '11_4', safari: '11.1' }
+          - { rotulo: iOS 12.0, ubuntu: '18.10', nome: cosmic, arquivo: 'http://old-releases.ubuntu.com/ubuntu', ios: '12_0', safari: '12.0' }
+          - { rotulo: iOS 12.5, ubuntu: '19.04', nome: disco, arquivo: 'http://old-releases.ubuntu.com/ubuntu', ios: '12_5_7', safari: '12.1.2' }
+          - { rotulo: iOS 13, ubuntu: '19.10', nome: eoan, arquivo: 'http://old-releases.ubuntu.com/ubuntu', ios: '13_0', safari: '13.0' }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - name: Trazer o motor antigo e construir a loja
+        run: |
+          docker build -q -t motor --build-arg UBUNTU=${{ matrix.ubuntu }} --build-arg NOME=${{ matrix.nome }} --build-arg ARQUIVO=${{ matrix.arquivo }} qa/safari-antigo > /tmp/docker.log 2>&1 & D=$!
+          pnpm install --frozen-lockfile --filter "@nexus/store..." --ignore-scripts >/dev/null
+          (cd apps/store && VITE_API_URL=http://127.0.0.1:3901 pnpm exec vite build --outDir /tmp/site --emptyOutDir | tail -1)
+          wait $D || { cat /tmp/docker.log; exit 1; }
+          docker run --rm motor bash -c "dpkg -s libwebkit2gtk-4.0-37 | grep ^Version; dpkg -L webkit2gtk-driver libwebkit2gtk-4.0-37 | grep -iE 'MiniBrowser|WebDriver'"
+      - name: Provar
+        run: |
+          docker run -d --name m --net=host --shm-size=1g --security-opt seccomp=unconfined motor bash -c "dbus-run-session -- xvfb-run -a -s '-screen 0 1200x1000x24' WebKitWebDriver --port=4455 --host=127.0.0.1 2>&1 || xvfb-run -a -s '-screen 0 1200x1000x24' WebKitWebDriver --port=4455"
+          r=0; timeout 300 node qa/safari-antigo/provar.mjs /tmp/site "${{ matrix.rotulo }}" ${{ matrix.ios }} ${{ matrix.safari }} | tee /tmp/prova.txt; r=${PIPESTATUS[0]}
+          cat /tmp/prova.txt >> "$GITHUB_STEP_SUMMARY"; [ $r = 0 ] || docker logs m 2>&1 | tail -20; exit $r
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'fotos-${{ matrix.rotulo }}', path: qa/out, retention-days: 14 }
