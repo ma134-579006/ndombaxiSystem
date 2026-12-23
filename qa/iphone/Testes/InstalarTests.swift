@@ -43,7 +43,10 @@ final class InstalarTests: XCTestCase {
     } while Date() < fim
     return nil
   }
-  func avisos() { for n in ["Continuar", "Continue", "Agora não", "Not Now", "Fechar", "Close", "OK"] { let b = safari.buttons[n]; if b.exists && b.isHittable { b.tap() } } }
+  // Um aviso pode desaparecer a meio: toca-se no sítio dele, sem o procurar outra vez.
+  func avisos() { for n in ["Continuar", "Continue", "Agora não", "Not Now", "Fechar", "Close", "OK"] { let b = safari.buttons[n].firstMatch; if b.exists && b.isHittable, let r = try? b.snapshot().frame, r.height > 0 { toque(r) } } }
+
+  func toque(_ r: CGRect) { safari.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: r.midX, dy: r.midY)).tap() }
 
   func icones(_ parte: String) -> [String] {
     XCUIDevice.shared.press(.home); Thread.sleep(forTimeInterval: 1.2)
@@ -64,7 +67,7 @@ final class InstalarTests: XCTestCase {
       if !repetiu && Date().timeIntervalSince(t0) > 25 { repetiu = true; nota("\(chave): o Safari não abriu o endereço à primeira, repete"); XCUIDevice.shared.system.open(URL(string: url)!) }
       let outra = safari.webViews.links["Tentar de novo"].firstMatch.exists ? safari.webViews.links["Tentar de novo"].firstMatch : safari.webViews.buttons["Tentar de novo"].firstMatch
       if textos() < 4, let onde = try? outra.snapshot().frame, onde.height > 0 { // o botão pode desaparecer a meio: a página acabou de abrir
-        nota("\(chave): apareceu «Tentar de novo», toca nele"); foto("\(chave)-tentar"); if textos() < 4 { safari.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: onde.midX, dy: onde.midY)).tap() }; Thread.sleep(forTimeInterval: 5) }
+        nota("\(chave): apareceu «Tentar de novo», toca nele"); foto("\(chave)-tentar"); if textos() < 4 { toque(onde) }; Thread.sleep(forTimeInterval: 5) }
       Thread.sleep(forTimeInterval: 1)
     }
     nota("\(chave): o site apareceu em \(Int(Date().timeIntervalSince(t0))) s"); Thread.sleep(forTimeInterval: 2); avisos()
@@ -76,7 +79,10 @@ final class InstalarTests: XCTestCase {
     }
     nota("\(chave): o site mostra \(texto) textos, \(safari.webViews.count) páginas")
     if let b = achar(safari, ["Instalar app", "Instalar a app", "Instalar", "Baixar a app"], tipos: [.button], espera: 10) { nota("\(chave): botão «\(b.label)»"); b.tap() } else { nota("\(chave): ERRO sem botão Instalar"); XCTFail("sem botão Instalar") }
-    Thread.sleep(forTimeInterval: 1.5); foto("\(chave)-seta")
+    // O Safari pode ficar com o primeiro toque (aviso «Translation Available» no iOS 26): como uma pessoa, toca outra vez.
+    let cartao = safari.webViews.staticTexts["Toque aqui para fechar"].firstMatch
+    if !cartao.waitForExistence(timeout: 6), let b = achar(safari, ["Instalar app", "Instalar a app"], tipos: [.button], espera: 5) { nota("\(chave): o guia não apareceu ao 1.º toque, toca outra vez"); b.tap() }
+    XCTAssertTrue(cartao.waitForExistence(timeout: 10), "\(chave): o guia não apareceu"); foto("\(chave)-seta")
 
     // O guia tem de dizer o nome que ESTE iPhone mostra, na língua dele.
     let ingles = !(Locale.preferredLanguages.first ?? "pt").hasPrefix("pt"); let nomeBotao = ingles ? "Add to Home Screen" : "Adicionar ao ecrã principal"
