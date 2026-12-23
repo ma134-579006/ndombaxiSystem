@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
   push: { branches: ['feat/videoaula-iphone', 'ci/video-*'], paths: ['qa/iphone/Testes/VideoTests.swift', 'qa/iphone/TestesMac/**', 'qa/iphone/project.yml', '.github/workflows/videoaula-fotos.yml'] }
 permissions: { contents: read }
+concurrency: { group: 'videoaula-fotos-${{ github.ref }}', cancel-in-progress: true }
 jobs:
   fotos:
     name: Fotos · ${{ matrix.nome }}
@@ -40,6 +41,8 @@ jobs:
           xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" >/dev/null
           xcrun simctl spawn "$ID" defaults write "Apple Global Domain" AppleLanguages -array pt-PT
           xcrun simctl spawn "$ID" defaults write "Apple Global Domain" AppleLocale -string pt_PT
+          # Menos movimento: as histórias da montra ficam paradas no primeiro quadro (não se fixa a cara de ninguém no vídeo)
+          xcrun simctl spawn "$ID" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
           xcrun simctl shutdown "$ID"; xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" >/dev/null
           xcrun simctl status_bar "$ID" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 --operatorName ''
           wait $B; which xcodegen
@@ -65,6 +68,7 @@ jobs:
         run: |
           brew install xcodegen >/dev/null 2>&1; sw_vers; system_profiler SPDisplaysDataType | grep Resolution || true
           sudo automationmodetool enable-automationmode-without-authentication >/dev/null 2>&1 || true
+          defaults write com.apple.universalaccess reduceMotion -bool true 2>/dev/null || sudo defaults write com.apple.universalaccess reduceMotion -bool true || true
           cd qa/iphone && xcodegen generate >/dev/null; r=0; xcodebuild test -project Prova.xcodeproj -scheme ProvaMac -destination 'platform=macOS' > /tmp/mac.log 2>&1 || r=$?
           grep -E "^CENA|^BOTOES|^PASTA|^ARVORE|error:|Test Case.*(passed|failed)" /tmp/mac.log | cut -c1-1500; mkdir -p /tmp/sai; cp -R ~/lps-video/* /tmp/sai/ 2>/dev/null || true; tail -60 /tmp/mac.log > /tmp/sai/fim.log; find /tmp/sai -name '*.png'; exit $r
       - uses: actions/upload-artifact@v4
