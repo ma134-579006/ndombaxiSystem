@@ -1,0 +1,45 @@
+<!doctype html><html lang="pt"><meta charset="utf-8"><title>Videoaula</title>
+<style>
+  *{box-sizing:border-box;margin:0}html,body{width:100%;height:100%;overflow:hidden;background:#0a1445;color:#fff;font-family:'Inter','DM Sans',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  #q{position:absolute;inset:0;overflow:hidden}
+  #topo{position:absolute;left:0;right:0;top:0;height:112px;padding:0 36px;display:flex;align-items:center;gap:18px}
+  #topo img{width:60px;height:60px;border-radius:15px}#topo b{display:block;font-size:27px;font-weight:700;letter-spacing:-.01em}#topo span{display:block;margin-top:3px;font-size:19px;color:#b9c4ea}
+  #palco{position:absolute;left:0;right:0;overflow:hidden}
+  #tel{position:absolute;transform-origin:0 0;background:#05070f;box-shadow:0 0 0 2px #39457c}
+  #tel .e{position:absolute;overflow:hidden;background:#000}#tel img{position:absolute;inset:0;width:100%;height:100%;display:block}
+  #alvo{position:absolute;border:4px solid #f5b301;opacity:0}
+  #dedo{position:absolute;width:74px;height:74px;margin:-37px 0 0 -37px;border-radius:50%;background:rgba(255,255,255,.42);border:3px solid #fff;box-shadow:0 6px 20px rgba(0,0,0,.45);opacity:0}
+  #onda{position:absolute;width:74px;height:74px;margin:-37px 0 0 -37px;border-radius:50%;border:4px solid #f5b301;opacity:0}
+  #rato{position:absolute;width:44px;height:44px;opacity:0;filter:drop-shadow(0 3px 5px rgba(0,0,0,.5))}
+  #baixo{position:absolute;left:0;right:0;bottom:0;background:#0a1445;padding:22px 36px 30px;display:flex;flex-direction:column;justify-content:center}
+  #leg{display:flex;align-items:center;gap:20px;min-height:92px}#leg i{flex:none;width:58px;height:58px;border-radius:50%;background:#f5b301;color:#0a1445;font-style:normal;font-weight:800;font-size:30px;display:grid;place-items:center}
+  #leg p{font-size:35px;line-height:1.24;font-weight:700;letter-spacing:-.015em;text-wrap:balance}
+  #bar{display:flex;gap:7px;margin-top:20px}#bar u{flex:1;height:6px;border-radius:3px;background:#2b3870;overflow:hidden;text-decoration:none}#bar u s{display:block;height:100%;width:0;background:#f5b301}
+  #capa{position:absolute;inset:0;background:#0a1445;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 56px}
+  #capa img{width:190px;height:190px;border-radius:44px}#capa h1{margin-top:46px;font-size:54px;line-height:1.14;font-weight:800;letter-spacing:-.025em;text-wrap:balance}#capa p{margin-top:20px;font-size:27px;color:#b9c4ea}
+  body.larga #topo{height:84px}body.larga #leg p{font-size:31px}body.larga #leg{min-height:62px}body.larga #baixo{padding:14px 36px 22px}body.larga #bar{margin-top:12px}
+</style>
+<div id="q"><div id="palco"><div id="tel"><div class="e"><img id="a"><img id="b"><div id="alvo"></div></div></div><div id="onda"></div><div id="dedo"></div>
+<svg id="rato" viewBox="0 0 24 24"><path d="M4 2l15 11.5-6.6.9 3.8 7-2.9 1.5-3.7-7.1L4 20.5z" fill="#fff" stroke="#111" stroke-width="1.3"/></svg></div>
+<div id="topo"><img id="ic"><div><b id="t1"></b><span id="t2"></span></div></div><div id="baixo"><div id="leg"><i></i><p></p></div><div id="bar"></div></div><div id="capa"><img id="ic2"><h1></h1><p></p></div></div>
+<script>
+const $=(s)=>document.querySelector(s);let F;const lim=(x)=>Math.max(0,Math.min(1,x));const suave=(x)=>{x=lim(x);return x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2};const mola=(x)=>1-Math.pow(1-lim(x),3);const mix=(a,b,k)=>a+(b-a)*k;
+/* F: {w,h,larga,nome,onde,icone,mac,passos:[{ini,fim,toque,txt,img,ecra:[w,h],alvo:[x,y,w,h],zoom}]} — tudo em segundos. pintar(t) desenha SEMPRE o mesmo quadro para o mesmo t. */
+async function montar(f){F=f;document.body.classList.toggle('larga',!!f.larga);$('#ic').src=$('#ic2').src=f.icone;$('#t1').textContent='Instalar o '+f.nome;$('#t2').textContent=f.onde;$('#capa h1').textContent=f.passos[0].txt;$('#capa p').textContent=f.onde;
+  F.top=f.larga?84:112;const hb=f.larga?120:196;$('#baixo').style.height=hb+'px';F.ph=f.h-F.top-hb;$('#palco').style.top=F.top+'px';$('#palco').style.height=F.ph+'px';
+  const c=f.passos.find(p=>p.ecra);const [ew,eh]=c.ecra;const bz=f.mac?0:10;F.bz=bz;const cabe=Math.min((f.w-(f.mac?48:90))/(ew+2*bz),(F.ph-14)/(eh+2*bz));F.base=cabe;F.ew=ew;F.eh=eh;
+  const raio=f.mac?12:(ew>600?30:52);Object.assign($('#tel').style,{width:ew+2*bz+'px',height:eh+2*bz+'px',borderRadius:raio+bz+'px'});Object.assign($('#tel .e').style,{left:bz+'px',top:bz+'px',width:ew+'px',height:eh+'px',borderRadius:raio+'px'});
+  $('#bar').innerHTML=f.passos.slice(1).map(()=>'<u><s></s></u>').join('');await Promise.all(f.passos.filter(p=>p.img).map(p=>new Promise((r,x)=>{const i=new Image();i.onload=()=>i.decode().then(r,r);i.onerror=x;i.src=p.img;p._i=i})));await document.fonts.ready;pintar(0)}
+/* A câmara: enquadra o ecrã todo e aproxima-se do botão, sem nunca mostrar fora do telemóvel mais do que o preciso. */
+function camara(p,k){const s=mix(F.base,F.base*(p.zoom||1),k);const W=(F.ew+2*F.bz)*s,H=(F.eh+2*F.bz)*s;let x=(F.w-W)/2,y=(F.ph-H)/2;if(p.alvo&&k>0){const cx=(p.alvo[0]+p.alvo[2]/2+F.bz)*s,cy=(p.alvo[1]+p.alvo[3]/2+F.bz)*s;const m=26;const px=W>F.w-2*m?Math.max(F.w-W-m,Math.min(m,F.w/2-cx)):x,py=H>F.ph-2*m?Math.max(F.ph-H-m,Math.min(m,F.ph/2-cy)):y;x=mix(x,px,k);y=mix(y,py,k)}return{s,x,y}}
+function pintar(t){const P=F.passos;let n=P.findIndex(p=>t<p.fim);if(n<0)n=P.length-1;const p=P[n],q=P[n-1];const d=t-p.ini;
+  const capa=n===0?1:n===1?1-suave(d/.55):0;$('#capa').style.opacity=capa;$('#capa').style.visibility=capa>0?'visible':'hidden';if(n===0){const k=mola(d/.8);$('#capa img').style.transform=`scale(${mix(.86,1,k)})`;$('#capa img').style.opacity=lim(d/.4);$('#capa h1').style.opacity=lim((d-.35)/.5);$('#capa h1').style.transform=`translateY(${mix(18,0,mola((d-.35)/.6))}px)`;$('#capa p').style.opacity=lim((d-.7)/.5)}
+  const c=n===0?P[1]:p;const e=n<=1?1:suave(d/.45);if($('#b').src!==c.img)$('#b').src=c.img;$('#b').style.opacity=e;if(q&&q.img){if($('#a').src!==q.img)$('#a').src=q.img;$('#a').style.opacity=e<1?1:0}
+  // aproxima 0,7 s depois de o passo começar; ao mudar de passo a câmara segue do sítio onde estava
+  const zi=.7,zd=1.1;let k=n===0?0:c.alvo?suave((d-zi)/zd):0;let cam=camara(c,k);if(q&&q.alvo&&n>1&&d<.9){const f=camara(q,1),g=suave(d/.9);cam={s:mix(f.s,cam.s,g),x:mix(f.x,cam.x,g),y:mix(f.y,cam.y,g)}}
+  if(c.fim_&&d>0){}$('#tel').style.transform=`translate(${cam.x}px,${cam.y}px) scale(${cam.s})`;
+  const al=$('#alvo');if(c.alvo&&n>0){const m=c.margem??6;Object.assign(al.style,{left:c.alvo[0]-m+'px',top:c.alvo[1]-m+'px',width:c.alvo[2]+2*m+'px',height:c.alvo[3]+2*m+'px',borderRadius:Math.min(22,(c.alvo[3]+2*m)/2)+'px',borderWidth:3/Math.max(1,cam.s/F.base)+1+'px',opacity:lim((d-zi-zd*.6)/.35)*(c.toque?1-lim((t-c.toque-.15)/.25):1)})}else al.style.opacity=0;
+  const tem=c.alvo&&c.toque&&n>0;const ded=F.mac?$('#rato'):$('#dedo');if(tem){const tx=cam.x+(c.alvo[0]+c.alvo[2]/2+F.bz)*cam.s,ty=cam.y+(c.alvo[1]+c.alvo[3]/2+F.bz)*cam.s;const ch=suave((t-(c.toque-1.15))/.85);const x=mix(Math.min(F.w-60,tx+150),tx,ch),y=mix(Math.min(F.ph-10,ty+190),ty,ch);const carr=t>c.toque-.14&&t<c.toque+.16?.82:1;ded.style.left=x+'px';ded.style.top=y+'px';ded.style.opacity=lim((t-(c.toque-1.15))/.25)*(1-lim((t-c.toque-.4)/.25));ded.style.transform=`scale(${carr})`;const o=(t-c.toque)/.6;$('#onda').style.left=tx+'px';$('#onda').style.top=ty+'px';$('#onda').style.opacity=o>0&&o<1?1-o:0;$('#onda').style.transform=`scale(${1+lim(o)*1.5})`}else{ded.style.opacity=0;$('#onda').style.opacity=0}
+  const L=$('#leg');const nn=n===0?1:n;L.querySelector('i').textContent=c.fim_?'✓':nn;L.querySelector('p').textContent=c.txt;const le=n===0?0:mola((d-.1)/.4);L.style.opacity=le;L.style.transform=`translateY(${mix(14,0,le)}px)`;
+  document.querySelectorAll('#bar s').forEach((s,i)=>{const r=P[i+1];s.style.width=100*lim((t-r.ini)/(r.fim-r.ini))+'%'})}
+</script></html>

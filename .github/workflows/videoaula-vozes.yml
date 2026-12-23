@@ -3,59 +3,24 @@ name: Videoaula — amostras de voz
 on:
   workflow_dispatch:
   push: { branches: ['feat/videoaula-iphone'], paths: ['qa/videoaula/vozes.py', '.github/workflows/videoaula-vozes.yml'] }
-permissions: { contents: read }
+permissions: { contents: read, actions: read }
+env: { REFERENCIAS: '51287264157' } # corrida com as vozes inventadas (kokoro e qwen) que dão o timbre
 jobs:
-  voz:
-    name: Voz · ${{ matrix.v.q }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix: { v: [{ q: kokoro, p: 'tts_eu_pt' }, { q: qwen, p: 'qwen-tts' }] }
-    steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false }
-      - uses: actions/setup-python@v5
-        with: { python-version: '3.11' }
-      - run: |
-          sudo apt-get install -y -qq sox libsndfile1 ffmpeg >/dev/null; pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu; pip install -q ${{ matrix.v.p }} soundfile
-          python qa/videoaula/vozes.py ${{ matrix.v.q }} amostras
-      - uses: actions/upload-artifact@v4
-        with: { name: 'voz-${{ matrix.v.q }}', path: amostras, retention-days: 14 }
   ptpt:
-    name: Voz · português de Portugal
-    needs: voz
-    if: always()
+    name: Portugal · ${{ matrix.ref }}
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 60
+    strategy: { fail-fast: false, matrix: { ref: [propria, kokoro-pt-pt, qwen-amiga, qwen-homem] } }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
       - uses: actions/setup-python@v5
         with: { python-version: '3.11' }
-      - uses: actions/download-artifact@v4
-        with: { path: refs, pattern: 'voz-*', merge-multiple: true }
-      - run: |
-          pip install -q "chatterbox-tts @ git+https://github.com/resemble-ai/chatterbox.git" soundfile 2>&1 | tail -2; ls refs
-          python qa/videoaula/vozes.py chatterbox amostras refs
+      - env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh run download "$REFERENCIAS" -R "$GITHUB_REPOSITORY" -p 'voz-*' -D refs; find refs -name '*.wav'
+          pip install -q "chatterbox-tts @ git+https://github.com/resemble-ai/chatterbox.git" soundfile faster-whisper 2>&1 | tail -2
+          python qa/videoaula/vozes.py chatterbox amostras refs ${{ matrix.ref }}; python qa/videoaula/medir.py amostras | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: 'voz-ptpt', path: amostras, retention-days: 14 }
-  medir:
-    needs: [voz, ptpt]
-    if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false }
-      - uses: actions/setup-python@v5
-        with: { python-version: '3.11' }
-      - uses: actions/download-artifact@v4
-        with: { path: amostras, pattern: 'voz-*', merge-multiple: true }
-      - run: |
-          pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu; pip install -q faster-whisper librosa soundfile
-          python qa/videoaula/medir.py amostras | tee -a "$GITHUB_STEP_SUMMARY"
-          for f in amostras/*.wav; do ffmpeg -loglevel error -y -i "$f" -b:a 96k "${f%.wav}.mp3"; done; ls -la amostras
-      - uses: actions/upload-artifact@v4
-        with: { name: amostras, path: 'amostras/*.mp3', retention-days: 14 }
+        with: { name: 'ptpt-${{ matrix.ref }}', path: amostras, retention-days: 30 }
