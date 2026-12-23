@@ -71,8 +71,11 @@ async function cdp(exe, modo, url) {
     const b = await liga(nav.webSocketDebuggerUrl); const g = await liga(pagina.webSocketDebuggerUrl); await g('Page.navigate', { url }); await wait(5000);
     const man = (await g('Page.getAppManifest')).result; const manifestId = (await g('Page.getAppId')).result?.appId ?? new URL(JSON.parse(man.data).id ?? '/', url).href;
     const i = await b('PWA.install', { manifestId, installUrlOrBundleUrl: url }); if (i.error) throw new Error(`não instalou: ${i.error.message}`);
-    const l = await b('PWA.launch', { manifestId }); if (l.error) throw new Error(`não abriu: ${l.error.message}`); await wait(3500);
-    pagina = (await json('')).find((x) => x.id === l.result.targetId) ?? pagina; extra = `${manifestId}`;
+    // Como quem escolhe «Instalar»: abre em janela própria. O alvo que o Chrome devolve é o separador; a página é a que apareceu agora.
+    await b('PWA.changeAppUserSettings', { manifestId, displayMode: 'standalone' }); const havia = new Set((await json('')).map((x) => x.id));
+    const l = await b('PWA.launch', { manifestId }); if (l.error) throw new Error(`não abriu: ${l.error.message}`); let nova;
+    for (let i = 0; i < 40 && !nova; i++) { await wait(250); nova = (await json('')).find((x) => x.type === 'page' && !havia.has(x.id) && x.url.startsWith(new URL(url).origin)); }
+    if (!nova) throw new Error('a app instalada não abriu'); await wait(2000); await g('Page.close').catch(() => undefined); pagina = nova; extra = `${manifestId}`;
   }
   const m = await liga(pagina.webSocketDebuggerUrl); await m('Page.enable');
   const ev = async (js) => { const r = await m('Runtime.evaluate', { expression: js, returnByValue: true, awaitPromise: true }); if (r.error || r.result?.exceptionDetails) throw new Error(r.error?.message ?? 'erro na página'); return r.result.result.value; };
