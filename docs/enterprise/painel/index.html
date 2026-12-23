@@ -58,7 +58,7 @@ footer{padding:26px 0 40px;color:var(--mut);font-size:15px}
 <div>
 <p class="aviso">Dados fictícios: nenhuma empresa, pessoa ou venda desta página é real</p>
 <h1>1 000 empresas venderam ao mesmo tempo e as contas bateram certo</h1>
-<p>Resultados do laboratório do LPS Vendas e do LPS Kwanza, 22 de dezembro de 2026. Correu tudo em máquinas isoladas do GitHub, sem internet e sem tocar na produção.</p>
+<p>Resultados do laboratório do LPS Vendas e do LPS Kwanza, 22 e 23 de dezembro de 2026. Correu tudo em máquinas isoladas do GitHub, sem internet e sem tocar na produção.</p>
 <dl class="num">
 <div><dt>vendas, nenhuma repetida</dt><dd>6 000</dd></div>
 <div><dt>páginas vistas no Chrome, sem falhas graves</dt><dd>382</dd></div>
@@ -117,7 +117,7 @@ footer{padding:26px 0 40px;color:var(--mut);font-size:15px}
 <div>
 <h2>O que ainda não está provado</h2>
 <ul>
-<li>Aparelhos físicos: iPhone, impressora de talões e o PC tátil da loja. O teste usa os motores verdadeiros dos navegadores e um Windows com dois monitores virtuais.</li>
+<li>Aparelhos físicos: iPhone, impressora de talões e o PC tátil da loja. O teste usa o simulador da Apple, os motores verdadeiros dos navegadores e um Windows com dois monitores virtuais.</li>
 <li>Carga na produção. O servidor gratuito é mais fraco do que a máquina do teste, por isso aguenta menos do que 250 utilizadores.</li>
 <li>Certificação da AGT. O ficheiro SAF-T passa no esquema oficial, mas a validação cabe à AGT.</li>
 </ul>
@@ -167,6 +167,7 @@ E('provas').innerHTML=[
 ['Caixa sem internet','vende, reabre sem rede e envia tudo uma só vez',15,0],
 ['Ecrã duplo no Windows','app publicada: atualiza-se, troca de ecrã, toque e escrita',21,0],
 ['Instalar em 6 navegadores','Safari 14 e atual, Chrome 93 e atual, Firefox 89 e atual',144,0],
+['iPhone, simulador da Apple','instalar o Kwanza e a Loja: guia, um só ícone, abrir com conteúdo; iOS 18 e iOS 26',2,0],
 ['Testes de programa','servidor, caixa, documentos fiscais, motor sem internet',718,0],
 ].map(([a,b,c,d])=>`<tr><td><b>${a}</b></td><td>${b}</td><td class="n ok">${num(c)} certas</td><td class="n">${d} falhas</td></tr>`).join('');
 E('fotos').innerHTML=[['caixa','Caixa','seis artigos no pedido'],['obrigado','Ecrã do cliente','venda paga, com o troco'],['gestao','Gestão','painel do dia'],['escuro','Tema escuro','textos com mais contraste'],['kwanza','LPS Kwanza','página inicial'],['superadmin','Super Admin','estado da plataforma']].map(([f,a,b])=>`<figure><img src="img/${f}.jpg" alt="${a}: ${b}" loading="lazy"><figcaption><b>${a}</b>, ${b}</figcaption></figure>`).join('');

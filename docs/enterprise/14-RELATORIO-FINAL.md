@@ -1,4 +1,4 @@
-# Relatório final — LPS Vendas Enterprise (22/12/2026)
+# Relatório final — LPS Vendas Enterprise (22 e 23/12/2026)
 
 Só entram números medidos. Todos os dados de teste são fictícios e correram em máquinas isoladas do GitHub, sem internet. A produção só foi lida, nunca carregada.
 
@@ -101,7 +101,7 @@ Propostas, por ordem:
 3. O código está público no GitHub, incluindo os relatórios de segurança.
 4. Avisos em tempo real não passam entre o Render e o Railway. Só se nota durante uma troca.
 5. O mapa da equipa continua a mostrar o último ponto de encomendas já entregues. O cliente deixa de ser seguido, mas o ponto fica visível.
-6. Não foi testado em aparelhos físicos: iPhone, impressora e PC tátil da loja.
+6. Não foi testado em aparelhos físicos: iPhone, impressora e PC tátil da loja. No simulador da Apple, com iOS 18 e iOS 26, o Kwanza e a Loja instalam-se com um só ícone e abrem com conteúdo.
 
 ## 20. Próxima fase
 
