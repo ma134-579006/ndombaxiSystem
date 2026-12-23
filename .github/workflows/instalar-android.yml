@@ -1,0 +1,65 @@
+# UM TOQUE INSTALA: em cada Android verdadeiro (emulador da Google, em português), com o Chrome que ele traz, um só toque em
+# «Instalar» tem de abrir a janela do próprio Chrome, deixar o ícone no ecrã principal e abrir a app sem a barra do navegador.
+name: Instalar no Android com um toque
+on:
+  workflow_dispatch:
+  push: { branches: ['ci/instalar-android*'] }
+permissions: { contents: read }
+concurrency: { group: 'instalar-android-${{ github.ref }}', cancel-in-progress: true }
+jobs:
+  construir:
+    name: Construir a loja
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile --filter "@nexus/store..." --ignore-scripts
+      - run: cd apps/store && VITE_API_URL=http://127.0.0.1:3901 pnpm exec vite build --outDir "$RUNNER_TEMP/site" --emptyOutDir
+      - uses: actions/upload-artifact@v4
+        with: { name: loja, path: '${{ runner.temp }}/site', retention-days: 1 }
+  toque:
+    name: Um toque · Android ${{ matrix.v }}
+    needs: construir
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { v: '5', api: 21, img: google_apis }
+          - { v: '5.1', api: 22, img: google_apis }
+          - { v: '6', api: 23, img: google_apis }
+          - { v: '7', api: 24, img: google_apis }
+          - { v: '7.1', api: 25, img: google_apis }
+          - { v: '8', api: 26, img: google_apis }
+          - { v: '8.1', api: 27, img: google_apis, abi: x86 }
+          - { v: '9', api: 28, img: google_apis }
+          - { v: '10', api: 29, img: google_apis }
+          - { v: '11', api: 30, img: google_apis }
+          - { v: '12', api: 31, img: google_apis }
+          - { v: '13', api: 33, img: google_apis }
+          - { v: '14', api: 34, img: google_apis }
+          - { v: '15', api: 35, img: google_apis }
+          - { v: '16', api: 36, img: google_apis }
+          - { v: '17', api: '37.0', img: google_apis_ps16k }
+          - { v: '18', api: '38.0-beta2', img: google_apis_ps16k }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with: { name: loja, path: site }
+      - name: Ligar o Android em português
+        timeout-minutes: 13
+        run: bash qa/videoaula/ligar-android.sh ${{ matrix.api }} ${{ matrix.img }} ${{ matrix.abi || 'x86_64' }}
+      - name: Um toque instala
+        run: |
+          pip install -q websocket-client; mkdir -p sai; node qa/visual/serve.mjs site 5175 & sleep 3
+          r=0; timeout 780 python -u qa/videoaula/android.py sai kwanza,loja prova | tee sai/registo.txt; r=${PIPESTATUS[0]}
+          grep -E '^(PROVA|APP|DEPOIS)' sai/registo.txt >> "$GITHUB_STEP_SUMMARY" || true; [ $r = 0 ] || timeout 20 adb exec-out screencap -p > sai/fim.png; exit $r
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'toque-Android ${{ matrix.v }}', path: sai, retention-days: 14 }
