@@ -6,7 +6,7 @@ describe('AiConfigService — reserva de modelo quando a quota acaba', () => {
   const overrides = () => (svc as unknown as { modelOverride: Map<string, unknown> }).modelOverride;
   beforeEach(() => { (svc as unknown as { modelOverride: Map<string, unknown> }).modelOverride = new Map(); });
   (svc as unknown as { logger: { warn(): void } }).logger = { warn: () => undefined };
-  const gemini = { id: 'g1', name: 'Gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-3.5-flash' } as never;
+  const gemini = { id: 'g1', name: 'Gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-helium' } as never;
   const groq = { id: 'q1', name: 'Groq', baseUrl: 'https://api.groq.com/openai/v1', model: 'llama' } as never;
 
   it('reconhece erros de quota', () => {
@@ -17,23 +17,23 @@ describe('AiConfigService — reserva de modelo quando a quota acaba', () => {
     const used: string[] = [];
     const r = await svc.withModelFallback(gemini, 'k', async (p) => {
       used.push((p as { model: string }).model);
-      if ((p as { model: string }).model === 'gemini-3.5-flash') throw new Error('Provedor de IA respondeu 429: quota');
+      if ((p as { model: string }).model === 'gemini-helium') throw new Error('Provedor de IA respondeu 429: quota');
       return 'ok';
     });
     expect(r).toBe('ok');
-    expect(used).toEqual(['gemini-3.5-flash', 'gemini-3.5-flash-lite']);
+    expect(used).toEqual(['gemini-helium', 'gemini-3.8-flash']);
   });
   it('reserva também esgotada → volta primeiro ao modelo configurado', async () => {
-    overrides().set('g1', { model: 'gemini-3.5-flash-lite', until: Date.now() + 60_000, orig: 'gemini-3.5-flash' });
+    overrides().set('g1', { model: 'gemini-3.8-flash', until: Date.now() + 60_000, orig: 'gemini-helium' });
     const used: string[] = [];
-    const reserve = { ...(gemini as object), model: 'gemini-3.5-flash-lite' } as never;
+    const reserve = { ...(gemini as object), model: 'gemini-3.8-flash' } as never;
     const r = await svc.withModelFallback(reserve, 'k', async (p) => {
       used.push((p as { model: string }).model);
-      if ((p as { model: string }).model === 'gemini-3.5-flash-lite') throw new Error('Provedor de IA respondeu 429: quota');
+      if ((p as { model: string }).model === 'gemini-3.8-flash') throw new Error('Provedor de IA respondeu 429: quota');
       return 'ok';
     });
     expect(r).toBe('ok');
-    expect(used).toEqual(['gemini-3.5-flash-lite', 'gemini-3.5-flash']);
+    expect(used).toEqual(['gemini-3.8-flash', 'gemini-helium']);
     expect(overrides().has('g1')).toBe(false);
   });
   it('erro que não é de quota → não troca de modelo', async () => {

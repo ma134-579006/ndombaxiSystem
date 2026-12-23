@@ -6,6 +6,8 @@ import type { Env } from '../config/env.validation';
 import { PrismaService } from '../prisma/prisma.service';
 import { AiConfigService } from '../ai/ai-config.service';
 import { AiProviderClient, type ChatTurn } from '../ai/ai-provider.client';
+import type { AgentCard, AgentLink } from '../ai/agent-loop.service';
+import { PublicAgentService } from '../ai/public-agent.service';
 import { fallbackAnswer, predict } from './neural-bot';
 import { WaBridgeService } from './wa-bridge.service';
 import { WaShopAssistant } from './wa-shop-assistant';
@@ -96,6 +98,7 @@ export class SupportService implements OnModuleInit {
     private readonly config: ConfigService<Env, true>,
     private readonly bridge: WaBridgeService,
     private readonly shop: WaShopAssistant,
+    private readonly agent: PublicAgentService,
   ) {}
 
   // ── Limites do bot (em memória — protegem custos e abuso) ──
@@ -207,7 +210,7 @@ export class SupportService implements OnModuleInit {
     chatId: string,
     body: string,
     clientHistory?: ClientTurn[],
-  ): Promise<{ reply: string; imageSvg: string | null; escalated: boolean }> {
+  ): Promise<{ reply: string; imageSvg: string | null; escalated: boolean; cards?: AgentCard[]; links?: AgentLink[] }> {
     const text = (body ?? '').trim().slice(0, 1500);
     if (!text) throw new BadRequestException('Mensagem vazia.');
     const chat = await this.getChat(chatId);
@@ -228,57 +231,21 @@ export class SupportService implements OnModuleInit {
     this.botMsgCount.set(chatId, n);
     if (n > 120) throw new BadRequestException('Esta conversa atingiu o limite. Abre uma nova.');
 
-    // ── 1.º CÉREBRO LOCAL: modelo de ML treinado em Python (ml/bot) ──
-    // Classifica a intenção; responde com o conhecimento treinado e, quando
-    // ajuda, com um GUIA VISUAL (SVG). Escala SÓ se o visitante pedir humano.
-    let reply: string;
+    // ── O AGENTE responde primeiro, com planos, produtos e ajuda reais. O histórico vem do NAVEGADOR (o servidor não
+    // guarda conversas do bot). O classificador local (ml/bot) só entra quando não há nenhuma IA disponível.
+    let reply = '';
     let imageSvg: string | null = null;
     let escalated = false;
-    const pred = predict(text);
-
-    if (pred?.escalate) {
-      // O visitante PEDIU um humano — única via de escalação.
-      escalated = true;
-      reply = pred.answer;
-    } else if (pred && pred.confidence >= SupportService.BOT_MIN_CONFIDENCE) {
-      reply = pred.answer;
-      imageSvg = pred.imageSvg;
-    } else if (!this.allowAiCall(chatId)) {
-      // Limite de chamadas à IA externa atingido → resposta-guia local.
-      reply = fallbackAnswer();
+    let cards: AgentCard[] = [], links: AgentLink[] = [];
+    const turns = (clientHistory ?? []).filter((t) => t && (t.role === 'user' || t.role === 'assistant') && typeof t.content === 'string')
+      .map((t) => ({ role: t.role, content: t.content.replace(/\[\[SVG\]\][\s\S]*?\[\[\/SVG\]\]/g, '').trim().slice(0, 1200) })).filter((t) => t.content).slice(-12);
+    const a = await this.agent.site(`site|${chatId}`, [...turns, { role: 'user', content: text }], (e) => { if (e.cards) cards = [...cards, ...e.cards]; if (e.links) links = [...links, ...e.links]; });
+    if (a?.text) {
+      reply = a.text.slice(0, 3000); escalated = a.human;
+      cards = [...new Map(cards.map((c) => [c.url, c])).values()].slice(0, 8); links = [...new Map(links.map((l) => [l.url, l])).values()].slice(0, 4);
     } else {
-      // ── 2.º reforço: OpenClaw (env) ou provedor do painel ──
-      // O histórico vem do NAVEGADOR (o servidor não guarda conversas do bot):
-      // máx. 10 turnos, cada um cortado a 600 caracteres, sem SVG embebido.
-      try {
-        const turns: ChatTurn[] = (clientHistory ?? [])
-          .filter((t) => t && (t.role === 'user' || t.role === 'assistant') && typeof t.content === 'string')
-          .slice(-10)
-          .map((t) => ({
-            role: t.role,
-            content: t.content.replace(/\[\[SVG\]\][\s\S]*?\[\[\/SVG\]\]/g, '').trim().slice(0, 600),
-          }))
-          .filter((t) => t.content.length > 0);
-        turns.push({ role: 'user', content: text });
-        // Cadeia de provedores: OpenClaw (env) ou os do painel por ordem; quota esgotada → passa ao seguinte.
-        const env = this.envOpenClaw();
-        const r = env
-          ? await this.ai.chat(env.provider, env.apiKey, turns, KNOWLEDGE_FULL)
-          : await this.aiCfg.runWithFailover('CHAT', (p, k) => this.ai.chat(p, k, turns, KNOWLEDGE_FULL));
-        if (!r) throw new Error('sem provedor');
-        let aiText = (r.text || '').trim().replace('[CHAMAR_ADMIN]', '').trim();
-        // a IA pode anexar um guia visual: [GUIA:x] → screenshot real anotado
-        const g = aiText.match(/\[GUIA:([a-z_]+)\]/i);
-        if (g) {
-          imageSvg = GUIDE_URLS[g[1].toLowerCase()] ?? null;
-          aiText = aiText.replace(/\s*\[GUIA:[a-z_]+\]/gi, '').trim();
-        }
-        reply = aiText.slice(0, 2000);
-        if (!reply) throw new Error('resposta vazia');
-      } catch {
-        // ── 3.º recurso: resposta-guia (NUNCA escala sem o cliente pedir) ──
-        reply = fallbackAnswer();
-      }
+      const pred = predict(text); cards = []; links = [];
+      if (pred && (pred.escalate || pred.confidence >= SupportService.BOT_MIN_CONFIDENCE)) { reply = pred.answer; imageSvg = pred.escalate ? null : pred.imageSvg; escalated = pred.escalate; } else reply = fallbackAnswer();
     }
 
     if (escalated) {
@@ -298,7 +265,7 @@ export class SupportService implements OnModuleInit {
         Prisma.sql`UPDATE public.support_chats SET last_msg_at = now() WHERE id = ${chatId}::uuid`,
       );
     }
-    return { reply, imageSvg, escalated };
+    return { reply, imageSvg, escalated, cards, links };
   }
 
   /**

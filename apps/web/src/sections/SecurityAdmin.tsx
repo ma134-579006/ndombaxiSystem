@@ -3,12 +3,27 @@ import { api, ApiError } from '../api/client';
 import type { SecurityView } from '../api/types';
 import { toast } from '../components/feedback';
 import { Switch } from '../components/ui';
+import { SecurityDefense } from './SecurityDefense';
 
 /**
- * Super Admin → Segurança (2FA): canais dos códigos (e-mail pelo SMTP e WhatsApp pela Meta
+ * Super Admin → Segurança: defesa do sistema (SecurityDefense) e, no outro separador, a
+ * verificação em 2 passos: canais dos códigos (e-mail pelo SMTP e WhatsApp pela Meta
  * Cloud API configurada em Integrações), modelo do WhatsApp, validade, teste e desbloqueio.
  */
 export function SecurityAdmin({ onGo }: { onGo?(section: string): void }) {
+  const [tab, setTab] = useState<'defesa' | '2fa'>('defesa');
+  return (
+    <div className="sec-page">
+      <div className="content-head"><h2>Segurança</h2></div>
+      <div className="sec-seg sgp-tabs" role="radiogroup" aria-label="Área da segurança">
+        {([['defesa', 'Defesa do sistema'], ['2fa', 'Verificação em 2 passos']] as const).map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
+      </div>
+      {tab === 'defesa' ? <SecurityDefense /> : <TwoFaAdmin onGo={onGo} />}
+    </div>
+  );
+}
+
+function TwoFaAdmin({ onGo }: { onGo?(section: string): void }) {
   const [v, setV] = useState<SecurityView | null>(null);
   const [cfg, setCfg] = useState<SecurityView['config'] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -21,8 +36,7 @@ export function SecurityAdmin({ onGo }: { onGo?(section: string): void }) {
   if (!v || !cfg) return <div>{err ? <div className="banner danger">{err}</div> : <div className="card">A carregar…</div>}</div>;
   const s = v.stats;
   return (
-    <div className="sec-page">
-      <div className="content-head"><h2>Segurança (2FA)</h2></div>
+    <div>
       {err ? <div className="banner danger">{err}</div> : null}
       <div className="sec-kpis">
         <div className="sec-kpi main"><span>Contas com 2FA</span><b>{s.total}</b></div>

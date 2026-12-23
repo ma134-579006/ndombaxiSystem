@@ -50,7 +50,20 @@ const SUGGESTIONS: [string, string][] = [
   ['box', 'Que produtos estão a acabar no stock?'],
 ];
 
+/** O Super Admin pergunta pela plataforma, não por uma empresa. */
+const SUGGESTIONS_PLATFORM: [string, string][] = [
+  ['shield', 'O que precisa da minha atenção hoje?'],
+  ['chart', 'Como está a receita das subscrições este ano?'],
+  ['users', 'Que empresas terminam a subscrição nos próximos 15 dias?'],
+  ['box', 'Há saques do LPS Kwanza fora do prazo?'],
+  ['calculator', 'Que modelos de IA estão a responder e são gratuitos?'],
+  ['doc', 'Resume a atividade das últimas 24 horas'],
+];
+
 const TOOL_LABEL: Record<string, string> = {
+  analisar_vendas: 'A analisar as vendas', previsao_mes: 'A prever o mês', procurar_documento: 'A procurar o documento', procurar_ajuda: 'A consultar o manual', consultar_especialista: 'A pedir a um especialista',
+  procurar_produto: 'A procurar o produto', encomendas_online: 'Encomendas', turnos_caixa: 'Turnos de caixa', promocoes_ativas: 'Promoções', contas_receber: 'Dívidas de clientes', abrir_pagina: 'A preparar a página', editar_produto: 'A editar o produto', eliminar_produto: 'Eliminar produto', cessar_funcionario: 'Cessar contrato', eliminar_funcionario: 'Eliminar funcionário', video_tutorial: 'Vídeo',
+  resumo_plataforma: 'A ver a plataforma', procurar_empresas: 'Empresas', subscricoes: 'Subscrições', receita: 'Receita', suporte_site: 'Conversas do site', kwanza_resumo: 'LPS Kwanza', estado_ia: 'Estado da IA', versoes_apps: 'Versões das apps', atividade_recente: 'Atividade recente', aprovar_empresa: 'Aprovar empresa',
   resumo_vendas: 'A analisar vendas', top_produtos: 'Top produtos',
   desempenho_funcionarios: 'Desempenho dos funcionários', detetar_anomalias: 'Auditoria anti-fraude',
   stock_critico: 'Stock crítico', lucro_resumo: 'Lucro', gastos_resumo: 'Gastos',
@@ -61,6 +74,9 @@ const TOOL_LABEL: Record<string, string> = {
   criar_planilha: 'A criar planilha', criar_pdf: 'A criar PDF', criar_imagem: 'A gerar imagem',
   mostrar_guia: 'Guia visual', enviar_whatsapp: 'WhatsApp',
 };
+
+/** Nome do passo para a pessoa; os especialistas vêm como «area:ferramenta». */
+const rotulo = (t: string) => { const [a, b] = t.split(':'); return TOOL_LABEL[b ?? a] ?? (b ?? a).replace(/_/g, ' '); };
 
 const IconMic = ({ size = 20 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -119,7 +135,7 @@ function voiceError(e: unknown): string {
   return e instanceof ApiError ? e.message : 'Falha de voz. Tenta novamente.';
 }
 
-export function Assistant() {
+export function Assistant({ plataforma = false }: { plataforma?: boolean } = {}) {
   const online = useNetwork();
   const [name, setName] = useState('Assistente');
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -373,7 +389,7 @@ export function Assistant() {
                   </div>
                   <div>{composer}</div>
                   <div className="nxa-sugs">
-                    {SUGGESTIONS.map(([ic, s]) => <button key={s} type="button" className="nxa-sug" onClick={() => void send(s)}><span><UiIcon e={ic} size={19} /></span><span>{s}</span></button>)}
+                    {(plataforma ? SUGGESTIONS_PLATFORM : SUGGESTIONS).map(([ic, s]) => <button key={s} type="button" className="nxa-sug" onClick={() => void send(s)}><span><UiIcon e={ic} size={19} /></span><span>{s}</span></button>)}
                   </div>
                 </div>
               ) : null}
@@ -422,7 +438,7 @@ function LiveSteps({ steps }: { steps: Step[] }) {
     <div className="nxa-live" role="status">
       <span className="nxa-av sm"><IconSpark size={16} /></span>
       <span className="nxa-dots" aria-hidden="true"><i /><i /><i /></span>
-      <span>{cur ? `${TOOL_LABEL[cur.tool] ?? cur.tool}${cur.done ? ' ✓' : '…'}` : 'A pensar…'}</span>
+      <span>{cur ? `${rotulo(cur.tool)}${cur.done ? ' ✓' : '…'}` : 'A pensar…'}</span>
     </div>
   );
 }
@@ -434,7 +450,7 @@ function LiveSteps({ steps }: { steps: Step[] }) {
  */
 function ActivityCard({ step, running }: { step: Step; running: boolean }) {
   const [zoom, setZoom] = useState<string | null>(null);
-  const label = TOOL_LABEL[step.tool] ?? step.tool;
+  const label = rotulo(step.tool);
   const m = /^(\p{Emoji})\s*(.*)$/u.exec(label);
   const icon = m ? m[1] : null;
   const title = m ? m[2] : label;

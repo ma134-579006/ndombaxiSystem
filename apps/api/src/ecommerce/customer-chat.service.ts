@@ -97,7 +97,7 @@ export class CustomerChatService implements OnModuleInit {
     if (human.length) return false;
     const co = await this.prisma.company.findFirst({ where: { schemaName: schema }, select: { name: true } });
     const reply = await this.shopAi.reply(`cchat|${schema}|${m.customer_id}`, `Loja online: ${co?.name ?? 'loja'}. Cliente: ${m.sender_name}.`,
-      hist.slice(0, 8).reverse().map((h) => ({ from: h.sender_type === 'CUSTOMER' ? 'client' as const : 'shop' as const, text: h.body })), m.body);
+      hist.slice(0, 8).reverse().map((h) => ({ from: h.sender_type === 'CUSTOMER' ? 'client' as const : 'shop' as const, text: h.body })), m.body, { schema, customerId: m.customer_id });
     if (!reply) return false;
     // A equipa pode ter respondido entretanto: nesse caso a IA cala-se.
     const name = await this.shopAi.name();

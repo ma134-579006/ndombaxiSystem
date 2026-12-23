@@ -5,6 +5,7 @@ import type { Env } from '../config/env.validation';
 import { PrismaService } from '../prisma/prisma.service';
 import { decryptSecret, encryptSecret, maskSecret } from '../common/crypto/secret-box';
 import type { AiCapability } from './assistant-prompt';
+import { FAST_MODELS, FREE_MODELS, currentModel, freeHost } from './free-models';
 import { resolveAllProviders, resolveProvider } from './assistant-prompt';
 import type { CreateAiProviderDto, UpdateAiProviderDto } from './dto/provider.dto';
 import type { UpdateAssistantConfigDto } from './dto/assistant-config.dto';
@@ -149,6 +150,7 @@ export class AiConfigService {
    */
   async resolveAllForCapability(
     capability: AiCapability,
+    fast = false,
   ): Promise<{ provider: AiProvider; apiKey: string | null }[]> {
     const all = await this.prisma.aiProvider.findMany();
     const out: { provider: AiProvider; apiKey: string | null }[] = [];
@@ -179,7 +181,7 @@ export class AiConfigService {
         out.push({
           provider: {
             ...provider, id: `${provider.id}:chat`, name: `${provider.name} (reserva do chat)`, adapter: 'openai',
-            baseUrl: AiConfigService.GEMINI_OPENAI, model: 'gemini-2.5-flash', headers: null, settings: null,
+            baseUrl: AiConfigService.GEMINI_OPENAI, model: FREE_MODELS.gemini[0], headers: null, settings: null,
             capabilities: [...provider.capabilities, 'CHAT'],
           },
           apiKey: key,
@@ -189,6 +191,8 @@ export class AiConfigService {
     if (!out.length && unreadable.length) {
       throw new UnprocessableEntityException(this.unreadableMessage(unreadable));
     }
+    // Modelo retirado ou que deixou de ser gratuito → o melhor gratuito da mesma chave (só texto; voz e imagem têm os seus).
+    if (capability === 'CHAT') for (const r of out) { const model = currentModel(r.provider, fast); if (model !== r.provider.model) r.provider = { ...r.provider, model }; }
     // Provedores com a quota esgotada há pouco vão para o FIM da fila (não saem: se todos estiverem
     // em pausa, ainda se tenta). Quando a pausa acaba, voltam ao seu lugar — volta-se ao preferido sozinho.
     const now = Date.now();
@@ -210,12 +214,10 @@ export class AiConfigService {
 
   /** Endpoint do Gemini compatível com OpenAI (/chat/completions). */
   static readonly GEMINI_OPENAI = 'https://generativelanguage.googleapis.com/v1beta/openai';
-  /** Modelos Gemini de reserva (cada modelo tem a sua quota na mesma chave). */
-  private static readonly GEMINI_RESERVE = ['gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
-  /** Variantes do provedor com outros modelos (só Gemini): a tentar quando a quota do modelo acaba. */
-  modelFallbacks(p: AiProvider): AiProvider[] {
-    if (!p.baseUrl.includes('googleapis')) return [];
-    return AiConfigService.GEMINI_RESERVE.filter((m) => m !== p.model).map((model) => ({ ...p, model }));
+  /** Variantes do provedor com os outros modelos GRATUITOS da mesma chave (Gemini, Groq e NVIDIA): a tentar quando a quota do modelo acaba. */
+  modelFallbacks(p: AiProvider, fast = false): AiProvider[] {
+    const h = freeHost(p);
+    return h ? (fast ? FAST_MODELS : FREE_MODELS)[h].filter((m) => m !== p.model).map((model) => ({ ...p, model })) : [];
   }
   /** Modelo de reserva que funcionou, por provedor (enquanto durar a pausa do modelo original). */
   private readonly modelOverride = new Map<string, { model: string; until: number; orig: string }>();
@@ -228,10 +230,12 @@ export class AiConfigService {
    * Corre `fn` num provedor; se a quota do MODELO acabar (Gemini), tenta os modelos de reserva
    * na mesma chave antes de desistir do provedor. Devolve o resultado ou lança o último erro.
    */
-  async withModelFallback<R>(provider: AiProvider, apiKey: string | null, fn: (p: AiProvider, k: string | null) => Promise<R>): Promise<R> {
+  async withModelFallback<R>(provider: AiProvider, apiKey: string | null, fn: (p: AiProvider, k: string | null) => Promise<R>, fast = false): Promise<R> {
     try { return await fn(provider, apiKey); }
     catch (e) {
-      if (!AiConfigService.isQuotaError(e)) throw e;
+      // Modelo que esta chave não tem (404 ou «not found»/«decommissioned»): também há outros gratuitos na mesma chave.
+      const gone = !!freeHost(provider) && /respondeu (404|410|400)[\s\S]*(not found|not exist|decommission|unsupported model|is not supported|no longer|gone|end of life)/i.test((e as Error)?.message ?? '');
+      if (!AiConfigService.isQuotaError(e) && !gone) throw e;
       let last: unknown = e;
       // Se já estava num modelo de reserva e também esgotou: volta a tentar primeiro o modelo
       // configurado (a quota dele pode ter recuperado) e larga a reserva.
@@ -241,7 +245,7 @@ export class AiConfigService {
       if (usingReserve) this.modelOverride.delete(provider.id);
       const alts = [
         ...(usingReserve && orig && orig !== provider.model ? [{ ...provider, model: orig }] : []),
-        ...this.modelFallbacks(provider).filter((a) => a.model !== orig || !usingReserve),
+        ...this.modelFallbacks(provider, fast).filter((a) => a.model !== orig || !usingReserve),
       ];
       for (const alt of alts) {
         try {
@@ -285,14 +289,16 @@ export class AiConfigService {
   async runWithFailover<R>(
     capability: AiCapability,
     fn: (provider: AiProvider, apiKey: string | null) => Promise<R>,
+    /** Respostas curtas e em grande número: modelos leves primeiro. */
+    fast = false,
   ): Promise<R | null> {
-    const providers = await this.resolveAllForCapability(capability);
+    const providers = await this.resolveAllForCapability(capability, fast);
     if (providers.length === 0) return null;
     let lastErr: unknown = null;
     for (const { provider, apiKey } of providers) {
       try {
         // Modelos de reserva (texto) só no CHAT; nas imagens o erro de quota passa ao provedor seguinte.
-        const r = capability === 'CHAT' ? await this.withModelFallback(provider, apiKey, fn) : await fn(provider, apiKey);
+        const r = capability === 'CHAT' ? await this.withModelFallback(provider, apiKey, fn, fast) : await fn(provider, apiKey);
         this.noteOk(provider.id);
         return r;
       } catch (e) {

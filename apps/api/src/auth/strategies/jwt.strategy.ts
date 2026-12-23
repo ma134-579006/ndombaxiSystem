@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
@@ -16,7 +16,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   /** O retorno é colocado em request.user. */
-  async validate(payload: JwtPayload): Promise<JwtPayload> {
+  async validate(payload: JwtPayload & { typ?: string }): Promise<JwtPayload> {
+    // A mesma chave assina também as sessões dos clientes da loja e do registo de empresas (`typ`):
+    // são verdadeiras, mas não são da equipa — nunca entram nas rotas do painel nem da caixa.
+    if (payload.typ || (payload.subjectType !== 'PLATFORM' && payload.subjectType !== 'TENANT')) throw new UnauthorizedException('Sessão inválida para esta área.');
     return payload;
   }
 }

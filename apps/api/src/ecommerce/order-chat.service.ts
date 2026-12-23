@@ -196,9 +196,9 @@ export class OrderChatService implements OnModuleInit {
    */
   private async replyWithAssistant(schema: string, orderId: string, customerText: string): Promise<{ row: OrderMessageRow; needHuman: boolean } | null> {
     try {
-      const ctx = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ human: boolean; order_number: string; status: string; total: string | null }[]>(Prisma.sql`
+      const ctx = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ human: boolean; order_number: string; status: string; total: string | null; email: string | null }[]>(Prisma.sql`
         SELECT EXISTS (SELECT 1 FROM order_messages WHERE order_id = o.id AND sender_type = 'STAFF') AS human,
-               o.order_number, o.status, o.gross_total::text AS total
+               o.order_number, o.status, o.gross_total::text AS total, o.customer_email AS email
         FROM web_orders o WHERE o.id = ${orderId}::uuid`));
       const o = ctx[0];
       if (!o || o.human) return null;
@@ -209,7 +209,7 @@ export class OrderChatService implements OnModuleInit {
       const co = await this.prisma.company.findFirst({ where: { schemaName: schema }, select: { name: true } });
       const context = `Loja: ${co?.name ?? 'loja online'}. Encomenda ${o.order_number}, estado ${o.status}` +
         `${o.total ? `, total ${Number(o.total).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) /* 10.000,25 — como na loja */} Kz` : ''}${items.length ? `. Artigos: ${items.map((i) => `${i.qty} × ${i.name}`).join('; ')}` : ''}.`;
-      const reply = await this.shopAi.reply(`order|${schema}|${orderId}`, context, hist, customerText);
+      const reply = await this.shopAi.reply(`order|${schema}|${orderId}`, context, hist, customerText, { schema, email: o.email });
       if (!reply) return null;
       // Grava só se a equipa não respondeu enquanto a IA pensava (verificação e escrita atómicas).
       const name = await this.shopAi.name();
