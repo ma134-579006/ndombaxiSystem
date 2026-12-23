@@ -1,3 +1,4 @@
+import { estilosAntigos } from '@nexus/tokens/navegadores-antigos'; // PRIMEIRO: funções que faltam a iPhones antigos
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { instalarDialogos } from '@nexus/tokens/dialogos';
@@ -21,6 +22,7 @@ import { initNativeApp, isNativeApp } from './native';
   const q = new URLSearchParams(location.search);
   if (q.get('instalar') === 'kwanza') { q.set('instalar', '1'); history.replaceState(null, '', `/kwanza?${q}`); }
 }
+estilosAntigos(); // iOS < 14.5: o espaço entre peças vem em margens
 instalarDialogos(); // iPhone e Mac antigos (Safari < 15.4): dá-lhes as janelas <dialog> que não têm
 // Noto Emoji (só reserva de emojis) pedida DEPOIS do arranque: não bloqueia a primeira pintura. Sem
 // rede falha em silêncio e fica o emoji do sistema.
