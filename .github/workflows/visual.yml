@@ -99,6 +99,7 @@ jobs:
             *) node qa/visual/percorrer.mjs ${{ matrix.area }} || r=$? ;;
           esac
           if [ "${{ matrix.area }}" = loja ]; then node qa/visual/arranque.mjs || r=$?; fi
+          if [ "${{ matrix.area }}" = superadmin ] || [ "${{ matrix.area }}" = caixa ]; then node qa/visual/entalhe-lps.mjs ${{ matrix.area }} || r=$?; fi
           node qa/visual/seguranca.mjs falsos || r=$?
           if [ "${{ matrix.area }}" = superadmin ]; then node qa/visual/seguranca.mjs || r=$?; fi
           cat qa/out/visual/${{ matrix.area }}.md >> "$GITHUB_STEP_SUMMARY" || true

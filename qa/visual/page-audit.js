@@ -3,6 +3,7 @@
   const vis = (el) => { const s = getComputedStyle(el); if (s.visibility === 'hidden' || s.display === 'none' || Number(s.opacity) === 0) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
   const name = (el) => { let s = el.tagName.toLowerCase(); if (el.id) s += '#' + el.id; const c = (typeof el.className === 'string' ? el.className : '').trim().split(/\s+/).filter(Boolean).slice(0, 2); if (c.length) s += '.' + c.join('.'); const t = (el.innerText || el.getAttribute('aria-label') || el.getAttribute('placeholder') || '').trim().replace(/\s+/g, ' ').slice(0, 40); return t ? `${s} «${t}»` : s; };
   const inScroller = (el) => { for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { const s = getComputedStyle(p); if (/(auto|scroll|hidden|clip)/.test(s.overflowX) && p.getBoundingClientRect().right <= W + 1) return true; } return false; };
+  const inScrollerY = (el) => { for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { const s = getComputedStyle(p); if (/(auto|scroll)/.test(s.overflowY) && p.scrollHeight > p.clientHeight + 4) return true; } return false; };
   const out = { title: document.title, scrollW: document.documentElement.scrollWidth, W };
   // 1. Scroll horizontal e culpados
   const all = [...document.body.querySelectorAll('*')];
@@ -41,6 +42,11 @@
   out.overlap = over;
   // 4. Alvos de toque pequenos (telemóvel)
   out.smallTargets = W < 768 ? inter.filter((el, k) => { const r = el.getBoundingClientRect(); if (el.closest('p,li') && el.tagName === 'A' && getComputedStyle(el).display === 'inline') return false; return r.height < 30 || r.width < 30; }).slice(0, 10).map((el) => `${name(el)} ${Math.round(el.getBoundingClientRect().width)}×${Math.round(el.getBoundingClientRect().height)}`) : [];
+  // 4b. Entalhe do iPhone: nada que se toca pode ficar debaixo das horas nem da risca de baixo
+  const medida = (lado) => { const d = document.createElement('div'); d.style.cssText = `position:fixed;height:0;padding-top:env(safe-area-inset-${lado},0px)`; document.body.append(d); const v = d.getBoundingClientRect().height; d.remove(); return v; };
+  const cima = medida('top'), baixo = medida('bottom');
+  const fixo = (el) => { for (let p = el; p && p !== document.body; p = p.parentElement) if (getComputedStyle(p).position === 'fixed') return true; return false; };
+  out.notch = cima ? inter.filter((el) => { const r = visto(el); if (r.width < 4 || r.height < 4) return false; if (r.top < cima - 1 && r.bottom > 0) return true; return fixo(el) && !inScrollerY(el) && r.bottom > innerHeight - baixo + 6 && r.top < innerHeight; }).slice(0, 6).map((el) => `${name(el)} (${Math.round(el.getBoundingClientRect().top)} px)`) : [];
   // 5. Texto minúsculo
   const textEls = all.filter((el) => el.childNodes.length && [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim().length > 1) && vis(el));
   out.tinyText = textEls.filter((el) => parseFloat(getComputedStyle(el).fontSize) < 11).slice(0, 6).map((el) => `${name(el)} ${getComputedStyle(el).fontSize}`);

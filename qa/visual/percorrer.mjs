@@ -64,6 +64,8 @@ const res = [];
 async function percorrer(w) {
   const movel = w < 768; const alt = movel ? 800 : w === 768 ? 1024 : w >= 1900 ? 1080 : 800; let n = 0;
   const pag = await chrome.pagina({ w, h: alt, movel, escuro: P.escuro, sessao: P.sessao, local: P.local, browserContextId: await chrome.contexto() }); const { ev } = pag;
+  // Telemóvel com entalhe, como o iPhone 12 Pro com a app instalada (47 px em cima, 34 px em baixo)
+  if (movel) await pag.s('Emulation.setSafeAreaInsetsOverride', { insets: { top: 47, bottom: 34, topMax: 47, bottomMax: 34 } });
   await pag.ir(P.url); await sleep(3000);
   /** Espera até a página parar de mudar: texto e elementos iguais em 3 leituras (o arranque pode levar 25 s). */
   const assentar = async () => {
@@ -106,7 +108,7 @@ await Promise.all(P.larguras.map(percorrer)); await chrome.fechar();
 res.sort((a, b) => P.paginas.indexOf(a.pagina) - P.paginas.indexOf(b.pagina) || a.w - b.w);
 
 /* ── relatório: GRAVE trava a alteração; AVISO fica registado para melhorar ── */
-const grave = (r) => [r.erro, r.overflow && `deslocamento horizontal ${r.scrollW}/${r.W}: ${(r.culprits ?? []).slice(0, 2).join('; ')}`, r.overlap?.length && `tapados: ${r.overlap.slice(0, 2).join(' | ')}`, r.consola.length && `consola: ${r.consola[0]}`, r.suspeitos?.length && `texto estragado: ${r.suspeitos}`, r.textLen < 40 && 'página vazia', r.rede.some((x) => x.startsWith('5')) && `servidor: ${r.rede.find((x) => x.startsWith('5'))}`, r.bloqueado && 'ficou bloqueada'].filter(Boolean);
+const grave = (r) => [r.erro, r.overflow && `deslocamento horizontal ${r.scrollW}/${r.W}: ${(r.culprits ?? []).slice(0, 2).join('; ')}`, r.overlap?.length && `tapados: ${r.overlap.slice(0, 2).join(' | ')}`, r.notch?.length && `debaixo das horas ou da risca: ${r.notch.slice(0, 3).join(' | ')}`, r.consola.length && `consola: ${r.consola[0]}`, r.suspeitos?.length && `texto estragado: ${r.suspeitos}`, r.textLen < 40 && 'página vazia', r.rede.some((x) => x.startsWith('5')) && `servidor: ${r.rede.find((x) => x.startsWith('5'))}`, r.bloqueado && 'ficou bloqueada'].filter(Boolean);
 const aviso = (r) => [r.clipped?.length && `texto cortado: ${r.clipped.slice(0, 2).join(' | ')}`, r.brokenImg?.length && `imagem partida`, r.unlabeled?.length && `campo sem nome: ${r.unlabeled.slice(0, 2).join(' | ')}`, r.unnamedBtn?.length && `botão sem nome: ${r.unnamedBtn.slice(0, 2).join(' | ')}`, r.tinyText?.length && `letra < 11 px: ${r.tinyText[0]}`, r.smallTargets?.length && `toque pequeno (${r.smallTargets.length}): ${r.smallTargets[0]}`, r.english?.length && `inglês: ${r.english}`, r.axe?.length && `acessibilidade: ${r.axe.slice(0, 3).join(' | ')}`, r.rede.length && `rede: ${r.rede[0]}`, r.ms > 5000 && `lenta: ${r.ms} ms`].filter(Boolean);
 fs.writeFileSync(path.join(OUT, '..', `${AREA}.json`), JSON.stringify(res, null, 1));
 const L = (t) => String(t).replace(/\|/g, '/').replace(/\n/g, ' ').slice(0, 260);
