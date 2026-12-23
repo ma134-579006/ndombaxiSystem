@@ -11,6 +11,7 @@ const STATUS_LABELS: Record<string, string> = {
   ACTIVE: 'Activa',
   SUSPENDED: 'Suspensa',
   CANCELLED: 'Cancelada',
+  EXPIRED: 'Expirada',
   PAID: 'Paga',
   SHIPPED: 'Expedida',
   DELIVERED: 'Entregue',

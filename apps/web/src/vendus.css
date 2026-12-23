@@ -477,6 +477,11 @@
   text-align: left; font-weight: 700; color: var(--text) !important; background: transparent !important; text-transform: none !important;
   letter-spacing: 0 !important; font-size: 14px !important; padding: 10px !important; border-bottom: 2px solid var(--border) !important;
 }
+/* Ao deslizar, o cabeçalho da ptable fica preso ao topo: leva a cor do sítio onde a tabela está e fica por cima das linhas. Era
+   transparente e os nomes das colunas misturavam-se com o texto que passava por trás. */
+.admin .content { --tab-fundo: var(--bg); }
+.admin .content .card, .admin .content .fx-card, .admin .content .vd-card { --tab-fundo: var(--surface); }
+.admin .content table.ptable thead th { background: var(--tab-fundo) !important; z-index: 2; }
 .admin .content table.ptable td, .admin .content .card table:not(.vd-table) td { padding: 11px 10px !important; border-bottom: 1px solid var(--border) !important; }
 .admin .content table.ptable tbody tr:nth-child(odd), .admin .content .card table:not(.vd-table) tbody tr:nth-child(odd) { background: color-mix(in srgb, var(--surface-2) 55%, transparent); }
 .admin .content table.ptable tbody tr:hover, .admin .content .card table:not(.vd-table) tbody tr:hover { background: var(--primary-soft); }

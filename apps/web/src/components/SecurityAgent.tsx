@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import type { AttackView } from '../api/types';
 import { IconShieldCheck } from './Icons';
@@ -68,7 +68,17 @@ export function SecurityAgent({ onOpen }: { onOpen(): void }) {
   useEffect(() => { if (lines.length) end.current?.scrollIntoView({ block: 'end' }); }, [lines, busy]);
 
   const main = list.filter((a) => a.severity >= 2), routine = list.filter((a) => a.severity < 2);
-  if (!open || (!list.length && !lines.length)) return null;
+  const shown = open && (list.length > 0 || lines.length > 0); const box = useRef<HTMLDialogElement | null>(null);
+  // A conversa fica por cima de um canto da página. Enquanto está aberta, a página ganha essa altura no fundo (securityAgent.css): dá
+  // sempre para deslizar até aos botões que ela tapava (ex.: «Entrar no painel» da última empresa da lista).
+  useLayoutEffect(() => {
+    const d = box.current, root = document.documentElement; if (!shown || !d) return undefined;
+    // Do topo da conversa ao fundo do ecrã (conta a margem dela), mais um pouco de ar. offsetHeight não apanha a animação de entrada.
+    const fit = () => root.style.setProperty('--sga-alto', `${Math.ceil(d.offsetHeight + (parseFloat(getComputedStyle(d).bottom) || 0) + 12)}px`);
+    fit(); const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit); ro?.observe(d); window.addEventListener('resize', fit);
+    return () => { ro?.disconnect(); window.removeEventListener('resize', fit); root.style.removeProperty('--sga-alto'); };
+  }, [shown]);
+  if (!shown) return null;
   const say = (t: string, bad?: boolean) => setLines((l) => [...l, { who: 'agente', text: t, bad }]);
   const seen = (id: string) => { setList((l) => l.filter((a) => id !== 'todos' && a.id !== id)); void api.security.seen(id).catch(() => undefined); };
   const close = () => { setOpen(false); setLines([]); stop.current?.(); try { sessionStorage.setItem(SNOOZE, String(Date.now() + 3_600_000)); } catch { /* sem memória */ } };
@@ -79,7 +89,7 @@ export function SecurityAgent({ onOpen }: { onOpen(): void }) {
   };
 
   return (
-    <dialog open className="sga" aria-labelledby="sga-t">
+    <dialog ref={box} open className="sga" aria-labelledby="sga-t">
       <header className="sga-h">
         <span className="sga-ic"><IconShieldCheck size={20} /></span>
         <div><strong id="sga-t">Agente de segurança</strong><small>{main.length ? `${main.length} ${main.length === 1 ? 'aviso' : 'avisos'} para si` : 'Tudo sob controlo'}</small></div>

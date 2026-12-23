@@ -17,6 +17,7 @@ const STATUS_TONE: Record<string, string> = {
   PENDING: 'var(--warning)',
   ACTIVE: 'var(--success)',
   SUSPENDED: 'var(--danger)',
+  EXPIRED: 'var(--danger)',
   CANCELLED: 'var(--muted)',
 };
 
