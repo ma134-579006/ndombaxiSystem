@@ -48,7 +48,8 @@ jobs:
       SUPER_ADMIN_PASSWORD: Laboratorio-Admin-2026
       JWT_ACCESS_SECRET: laboratorio-acesso-0123456789abcdef0123456789
       JWT_REFRESH_SECRET: laboratorio-refresh-0123456789abcdef0123456789
-      RATE_LIMIT_USER_PER_MIN: '1000000'
+      RATE_LIMIT_SESSION_PER_MIN: '1000000'
+      RATE_LIMIT_IP_PER_MIN: '1000000'
       RATE_LIMIT_TENANT_PER_MIN: '1000000'
       AUTH_RATE_LIMIT_PER_MIN: '1000000'
       EMPRESAS: ${{ inputs.empresas || matrix.empresas }}

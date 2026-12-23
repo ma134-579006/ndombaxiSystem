@@ -540,6 +540,8 @@ export const api = {
     request<import('../offline/credentials').CredentialBundle>('GET', '/auth/offline-credentials'),
 
   // ── Desbloqueio do ecrã de bloqueio (re-verifica o PIN do próprio caixa) ──
+  /** Desbloquear quem não tem PIN: confirma a palavra-passe da sessão aberta. */
+  verifyPassword: (password: string) => request<{ ok: boolean }>('POST', '/auth/verify-password', { password }),
   verifyPin: (pin: string) => request<{ ok: boolean }>('POST', '/auth/verify-pin', { pin }),
   /** Pass do funcionário (QR / código de barras). */
   loginPass: (code: string) =>
