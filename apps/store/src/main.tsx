@@ -13,7 +13,7 @@ import './acabamento.css';
 import './entalhe.css'; // a seguir a todas: afasta janelas e barras do relógio do iPhone
 import { initTheme } from './theme';
 import { initTouchUi } from './touchUi';
-import { initAutoUpdate } from './autoUpdate';
+import { atualizarSozinha } from '@nexus/tokens/atualizacaoWeb';
 import { initScrollReveal } from './scrollReveal';
 import { initNativeApp, isNativeApp } from './native';
 
@@ -37,7 +37,7 @@ window.addEventListener('load', () => {
 initTheme();
 initTouchUi(); // ecrãs táteis: comportamento de telemóvel + campos acima do teclado
 initNativeApp(); // app Android: ligações diretas e botão voltar
-if (!isNativeApp) initAutoUpdate(); // site: recarrega sozinho quando há nova versão publicada (a app traz a sua)
+if (!isNativeApp) atualizarSozinha(); // site: recarrega sozinho quando há nova versão publicada (a app traz a sua)
 initScrollReveal(); // conteúdo materializa-se ao rolar (efeito de catálogo premium)
 
 const container = document.getElementById('root');

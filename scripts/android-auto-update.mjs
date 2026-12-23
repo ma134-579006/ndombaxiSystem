@@ -8,14 +8,17 @@
  *   • plugin `LpsUpdater` (Capacitor): descarrega o APK oficial com PROGRESSO
  *     (bytes recebidos / total → a barra 0–100 % da app) e abre o instalador do
  *     sistema. Só aceita APKs das releases oficiais do GitHub (https);
+ *   • `LpsDescarga`: a descarga continua de onde parou quando a internet cai (também depois de
+ *     fechar a app), em vez de recomeçar do princípio;
  *   • `LpsUpdateReceiver`: quando o Android acaba de instalar a versão nova
- *     (MY_PACKAGE_REPLACED), volta a ABRIR a app (até ao Android 9; do 10 em
- *     diante o sistema não deixa: fica um aviso «Atualização instalada — toque para abrir»);
+ *     (MY_PACKAGE_REPLACED), volta a ABRIR a app. Do Android 10 em diante o sistema só deixa se a
+ *     pessoa tiver ligado «Aparecer sobre outras apps» (pede-se uma vez, com a razão à vista); sem
+ *     isso fica um aviso «Atualizado — toque para abrir»;
  *   • manifesto: REQUEST_INSTALL_PACKAGES, o recetor e o FileProvider com a
  *     pasta de cache (onde fica o APK descarregado).
  *
- * O Android exige SEMPRE um toque do utilizador em «Instalar» (regra do sistema
- * para apps fora da Play Store) — não há forma legítima de o evitar.
+ * Android 12+: a partir da 2.ª atualização instala sem nenhum toque (a app já se instalou a si própria uma
+ * vez). Até ao 11 o sistema exige sempre um toque em «Instalar» — não há forma legítima de o evitar.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -32,6 +35,98 @@ function findMainActivity(dir) {
   return null;
 }
 
+/** A descarga que não desiste. Java puro (sem Android), para se provar no CI: scripts/android-descarga.test.mjs. */
+export const descarga = (pkg) => `package ${pkg};
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.security.MessageDigest;
+
+/** Traz um ficheiro até ao fim, por mais que a internet falhe: continua sempre de onde parou. */
+class LpsDescarga {
+    interface Andamento { void em(long recebido, long total); }
+    /** O ficheiro publicado já não é este: não adianta insistir. */
+    static class Mudou extends Exception { Mudou(String m) { super(m); } }
+
+    private final String[] sitios;
+    private final long pausa;
+    LpsDescarga(String[] sitios, long pausa) { this.sitios = sitios; this.pausa = pausa; }
+
+    static String sha256(File f) throws Exception {
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        try (InputStream in = new FileInputStream(f)) { byte[] b = new byte[65536]; int n; while ((n = in.read(b)) != -1) md.update(b, 0, n); }
+        StringBuilder hex = new StringBuilder(); for (byte x : md.digest()) hex.append(String.format("%02x", x)); return hex.toString();
+    }
+
+    /** Só desiste depois de 8 tentativas seguidas sem receber nada; o que já chegou fica guardado para a próxima. */
+    void baixar(String url, File destino, String sha, long esperado, Andamento a) throws Exception {
+        if (destino.exists() && sha.equalsIgnoreCase(sha256(destino))) return;
+        destino.delete();
+        File parte = new File(destino.getPath() + ".parte");
+        int vazias = 0;
+        while (true) {
+            long antes = parte.length();
+            try {
+                if (!(esperado > 0 && antes == esperado)) resto(url, parte, esperado, a);
+                if (sha.equalsIgnoreCase(sha256(parte))) {
+                    if (!parte.renameTo(destino)) throw new Mudou("Não foi possível guardar a atualização (espaço?)");
+                    a.em(destino.length(), destino.length()); return;
+                }
+                parte.delete(); throw new Mudou("O ficheiro descarregado não é o oficial (verificação falhou)");
+            } catch (Mudou e) { throw e; }
+            catch (Exception e) {
+                vazias = parte.length() > antes ? 0 : vazias + 1;
+                if (vazias >= 8) throw e;
+                Thread.sleep(Math.min(15 * pausa, pausa * (vazias + 1)));
+            }
+        }
+    }
+
+    private void resto(String url, File parte, long esperado, Andamento a) throws Exception {
+        long tinha = parte.length(); String atual = url; HttpURLConnection c = null; int code = 0;
+        try {
+            // Seguir os redirecionamentos do GitHub (releases → servidor de ficheiros), só https e só do GitHub.
+            for (int salto = 0; salto < 6; salto++) {
+                c = (HttpURLConnection) new URL(atual).openConnection();
+                c.setInstanceFollowRedirects(false); c.setConnectTimeout(20000); c.setReadTimeout(30000);
+                if (tinha > 0) c.setRequestProperty("Range", "bytes=" + tinha + "-");
+                code = c.getResponseCode();
+                if (code < 300 || code >= 400) break;
+                String loc = c.getHeaderField("Location"); c.disconnect();
+                if (loc == null || !loc.startsWith("https://")) throw new Mudou("Redirecionamento inválido");
+                String host = new URL(loc).getHost().toLowerCase(); boolean certo = false;
+                for (String s : sitios) if (host.equals(s) || host.endsWith("." + s)) certo = true;
+                if (!certo) throw new Mudou("Redirecionamento não oficial");
+                atual = loc;
+            }
+            if (code == 416) { parte.delete(); throw new Exception("A recomeçar a descarga"); }
+            if (code != 200 && code != 206) throw new Exception("HTTP " + code);
+            String faixa = c.getHeaderField("Content-Range");
+            boolean retoma = code == 206 && faixa != null && faixa.startsWith("bytes " + tinha + "-");
+            if (code == 206 && !retoma) { parte.delete(); throw new Exception("A recomeçar a descarga"); }
+            // (getContentLengthLong só existe no Android 7+; a app suporta o 6.)
+            long falta = -1; try { falta = Long.parseLong(c.getHeaderField("Content-Length")); } catch (Exception ignored) { }
+            long recebido = retoma ? tinha : 0, total = falta > 0 ? recebido + falta : esperado, dito = 0;
+            if (esperado > 0 && total > 0 && total != esperado) { parte.delete(); throw new Mudou("A versão publicada mudou. A verificar outra vez…"); }
+            try (InputStream in = c.getInputStream(); FileOutputStream out = new FileOutputStream(parte, retoma)) {
+                byte[] b = new byte[65536]; int n;
+                while ((n = in.read(b)) != -1) {
+                    out.write(b, 0, n); recebido += n;
+                    long agora = System.currentTimeMillis();
+                    if (agora - dito > 150) { dito = agora; a.em(recebido, total); }
+                }
+            }
+            if (total > 0 && recebido != total) throw new Exception("Ligação interrompida");
+            a.em(recebido, total > 0 ? total : recebido);
+        } finally { if (c != null) c.disconnect(); }
+    }
+}
+`;
+
 const plugin = (pkg) => `package ${pkg};
 
 import android.content.Intent;
@@ -45,11 +140,9 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.security.MessageDigest;
 import java.io.ByteArrayOutputStream;
 import org.json.JSONObject;
 
@@ -116,6 +209,28 @@ public class LpsUpdater extends Plugin {
             android.app.NotificationManager nm = (android.app.NotificationManager) getContext().getSystemService(android.content.Context.NOTIFICATION_SERVICE);
             if (nm != null) nm.cancel(LpsUpdateReceiver.AVISO);
         } catch (Exception ignored) { }
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(this::pedirReabrir, 4000);
+    }
+
+    /**
+     * Android 10+: o sistema só deixa a app voltar a abrir sozinha depois de se atualizar se a pessoa tiver ligado «Aparecer
+     * sobre outras apps». Pede-se UMA vez, e só a quem já teve de a abrir à mão depois de uma atualização.
+     */
+    private void pedirReabrir() {
+        try {
+            if (Build.VERSION.SDK_INT < 29 || Settings.canDrawOverlays(getContext()) || getActivity() == null || getActivity().isFinishing()) return;
+            android.content.SharedPreferences sp = getContext().getSharedPreferences("lps_atualizacao", 0);
+            if (!sp.getBoolean("aberta_a_mao", false) || sp.getBoolean("pedido", false)) return;
+            sp.edit().putBoolean("pedido", true).apply();
+            CharSequence nome = getContext().getApplicationInfo().loadLabel(getContext().getPackageManager());
+            new android.app.AlertDialog.Builder(getActivity())
+                .setTitle("Abrir sozinha depois de atualizar")
+                .setMessage("O " + nome + " atualiza-se sozinho, mas este Android só o deixa voltar a abrir se ligar «Aparecer sobre outras apps» para ele. É só desta vez.")
+                .setPositiveButton("Ligar", (d, w) -> {
+                    try { getContext().startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getContext().getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) { }
+                })
+                .setNegativeButton("Agora não", null).show();
+        } catch (Exception ignored) { /* nunca impede ninguém de trabalhar */ }
     }
 
     /** O APK descarregado está assinado com a mesma chave da app instalada? (na dúvida, deixa o Android decidir) */
@@ -160,7 +275,6 @@ public class LpsUpdater extends Plugin {
         if (busy) { call.reject("Já está a descarregar"); return; }
         busy = true;
         new Thread(() -> {
-            HttpURLConnection c = null;
             try {
                 JSONObject rel = fetchRelease();
                 final String url = rel.optString("downloadUrl", "");
@@ -174,72 +288,18 @@ public class LpsUpdater extends Plugin {
                 if (!sha.matches("[0-9a-fA-F]{64}")) throw new Exception("A versão publicada ainda não tem verificação (SHA-256)");
                 File dir = new File(getContext().getCacheDir(), "updates");
                 if (!dir.exists()) dir.mkdirs();
+                // Só sai o que é de outras versões: o que já chegou desta continua a servir.
+                String nome = "lps-" + rel.optString("version", "").replaceAll("[^0-9.]", "") + "-" + sha.substring(0, 8).toLowerCase();
                 File[] old = dir.listFiles();
-                if (old != null) for (File f : old) f.delete();
-                File apk = new File(dir, "lps-update.apk");
-                String current = url;
-                // Seguir os redirecionamentos do GitHub (releases → servidor de ficheiros), só https.
-                boolean pronto = false;
-                for (int hop = 0; hop < 6; hop++) {
-                    c = (HttpURLConnection) new URL(current).openConnection();
-                    c.setInstanceFollowRedirects(false);
-                    c.setConnectTimeout(20000);
-                    c.setReadTimeout(30000);
-                    int code = c.getResponseCode();
-                    if (code >= 300 && code < 400) {
-                        String loc = c.getHeaderField("Location");
-                        c.disconnect();
-                        if (loc == null || !loc.startsWith("https://")) throw new Exception("Redirecionamento inválido");
-                        String host = new URL(loc).getHost().toLowerCase();
-                        if (!(host.equals("github.com") || host.endsWith(".github.com") || host.endsWith(".githubusercontent.com"))) {
-                            throw new Exception("Redirecionamento não oficial");
-                        }
-                        current = loc;
-                        continue;
-                    }
-                    if (code != 200) throw new Exception("HTTP " + code);
-                    pronto = true;
-                    break;
-                }
-                if (!pronto) throw new Exception("Demasiados redirecionamentos");
-                // (getContentLengthLong só existe no Android 7+; a app suporta o 6.)
-                long total = -1;
-                try { total = Long.parseLong(c.getHeaderField("Content-Length")); } catch (Exception ignored) { /* sem tamanho */ }
-                if (total <= 0) total = expected;
-                long received = 0;
-                long lastEmit = 0;
-                MessageDigest md = MessageDigest.getInstance("SHA-256");
-                try (InputStream in = c.getInputStream(); FileOutputStream out = new FileOutputStream(apk)) {
-                    byte[] buf = new byte[64 * 1024];
-                    int n;
-                    while ((n = in.read(buf)) != -1) {
-                        out.write(buf, 0, n);
-                        md.update(buf, 0, n);
-                        received += n;
-                        long now = System.currentTimeMillis();
-                        if (now - lastEmit > 150) {
-                            lastEmit = now;
-                            JSObject p = new JSObject();
-                            p.put("received", received);
-                            p.put("total", total);
-                            notifyListeners("progress", p);
-                        }
-                    }
-                }
-                if (total > 0 && received != total) throw new Exception("Download incompleto");
-                // Integridade: o SHA-256 publicado pelo GitHub tem de bater certo.
-                {
-                    StringBuilder hex = new StringBuilder();
-                    for (byte b : md.digest()) hex.append(String.format("%02x", b));
-                    if (!hex.toString().equalsIgnoreCase(sha)) {
-                        apk.delete();
-                        throw new Exception("O ficheiro descarregado não é o oficial (verificação falhou)");
-                    }
-                }
-                JSObject done = new JSObject();
-                done.put("received", received);
-                done.put("total", total > 0 ? total : received);
-                notifyListeners("progress", done);
+                if (old != null) for (File f : old) if (!f.getName().startsWith(nome)) f.delete();
+                File apk = new File(dir, nome + ".apk");
+                // Integridade: o SHA-256 publicado pelo GitHub tem de bater certo (senão LpsDescarga rejeita).
+                new LpsDescarga(new String[] { "github.com", "githubusercontent.com" }, 2000).baixar(url, apk, sha, expected, (recebido, total) -> {
+                    JSObject p = new JSObject();
+                    p.put("received", recebido);
+                    p.put("total", total > 0 ? total : expected);
+                    notifyListeners("progress", p);
+                });
 
                 // Assinatura diferente da instalada: o Android recusaria SEMPRE (e sem dizer nada) — avisa-se já.
                 if (!sameSigner(apk)) throw new Exception("Só desta vez: desinstale esta app e volte a instalá-la em lpsvendas.com.de/baixar. As próximas atualizações serão automáticas.");
@@ -263,7 +323,6 @@ public class LpsUpdater extends Plugin {
             } catch (Exception e) {
                 call.reject(e.getMessage() == null ? "Falha ao descarregar" : e.getMessage());
             } finally {
-                if (c != null) c.disconnect();
                 busy = false;
             }
         }).start();
@@ -369,9 +428,13 @@ public class LpsUpdateReceiver extends BroadcastReceiver {
         if (launch == null) return;
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         try { context.startActivity(launch); } catch (Exception ignored) { /* fica o aviso */ }
-        // Android 10+: uma app em segundo plano não pode abrir-se sozinha (e o sistema não dá erro). Sem
-        // este aviso a app fechava para atualizar e a pessoa não sabia que já podia voltar.
-        if (android.os.Build.VERSION.SDK_INT >= 29) avisar(context, launch);
+        // Android 10+: uma app em segundo plano só se abre sozinha com «Aparecer sobre outras apps» (e o sistema
+        // não dá erro). Sem este aviso a app fechava para atualizar e a pessoa não sabia que já podia voltar;
+        // se ela abrir mesmo sozinha, o aviso sai logo (LpsUpdater.load).
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            if (!android.provider.Settings.canDrawOverlays(context)) context.getSharedPreferences("lps_atualizacao", 0).edit().putBoolean("aberta_a_mao", true).apply();
+            avisar(context, launch);
+        }
     }
 
     static final int AVISO = 7301;
@@ -401,6 +464,7 @@ export function applyAndroidAutoUpdate(androidDir, log = (m) => process.stdout.w
   const pkg = /package\s+([\w.]+);/.exec(activity)?.[1];
   if (!pkg) throw new Error('pacote da MainActivity não encontrado');
   const javaDir = path.dirname(activityPath);
+  fs.writeFileSync(path.join(javaDir, 'LpsDescarga.java'), descarga(pkg));
   fs.writeFileSync(path.join(javaDir, 'LpsUpdater.java'), plugin(pkg));
   fs.writeFileSync(path.join(javaDir, 'LpsUpdateReceiver.java'), receiver(pkg));
   fs.writeFileSync(path.join(javaDir, 'LpsInstallStatus.java'), installStatus(pkg));
@@ -429,6 +493,9 @@ export function applyAndroidAutoUpdate(androidDir, log = (m) => process.stdout.w
   // Android 12+: atualizar-se a si própria sem pedir nada ao utilizador.
   const silent = '<uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />';
   if (!manifest.includes(silent)) manifest = manifest.replace('</manifest>', `    ${silent}\n</manifest>`);
+  // Android 10+: voltar a abrir sozinha depois de se atualizar (só vale se a pessoa a ligar).
+  const reabrir = '<uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />';
+  if (!manifest.includes(reabrir)) manifest = manifest.replace('</manifest>', `    ${reabrir}\n</manifest>`);
   if (!manifest.includes('LpsInstallStatus')) {
     manifest = manifest.replace(/<\/application>/, `    <receiver android:name=".LpsInstallStatus" android:exported="false" />
     </application>`);

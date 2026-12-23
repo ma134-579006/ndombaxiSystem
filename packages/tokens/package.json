@@ -5,12 +5,14 @@
   "description": "Design tokens do LPS Vendas — fonte única de cor, raio, sombra e motion para os 3 frontends.",
   "exports": {
     "./tokens.css": "./tokens.css",
+    "./atualizacaoWeb": "./atualizacaoWeb.ts",
     "./dialogos": "./dialogos.ts",
     "./inatividade": "./inatividade.ts",
     "./navegadores-antigos": "./navegadores-antigos.ts"
   },
   "files": [
     "tokens.css",
+    "atualizacaoWeb.ts",
     "dialogos.ts",
     "inatividade.ts",
     "navegadores-antigos.ts"

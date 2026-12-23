@@ -13,7 +13,7 @@ import './entalhe.css';
 import { initTheme } from './theme';
 import { initTouchUi } from './touchUi';
 import { installDesktopGeo } from './desktopGeo';
-import { initAutoUpdate } from './autoUpdate';
+import { atualizarSozinha } from '@nexus/tokens/atualizacaoWeb';
 import { initScrollReveal } from './scrollReveal';
 import { initStickyStack } from './stickyStack';
 import { initFloatingMenus } from './floatingMenus';
@@ -53,7 +53,7 @@ initTheme();
 void startI18n(); // idioma do sistema (PT/EN/FR/ES), partilhado com a Caixa
 initTouchUi(); // ecrãs táteis: comportamento de telemóvel + campos acima do teclado
 installDesktopGeo(); // app Windows: GPS pela localização do Windows (sem chave da Google)
-initAutoUpdate(); // recarrega sozinho quando há nova versão publicada
+atualizarSozinha(); // recarrega sozinho quando há nova versão publicada
 // Verificação da versão INSTALADA (app Windows/Android) contra o servidor
 // oficial. Em segundo plano; sem internet não faz nada e o Gestor abre na mesma.
 mandatoryUpdate.start();

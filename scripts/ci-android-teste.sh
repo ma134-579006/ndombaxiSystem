@@ -31,6 +31,12 @@ adb install $base; adb shell am start -W -n "$PKG/.MainActivity" >/dev/null; sle
 # Com a app ABERTA, como na atualização real: tem de instalar por cima e deixar o aviso para reabrir.
 adb install -r nova.apk || { echo "FALHOU: não instala por cima da versão publicada"; exit 1; }
 sleep 12; adb shell dumpsys notification --noredact | grep -A25 "pkg=$PKG" | tee aviso.txt | grep -m1 "atualizado" || { cat aviso.txt; echo "FALHOU: sem aviso para reabrir a app"; exit 1; }
+# Quem ligou «Aparecer sobre outras apps»: a app volta a abrir sozinha depois de se atualizar (Android 10+).
+adb shell appops set "$PKG" SYSTEM_ALERT_WINDOW allow; adb shell am start -W -n "$PKG/.MainActivity" >/dev/null; sleep 10
+adb install -r nova.apk || exit 1; reabriu=
+for i in $(seq 1 20); do sleep 1; adb shell dumpsys activity activities | grep -m1 -E "(mResumedActivity|topResumedActivity|ResumedActivity:).*$PKG/" && { reabriu=$i; break; }; done
+[ -n "$reabriu" ] && echo "| Reabre sozinha depois de atualizar | | ${reabriu} s |" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}" || { adb shell dumpsys activity activities | grep -i resumed; echo "FALHOU: não reabriu sozinha depois de atualizar"; exit 1; }
+adb exec-out screencap -p > reaberta.png
 for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION CAMERA RECORD_AUDIO; do adb shell pm grant "$PKG" android.permission.$p 2>/dev/null; done
 adb logcat -c; adb shell am start -W -n "$PKG/.MainActivity"
 sleep 25; adb exec-out screencap -p > ecra-1.png; sleep 20; adb exec-out screencap -p > ecra-2.png

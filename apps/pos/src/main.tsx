@@ -14,7 +14,7 @@ import { initTheme } from './theme';
 import { initTouchUi } from './touchUi';
 import { initScrollReveal } from './scrollReveal';
 import { initPaper } from './print';
-import { initAutoUpdate } from './autoUpdate';
+import { atualizarSozinha } from '@nexus/tokens/atualizacaoWeb';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { TransferHost } from './transfer';
 import { mandatoryUpdate } from './update/mandatoryUpdate';
@@ -45,7 +45,7 @@ initPaper();
 // uma venda a meio. O sinal vem do ESTADO do carrinho (bandeira escrita pelo
 // ecrã de vendas) e não do DOM: contar `.cart-line` amarrava a regra a uma
 // classe de estilo reutilizável noutras listas.
-if (!DISPLAY) initAutoUpdate({ canReload: () => !isSaleInProgress() });
+if (!DISPLAY) atualizarSozinha({ podeRecarregar: () => !isSaleInProgress() });
 // Verificação da versão INSTALADA (app Windows/Android) contra o servidor
 // oficial. Corre em segundo plano e, sem internet, não faz nada — a Caixa abre
 // e vende na mesma.
