@@ -95,7 +95,7 @@ final class InstalarTests: XCTestCase {
 
     // Partilhar: na barra (iOS 18 e anteriores) ou dentro de «···» (iOS 26)
     var part = achar(safari, ["ShareButton", "Partilhar", "Share"], tipos: [.button], espera: 3)
-    if part == nil, let mais = achar(safari, ["MoreMenuButton", "Mais", "More", "PageFormatMenuButton"], tipos: [.button], espera: 3) { mais.tap(); Thread.sleep(forTimeInterval: 1); foto("\(chave)-mais"); arvore(safari, "\(chave)-mais"); part = achar(safari, ["Partilhar", "Share"], espera: 4) }
+    if part == nil, let mais = achar(safari, ["PageMenuButton", "Menu Página", "Page Menu", "MoreMenuButton", "Mais", "More", "PageFormatMenuButton"], tipos: [.button], espera: 3) { mais.tap(); Thread.sleep(forTimeInterval: 1); foto("\(chave)-mais"); arvore(safari, "\(chave)-mais"); part = achar(safari, ["Partilhar", "Share"], espera: 4) }
     guard let p = part else { XCTFail("sem Partilhar"); nota("\(chave): ERRO não achei Partilhar"); arvore(safari, "\(chave)-sem-partilhar"); return }
     p.tap(); _ = achar(safari, ["Copiar", "Copy"], tipos: [.cell, .button], espera: 120); Thread.sleep(forTimeInterval: 1); foto("\(chave)-partilhar"); arvore(safari, "\(chave)-partilhar")
     let nomes = ["Adicionar ao ecrã principal", "Adicionar ao ecrã Principal", "Adicionar ao Ecrã", "Add to Home Screen", "Adicionar à Tela de Início"]

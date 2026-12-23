@@ -117,8 +117,10 @@ body:has(.kap-point) :is(.kk-fab, .go-mbar, .sc-fab) { visibility: hidden; }
 .kap-point-l { margin: 0 0 10px; color: var(--kk-mut, #5f6a80); font-size: .86rem; line-height: 1.35; }
 .kap-point-x { min-height: 44px; margin: 0 0 -8px -10px; padding: 0 10px; border: 0; background: none; color: #2563eb; font: inherit; font-weight: 700; font-size: .92rem; cursor: pointer; }
 .kap-point-arrow { position: absolute; width: 56px; height: 56px; fill: #fff; filter: drop-shadow(0 4px 10px rgb(0 0 0 / .35)); }
-.kap-point.at-bottom .kap-point-card, .kap-point.at-bottom-right .kap-point-card { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+.kap-point.at-bottom .kap-point-card, .kap-point.at-bottom-menu .kap-point-card, .kap-point.at-bottom-right .kap-point-card { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
 .kap-point.at-bottom .kap-point-arrow { bottom: calc(10px + env(safe-area-inset-bottom, 0px)); left: calc(50% - 28px); }
+/* iOS 27: o menu da página está à esquerda do endereço, a 29 % da largura. */
+.kap-point.at-bottom-menu .kap-point-arrow { bottom: calc(10px + env(safe-area-inset-bottom, 0px)); left: calc(29% - 28px); }
 .kap-point.at-bottom-right .kap-point-arrow { bottom: calc(10px + env(safe-area-inset-bottom, 0px)); right: 14px; }
 .kap-point.at-top-right .kap-point-card, .kap-point.at-top-left .kap-point-card { top: 76px; }
 .kap-point.at-top-right .kap-point-arrow { top: 10px; right: 14px; rotate: 180deg; }

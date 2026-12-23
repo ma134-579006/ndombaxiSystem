@@ -43,4 +43,9 @@ await Promise.all(['/kwanza', '/'].map(async (u) => {
   await ip.ev(`localStorage.setItem('lps.icone.kwanza','1');localStorage.setItem('lps.icone.loja','1')`); await ip.ev(`${botao}.click()`);
   prova(await ip.esperar(`document.querySelector('.kap-point')`, 4000) !== null && !(await ip.ev(`!!document.querySelector('dialog.kap[open]')`)), `${u}: tocar outra vez em Instalar mostra sempre os passos`); await ip.fechar();
 }));
+/* iOS 27: o «···» deixou de existir; o Partilhar está no menu da página, à ESQUERDA do endereço (support.apple.com, 27.0). */
+{ const UA27 = IPH.replace('Version/26.0', 'Version/27.1'); const p = await tel(`Object.defineProperty(navigator,'userAgent',{get:()=>${JSON.stringify(UA27)}});`); await p.s('Emulation.setUserAgentOverride', { userAgent: UA27, platform: 'iPhone', acceptLanguage: 'pt-PT' }); await p.ir(SITE + '/kwanza'); await p.esperar(aberta, 20_000);
+  await p.ev(`[...document.querySelectorAll('button')].find((b)=>/instalar/i.test((b.getAttribute('aria-label')||'')+b.textContent)&&b.offsetParent&&!b.closest('dialog')).click()`); await p.esperar(`document.querySelector('.kap-point')`, 4000);
+  const r = await p.ev(`(()=>{const a=document.querySelector('.kap-point-arrow').getBoundingClientRect();return {t:document.querySelector('.kap-point-card').innerText,x:(a.left+a.width/2)/innerWidth}})()`);
+  prova(/esquerda do endereço/.test(r.t) && /Menu Página/.test(r.t) && !/último botão/.test(r.t), 'iOS 27: o guia manda para o menu da página'); prova(Math.abs(r.x - 0.29) < 0.02, 'iOS 27: a seta aponta à esquerda do endereço', `${Math.round(r.x * 100)} % da largura`); await p.foto('qa/out/guia-ios27.jpg'); await p.fechar(); }
 await c.fechar(); console.log(maus ? `${maus} falha(s)` : 'TUDO CERTO'); process.exit(maus ? 1 : 0);
