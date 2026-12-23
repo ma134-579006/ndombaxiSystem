@@ -60,7 +60,7 @@ const linhas: string[] = [];
 let erros = 0;
 const log = (t: string) => { linhas.push(t); console.log(t); };
 const fim = () => { log(erros ? `${erros} ERRO(S)` : 'TUDO CERTO'); fs.writeFileSync(path.join(OUT, 'resultado.txt'), linhas.join('\n')); app.exit(erros ? 1 : 0); };
-setTimeout(() => { erros++; log('TEMPO ESGOTADO'); fim(); }, 760_000);
+setTimeout(() => { erros++; log('TEMPO ESGOTADO'); fim(); }, 1_100_000);
 
 app.whenReady().then(async () => {
   const all = screen.getAllDisplays();
@@ -76,7 +76,8 @@ app.whenReady().then(async () => {
   await wait(1500);
   cd.initCustomerDisplay({ host: () => host, url: () => 'data:text/html,<title>PUB</title><body style="background:navy;color:white;font:60px sans-serif">PUBLICIDADE', scheme: 'data' });
 
-  const pub = () => BrowserWindow.getAllWindows().find((w) => w !== host && !w.isDestroyed());
+  cd.watchHost(host, (u) => !u.includes('GESTAO'));
+  const pub = () => BrowserWindow.getAllWindows().find((w) => w !== host && !w.isDestroyed() && w.getTitle() !== 'AVISO');
   const onde = (w?: BrowserWindow) => (w ? screen.getDisplayMatching(w.getBounds()).id : 0);
   const cobre = (w: BrowserWindow) => { const b = w.getBounds(), d = screen.getDisplayMatching(b).bounds; return Math.abs(b.x - d.x) < 3 && Math.abs(b.y - d.y) < 3 && Math.abs(b.width - d.width) < 3 && Math.abs(b.height - d.height) < 3; };
   const ok = (c: boolean, t: string) => { if (!c) erros++; log(`${c ? 'OK  ' : 'ERRO'} ${t}  [caixa=${onde(host)} publicidade=${onde(pub())} principal=${screen.getPrimaryDisplay().id}]`); };
@@ -229,6 +230,42 @@ app.whenReady().then(async () => {
     ok(screen.getAllDisplays().length > 1 && !!pub()?.isVisible(), '7. desbloqueado: a publicidade volta');
     { const v = await digitar('pin1'); ok(v === 'pin1', `7. desbloqueado: digita-se na caixa («${v}»)`); }
     foto('7-desbloqueado');
+
+    // ── 7b. Sair da caixa por qualquer caminho: «Duplicar»; voltar: «Estender», publicidade e escrita ──
+    const ate = async (n: (x: number) => boolean, seg = 12) => { const t = Date.now(); while (Date.now() - t < seg * 1000) { if (n(screen.getAllDisplays().length)) return Date.now() - t; await wait(100); } return -1; };
+    const voltou = async (t: string, txt: string) => {
+      const ms = await ate((x) => x > 1, 20); await aberto();
+      ok(ms >= 0 && !!pub()?.isVisible() && onde(pub()) !== onde(host), `${t}: ao voltar à caixa estende e a publicidade reaparece (${ms} ms)`);
+      const v = await digitar(txt); ok(v === txt, `${t}: e escreve-se logo na caixa («${v}»)`);
+    };
+    // Outro programa à frente (navegador, bloco de notas…).
+    ps('Start-Process notepad'); let ms = await ate((x) => x === 1);
+    ok(ms >= 0 && !host.isFocused(), `7b. outro programa à frente: os ecrãs duplicam (${ms} ms)`); foto('7b-outro-programa');
+    ps('Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force'); host.focus(); await voltou('7b. outro programa', 'nota1');
+    // A janela de imprimir do Windows.
+    const janelas = () => ps(`Add-Type -Namespace L -Name J -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr FindWindow(string c, string n);'; [L.J]::FindWindow('#32770',[NullString]::Value)`);
+    await host.webContents.executeJavaScript('setTimeout(()=>window.print(),60);0'); ms = await ate((x) => x === 1);
+    const dlg = janelas();
+    if (dlg !== '0') {
+      ok(ms >= 0, `7b. janela de imprimir aberta: os ecrãs duplicam (${ms} ms)`); await wait(1200); foto('7b-imprimir');
+      const d0 = screen.getAllDisplays()[0]; log(`     janela ${dlg}, ecrãs ${screen.getAllDisplays().length}, ${d0.bounds.width}x${d0.bounds.height}`);
+      ps(`${WIN} [Windows.Forms.SendKeys]::SendWait('{ESC}')`); await wait(600); if (janelas() !== '0') ps(`Add-Type -Namespace L -Name F -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr FindWindow(string c, string n); [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);'; [void][L.F]::SendMessage([L.F]::FindWindow('#32770',[NullString]::Value),0x10,[IntPtr]::Zero,[IntPtr]::Zero)`);
+      await voltou('7b. imprimir', 'papel2');
+    } else log(`     este Windows não abriu a janela de imprimir (sem impressora): só medido por outro programa`);
+    // Impressora direta, sem janela: a pausa acaba sozinha.
+    cd.hostPrinting(true); ms = await ate((x) => x === 1); ok(ms >= 0, `7b. a imprimir: duplica logo (${ms} ms)`); await voltou('7b. impressão sem janela', 'rapid3');
+    // Um aviso que aparece e some não mexe nos ecrãs.
+    { const n0 = screen.getAllDisplays().length; let mexeu = 0; const m = () => { mexeu++; }; screen.on('display-removed', m);
+      const av = new BrowserWindow({ width: 300, height: 120, title: 'AVISO', alwaysOnTop: true }); av.focus(); await wait(250); av.destroy(); host.focus(); await wait(3500); screen.off('display-removed', m);
+      ok(!mexeu && screen.getAllDisplays().length === n0, `7b. aviso que aparece e some: os ecrãs não mexem (${mexeu})`); }
+    // Entrar com a caixa ainda bloqueada (depois de se atualizar): a publicidade espera pelo PIN.
+    cd.closeCustomerDisplay(); await ate((x) => x === 1); cd.suspendCustomerDisplay('lock'); await cd.openCustomerDisplay(); await wait(5000);
+    ok(screen.getAllDisplays().length === 1, '7b. caixa bloqueada ao abrir: os ecrãs ficam iguais até ao PIN');
+    cd.resumeCustomerDisplay('lock'); await voltou('7b. PIN escrito', 'pin4');
+    // Ir para a Gestão fecha a publicidade; de volta à caixa, a página volta a abri-la.
+    const caixa = host.webContents.getURL(); await host.loadURL('data:text/html,<title>GESTAO</title>GESTAO'); ms = await ate((x) => x === 1);
+    ok(ms >= 0 && !cd.customerDisplayActive(), `7b. passar para a Gestão: os ecrãs duplicam (${ms} ms)`);
+    await host.loadURL(caixa); host.focus(); await cd.openCustomerDisplay(); await voltou('7b. de volta da Gestão', 'fim5');
 
     // ── 8. Fechar a app com a publicidade ligada: a app espera que os ecrãs voltem ao normal ──
     const tq = Date.now();

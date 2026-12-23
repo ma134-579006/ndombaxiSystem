@@ -32,6 +32,11 @@ jobs:
       - name: Ícone LPS Kwanza (.ico nítido)
         shell: bash
         run: ICON_SRC=apps/store-shell/kwanza/icon-1024.png ICON_OUT=apps/desktop/kwanza/icon.ico node apps/desktop/scripts/gen-win-icon.mjs
+      # Descarregar e instalar: o mesmo código do LPS Vendas.
+      - name: Compilar o atualizador
+        shell: bash
+        working-directory: apps/desktop
+        run: pnpm exec tsc --outDir dist/main --module commonjs --target es2022 --esModuleInterop --skipLibCheck --types node src/main/instalador.ts src/main/acompanhante.ts
       # O main.cjs é JavaScript simples: um nome que não existe só rebentava no
       # computador do cliente (a atualização falhou assim até à 3.5.637).
       - name: Conferir o processo principal (nomes que não existem)
