@@ -7,9 +7,10 @@ import helmet from 'helmet';
 type CompressionFilter = (req: unknown, res: { getHeader(n: string): unknown }) => boolean;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const compression = require('compression') as ((o?: { threshold?: number; filter?: CompressionFilter }) => (req: unknown, res: unknown, next: () => void) => void) & { filter: CompressionFilter };
-import { json, urlencoded } from 'express';
+import { json, urlencoded, type Request } from 'express';
 import { AppModule } from './app.module';
 import type { Env } from './config/env.validation';
+import { clientIpOf } from './common/client-ip-throttler.guard';
 import { startKeepAwake } from './common/keep-awake';
 import { DefenseService } from './security/defense.service';
 
@@ -29,6 +30,8 @@ async function bootstrap(): Promise<void> {
   if (Number.isInteger(hops) && hops > 0) {
     (app.getHttpAdapter().getInstance() as { set(k: string, v: unknown): void }).set('trust proxy', hops);
   }
+  // `req.ip` passa a ser o do cliente em todo o lado (limites, auditoria, sessões e defesa).
+  app.use((req: Request, _res: unknown, next: () => void) => { const ip = clientIpOf(req); if (ip && ip !== req.ip) Object.defineProperty(req, 'ip', { value: ip, configurable: true }); next(); });
   app.use(helmet());
   // gzip: as listas (produtos, catálogos, relatórios) saem 70–90 % mais pequenas — o plano
   // gratuito do Render tem 5 GB/mês de tráfego e foi suspenso por os ultrapassar.

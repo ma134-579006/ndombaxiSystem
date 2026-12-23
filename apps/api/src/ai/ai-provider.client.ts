@@ -156,7 +156,7 @@ export class AiProviderClient {
     messages: AgentMessage[],
     systemPrompt: string,
     tools: { name: string; description: string; parameters: Record<string, unknown> }[],
-    opts?: { effort?: Effort; maxTokens?: number },
+    opts?: { effort?: Effort; maxTokens?: number; signal?: AbortSignal },
   ): Promise<AgentReply> {
     const settings = (provider.settings ?? {}) as Record<string, unknown>;
     const wire = messages.map((m) => {
@@ -185,7 +185,7 @@ export class AiProviderClient {
       body.tool_choice = 'auto';
     }
     const path = this.path(provider, 'chatPath', provider.adapter === 'openclaw' ? '/v1/chat/completions' : '/chat/completions');
-    const json = await this.post(provider, apiKey, path, this.tune(provider, body, opts?.effort ?? 'medium'));
+    const json = await this.post(provider, apiKey, path, this.tune(provider, body, opts?.effort ?? 'medium'), {}, opts?.signal);
     const msg = this.dig(json, ['choices', '0', 'message']) as
       | { content?: string | null; tool_calls?: { id?: string; function?: { name?: string; arguments?: string }; extra_content?: Record<string, unknown> }[] }
       | undefined;

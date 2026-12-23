@@ -31,21 +31,34 @@ export function isCloudflareIp(ip: string | undefined | null): boolean {
 /**
  * IP do cliente para os limites de pedidos. Pedido que chega pela NOSSA ponte (IP do Cloudflare e
  * `CF-Worker` da nossa zona): usa o IP do cliente que a ponte pôs em `X-Forwarded-For` (1.º valor) —
- * sem isto, todos os aparelhos antigos partilhavam o mesmo limite. Nos restantes casos, `req.ip`
+ * sem isto, todos os aparelhos antigos partilhavam o mesmo limite. Nos restantes casos, quem se ligou a nós
  * (ninguém contorna o limite forjando cabeçalhos, nem com um worker próprio no Cloudflare).
  */
 /** Workers NOSSOS (a ponte do site). O Cloudflare põe `CF-Worker: <zona>` em cada pedido que um worker faz e o
  *  código do worker NÃO o pode mudar — um worker de outra pessoa chega com a zona dele, não com a nossa. */
 const OUR_WORKER = /^(?:lpsvendas\.com\.de|(?:[a-z0-9-]+\.)?ndombaxisystem-(?:admin|caixa|loja)\.pages\.dev)$/i;
 
+/** Render: há um Cloudflare à frente do alojamento, que escreve em `CF-Connecting-IP` quem se ligou a ele (o cliente não o consegue forjar). */
+const behindCloudflare = () => !!process.env.RENDER || process.env.TRUST_CF === '1';
+const INNER = new BlockList();
+for (const [a, b] of [['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.168.0.0', 16]] as const) INNER.addSubnet(a, b, 'ipv4');
+for (const [a, b] of [['::1', 128], ['fc00::', 7], ['fe80::', 10]] as const) INNER.addSubnet(a, b, 'ipv6');
+const isInner = (ip: string) => { const v = isIP(ip); return !!v && INNER.check(ip, v === 4 ? 'ipv4' : 'ipv6'); };
+
 export function clientIpOf(req: { ip?: string; headers?: Record<string, string | string[] | undefined> }): string {
-  const ip = req.ip ?? '';
-  if (!isCloudflareIp(ip)) return ip;
-  const w = req.headers?.['cf-worker'];
-  if (!OUR_WORKER.test(String(Array.isArray(w) ? w[0] : w ?? '').trim())) return ip; // outro worker: não confia no X-Forwarded-For
-  const raw = req.headers?.['x-forwarded-for'];
-  const first = clean(String(Array.isArray(raw) ? raw[0] : raw ?? '').split(',')[0] ?? '');
-  return isIP(first) ? first : ip;
+  const head = (n: string) => { const v = req.headers?.[n]; return String(Array.isArray(v) ? v[0] : v ?? '').trim(); };
+  const own = clean(req.ip ?? ''), chain = head('x-forwarded-for').split(',').map(clean).filter((x) => isIP(x)), worker = head('cf-worker');
+  // Em 23/12/2026 `req.ip` em produção era o do Cloudflare ou o interno do Render, o MESMO para muita gente: o limite de pedidos
+  // era partilhado entre clientes e a defesa não via ninguém. Atrás do Cloudflare vale o que ele viu.
+  let ip = own;
+  if (behindCloudflare() && (isCloudflareIp(own) || isInner(own) || !own)) {
+    const seen = clean(head('cf-connecting-ip'));
+    // Sem esse cabeçalho: o primeiro endereço a contar da direita que não seja dos intermediários (o que está à esquerda pode ser inventado).
+    ip = isIP(seen) ? seen : (worker ? undefined : [...chain].reverse().find((x) => !isInner(x) && !isCloudflareIp(x))) ?? own;
+  }
+  // Pela NOSSA ponte: o endereço que ela pôs. Outro worker qualquer do Cloudflare não é de confiança.
+  if (isCloudflareIp(ip) && OUR_WORKER.test(worker)) return chain[0] ?? ip;
+  return ip;
 }
 
 /** ThrottlerGuard com o IP real dos clientes que passam pela ponte do site. */
