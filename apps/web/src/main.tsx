@@ -9,6 +9,7 @@ import '@nexus/tokens/tokens.css';
 import './theme.css';
 import './vendus.css';
 import './acabamento.css';
+import './entalhe.css';
 import { initTheme } from './theme';
 import { initTouchUi } from './touchUi';
 import { installDesktopGeo } from './desktopGeo';

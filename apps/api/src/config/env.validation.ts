@@ -32,7 +32,9 @@ export const envSchema = z.object({
 
   TWOFA_ISSUER: z.string().default('LPS Vendas'),
 
-  RATE_LIMIT_USER_PER_MIN: z.coerce.number().int().positive().default(100),
+  /** Pedidos por minuto de UMA sessão (a caixa com o chat e a cozinha abertos passa dos 70) e de uma ligação à internet sem sessão. */
+  RATE_LIMIT_SESSION_PER_MIN: z.coerce.number().int().positive().default(300),
+  RATE_LIMIT_IP_PER_MIN: z.coerce.number().int().positive().default(600),
   RATE_LIMIT_TENANT_PER_MIN: z.coerce.number().int().positive().default(1000),
 
   REDIS_URL: z.string().default('redis://localhost:6379'),

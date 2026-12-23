@@ -45,8 +45,11 @@ async function aparelho([nome, w, h, ua, toque]) {
       prova(await pg.evaluate(`[...document.querySelectorAll('dialog')].every((d)=>d.hasAttribute('open')||getComputedStyle(d).display==='none')`), `${id}: janelas fechadas não aparecem no meio da página`);
       await pg.evaluate(`(${botao}).click()`);
       const VISTO = `(()=>{const e=document.querySelector('.kap-point-card')||document.querySelector('dialog.kap[open]');if(!e)return null;const r=e.getBoundingClientRect();return {t:e.innerText,cabe:r.width>150&&r.left>=-1&&r.right<=innerWidth+1&&r.top>=-1&&r.bottom<=innerHeight+1,r:[r.left,r.top,r.right,r.bottom].map(Math.round)}})()`;
-      let v = null; for (let i = 0; i < 25 && !(v && !/A abrir/.test(v.t)); i++) { await wait(200); v = await pg.evaluate(VISTO); }
-      prova(!!v && /adicionar|instalar|chrome|edge/i.test(v.t), `${id}: o 1.º toque mostra logo como instalar`, v ? v.t.replace(/\s+/g, ' ').slice(0, 130) : 'nada');
+      // 1.º: responde logo ao toque. 2.º: se o navegador não abrir a janela dele em ~20 s (aqui, sem ecrã, nunca abre), há sempre saída.
+      let v = null; for (let i = 0; i < 10 && !v; i++) { await wait(150); v = await pg.evaluate(VISTO); }
+      prova(!!v, `${id}: responde logo ao 1.º toque`, v ? v.t.replace(/\s+/g, ' ').slice(0, 130) : 'nada'); prova(!!v?.cabe, `${id}: a espera cabe no ecrã`, JSON.stringify(v?.r));
+      for (let i = 0; i < 60 && !(v && !/A abrir|A preparar/.test(v.t)); i++) { await wait(500); v = await pg.evaluate(VISTO); }
+      prova(!!v && /adicionar|instalar|chrome|edge/i.test(v.t), `${id}: nunca fica preso à espera: acaba por mostrar como instalar`, v ? v.t.replace(/\s+/g, ' ').slice(0, 130) : 'nada');
       prova(!!v?.cabe, `${id}: cabe no ecrã`, JSON.stringify(v?.r));
       await pg.screenshot({ path: path.join(OUT, `${ROTULO}-${nome}-${app}.png`.replace(/\s+/g, '_')) }).catch(() => undefined);
       await pg.evaluate(`(document.querySelector('.kap-point')||document.querySelector('dialog.kap[open] .kap-x')).click()`); await wait(500);

@@ -1759,6 +1759,7 @@ body:has(.emp-card.sel) .agent-activity-fab {
 /* ===== Ecrã de bloqueio (idle 5 min) — estilo Windows 11, enterprise ===== */
 .lock-screen { position: fixed; inset: 0; z-index: 4000; display: flex; flex-direction: column;
   align-items: center; color: #fff; overflow: hidden;
+  width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; /* é uma janela <dialog>: por cima de tudo */
   background: radial-gradient(1200px 700px at 50% -10%, #1b2a4a 0%, #0b1326 55%, #070d1c 100%);
   animation: lock-fade .35s ease both; }
 @keyframes lock-fade { from { opacity: 0; } to { opacity: 1; } }

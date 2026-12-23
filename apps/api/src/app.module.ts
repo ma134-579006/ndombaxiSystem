@@ -5,7 +5,7 @@ import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { UploadOffloadInterceptor } from './common/storage/upload-offload.interceptor';
 import { IdempotencyInterceptor } from './common/idempotency.interceptor';
 import { ThrottlerModule } from '@nestjs/throttler';
-import { ClientIpThrottlerGuard } from './common/client-ip-throttler.guard';
+import { ClientIpThrottlerGuard, sessionOf } from './common/client-ip-throttler.guard';
 import { validateEnv, type Env } from './config/env.validation';
 import { PrismaModule } from './prisma/prisma.module';
 import { IdentityModule } from './common/identity/email-registry.service';
@@ -81,7 +81,8 @@ import { HealthController } from './health.controller';
         throttlers: [
           {
             ttl: 60_000,
-            limit: config.get('RATE_LIMIT_USER_PER_MIN', { infer: true }),
+            // Quem entrou conta por SESSÃO; quem não entrou conta por ligação à internet, que em Angola é partilhada por muita gente.
+            limit: (ctx) => (sessionOf(ctx.switchToHttp().getRequest()) ? config.get('RATE_LIMIT_SESSION_PER_MIN', { infer: true }) : config.get('RATE_LIMIT_IP_PER_MIN', { infer: true })),
           },
         ],
       }),

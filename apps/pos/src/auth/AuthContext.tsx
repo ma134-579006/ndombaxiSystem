@@ -1,4 +1,4 @@
-import { sess } from './sessionStore';
+import { LOCK_KEY, sess } from './sessionStore';
 import { disablePush } from '../pushClient';
 import React, {
   createContext,
@@ -218,7 +218,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   // Renovação PROATIVA do token de acesso: renova ~1 min ANTES de expirar para a
   // sessão nunca cair sozinha aos 15 min. A inatividade apenas BLOQUEIA o ecrã
-  // (IdleLock, 2m30), preservando a venda em curso; nunca faz logout.
+  // (IdleLock, 5 min), preservando a venda em curso; nunca faz logout.
   useEffect(() => {
     if (status !== 'authed' || !user?.exp) return;
     const msLeft = user.exp * 1000 - Date.now() - 60_000; // 1 min de margem
@@ -267,7 +267,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // Ecrã de entrada à vista: quem entrar agora acabou de provar quem é — o sinal «abrir bloqueada
   // depois da atualização» já não se aplica (antes, o bloqueio aparecia logo a seguir ao login).
   useEffect(() => {
-    if (status === 'guest') { try { localStorage.removeItem('lps.lockAfterUpdate'); } catch { /* sem armazenamento */ } }
+    if (status === 'guest') { sess.removeItem(LOCK_KEY); try { localStorage.removeItem('lps.lockAfterUpdate'); } catch { /* sem armazenamento */ } }
   }, [status]);
 
   // Tema por perfil: ao autenticar, aplica o tema guardado na conta.

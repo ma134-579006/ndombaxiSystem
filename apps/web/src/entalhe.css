@@ -1,0 +1,22 @@
+/**
+ * ENTALHE DO iPHONE no LPS Vendas: com o painel instalado, o ecrã vai até debaixo da barra das horas (e da risca de baixo).
+ * Nenhum botão pode ficar aí: tapa-se e não se consegue tocar. Uma borda transparente empurra o conteúdo e o fundo continua
+ * a pintar o ecrã todo, sem mexer nas medidas de cada janela. Sem entalhe os valores são 0 e nada muda.
+ * Prova: qa/visual/percorrer.mjs (todas as páginas) e qa/visual/entalhe-lps.mjs. Janela nova encostada ao topo ⇒ juntá-la aqui.
+ */
+:root { --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px); }
+
+/* Janelas e ecrãs inteiros */
+html :is(.modal-bg, .lp-modal-bg, .ki-modal, .fb-confirm-bg, .imp-overlay, .vproc-bg, .vd-modal-bg, .agent-activity, .va, .auth, .lock-screen, .nx-scrim, .nx-drawer) {
+  box-sizing: border-box; border-top: var(--sat) solid transparent; border-bottom: var(--sab) solid transparent; background-clip: border-box;
+}
+html .modal { max-height: min(calc(var(--vvh, 100vh) - 16px - var(--sat) - var(--sab)), calc((92vh - var(--sat) - var(--sab)) / var(--uz, 1))); }
+@supports (height: 1dvh) { html .modal { max-height: min(calc(var(--vvh, 100dvh) - 16px - var(--sat) - var(--sab)), calc((92dvh - var(--sat) - var(--sab)) / var(--uz, 1))); } }
+html dialog:is(.pdfv, .phone-req, .td-dlg, .pass-dlg):modal { inset-block: var(--sat) var(--sab); max-height: calc(100vh - 24px - var(--sat) - var(--sab)); max-height: calc(100dvh - 24px - var(--sat) - var(--sab)); }
+
+/* Barra de topo e o que se cola a ela */
+html .admin .topbar { border-top: var(--sat) solid transparent; padding-top: 0; min-height: calc(60px + var(--sat)); box-sizing: border-box; }
+html .admin .sidebar { border-top: var(--sat) solid transparent; border-bottom: var(--sab) solid transparent; padding-bottom: 0; box-sizing: border-box; }
+html .fb-toasts { top: var(--sat); }
+@media (max-width: 640px) { html .admin .topbar .noti-pop { top: calc(64px + var(--sat)) !important; } }
+html .lmap.max { inset: var(--sat) 0 var(--sab); height: auto !important; }

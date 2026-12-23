@@ -1,6 +1,9 @@
 /* LPS Vendas — notificações do telemóvel e do computador (Web Push). */
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+// Vazio de propósito: até 2023 o Chrome (Android 4 a 7 e Windows 7 e 8 não têm mais novo) só deixava instalar a app se isto
+// existisse. Sem ele, «Instalar» mostrava os passos em vez de instalar. Os pedidos seguem como sempre.
+self.addEventListener('fetch', () => {});
 
 self.addEventListener('push', (e) => {
   let d = {};
