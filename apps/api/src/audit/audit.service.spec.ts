@@ -18,9 +18,13 @@ interface Row {
   hash: string;
 }
 
+/** O PostgreSQL devolve os campos por outra ordem (tamanho do nome, depois alfabeto). */
+const jsonb = (v: unknown): unknown => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.length - b.length || (a < b ? -1 : 1))) : v);
+
 /** Fake Prisma em memória que cobre as chamadas usadas pelo AuditService. */
 function makeFakePrisma(rows: Row[]): PrismaService {
   const tx = {
+    $executeRaw: async () => 1,
     auditLog: {
       findFirst: async () =>
         rows.length ? { hash: rows[rows.length - 1].hash } : null,
@@ -30,8 +34,8 @@ function makeFakePrisma(rows: Row[]): PrismaService {
         rows.push({
           seq: BigInt(rows.length + 1),
           ...data,
-          before: norm(data.before),
-          after: norm(data.after),
+          before: jsonb(norm(data.before)),
+          after: jsonb(norm(data.after)),
         } as Row);
       },
     },
@@ -60,6 +64,17 @@ describe('AuditService (cadeia de hashes imutável)', () => {
 
     const result = await service.verifyChain();
     expect(result.valid).toBe(true);
+  });
+
+  it('os campos guardados por outra ordem não são uma adulteração', async () => {
+    const rows: Row[] = [];
+    const service = new AuditService(makeFakePrisma(rows));
+    await service.record({ actorType: 'SYSTEM', action: 'A', after: { status: 'ACTIVE', via: 'agente' } });
+    await service.record({ actorType: 'SYSTEM', action: 'B', before: { nivel: 1, ip: 'x' } });
+    expect(Object.keys(rows[0].after as object)).toEqual(['via', 'status']);
+    expect((await service.verifyChain()).valid).toBe(true);
+    (rows[0].after as Record<string, unknown>).status = 'SUSPENDED';
+    expect(await service.verifyChain()).toEqual({ valid: false, brokenAtSeq: 1n });
   });
 
   it('detecta adulteração de um registo', async () => {

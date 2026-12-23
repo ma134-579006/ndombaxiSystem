@@ -11,6 +11,7 @@ import { json, urlencoded } from 'express';
 import { AppModule } from './app.module';
 import type { Env } from './config/env.validation';
 import { startKeepAwake } from './common/keep-awake';
+import { DefenseService } from './security/defense.service';
 
 async function bootstrap(): Promise<void> {
   // bodyParser:false → registamos nós o parser com um limite generoso, porque
@@ -33,24 +34,6 @@ async function bootstrap(): Promise<void> {
   // gratuito do Render tem 5 GB/mês de tráfego e foi suspenso por os ultrapassar.
   // Os fluxos em tempo real (SSE) não se comprimem: a compressão reteria os eventos.
   app.use(compression({ threshold: 1024, filter: (req, res) => !String(res.getHeader('Content-Type') ?? '').includes('text/event-stream') && compression.filter(req, res) }));
-  // 50 MB: os ficheiros de migração (Excel/CSV/SAF-T XML/.sql) chegam como
-  // base64 (infla ~33%), logo um ficheiro binário de ~30 MB precisa de ~40 MB
-  // de corpo. Sem esta folga, ficheiros grandes davam 413 ("erro de servidor").
-  // Webhook do WhatsApp: guarda o corpo original para validar a assinatura da Meta (X-Hub-Signature-256).
-  app.use(json({ limit: '50mb', verify: (req, _res, buf) => { if ((req as { url?: string }).url?.includes('/webhooks/whatsapp')) (req as { rawBody?: Buffer }).rawBody = Buffer.from(buf); } }));
-  app.use(urlencoded({ extended: true, limit: '50mb' }));
-  // Anti-DoS: um documento com milhares de linhas é recusado JÁ, antes da validação
-  // linha a linha (20 000 linhas prendiam a API vários segundos). O limite (1000)
-  // é o mesmo do EmitInvoiceDto; aqui só se corta cedo o que nunca passaria.
-  app.use((req: { method?: string; path?: string; body?: { lines?: unknown } }, res: { status(c: number): { json(b: unknown): void } }, next: () => void) => {
-    const lines = req.method === 'POST' && /^\/pos\/invoices\/?$/.test(req.path ?? '') ? req.body?.lines : undefined;
-    if (Array.isArray(lines) && lines.length > 1000) {
-      res.status(400).json({ statusCode: 400, message: 'Documento com demasiadas linhas (máximo 1000).', error: 'Bad Request' });
-      return;
-    }
-    next();
-  });
-
   // CORS: aceita a lista explícita do env (CORS_ORIGINS) E, por conveniência,
   // qualquer subdomínio de plataformas de deploy grátis (Cloudflare Pages /
   // Vercel / Netlify) — assim não é preciso reconfigurar a cada novo deploy.
@@ -101,6 +84,28 @@ async function bootstrap(): Promise<void> {
       // Origem não permitida: sem cabeçalhos CORS (o browser bloqueia) — e não um 500 no preflight.
       return callback(null, false);
     },
+  });
+
+  // Autodefesa: recusa ataques ANTES de ler o corpo do pedido (até 50 MB) e de chegar às rotas.
+  // Fica depois do CORS para a app conseguir mostrar a mensagem quando um pedido é recusado.
+  app.use(app.get(DefenseService).handle);
+
+  // 50 MB: os ficheiros de migração (Excel/CSV/SAF-T XML/.sql) chegam como
+  // base64 (infla ~33%), logo um ficheiro binário de ~30 MB precisa de ~40 MB
+  // de corpo. Sem esta folga, ficheiros grandes davam 413 ("erro de servidor").
+  // Webhook do WhatsApp: guarda o corpo original para validar a assinatura da Meta (X-Hub-Signature-256).
+  app.use(json({ limit: '50mb', verify: (req, _res, buf) => { if ((req as { url?: string }).url?.includes('/webhooks/whatsapp')) (req as { rawBody?: Buffer }).rawBody = Buffer.from(buf); } }));
+  app.use(urlencoded({ extended: true, limit: '50mb' }));
+  // Anti-DoS: um documento com milhares de linhas é recusado JÁ, antes da validação
+  // linha a linha (20 000 linhas prendiam a API vários segundos). O limite (1000)
+  // é o mesmo do EmitInvoiceDto; aqui só se corta cedo o que nunca passaria.
+  app.use((req: { method?: string; path?: string; body?: { lines?: unknown } }, res: { status(c: number): { json(b: unknown): void } }, next: () => void) => {
+    const lines = req.method === 'POST' && /^\/pos\/invoices\/?$/.test(req.path ?? '') ? req.body?.lines : undefined;
+    if (Array.isArray(lines) && lines.length > 1000) {
+      res.status(400).json({ statusCode: 400, message: 'Documento com demasiadas linhas (máximo 1000).', error: 'Bad Request' });
+      return;
+    }
+    next();
   });
 
   const prefix = config.get('API_PREFIX', { infer: true });

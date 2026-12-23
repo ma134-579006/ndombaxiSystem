@@ -567,8 +567,10 @@ model FiscalEngineSettings {
 model FiscalEngineCompany {
   id                   String    @id @default(uuid()) @db.Uuid
   companyId            String    @unique @db.Uuid
-  engine               String    @default("LPS") // LPS | VENDUS | SUSPENSO
-  // NIF do contribuinte desta ligação (Super Admin). Vazio = NIF da empresa no LPS.
+  engine               String    @default("LPS") // LPS | VENDUS | SUSPENSO
+
+  // NIF do contribuinte desta ligação (Super Admin). Vazio = NIF da empresa no LPS.
+
   taxpayerNif          String    @default("")
   suspendedReason      String    @default("")
   apiKeyEnc            String?
@@ -1309,5 +1311,66 @@ model KwanzaShare {
 
   @@index([associateId, createdAt])
   @@map("kwanza_shares")
+  @@schema("nexus_public")
+}
+
+// ─────────────────────────────────────────────────────────────
+// AUTODEFESA — ataques detetados, endereços travados, portas fechadas e exames
+// ─────────────────────────────────────────────────────────────
+/// Um ataque = endereço + tipo + porta de entrada (nunca uma linha por pedido). É também a
+/// mensagem que o agente de segurança manda ao Super Admin.
+model SecurityAttack {
+  id       String    @id @default(uuid()) @db.Uuid
+  firstAt  DateTime  @default(now())
+  lastAt   DateTime  @default(now())
+  ip       String // «*» = muitos endereços ao mesmo tempo
+  kind     String
+  door     String
+  path     String?
+  count    Int       @default(1)
+  severity Int       @default(1) // 1 rotina · 2 dirigido · 3 grave
+  action   String    @default("RECUSADO") // RECUSADO | VIGIADO | BLOQUEADO | PORTA_FECHADA | AVISO
+  until    DateTime?
+  seenAt   DateTime?
+
+  @@index([lastAt])
+  @@index([ip])
+  @@map("security_attacks")
+  @@schema("nexus_public")
+}
+
+model SecurityBlock {
+  ip      String   @id
+  level   Int
+  reason  String
+  by      String   @default("auto") // auto | admin
+  from    DateTime @default(now())
+  until   DateTime
+
+  @@index([until])
+  @@map("security_blocks")
+  @@schema("nexus_public")
+}
+
+model SecurityDoor {
+  id          String   @id
+  closedUntil DateTime
+  by          String   @default("auto")
+  reason      String?
+
+  @@map("security_doors")
+  @@schema("nexus_public")
+}
+
+model SecurityExam {
+  id     BigInt   @id @default(autoincrement())
+  at     DateTime @default(now())
+  by     String   @default("auto")
+  ok     Int
+  warn   Int
+  fail   Int
+  result Json
+
+  @@map("security_exams")
   @@schema("nexus_public")
 }
