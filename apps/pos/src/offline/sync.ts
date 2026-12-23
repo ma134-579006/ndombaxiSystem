@@ -321,6 +321,7 @@ class SyncController {
         ...(sale.changeGiven != null ? { changeGiven: sale.changeGiven } : {}),
         ...(sale.payments?.length ? { payments: sale.payments as never } : {}),
         ...(sale.prescriptionRef ? { prescriptionRef: sale.prescriptionRef } : {}),
+        ...(sale.restaurantOrderId ? { restaurantOrderId: sale.restaurantOrderId } : {}),
         lines: sale.lines.map((l) => ({
           productCode: l.productCode, quantity: l.quantity,
           ...(l.discountRate && l.discountRate > 0 ? { discountRate: l.discountRate } : {}),

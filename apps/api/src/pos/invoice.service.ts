@@ -681,6 +681,13 @@ export class InvoiceService {
       // Mesa ou pedido de balcão pago por esta venda: fecha aqui, ligado à fatura. Cobrar duas vezes o mesmo pedido é recusado;
       // a venda feita sem rede já aconteceu e fica registada na mesma.
       if (input.restaurantOrderId) {
+        const vendido = new Map<string, number>(); for (const l of lines) if (l.productCode) vendido.set(l.productCode, (vendido.get(l.productCode) ?? 0) + l.quantity);
+        const pedido = await tx.$queryRaw<{ code: string; nome: string; q: number }[]>(
+          Prisma.sql`SELECT product_code AS code, MIN(description) AS nome, SUM(quantity)::float8 AS q FROM restaurant_order_items WHERE order_id = ${input.restaurantOrderId}::uuid GROUP BY 1`);
+        const falta = pedido.filter((p) => (vendido.get(p.code) ?? 0) < p.q - 0.0005);
+        if (falta.length && !input.offline) {
+          throw new BadRequestException(`Esta venda não leva tudo o que foi pedido: falta ${falta.map((f) => f.nome).join(', ')}. Cobre o pedido completo ou retire o artigo no painel, em Restauração.`);
+        }
         const fechou = await tx.$executeRaw(
           Prisma.sql`UPDATE restaurant_orders SET status = 'CLOSED', invoice_id = ${invoiceId}::uuid, closed_at = now(), billing_at = NULL
                      WHERE id = ${input.restaurantOrderId}::uuid AND status = 'OPEN' AND invoice_id IS NULL`,

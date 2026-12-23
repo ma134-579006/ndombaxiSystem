@@ -7,10 +7,14 @@
  * é um documento fiscal — o stock e os preços são reconfirmados ao retomar.
  */
 
+import type { RecalledOrder } from './kitchenOrder';
+
 export interface ParkedSale<L> {
   id: string;
   lines: L[];
   customerId: string | null;
+  /** Pedido da cozinha ou mesa que esta venda paga: volta com ela. */
+  order?: RecalledOrder | null;
   /** Momento em que foi suspensa (ms epoch). */
   parkedAt: number;
 }
@@ -37,13 +41,13 @@ export function parseParked<L>(raw: string | null | undefined): ParkedSale<L>[] 
  */
 export function park<L>(
   list: ParkedSale<L>[],
-  current: { lines: L[]; customerId: string | null },
+  current: { lines: L[]; customerId: string | null; order?: RecalledOrder | null },
   id: string,
   now: number,
 ): { list: ParkedSale<L>[]; parked: boolean; full: boolean } {
   if (current.lines.length === 0) return { list, parked: false, full: false };
   if (list.length >= MAX_PARKED) return { list, parked: false, full: true };
-  return { list: [...list, { id, lines: current.lines, customerId: current.customerId, parkedAt: now }], parked: true, full: false };
+  return { list: [...list, { id, lines: current.lines, customerId: current.customerId, order: current.order ?? null, parkedAt: now }], parked: true, full: false };
 }
 
 /**
@@ -53,7 +57,7 @@ export function park<L>(
 export function resume<L>(
   list: ParkedSale<L>[],
   id: string,
-  current: { lines: L[]; customerId: string | null },
+  current: { lines: L[]; customerId: string | null; order?: RecalledOrder | null },
   swapId: string,
   now: number,
 ): { list: ParkedSale<L>[]; sale: ParkedSale<L> | null } {
@@ -61,7 +65,7 @@ export function resume<L>(
   if (!sale) return { list, sale: null };
   let next = list.filter((s) => s.id !== id);
   if (current.lines.length > 0) {
-    next = [...next, { id: swapId, lines: current.lines, customerId: current.customerId, parkedAt: now }];
+    next = [...next, { id: swapId, lines: current.lines, customerId: current.customerId, order: current.order ?? null, parkedAt: now }];
   }
   return { list: next, sale };
 }

@@ -50,6 +50,8 @@ export interface PendingSale {
   clientOpId?: string;
   /** Prova assinada da aprovação de um desconto manual (POST /pos/discount/approve). */
   approvalToken?: string;
+  /** Restaurante: pedido da cozinha ou mesa que esta venda paga. */
+  restaurantOrderId?: string;
   /** Documento predefinido da caixa (FT/FS); sem valor sobe como FT. */
   docType?: 'FT' | 'FS';
   createdAt: string; // ISO
