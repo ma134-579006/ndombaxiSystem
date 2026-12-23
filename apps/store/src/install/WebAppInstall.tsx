@@ -255,7 +255,7 @@ function InstallDialog({ app }: { app: WebApp }) {
   const a = APPS[app];
   const can = useCanPrompt();
   const [done, setDone] = useState<false | 'agora' | 'antes'>(false);
-  const [waiting, setWaiting] = useState(false);
+  const [waiting, setWaiting] = useState<false | 'espera' | 'toque'>(false);
   const startRef = useRef<() => void>(() => undefined);
   const autoRef = useRef<() => void>(() => undefined);
   useEffect(() => {
@@ -297,6 +297,7 @@ function InstallDialog({ app }: { app: WebApp }) {
     if (done) { show(); return; }
     if (guide) { setSpot(guide); return; } // Apple primeiro, como na janela
     if (deferred) { await install(); return; }
+    if (waiting === 'toque') { show(); await continuar(); return; }
     if (waiting) { show(); return; }
     // Android noutro navegador: segue logo para o Chrome, que instala. A janela fica por trás, para quem não tem Chrome. (Dentro de
     // outras apps só no Instagram e no Facebook, que sabem abrir o Chrome: nas restantes dava uma página de erro.)
@@ -307,16 +308,24 @@ function InstallDialog({ app }: { app: WebApp }) {
   /**
    * O navegador ainda está a preparar a instalação (lê o manifesto e os ícones; num telefone lento são vários segundos).
    * Espera-se por ele em vez de mostrar passos: nos primeiros segundos instala logo com o toque que já foi dado; depois
-   * disso o navegador exige outro toque e aparece o botão «Instalar». Só se ele nunca autorizar é que há passos.
+   * disso o navegador exige outro toque e aparece o botão «Instalar».
+   * Os Chrome antigos (até 2020; provado no 69 e no 74) só autorizam depois de um toque dado com a página aberta há 10 s, e
+   * não contam os anteriores: passado esse tempo aparece «Continuar», e é esse toque que abre a janela dele. Só se o navegador
+   * nunca autorizar é que há passos.
    */
   const esperar = async (comToque: boolean) => {
-    setWaiting(true); show();
-    if (await promptReady(comToque ? 4500 : 25_000)) {
-      if (comToque) { dialogRef.current?.close(); setWaiting(false); if (!await promptInstall()) { if (deferred) show(); return; } setDone('agora'); show(); return; }
-    } else if (comToque && !await alreadyInstalled()) await promptReady(20_000);
+    setWaiting('espera'); show();
+    if (comToque && await promptReady(4500)) { await abrirJanela(); return; }
+    if (!await promptReady(Math.max(comToque ? 0 : 4500, 10_500 - performance.now())) && !await alreadyInstalled()) { setWaiting('toque'); await promptReady(30_000); }
     setWaiting(false);
     if (!deferred && await alreadyInstalled()) setDone('antes');
   };
+  /** Fecha a nossa janela e abre a do navegador; se ele já não aceitar este toque, fica o botão «Instalar» à espera de outro. */
+  const abrirJanela = async () => {
+    dialogRef.current?.close(); setWaiting(false);
+    if (await promptInstall()) { setDone('agora'); show(); } else if (deferred) show();
+  };
+  const continuar = async () => { setWaiting('espera'); if (await promptReady(4500)) await abrirJanela(); else setWaiting(false); };
   startRef.current = () => { void start(); };
   // Sem toque na página o navegador não deixa abrir a janela dele: mostra-se o botão «Instalar».
   autoRef.current = () => { if (guide) void start(); else if (oneTapBrowser()) void esperar(false); else show(); };
@@ -347,7 +356,11 @@ function InstallDialog({ app }: { app: WebApp }) {
     <p className="kap-ok">{done === 'agora' ? 'Instalada.' : `O ${a.name} já está instalado neste aparelho.`} Abra-a pelo ícone do {a.name}, no ecrã principal (ou no menu Iniciar / Dock).</p>
     {fromOldApp() ? <p className="kap-lead">Pode apagar a app antiga: {detectOs() === 'android' ? 'mantenha o dedo no ícone antigo ▸ Desinstalar' : `Definições ▸ Aplicações ▸ ${a.name} ▸ Desinstalar`}. Os seus dados ficam na sua conta.</p> : null}
   </>;
-  else if (waiting && !can) body = <p className="kap-lead" role="status">A preparar a instalação… São só uns segundos.</p>;
+  else if (waiting === 'espera' && !can) body = <p className="kap-lead" role="status">A preparar a instalação… São só uns segundos.</p>;
+  else if (waiting && !can) body = <>
+    <p className="kap-lead" role="status">Falta só mais um toque para o navegador autorizar.</p>
+    <button type="button" className="kap-btn" onClick={() => void continuar()}><span>Continuar</span><small>instalar o {a.name}</small></button>
+  </>;
   // iPhone/iPad primeiro: lá nenhum navegador oferece o «Instalar» com um toque.
   else if (env?.os === 'ios') {
     const safariHttps = `x-safari-${link}`;
