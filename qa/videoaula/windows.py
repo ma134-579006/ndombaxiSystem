@@ -88,6 +88,15 @@ def botao(p):
     k = r[4]
     if not doc: o = p.ev("[screenX,screenY,outerWidth,outerHeight]"); doc = [o[0] + (o[2] - r[5]) / 2, o[1] + o[3] - r[6], 0, 0]; print("AVISO sem documento; pela janela", doc)
     return [round(r[0] * k + doc[0]), round(r[1] * k + doc[1]), round(r[2] * k), round(r[3] * k)]
+def atalho():
+    """Marca «criar atalho no ambiente de trabalho» (o ícone fica logo à vista). Devolve o sítio da caixa."""
+    k, r = acha("ambiente de trabalho|desktop", ("CheckBoxControl",), 3)
+    if not k: print("AVISO sem a caixa do atalho"); return None
+    try: ligado = k.GetTogglePattern().ToggleState == 1
+    except Exception: ligado = False
+    print("ATALHO", k.Name, r, "já marcado" if ligado else "marco")
+    if not ligado: rato(r[0] + min(12, r[2] / 2), r[1] + r[3] / 2); time.sleep(1); longe()
+    return r
 def gravar(app):
     url, nome = APPS[app]; c = Cenas(app); p = pagina(url, app)
     if not p: c.foto("erro-site"); return False
@@ -97,11 +106,15 @@ def gravar(app):
     else: print("AVISO sem ícone na barra"); dizer()
     b = botao(p); print("PEDIR", p.ev("'onbeforeinstallprompt' in window"), "BOTÃO", b, flush=True)
     if not b: c.foto("erro-site"); return False
-    longe(); time.sleep(1); c.foto("1-site", b, "Instalar"); clica(b); time.sleep(3); longe(); j, r = acha("^(Instalar|Install)$", espera=12); dizer(); c.foto("2-janela", r, j.Name if j else "")
-    if not j: return False
-    clica(r); time.sleep(9); longe(); dizer(); c.foto("3-app")
-    k, r = acha("^(Permitir|Allow|OK|Continuar)$", espera=3) # Edge: afixar no menu Iniciar e na barra de tarefas
-    if k: c.foto("3-afixar", r, k.Name); clica(r); time.sleep(3); longe(); c.foto("3-app-limpa")
+    longe(); time.sleep(1); c.foto("1-site", b, "Instalar"); clica(b); time.sleep(3); longe(); j, r = acha("^(Seguinte|Next|Instalar|Install)$", espera=12); dizer()
+    if not j: c.foto("erro-janela"); return False
+    if re.search("Seguinte|Next", j.Name): # Chrome novo: primeiro «Seguinte», depois «Instalar»
+        c.foto("2-seguinte", r, j.Name); clica(r); time.sleep(2); longe(); atalho(); j, r = acha("^(Instalar|Install)$", espera=8); dizer()
+        if not j: c.foto("erro-janela"); return False
+    c.foto("2-janela", r, j.Name); clica(r); time.sleep(9); longe(); dizer()
+    k, r = acha("^(Permitir|Allow)$", espera=3) # Edge: pergunta se quer o atalho no ambiente de trabalho
+    if k:
+        q = atalho(); c.foto("3-atalho", q, "Criar atalho"); longe(); time.sleep(1); k, r = acha("^(Permitir|Allow)$", espera=3); c.foto("3-permitir", r, k.Name); clica(r); time.sleep(3); longe()
     time.sleep(12); c.foto("5-app")
     ctypes.windll.user32.keybd_event(0x5B, 0, 0, 0); ctypes.windll.user32.keybd_event(0x44, 0, 0, 0); ctypes.windll.user32.keybd_event(0x44, 0, 2, 0); ctypes.windll.user32.keybd_event(0x5B, 0, 2, 0); time.sleep(3) # mostrar o ambiente de trabalho
     d = pathlib.Path(os.environ["USERPROFILE"]) / "Desktop"; print("ATALHOS", [x.name for x in d.glob("*.lnk")], [str(x) for x in pathlib.Path(os.environ["APPDATA"], r"Microsoft\Windows\Start Menu\Programs").rglob("*LPS*")])
