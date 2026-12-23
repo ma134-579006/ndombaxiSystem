@@ -42,6 +42,10 @@ for (const [u, nome] of [['/kwanza', 'kwanza'], ['/', 'loja']]) {
   prova(!(await ev(COLADO)), `${nome}: ícones afastados do texto`, await ev(COLADO));
   const tem = await ev(`!!(${BOTAO})`); prova(tem, `${nome}: o botão Instalar está à vista`);
   if (tem) { await ev(`(${BOTAO}).click()`); const g = await ate(`document.querySelector('.kap-point-card')&&document.querySelectorAll('.kap-point-card li').length===3`, 5000); prova(g !== null, `${nome}: Instalar mostra os 3 passos`); await foto(`${nome}-2-passos`); prova(!(await ev(FORA)), `${nome}: os passos cabem no ecrã`, await ev(FORA));
+    if (await ev(`!!document.querySelector('.kap-aula-b')`)) { // a videoaula também tem de abrir e fechar nestes Safaris
+      await ev(`document.querySelector('.kap-aula-b').click()`); prova((await ate(`document.querySelector('dialog.kap-aula[open]')&&document.querySelector('.kap-aula-v video').getAttribute('src')`, 4000)) !== null, `${nome}: «Ver videoaula» abre`); await espera(600); await foto(`${nome}-2-videoaula`);
+      prova(await ev(`(function(){var r=document.querySelector('dialog.kap-aula').getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1&&r.width>200&&document.documentElement.scrollWidth<=innerWidth+1})()`), `${nome}: a videoaula cabe no ecrã`);
+      await ev(`document.querySelector('dialog.kap-aula .kap-x').click()`); prova((await ate(`!document.querySelector('dialog.kap-aula[open]')`, 3000)) !== null, `${nome}: e fecha`); }
     await ev(`(document.querySelector('.kap-point-x')||document.body).click()`); }
   if (nome === 'kwanza') { for (const [n, h] of [['entrar', '#/entrar'], ['login', '#login']]) { await ev(`(location.hash=${JSON.stringify(h)},1)`); await espera(1200); await foto(`kwanza-3-${n}`); } }
 }
