@@ -1,14 +1,18 @@
 import { Global, Module } from '@nestjs/common';
+import { JwtModule } from '@nestjs/jwt';
+import { AuditModule } from '../audit/audit.module';
 import { IntegrationsModule } from '../integrations/integrations.module';
-import { SecurityAdminController, TwoFactorController } from './security.controller';
+import { DefenseService } from './defense.service';
+import { SecurityExamService } from './security-exam.service';
+import { DefenseController, SecurityAdminController, TwoFactorController } from './security.controller';
 import { TwoFactorService } from './two-factor.service';
 
-/** Verificação em 2 passos (global: login, recuperação e troca de senha de todo o sistema). */
+/** Verificação em 2 passos e autodefesa (global: login, recuperação, troca de senha e todos os pedidos). */
 @Global()
 @Module({
-  imports: [IntegrationsModule],
-  controllers: [SecurityAdminController, TwoFactorController],
-  providers: [TwoFactorService],
-  exports: [TwoFactorService],
+  imports: [IntegrationsModule, AuditModule, JwtModule.register({})],
+  controllers: [DefenseController, SecurityAdminController, TwoFactorController],
+  providers: [TwoFactorService, DefenseService, SecurityExamService],
+  exports: [TwoFactorService, DefenseService, SecurityExamService],
 })
 export class SecurityModule {}

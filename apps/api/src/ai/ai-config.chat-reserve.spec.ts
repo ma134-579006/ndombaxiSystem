@@ -20,7 +20,7 @@ describe('AiConfigService — chaves Gemini de voz/imagem como reserva do chat',
     const out = await svc([groq, tts, other]).resolveAllForCapability('CHAT');
     expect(out.map((r) => r.provider.id)).toEqual(['groq', 'tts:chat']);
     expect(out[1].provider.baseUrl).toBe(AiConfigService.GEMINI_OPENAI);
-    expect(out[1].provider.model).toBe('gemini-2.5-flash');
+    expect(out[1].provider.model).toBe('gemini-helium');
     expect(out[1].apiKey).toBe('AIza-voz');
   });
   it('não repete uma chave que já serve o chat', async () => {

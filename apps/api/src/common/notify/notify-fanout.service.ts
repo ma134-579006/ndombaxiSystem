@@ -73,7 +73,7 @@ export interface ShopCatalog {
 /** Respostas aceites sem citação (o destinatário é o cliente/associado, não a equipa). */
 export const UNCITED_KINDS = ['ORDER_BUYER', 'CCHAT_C', 'KW_AS'];
 /** Ligações enviadas a quem trabalha no sistema (equipa da empresa ou admin da plataforma). */
-export const STAFF_KINDS = ['ORDER', 'CCHAT', 'KW_CO', 'KW_PL'];
+export const STAFF_KINDS = ['ORDER', 'CCHAT', 'KW_CO', 'KW_PL', 'SEC'];
 export const WA_REPLY_HINT = '↩ Responda a esta mensagem para responder.';
 interface WaSend { id: string | null; error: string | null; code?: number }
 interface WaTpl { name: string; logo: string; lang: string }
@@ -381,12 +381,12 @@ export class NotifyFanoutService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Super Admin (números de Integrações → WhatsApp): conversa com resposta. */
-  async converseToAdmins(text: string, link: string, reply: WaReplyTarget, exceptPhone: string | null = null): Promise<void> {
+  async converseToAdmins(text: string, link: string, reply: WaReplyTarget, exceptPhone: string | null = null, empresa = 'LPS Kwanza'): Promise<void> {
     this.pushTo({ audience: 'platform', userId: 'super' }, 'message', link);
     const hk = `conv|platform|${reply.kind}|${reply.target}`;
     if (this.overLimit(hk, 8) || this.overLimit('conv|platform', 120)) return;
     this.bump(hk); this.bump('conv|platform');
-    for (const n of await this.waAdminNumbers()) if (!samePhone(n, exceptPhone)) await this.converse(n, 'LPS Kwanza', text, link, reply).catch(() => false);
+    for (const n of await this.waAdminNumbers()) if (!samePhone(n, exceptPhone)) await this.converse(n, empresa, text, link, reply).catch(() => false);
   }
 
   /**

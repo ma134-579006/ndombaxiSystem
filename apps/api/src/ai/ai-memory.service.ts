@@ -7,7 +7,7 @@ import { PrismaService } from '../prisma/prisma.service';
  * mas NÃO entram no contexto do modelo — senão a IA imitava as respostas do treino antigo.
  * Ao mudar o treino (system-knowledge / regras), atualizar esta data.
  */
-export const TRAINING_SINCE = new Date('2026-12-06T02:30:00Z');
+export const TRAINING_SINCE = new Date('2026-12-23T11:00:00Z');
 
 export interface AiMsgRow {
   id: string;

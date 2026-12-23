@@ -1307,7 +1307,10 @@ export interface MigrationPreview {
 export interface MigrationApplyResult { kind: MigrationKind; created: number; updated: number; skipped: number; errors: string[]; warnings?: string[] }
 
 // ── Suporte (chat do site) + comentários públicos ───────────
-export interface SupportMsg { id: string; sender: 'VISITOR' | 'BOT' | 'ADMIN'; body: string; created_at: string }
+/** Cartões e botões das respostas do assistente. */
+export interface AgentCard { title: string; subtitle?: string; price?: string; oldPrice?: string; image?: string | null; url: string; badge?: string }
+export interface AgentLink { label: string; url: string }
+export interface SupportMsg { id: string; sender: 'VISITOR' | 'BOT' | 'ADMIN'; body: string; created_at: string; cards?: AgentCard[]; links?: AgentLink[] }
 export interface SiteFeedback { id: string; author_name: string; body: string; likes: number; dislikes: number; created_at: string }
 export interface SiteFeedbackAdmin extends SiteFeedback { seen_by_admin: boolean }
 export interface AdminChat {
@@ -1547,6 +1550,16 @@ export interface SecurityView {
   config: { allowEmail: boolean; allowWhatsapp: boolean; waTemplate: string | null; waLang: string; waAuthButton: boolean; codeMinutes: number };
   channels: { email: boolean; whatsapp: boolean };
   stats: { total: number; platform: number; tenant: number; kwanza: number; email: number; whatsapp: number };
+}
+/** Ataque contado pelo agente de segurança. */
+export interface AttackView {
+  id: string; at: string; lastAt: string; what: string; where: string; port: string; from: string; ip: string | null; count: number; severity: number; action: string; done: string;
+  until: string | null; seen: boolean; door: { id: string; label: string; closable: boolean }; text: string;
+}
+export interface SecurityExamView { at: string; by: string; ok: number; warn: number; fail: number; items: { id: string; area: string; title: string; state: 'ok' | 'aviso' | 'falha'; detail: string; fix?: string }[] }
+export interface DefenseView {
+  on: boolean; today: { attacks: number; requests: number; kinds: { kind: string; n: number }[] }; attacks: AttackView[];
+  blocks: { ip: string; level: number; watch: boolean; by: string; until: string }[]; doors: { id: string; label: string; closedUntil: string | null }[]; exam: SecurityExamView | null;
 }
 export interface PayoutRow {
   id: string; amount: number; method: string; details: string | null; status: string; escalation: string | null; note?: string | null;

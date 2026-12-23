@@ -23,6 +23,14 @@ const emptyForm = (): ProviderForm => ({
   model: '', voice: '', priority: '100', isActive: true, isDefault: false,
 });
 
+/** Fornecedores com plano gratuito: basta colar a chave. Sem modelo escrito, o sistema usa o melhor gratuito e troca sozinho. */
+const FREE: { name: string; baseUrl: string; site: string; note: string; capabilities: string[]; priority: string }[] = [
+  { name: 'Google Gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', site: 'https://aistudio.google.com/apikey', note: 'O mais inteligente dos gratuitos. No plano gratuito, a Google pode usar as perguntas para melhorar os seus produtos.', capabilities: ['CHAT'], priority: '10' },
+  { name: 'Groq', baseUrl: 'https://api.groq.com/openai/v1', site: 'https://console.groq.com/keys', note: 'Muito rápido. Entra quando a quota do Gemini acaba.', capabilities: ['CHAT'], priority: '20' },
+  { name: 'NVIDIA', baseUrl: 'https://integrate.api.nvidia.com/v1', site: 'https://build.nvidia.com', note: 'A chave gratuita é para experimentar: serve de reserva.', capabilities: ['CHAT'], priority: '30' },
+];
+const isFree = (url: string) => FREE.some((f) => { try { return new URL(f.baseUrl).host === new URL(url).host; } catch { return false; } });
+
 export function Ai() {
   const [aiTab, setAiTab] = useState<'providers' | 'assistant'>('providers');
   const [providers, setProviders] = useState<AiProvider[]>([]);
@@ -209,6 +217,12 @@ export function Ai() {
 
       {form ? (
         <Modal title={form.id ? 'Editar provedor' : 'Novo provedor de IA'} onClose={() => setForm(null)}>
+          {!form.id ? (
+            <div className="field"><label>Gratuitos: escolha e cole a chave</label>
+              <div className="cap-grid">{FREE.map((f) => <button key={f.name} type="button" className={`chip${form.baseUrl === f.baseUrl ? ' active' : ''}`} onClick={() => setForm({ ...form, name: f.name, baseUrl: f.baseUrl, capabilities: f.capabilities, priority: f.priority, model: '' })}>{f.name}</button>)}</div>
+              {FREE.filter((f) => f.baseUrl === form.baseUrl).map((f) => <small key={f.name} style={{ display: 'block', marginTop: 8, color: 'var(--muted)' }}>{f.note} <a href={f.site} target="_blank" rel="noopener noreferrer">Criar a chave</a></small>)}
+            </div>
+          ) : null}
           <div className="field"><label>Nome</label><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Ex.: OpenManus Produção" /></div>
           <div className="field">
             <label>Adaptador</label>
@@ -225,7 +239,7 @@ export function Ai() {
           <div className="field"><label>URL base</label><input value={form.baseUrl} onChange={(e) => setForm({ ...form, baseUrl: e.target.value })} placeholder="https://api.openmanus.ai/v1" /></div>
           <div className="field"><label>Chave da API {form.id ? '(deixe vazio para manter)' : '(opcional)'}</label><input type="password" value={form.apiKey} onChange={(e) => setForm({ ...form, apiKey: e.target.value })} placeholder={form.id ? '••••••••' : 'sk-…'} /></div>
           <div className="grid-2">
-            <div className="field"><label>Modelo</label><input value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} placeholder="gpt-4o-mini" /></div>
+            <div className="field"><label>Modelo</label><input value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} placeholder={isFree(form.baseUrl) ? 'Automático: o melhor gratuito' : 'gpt-4o-mini'} /></div>
             <div className="field"><label>Prioridade</label><input value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} inputMode="numeric" /></div>
           </div>
           <div className="field"><label>Voz (TTS)</label><input value={form.voice} onChange={(e) => setForm({ ...form, voice: e.target.value })} placeholder="ex.: nova" /></div>
