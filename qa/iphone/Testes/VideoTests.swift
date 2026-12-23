@@ -67,7 +67,8 @@ final class VideoTests: XCTestCase {
     for _ in 0..<6 where !ic.isHittable { casa.swipeLeft(); pausa(1.5) }
     pausa(2); cena("6-ecra", ic); ic.tap()
     let clip = XCUIApplication(bundleIdentifier: "com.apple.webapp"); _ = clip.wait(for: .runningForeground, timeout: ESPERA)
-    let t0 = Date(); while cores() < 25 && Date().timeIntervalSince(t0) < 240 { pausa(2) }
+    pausa(6); let t0 = Date(); var cheio = 0 // a animação de abrir ainda mostra o ecrã principal: só conta depois de assentar, e duas vezes seguidas
+    while cheio < 2 && Date().timeIntervalSince(t0) < 240 { cheio = cores() >= 40 ? cheio + 1 : 0; pausa(3) }
     print("CENA abrir \(chave): \(cores()) cores aos \(Int(Date().timeIntervalSince(t0))) s"); pausa(20); cena("7-app"); XCUIDevice.shared.press(.home); safari.terminate()
   }
   func test1Kwanza() { gravar("https://loja.lpsvendas.com.de/kwanza", app: "LPS Kwanza", chave: "kwanza") }

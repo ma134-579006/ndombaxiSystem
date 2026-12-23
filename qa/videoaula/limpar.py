@@ -1,7 +1,11 @@
 """Tira do ecrã principal a app de testes (não existe no telemóvel do cliente), repondo ali o fundo. Uso: python limpar.py <pasta com cenas.json>"""
 import sys, json, pathlib, cv2, numpy as np
-P = pathlib.Path(sys.argv[1])
-for c in json.load(open(P / "cenas.json", encoding="utf-8")):
+P = pathlib.Path(sys.argv[1]); C = json.load(open(P / "cenas.json", encoding="utf-8"))
+for c in C: # última cena ainda em branco (simulador lento): fica marcada e desenha-se a partir da própria app
+    if c["nome"].endswith("-app"):
+        m = cv2.resize(cv2.imread(str(P / f"{c['nome']}.png")), (24, 48), interpolation=cv2.INTER_AREA)[5:] >> 3; n = len({tuple(x) for x in m.reshape(-1, 3)}); c["vazia"] = n < 40; print("app aberta:", n, "cores", "(vazia)" if c["vazia"] else "")
+json.dump(C, open(P / "cenas.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+for c in C:
     if not c.get("apagar"): continue
     f = str(P / f"{c['nome']}.png"); im = cv2.imread(f); k = im.shape[1] / c["ecra"][0]; q = 6
     m = np.zeros(im.shape[:2], np.uint8)
