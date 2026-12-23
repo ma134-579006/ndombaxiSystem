@@ -1010,3 +1010,14 @@ ALTER TABLE IF EXISTS "{{SCHEMA}}"."restaurant_orders" ADD COLUMN IF NOT EXISTS 
 ALTER TABLE IF EXISTS "{{SCHEMA}}"."restaurant_orders" ADD COLUMN IF NOT EXISTS reservation_id UUID;         -- lancada na conta deste quarto
 ALTER TABLE IF EXISTS "{{SCHEMA}}"."hotel_folio_items" ADD COLUMN IF NOT EXISTS stock_done BOOLEAN NOT NULL DEFAULT FALSE; -- o stock ja baixou no consumo
 ALTER TABLE IF EXISTS "{{SCHEMA}}"."hotel_folio_items" ADD COLUMN IF NOT EXISTS created_by UUID;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."hotel_folio_items" ADD COLUMN IF NOT EXISTS iva_code TEXT;                             -- IVA dos extras sem produto
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."hotel_rooms" ADD COLUMN IF NOT EXISTS store_id UUID REFERENCES "{{SCHEMA}}"."stores"(id) ON DELETE SET NULL;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."hotel_rooms" ADD COLUMN IF NOT EXISTS iva_code TEXT NOT NULL DEFAULT 'NOR';               -- IVA da estadia
+UPDATE "{{SCHEMA}}"."hotel_rooms" SET status = 'AVAILABLE' WHERE status = 'RESERVED';                                         -- «reservado» passa a vir das reservas
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."hotel_reservations" ADD COLUMN IF NOT EXISTS store_id UUID REFERENCES "{{SCHEMA}}"."stores"(id) ON DELETE SET NULL;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."hotel_reservations" ADD COLUMN IF NOT EXISTS iva_code TEXT NOT NULL DEFAULT 'NOR';
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."hotel_reservations" ADD COLUMN IF NOT EXISTS guest_email TEXT;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."hotel_reservations" ADD COLUMN IF NOT EXISTS confirmed_at TIMESTAMPTZ;                     -- reserva online confirmada pela rececao
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."hotel_reservations" ADD COLUMN IF NOT EXISTS checked_in_at TIMESTAMPTZ;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."hotel_reservations" ADD COLUMN IF NOT EXISTS checked_out_at TIMESTAMPTZ;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."hotel_reservations" ADD COLUMN IF NOT EXISTS cancel_reason TEXT;

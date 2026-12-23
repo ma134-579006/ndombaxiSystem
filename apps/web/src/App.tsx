@@ -509,7 +509,7 @@ function TenantPanel() {
       {section === 'restaurant' ? <Restaurant onGo={setSection} /> : null}
       {section === 'restaurant-kds' ? <RestaurantKitchen onGo={setSection} /> : null}
       {section === 'service-orders' ? <ServiceOrders /> : null}
-      {section === 'hotel' ? <Hotel /> : null}
+      {section === 'hotel' ? <Hotel role={user?.role} /> : null}
       {section === 'clinic' ? <Clinic /> : null}
       {section === 'pharmacy' ? <Pharmacy /> : null}
       {section === 'assistant' ? <Assistant /> : null}

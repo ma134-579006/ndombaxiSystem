@@ -881,10 +881,11 @@ export interface RestaurantDashboard {
   sales: { total: number; online: number; counter: number; invoices: number; dineIn: number };
   menu: { dishesWithRecipe: number; outOfStock: number; lowStock: number };
 }
-export interface HotelDashboardArrival { id: string; number: string; guest: string; room: string; nights: number }
-export interface HotelDashboardDeparture { id: string; number: string; guest: string; room: string; total: number }
+/** `late`: devia ter chegado (ou saído) antes de hoje. */
+export interface HotelDashboardArrival { id: string; number: string; guest: string; room: string; nights: number; late?: boolean }
+export interface HotelDashboardDeparture { id: string; number: string; guest: string; room: string; total: number; late?: boolean }
 export interface HotelDashboard {
-  rooms: { total: number; available: number; occupied: number; cleaning: number; maintenance: number; blocked: number; occupancyPct: number };
+  rooms: { total: number; available: number; reserved?: number; occupied: number; cleaning: number; maintenance: number; blocked: number; occupancyPct: number };
   inHouse: { reservations: number; guests: number; openFolioValue: number };
   today: { arrivals: HotelDashboardArrival[]; departures: HotelDashboardDeparture[]; pendingOnline: number };
   ops: { housekeepingPending: number; maintenanceOpen: number };
@@ -939,8 +940,9 @@ export interface ServiceEquipment { id: string; customer_id: string | null; cust
 
 // ── Hotelaria (HOSPITALITY) ─────────────────────────────────
 export interface HotelRoomMapRow {
-  id: string; code: string; name: string; room_type: string | null; category?: string | null; floor?: string | null; capacity: number; rate: string; photo_url?: string | null; status: string;
-  reservation_id: string | null; guest_name: string | null; check_out: string | null; res_total: string | null;
+  id: string; code: string; name: string; room_type: string | null; category?: string | null; floor?: string | null; capacity: number; rate: string; iva_code?: string; photo_url?: string | null; status: string;
+  reservation_id: string | null; guest_name: string | null; check_out: string | null; res_total: string | null; overdue?: boolean | null;
+  next_id?: string | null; next_guest?: string | null; next_check_in?: string | null;
 }
 export interface HotelHousekeepingRow {
   id: string; room_id: string | null; room_name: string | null; task: string; status: string; assigned_to: string | null; notes: string | null; created_at: string; done_at: string | null;
@@ -949,8 +951,8 @@ export interface HotelMaintenanceRow {
   id: string; room_id: string | null; room_name: string | null; problem: string; status: string; assigned_to: string | null; created_at: string; done_at: string | null;
 }
 export interface HotelReservationRow {
-  id: string; number: string; room_name: string | null; guest_name: string | null;
-  check_in: string; check_out: string; nights: number; status: string; total: string; source?: string;
+  id: string; number: string; room_name: string | null; guest_name: string | null; guest_phone?: string | null;
+  check_in: string; check_out: string; nights: number; status: string; total: string; source?: string; to_confirm?: boolean;
 }
 export interface RecipeIngredient { id: string; ingredient_id: string; ingredient_name: string; ingredient_code: string; quantity: string; ingredient_unit?: string | null; waste_pct?: string | number | null }
 
@@ -968,7 +970,9 @@ export interface VerticalMetrics { businessType: string; title: string; kpis: Ve
 
 export interface HotelFolioItem { id: string; product_code: string | null; description: string; unit_price: string; quantity: string; created_at: string }
 export interface HotelReservationDetail {
-  reservation: { id: string; number: string; room_name: string | null; guest_name: string | null; guest_phone: string | null; check_in: string; check_out: string; nights: number; rate: string; guests: number; status: string; total: string; notes: string | null };
+  /** `stayed`: noites que o hóspede já ficou (as que se cobram se passar do combinado). */
+  reservation: { id: string; number: string; room_id: string | null; room_name: string | null; guest_name: string | null; guest_phone: string | null; guest_email?: string | null; customer_id?: string | null; customer_name?: string | null;
+    check_in: string; check_out: string; nights: number; stayed?: number; rate: string; guests: number; status: string; total: string; notes: string | null; source?: string; to_confirm?: boolean; cancel_reason?: string | null };
   folio: HotelFolioItem[];
 }
 

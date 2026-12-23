@@ -9,7 +9,7 @@ type Direct = 'CASH' | 'CARD' | 'TRANSFER' | 'EXPRESS' | 'REFERENCE';
 export interface PayInput { paymentType: Direct | 'CREDIT'; tendered?: number; customerId?: string; customerTaxId?: string; dueDate?: string; payments?: { type: Direct; amount: number }[] }
 const DIRECT: [Direct, string][] = [['CASH', 'Numerário'], ['CARD', 'Multicaixa (TPA)'], ['TRANSFER', 'Transferência'], ['EXPRESS', 'Multicaixa Express'], ['REFERENCE', 'Referência']];
 /** «12.500,50», «12 500» e «12500.5» são o mesmo valor. */
-const amount = (t: string): number => { const n = Number(t.replace(/\s|\.(?=\d{3}(?:\D|$))/g, '').replace(',', '.')); return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0; };
+export const amount = (t: string): number => { const n = Number(t.replace(/\s|\.(?=\d{3}(?:\D|$))/g, '').replace(',', '.')); return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0; };
 
 /**
  * PAGAMENTO DOS MÓDULOS: igual ao da caixa (troco, misto, crédito, cliente e NIF). Antes o painel faturava estadias, ordens de

@@ -219,11 +219,14 @@ export class StorefrontController {
   @ApiOperation({ summary: 'Cliente reserva um quarto pela loja (fica BOOKED, origem ONLINE)' })
   async reservation(@Param('code') code: string, @Body() dto: OnlineReservationDto) {
     const tenant = await this.resolver.resolveByCode(code);
-    const r = await this.hotel.create(tenant.schema, null, { ...dto, source: 'ONLINE' });
+    const r = await this.hotel.create(tenant.schema, { id: null, name: 'Loja online', storeId: null }, { ...dto, source: 'ONLINE' });
+    const dia = (d: string) => d.split('-').reverse().join('/');
+    await this.adminNotes.push(tenant.schema, { kind: 'BOOKING', title: `Reserva online ${r.number}`, section: 'hotel', ref: r.id,
+      body: `${dto.guestName ?? 'Hóspede'}${dto.guestPhone ? ` · ${dto.guestPhone}` : ''} · ${r.roomName} · ${dia(dto.checkIn)} a ${dia(dto.checkOut)} (${r.nights} noite${r.nights === 1 ? '' : 's'}). Confirme-a em Quartos & Reservas.` }).catch(() => undefined);
     if (dto.guestEmail) {
       await this.customers.upsertCustomer(tenant.schema, dto.guestEmail.trim().toLowerCase(), dto.guestName || 'Hóspede', { phone: dto.guestPhone }, true).catch(() => undefined);
     }
-    return { ok: true, id: r.id };
+    return { ok: true, id: r.id, number: r.number, roomName: r.roomName, nights: r.nights, total: r.total };
   }
 
   @Post('service-request')
