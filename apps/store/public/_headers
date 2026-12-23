@@ -19,6 +19,10 @@
 /fonts/*
   Cache-Control: public, max-age=86400
 
+# Videoaulas da instalação (o endereço muda quando o vídeo muda)
+/aulas/*
+  Cache-Control: public, max-age=604800
+
 # Logótipos e ícones: o nome não muda quando o desenho muda → revalidar sempre
 # (antes ficavam 4 h na cache do browser e o logótipo novo não aparecia).
 /logo*

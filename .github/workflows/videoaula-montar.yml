@@ -20,7 +20,6 @@ jobs:
         with: { name: frases, path: frases.json }
   voz:
     needs: lista
-    if: needs.lista.outputs.voz == ''
     name: Narração ${{ matrix.p }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -32,10 +31,24 @@ jobs:
         with: { python-version: '3.11' }
       - uses: actions/download-artifact@v4
         with: { name: frases }
-      - env: { GITHUB_TOKEN: '${{ github.token }}' }
+      - name: Aproveitar as frases já gravadas
+        env: { GH_TOKEN: '${{ github.token }}', ANTES: '${{ needs.lista.outputs.voz }}' }
+        run: |
+          mkdir -p antes fala; for r in $ANTES; do gh run download $r -R "$GITHUB_REPOSITORY" -p 'fala-*' -D antes/$r || true; done
+          python - <<'P'
+          import json,pathlib,shutil
+          f=json.load(open('frases.json',encoding='utf-8')); tem={}
+          for w in sorted(pathlib.Path('antes').rglob('*.wav')): tem[w.stem]=w
+          for i,k in enumerate(sorted(f)):
+              if i%8==${{ matrix.p }} and k in tem: shutil.copy(tem[k],f'fala/{k}.wav')
+          falta={k:v for k,v in f.items() if k not in tem}; json.dump(falta,open('faltam.json','w',encoding='utf-8'),ensure_ascii=False); print(len(tem),'gravadas;',len(falta),'por gravar')
+          open(__import__('os').environ['GITHUB_ENV'],'a').write('GRAVAR=%d\n'%any(i%8==${{ matrix.p }} for i in range(len(falta))))
+          P
+      - if: env.GRAVAR == '1'
+        env: { GITHUB_TOKEN: '${{ github.token }}' }
         run: |
           set -o pipefail; pip install -q "chatterbox-tts @ git+https://github.com/resemble-ai/chatterbox.git" soundfile faster-whisper 2>&1 | tail -2
-          python qa/videoaula/falar.py frases.json fala ${{ matrix.p }} 8 | tee fala.log; grep ^FALA fala.log >> "$GITHUB_STEP_SUMMARY"
+          python qa/videoaula/falar.py faltam.json fala ${{ matrix.p }} 8 | tee fala.log; grep ^FALA fala.log >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with: { name: 'fala-${{ matrix.p }}', path: fala, retention-days: 90 }
   video:
@@ -53,13 +66,13 @@ jobs:
         with: { node-version: 22 }
       - name: Trazer a voz e as fotografias
         run: |
-          gh run download "${{ needs.lista.outputs.voz || github.run_id }}" -R "$GITHUB_REPOSITORY" -p 'fala-*' -D falas; mkdir -p fala; find falas -name '*.wav' -exec cp {} fala/ \;; ls fala | wc -l
+          gh run download "${{ github.run_id }}" -R "$GITHUB_REPOSITORY" -p 'fala-*' -D falas; mkdir -p fala; find falas -name '*.wav' -exec cp {} fala/ \;; ls fala | wc -l
           gh run download "${{ needs.lista.outputs.fotos }}" -R "$GITHUB_REPOSITORY" -n "${{ matrix.v.art }}" -D cenas; find cenas -name cenas.json
-          (which ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)) >/dev/null; pip install -q opencv-python-headless numpy
+          (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg tesseract-ocr tesseract-ocr-por) >/dev/null; pip install -q opencv-python-headless numpy
       - name: Montar
         run: |
           e=0; for a in kwanza loja; do d=$(dirname "$(find cenas -path "*/$a/cenas.json" | head -1)"); [ -f "$d/cenas.json" ] || { echo "sem fotografias de $a"; e=1; continue; }
-            python qa/videoaula/limpar.py "$d"; node qa/videoaula/gerar.mjs "$d" $a ${{ matrix.v.id }} fala saida || { e=1; continue; }
+            python qa/videoaula/afinar.py "$d"; python qa/videoaula/limpar.py "$d"; node qa/videoaula/gerar.mjs "$d" $a ${{ matrix.v.id }} fala saida || { e=1; continue; }
             node qa/videoaula/gerar.mjs "$d" $a ${{ matrix.v.id }} fala ver --ver auto; ffprobe -v error -show_entries stream=codec_name,profile,width,height,r_frame_rate -show_entries format=duration,size -of compact saida/$a-${{ matrix.v.id }}.mp4; done; ls -la saida; exit $e
       - uses: actions/upload-artifact@v4
         if: always()

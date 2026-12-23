@@ -4,6 +4,7 @@ import { KWANZA_APP } from '../config';
 import { isNativeApp } from '../native';
 import { appleSplash } from './appleSplash';
 import { nomesApple } from './nomesApple';
+import { VideoAula } from './VideoAula';
 import '../kwanza/apps.css';
 
 /**
@@ -67,7 +68,7 @@ const isSafari = () => /^((?!chrome|android|crios|fxios|edg).)*safari/i.test(nav
 
 /** Navegador e versões, para dar os passos certos a cada pessoa. */
 type Browser = 'safari' | 'chrome' | 'edge' | 'firefox' | 'samsung' | 'opera' | 'inapp' | 'other';
-interface Env { os: Os; ipad: boolean; browser: Browser; inApp: string | null; ios: number; safari: number }
+export interface Env { os: Os; ipad: boolean; browser: Browser; inApp: string | null; ios: number; safari: number }
 const IN_APP: [RegExp, string][] = [
   [/Instagram/i, 'Instagram'], [/FBAN|FBAV|FB_IAB|FBIOS/i, 'Facebook'], [/musical_ly|Bytedance|TikTok/i, 'TikTok'],
   [/Snapchat/i, 'Snapchat'], [/LinkedInApp/i, 'LinkedIn'], [/Twitter/i, 'X'], [/Pinterest/i, 'Pinterest'], [/Line\//i, 'LINE'],
@@ -376,6 +377,7 @@ function InstallDialog({ app }: { app: WebApp }) {
       <div className="kap-body">
         <p className="kap-lead">Instala-se direto do navegador: sem ficheiros, sem «app desconhecida» e sempre na versão mais nova.</p>
         {body}
+        {guide && !done ? <VideoAula env={env} app={app} nome={a.name} /> : null}
       </div>
     </dialog>
     {spot ? (
@@ -384,7 +386,7 @@ function InstallDialog({ app }: { app: WebApp }) {
           <b className="kap-point-t">Instalar o {a.name}</b>
           <p className="kap-point-l">{env?.os === 'ios' ? `No ${env.ipad ? 'iPad' : 'iPhone'} é a Apple que instala. O ícone só aparece depois destes 3 passos, nos botões do navegador:` : 'No Mac é a Apple que instala. O ícone só aparece depois destes 3 passos, nos botões do navegador:'}</p>
           {steps(spot.steps)}
-          <button type="button" className="kap-point-x" onClick={() => setSpot(null)}>Fechar</button>
+          <div className="kap-point-a"><VideoAula env={env} app={app} nome={a.name} /><button type="button" className="kap-point-x" onClick={() => setSpot(null)}>Fechar</button></div>
         </div>
         <svg className="kap-point-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20l-7-7h4.5V4h5v9H19z" /></svg>
       </div>

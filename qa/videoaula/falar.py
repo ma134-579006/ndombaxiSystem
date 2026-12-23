@@ -28,6 +28,6 @@ for i, (k, fala) in enumerate(sorted(F.items())):
         pontos = nota - 6 * e - (1.5 if not 9 < cps < 21 else 0) # fala arrastada ou atropelada também não serve
         print(f"  {k} t{s} erro {e:.2f} nota {nota:.2f} {cps:.0f} letras/s | {txt}", flush=True)
         if melhor is None or pontos > melhor[0]: melhor = (pontos, e, nota, y, txt)
-        if s >= 2 and melhor[1] <= .05 and melhor[2] > 2.6: break
+        if s >= 2 and melhor[1] <= .05 and melhor[2] > 3.6: break
     _, e, nota, y, txt = melhor; z = np.zeros(int(m.sr * .04), np.float32); y = np.concatenate([z, y / np.abs(y).max() * .85, z]); sf.write(OUT / f"{k}.wav", y, m.sr, subtype="PCM_16")
     print(f"FALA {k} erro {e:.2f} nota {nota:.2f} {len(y)/m.sr:.1f}s em {time.time()-t0:.0f}s | {fala} | ouviu-se: {txt}", flush=True)

@@ -26,7 +26,7 @@ export function roteiro(app, id, tem) {
     if (tem.includes('3-folha')) P.push({ cena: '3-folha', txt: 'Toque no último botão da fila de baixo', fala: 'Agora, na fila de baixo, toque no último botão, para ver a lista toda.' });
     P.push({ cena: '4-lista', txt: 'Toque em Adicionar ao ecrã principal', fala: tem.includes('3-folha') ? 'Procure Adicionar ao ecrã principal, e toque nessa linha.' : 'Desça a lista até encontrar Adicionar ao ecrã principal, e toque nessa linha.' },
       { cena: '5-nome', txt: 'Toque em Adicionar, em cima à direita', fala: Number(v) >= 26 ? 'Deixe ligado Abrir como aplicação web, e toque em Adicionar, em cima, à direita.' : 'Por fim, toque em Adicionar, em cima, à direita.' },
-      { cena: '6-ecra', txt: `O ${a.nome} já está no ecrã principal`, fala: `Pronto! O ${a.dito} já está no seu ecrã principal. Se não o vir logo, passe para a página ao lado.` },
+      { cena: '6-ecra', txt: `O ${a.nome} já está no ecrã principal`, fala: `Pronto! O ${a.dito} já está no seu ecrã principal. Se ele não aparecer logo, passe para a página ao lado.` },
       { cena: '7-app', txt: a.fim[0], fala: a.fim[1], fim: true });
   }
   return P.filter((p) => p.cena === 'capa' || tem.includes(p.cena));
