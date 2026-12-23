@@ -48,6 +48,13 @@ public static class Dedo {
     b &= InjectTouchInput(2, new[] { T(0, 0x40000, x, y), T(1, 0x20006, x2, y2) }); Thread.Sleep(30);
     b &= InjectTouchInput(1, new[] { T(1, 0x40000, x2, y2) }); return b ? "" : "erro " + Marshal.GetLastWin32Error();
   }
+  // Que janela está à frente e quem, dentro dela, recebe as teclas.
+  [StructLayout(LayoutKind.Sequential)] struct Gui { public int cb; public uint f; public IntPtr active, focus, capture, menu, move, caret; public R rc; }
+  [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint t, ref Gui g);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
+  static string N(IntPtr h) { var c = new System.Text.StringBuilder(200); GetClassName(h, c, 200); var t = new System.Text.StringBuilder(200); GetWindowText(h, t, 200); return h == IntPtr.Zero ? "nada" : c + " '" + t + "'"; }
+  public static string Frente() { var g = new Gui(); g.cb = Marshal.SizeOf(g); GetGUIThreadInfo(0, ref g); return "ativa " + N(g.active) + ", teclas em " + N(g.focus); }
   public static string Rato(int x, int y, bool aosPoucos) {
     SetProcessDPIAware(); if (aosPoucos) for (int i = 20; i > 0; i--) { SetCursorPos(x + i * 6, y + i * 3); Thread.Sleep(20); }
     SetCursorPos(x, y); Thread.Sleep(60); mouse_event(2, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(40); mouse_event(4, 0, 0, 0, UIntPtr.Zero); return "";
@@ -245,15 +252,21 @@ app.whenReady().then(async () => {
     // A janela de imprimir do Windows.
     const janelas = () => ps(`Add-Type -Namespace L -Name J -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr FindWindow(string c, string n);'; [L.J]::FindWindow('#32770',[NullString]::Value)`);
     // Quem tem o teclado do Windows (a janela à frente de todas).
-    const frente = () => ps(`Add-Type -Namespace L -Name W -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n); [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);'; $h=[L.W]::GetForegroundWindow(); $c=New-Object Text.StringBuilder 256; [void][L.W]::GetClassName($h,$c,256); $t=New-Object Text.StringBuilder 256; [void][L.W]::GetWindowText($h,$t,256); "$h $c «$t»"`);
+    const frente = () => dedo('Frente()');
+    // Primeiro sem mexer nos ecrãs (publicidade desligada): é a medida do que este Windows faz à tecla Esc.
+    const esc = async () => { ps(`${WIN} [Windows.Forms.SendKeys]::SendWait('{ESC}')`); for (let i = 0; i < 5 && janelas() !== '0'; i++) await wait(500); return janelas() === '0'; };
+    const fecha = () => ps(`Add-Type -Namespace L -Name F -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr FindWindow(string c, string n); [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);'; [void][L.F]::PostMessage([L.F]::FindWindow('#32770',[NullString]::Value),0x10,[IntPtr]::Zero,[IntPtr]::Zero)`);
+    cd.closeCustomerDisplay(); await ate((x) => x === 1); await wait(3000); host.focus(); await wait(500);
+    await host.webContents.executeJavaScript('setTimeout(()=>window.print(),60);0'); await wait(3000); log(`     sem publicidade, à frente: ${frente()}`);
+    const semNos = janelas() !== '0' && await esc(); log(`     sem publicidade, a tecla Esc fecha a janela de imprimir: ${semNos ? 'sim' : 'não'}`); if (janelas() !== '0') fecha(); await wait(1500);
+    host.focus(); await cd.openCustomerDisplay(); await aberto(); host.focus(); await wait(7000);
     await host.webContents.executeJavaScript('setTimeout(()=>window.print(),60);0'); await wait(150); log(`     à frente ao abrir: ${frente()}`); ms = await ate((x) => x === 1);
     const dlg = janelas();
     if (dlg !== '0') {
       ok(ms >= 0, `7b. janela de imprimir aberta: os ecrãs duplicam (${ms} ms)`); log(`     à frente depois de duplicar: ${frente()}`); await wait(1200); log(`     e daí a pouco: ${frente()}`); foto('7b-imprimir');
       const d0 = screen.getAllDisplays()[0]; log(`     janela ${dlg}, ecrãs ${screen.getAllDisplays().length}, ${d0.bounds.width}x${d0.bounds.height}`);
-      ps(`${WIN} [Windows.Forms.SendKeys]::SendWait('{ESC}')`); for (let i = 0; i < 5 && janelas() !== '0'; i++) await wait(500);
-      const saiu = janelas() === '0'; ok(saiu, '7b. a janela de imprimir ficou com o teclado (fecha com Esc)');
-      if (!saiu) ps(`Add-Type -Namespace L -Name F -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr FindWindow(string c, string n); [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);'; [void][L.F]::PostMessage([L.F]::FindWindow('#32770',[NullString]::Value),0x10,[IntPtr]::Zero,[IntPtr]::Zero)`);
+      const saiu = await esc(); if (semNos) ok(saiu, '7b. a janela de imprimir ficou com o teclado (fecha com Esc)'); else log(`     tecla Esc: NÃO MEDIDO (este Windows não a entrega nem sem nós); à frente: ${frente()}`);
+      if (!saiu) fecha();
       await voltou('7b. imprimir', 'papel2');
     } else log(`     este Windows não abriu a janela de imprimir (sem impressora): só medido por outro programa`);
     // Impressora direta, sem janela: a pausa acaba sozinha.
