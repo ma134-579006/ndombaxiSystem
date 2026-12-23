@@ -31,6 +31,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
+      # As versões antigas não vêm no Mac do GitHub: descarregam-se da Apple
+      - name: Trazer o iOS ${{ matrix.trazer }}
+        if: matrix.trazer
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_${{ matrix.xcode }}*.app | sort -V | tail -1)"; df -h / | tail -1
+          if [ -n "${{ matrix.pacote }}" ]; then
+            curl -sfL --retry 3 -o s.dmg "https://devimages-cdn.apple.com/downloads/xcode/simulators/com.apple.pkg.iPhoneSimulatorSDK${{ matrix.pacote }}.dmg"; mkdir m; hdiutil attach -nobrowse -quiet -mountpoint "$PWD/m" s.dmg
+            pkgutil --expand m/*.pkg x; hdiutil detach -quiet m; rm s.dmg; D="/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS ${{ matrix.trazer }}.simruntime"
+            sed -i '' "s#<pkg-info #<pkg-info install-location=\"$D\" #" x/PackageInfo; pkgutil --flatten x y.pkg; rm -rf x; sudo installer -pkg y.pkg -target / | tail -1; rm y.pkg; sudo killall -9 com.apple.CoreSimulator.CoreSimulatorService || true
+          else for i in 1 2 3; do xcodebuild -downloadPlatform iOS -buildVersion ${{ matrix.trazer }} | tail -2 && break; sleep 10; done; fi
+          xcrun simctl list runtimes; R=$(xcrun simctl list runtimes -j | python3 -c "import json,sys;print(next(r['identifier'] for r in json.load(sys.stdin)['runtimes'] if r['version'].startswith('${{ matrix.trazer }}') and r.get('isAvailable')))")
+          xcrun simctl create "${{ matrix.modelo }}" "${{ matrix.modelo }}" "$R"
       - name: Preparar o iPhone em português
         run: |
           sudo xcode-select -s "$(ls -d /Applications/Xcode_${{ matrix.xcode }}*.app | sort -V | tail -1)"
@@ -41,7 +53,9 @@ jobs:
           # Só as versões simples (iOS-27-0): há outras feitas para um único aparelho (iOS-27-1-iPhone19…).
           k=sorted([x for x in d if d[x] and '${{ matrix.ios }}-' in x and re.search(r'iOS-[0-9]+-[0-9]+(-[0-9]+)?$',x)],key=lambda x:[int(n) for n in x.split('iOS-')[1].split('-')])
           print([(x,[e['name'] for e in d[x]][:3]) for x in d if 'iOS' in x],file=__import__('sys').stderr)
-          if '${{ matrix.aparelho }}'=='iPad':
+          m='${{ matrix.modelo }}'
+          if m: c=[e for r in reversed(k) for e in d[r] if e['name']==m]
+          elif '${{ matrix.aparelho }}'=='iPad':
             c=[e for r in reversed(k) for e in d[r] if e['name'].startswith('iPad Air 11') or e['name'].startswith('iPad (')]
           else: c=[e for r in reversed(k) for e in d[r] if e['name'].startswith('iPhone 1') and 'Pro' not in e['name'] and 'e' not in e['name'][7:]] or [e for r in reversed(k) for e in d[r] if 'iPhone' in e['name']]
           print(c[0]['udid'])")
@@ -57,6 +71,8 @@ jobs:
       - name: Instalar e fotografar
         run: |
           rm -rf /tmp/lps-video; mkdir -p /tmp/lps-video; cd qa/iphone && xcodegen generate >/dev/null
+          # Antes do iOS 16.4 o teste não sabe abrir endereços: escreve-o num ficheiro e abre-se daqui
+          (while sleep 1; do [ -s /tmp/lps-video/abrir ] && { u=$(cat /tmp/lps-video/abrir); rm /tmp/lps-video/abrir; xcrun simctl openurl "$ID" "$u"; }; done) &
           r=0; xcodebuild test -project Prova.xcodeproj -scheme Prova -destination "id=$ID" -only-testing:Testes/VideoTests > /tmp/lps-video/xcodebuild.log 2>&1 || r=$?
           grep -E "^CENA|^BOTOES|error:|Test Case.*(passed|failed)" /tmp/lps-video/xcodebuild.log | cut -c1-900; find /tmp/lps-video -name '*.png' | sort; exit $r
       - uses: actions/upload-artifact@v4

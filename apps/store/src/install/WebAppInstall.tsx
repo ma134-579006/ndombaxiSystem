@@ -110,7 +110,8 @@ type Spot = 'bottom' | 'bottom-menu' | 'bottom-right' | 'top-right' | 'top-left'
 
 /** Evento do Chrome/Edge para instalar com um toque (guardado cedo: só dispara uma vez por página). */
 interface InstallEvent extends Event { prompt(): Promise<void>; userChoice: Promise<{ outcome: string }> }
-let deferred: InstallEvent | null = null;
+const cedoGuardado = () => (typeof window === 'undefined' ? null : (window as unknown as { __lpsInstalar?: InstallEvent }).__lpsInstalar ?? null);
+let deferred: InstallEvent | null = cedoGuardado(); // chegou antes da app: guardou-o o /instalar.js
 const subs = new Set<() => void>();
 if (typeof window !== 'undefined') {
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e as InstallEvent; subs.forEach((f) => f()); });
@@ -133,6 +134,8 @@ function promptReady(ms: number): Promise<boolean> {
     subs.add(check);
   });
 }
+/** Android: abre esta página no Chrome (que instala com um toque), venha a pessoa de que navegador vier. */
+const chromeIntent = (link: string) => `intent://${link.replace(/^https?:\/\//, '')}#Intent;scheme=https;package=com.android.chrome;end`;
 /** Já instalada neste aparelho? (Chrome; os outros não respondem.) */
 async function alreadyInstalled(): Promise<boolean> {
   const n = navigator as unknown as { getInstalledRelatedApps?: () => Promise<unknown[]> };
@@ -142,8 +145,11 @@ async function alreadyInstalled(): Promise<boolean> {
 export async function promptInstall(): Promise<boolean> {
   const e = deferred;
   if (!e) return false;
-  deferred = null; subs.forEach((f) => f());
-  await e.prompt();
+  try { await e.prompt(); } catch (err) { // o toque já passou há muito: fica o botão «Instalar» à espera de outro
+    if ((err as Error)?.name === 'InvalidStateError' && deferred === e) { deferred = null; subs.forEach((f) => f()); } // este aviso já foi gasto
+    return false;
+  }
+  if (deferred === e) { deferred = null; subs.forEach((f) => f()); } // recusou: o navegador pode já ter mandado outro
   const c = await e.userChoice.catch(() => ({ outcome: 'dismissed' }));
   return c.outcome === 'accepted';
 }
@@ -154,8 +160,8 @@ export function useWebAppManifest(app: WebApp): void {
     if (isOldNativeApp()) return;
     const a = APPS[app];
     const old = document.querySelector('link[rel="manifest"]');
-    if (old?.getAttribute('href') === a.manifest) return;
-    old?.remove();
+    const certo = old?.getAttribute('href') === a.manifest; // já lá está desde o arranque (/instalar.js): trocá-lo recomeçava tudo
+    if (!certo && old) { old.remove(); deferred = null; } // a autorização era da outra app
     const els: Element[] = [];
     const link = (rel: string, href: string, extra: Record<string, string> = {}) => {
       const l = document.createElement('link'); l.rel = rel; l.href = href;
@@ -163,7 +169,7 @@ export function useWebAppManifest(app: WebApp): void {
       document.head.appendChild(l); els.push(l);
     };
     const meta = (name: string, content: string) => { const m = document.createElement('meta'); m.name = name; m.content = content; document.head.appendChild(m); els.push(m); };
-    link('manifest', a.manifest);
+    if (!certo) link('manifest', a.manifest);
     link('apple-touch-icon', a.icon, { sizes: '192x192' });
     meta('apple-mobile-web-app-capable', 'yes');
     meta('mobile-web-app-capable', 'yes');
@@ -230,6 +236,12 @@ export function InstallButton({ className, children, label }: { className?: stri
 export function InstallHost({ app }: { app: WebApp }) {
   useWebAppManifest(app);
   useEffect(coverScreen, []);
+  // Computador: ao instalar, o navegador passa ESTA página para a janela da app. Recomeça já como app (sem janelas nem botões de instalar).
+  useEffect(() => {
+    if (RUNS_INSTALLED) return;
+    const m = window.matchMedia?.('(display-mode: standalone)'); const f = () => { if (m.matches) location.reload(); };
+    m?.addEventListener?.('change', f); return () => m?.removeEventListener?.('change', f);
+  }, []);
   if (isInstalledWebApp() || isOldNativeApp()) return null;
   return createPortal(<InstallDialog app={app} />, document.body);
 }
@@ -285,16 +297,29 @@ function InstallDialog({ app }: { app: WebApp }) {
     if (done) { show(); return; }
     if (guide) { setSpot(guide); return; } // Apple primeiro, como na janela
     if (deferred) { await install(); return; }
+    if (waiting) { show(); return; }
+    // Android noutro navegador: segue logo para o Chrome, que instala. A janela fica por trás, para quem não tem Chrome. (Dentro de
+    // outras apps só no Instagram e no Facebook, que sabem abrir o Chrome: nas restantes dava uma página de erro.)
+    if (env?.os === 'android' && !oneTapBrowser() && (env.browser === 'firefox' || /Instagram|Facebook/.test(env.inApp ?? ''))) { show(); window.location.href = chromeIntent(link); return; }
     if (!oneTapBrowser()) { show(); return; }
+    await esperar(true);
+  };
+  /**
+   * O navegador ainda está a preparar a instalação (lê o manifesto e os ícones; num telefone lento são vários segundos).
+   * Espera-se por ele em vez de mostrar passos: nos primeiros segundos instala logo com o toque que já foi dado; depois
+   * disso o navegador exige outro toque e aparece o botão «Instalar». Só se ele nunca autorizar é que há passos.
+   */
+  const esperar = async (comToque: boolean) => {
     setWaiting(true); show();
-    const ready = await promptReady(3000);
-    if (ready) { dialogRef.current?.close(); setWaiting(false); await install(); return; }
-    setWaiting(false); // mostra já os passos: a pergunta seguinte vai à rede e pode demorar
-    if (await alreadyInstalled()) setDone('antes');
+    if (await promptReady(comToque ? 4500 : 25_000)) {
+      if (comToque) { dialogRef.current?.close(); setWaiting(false); if (!await promptInstall()) { if (deferred) show(); return; } setDone('agora'); show(); return; }
+    } else if (comToque && !await alreadyInstalled()) await promptReady(20_000);
+    setWaiting(false);
+    if (!deferred && await alreadyInstalled()) setDone('antes');
   };
   startRef.current = () => { void start(); };
   // Sem toque na página o navegador não deixa abrir a janela dele: mostra-se o botão «Instalar».
-  autoRef.current = () => { if (guide) void start(); else { show(); void promptReady(3000).then(async (r) => { if (!r && await alreadyInstalled()) setDone('antes'); }); } };
+  autoRef.current = () => { if (guide) void start(); else if (oneTapBrowser()) void esperar(false); else show(); };
   // Cada passo dentro de <span>: o texto corre seguido (antes partia em colunas: «Toque em | Partilh-ar | …»).
   const steps = (items: React.ReactNode[]) => <ol className="kap-steps">{items.map((s, i) => <li key={i}><span>{s}</span></li>)}</ol>;
   const one = <button type="button" className="kap-btn" onClick={() => void install()}><span>Instalar {a.name}</span><small>1 toque · sem ficheiros</small></button>;
@@ -322,7 +347,7 @@ function InstallDialog({ app }: { app: WebApp }) {
     <p className="kap-ok">{done === 'agora' ? 'Instalada.' : `O ${a.name} já está instalado neste aparelho.`} Abra-a pelo ícone do {a.name}, no ecrã principal (ou no menu Iniciar / Dock).</p>
     {fromOldApp() ? <p className="kap-lead">Pode apagar a app antiga: {detectOs() === 'android' ? 'mantenha o dedo no ícone antigo ▸ Desinstalar' : `Definições ▸ Aplicações ▸ ${a.name} ▸ Desinstalar`}. Os seus dados ficam na sua conta.</p> : null}
   </>;
-  else if (waiting) body = <p className="kap-lead" role="status">A abrir a instalação…</p>;
+  else if (waiting && !can) body = <p className="kap-lead" role="status">A preparar a instalação… São só uns segundos.</p>;
   // iPhone/iPad primeiro: lá nenhum navegador oferece o «Instalar» com um toque.
   else if (env?.os === 'ios') {
     const safariHttps = `x-safari-${link}`;
@@ -347,14 +372,14 @@ function InstallDialog({ app }: { app: WebApp }) {
     else if (env.browser === 'edge') body = steps([<>Menu <MoreGlyph /> ▸ <b>Apps</b> ▸ <b>Instalar este site como app</b></>, <>Clique em <b>Instalar</b></>]);
     else body = <>{other('Safari, Chrome ou Edge')}{acts(<React.Fragment key="c">{copyBtn}</React.Fragment>)}</>;
   } else if (env?.os === 'android') {
-    const chromeIntent = `intent://${link.replace(/^https?:\/\//, '')}#Intent;scheme=https;package=com.android.chrome;end`;
+    const noChrome = chromeIntent(link);
     if (env.browser === 'inapp') body = <>
       <p className="kap-lead">Está a ver dentro do <b>{env.inApp}</b>, que não instala apps. Abra no <b>Chrome</b>:</p>
-      {acts(<a key="c" className="kap-btn" href={chromeIntent}><span>Abrir no Chrome</span><small>recomendado</small></a>, <React.Fragment key="l">{copyBtn}</React.Fragment>)}
+      {acts(<a key="c" className="kap-btn" href={noChrome}><span>Abrir no Chrome</span><small>recomendado</small></a>, <React.Fragment key="l">{copyBtn}</React.Fragment>)}
     </>;
     else if (env.browser === 'samsung') body = steps([<>Menu <b>≡</b> (em baixo) ▸ <b>Adicionar página a</b></>, <>Escolha <b>Ecrã inicial</b> e toque em <b>Adicionar</b></>]);
     else if (env.browser === 'firefox') body = <>
-      {acts(<a key="c" className="kap-btn" href={chromeIntent}><span>Instalar pelo Chrome</span><small>1 toque</small></a>)}
+      {acts(<a key="c" className="kap-btn" href={noChrome}><span>Instalar pelo Chrome</span><small>1 toque</small></a>)}
       <p className="kap-lead">Ou aqui no Firefox:</p>
       {steps([<>Menu <DotsV /> ▸ <b>Instalar</b> (ou «Adicionar ao ecrã principal»)</>, <>Toque em <b>Adicionar</b></>])}
     </>;
