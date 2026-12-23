@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { KWANZA_APP } from '../config';
 import { isNativeApp } from '../native';
 import { appleSplash } from './appleSplash';
+import { nomesApple } from './nomesApple';
 import '../kwanza/apps.css';
 
 /**
@@ -99,6 +100,7 @@ export function detectEnv(): Env {
 /** Ícones como aparecem no navegador, para a pessoa os reconhecer. */
 const ShareGlyph = () => <svg className="kap-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l4.2 4.2-1.4 1.4L13 6.3V15h-2V6.3L9.2 8.1 7.8 6.7zM5 10h3v2H6v8h12v-8h-2v-2h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V11a1 1 0 0 1 1-1" /></svg>;
 const MoreGlyph = () => <svg className="kap-glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>;
+const MaisGlyph = () => <svg className="kap-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.4 8.2 12 14.8l6.6-6.6L20 9.6l-8 8-8-8z" /></svg>;
 const DotsV = () => <svg className="kap-glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="12" cy="19" r="2" /></svg>;
 
 /** Onde fica o botão a tocar (para a seta do «Mostrar onde tocar»). */
@@ -177,32 +179,34 @@ export function useWebAppManifest(app: WebApp): void {
 
 /** Passos (e onde aponta a seta) nos navegadores da Apple, que não deixam um site instalar-se sozinho. */
 function guideFor(env: Env): { at: Spot; steps: React.ReactNode[] } | null {
+  const n = nomesApple();
   if (env.os === 'mac') return env.browser === 'safari' && env.safari >= 17 ? {
     at: 'top-right',
-    steps: [<>Clique em <b>Partilhar</b> <ShareGlyph />, em cima à direita (ou menu <b>Ficheiro</b>)</>, <>Escolha <b>Adicionar ao Dock</b></>, <>Clique em <b>Adicionar</b>: a app fica no Dock</>],
+    steps: [<>Clique em <b>{n.partilhar}</b> <ShareGlyph />, em cima à direita (ou menu <b>{n.ficheiro}</b>)</>, <>Escolha <b>{n.dock}</b></>, <>Clique em <b>{n.adicionar}</b>: a app fica no Dock</>],
   } : null;
   if (env.os !== 'ios' || env.browser === 'inapp' || (env.browser !== 'safari' && env.ios > 0 && env.ios < 16.04)) return null;
-  const add = <>Deslize e toque em <b>Adicionar ao ecrã principal</b></>;
+  // iOS 26: a lista vem encolhida e o botão está atrás de «Ver mais».
+  const add = env.ios >= 26 ? <>Toque em <MaisGlyph /> (<b>{n.verMais}</b>), se aparecer, e em <b>{n.ecra}</b></> : <>Deslize e toque em <b>{n.ecra}</b></>;
   if (env.browser === 'safari') {
     const ios26 = env.ios >= 26;
     return {
       at: env.ipad ? 'top-right' : ios26 ? 'bottom-right' : 'bottom',
       steps: [
-        env.ipad ? <>Toque em <b>Partilhar</b> <ShareGlyph /> em cima, à direita{ios26 ? <> (ou em <MoreGlyph /> ▸ <b>Partilhar</b>)</> : null}</>
-          : ios26 ? <>Toque em <MoreGlyph /> (<b>Mais</b>), em baixo à direita, e depois em <b>Partilhar</b> <ShareGlyph /></>
-            : <>Toque em <b>Partilhar</b> <ShareGlyph />, na barra de baixo</>,
+        env.ipad ? <>Toque em <b>{n.partilhar}</b> <ShareGlyph /> em cima, à direita{ios26 ? <> (ou em <MoreGlyph /> ▸ <b>{n.partilhar}</b>)</> : null}</>
+          : ios26 ? <>Toque em <MoreGlyph /> (<b>{n.mais}</b>), em baixo à direita, e depois em <b>{n.partilhar}</b> <ShareGlyph /></>
+            : <>Toque em <b>{n.partilhar}</b> <ShareGlyph />, na barra de baixo</>,
         add,
-        ios26 ? <>Deixe <b>Abrir como app web</b> ligado e toque em <b>Adicionar</b>. O ícone pode ficar na página ao lado do ecrã principal</> : <>Toque em <b>Adicionar</b>, em cima à direita. O ícone pode ficar na página ao lado do ecrã principal</>,
+        ios26 ? <>Deixe <b>{n.appWeb}</b> ligado e toque em <b>{n.adicionar}</b>. O ícone pode ficar na página ao lado do ecrã principal</> : <>Toque em <b>{n.adicionar}</b>, em cima à direita. O ícone pode ficar na página ao lado do ecrã principal</>,
       ],
     };
   }
   if (env.browser === 'chrome') return {
     at: 'top-right',
-    steps: [<>Toque em <b>Partilhar</b> <ShareGlyph /> na barra do endereço, à direita (ou <MoreGlyph /> ▸ <b>Partilhar</b>)</>, add, <>Toque em <b>Adicionar</b></>],
+    steps: [<>Toque em <b>{n.partilhar}</b> <ShareGlyph /> na barra do endereço, à direita (ou <MoreGlyph /> ▸ <b>{n.partilhar}</b>)</>, add, <>Toque em <b>{n.adicionar}</b></>],
   };
   return {
     at: 'bottom-right',
-    steps: [<>Abra {env.browser === 'firefox' ? <>o menu <b>≡</b></> : <>o menu <MoreGlyph /></>} e toque em <b>Partilhar</b> <ShareGlyph /></>, add, <>Toque em <b>Adicionar</b></>],
+    steps: [<>Abra {env.browser === 'firefox' ? <>o menu <b>≡</b></> : <>o menu <MoreGlyph /></>} e toque em <b>{n.partilhar}</b> <ShareGlyph /></>, add, <>Toque em <b>{n.adicionar}</b></>],
   };
 }
 

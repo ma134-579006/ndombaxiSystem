@@ -26,8 +26,8 @@ jobs:
       matrix:
         include:
           # Macs Intel: os de processador Apple ficaram várias vezes sem máquina livre (22 e 23/12).
-          - { nome: iOS 18, mac: macos-15-intel, ios: 'iOS-18', xcode: '16.4' }
-          - { nome: iOS 26, mac: macos-26-intel, ios: 'iOS-26', xcode: '26.3' }
+          - { nome: iOS 18, mac: macos-15-intel, ios: 'iOS-18', xcode: '16.4', lingua: pt }
+          - { nome: iOS 26, mac: macos-26-intel, ios: 'iOS-26', xcode: '26.3', lingua: en }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
@@ -43,7 +43,7 @@ jobs:
             nohup node qa/visual/serve.mjs /tmp/site 5175 >/tmp/site.log 2>&1 & S=http://localhost:5175
           fi
           echo "$S" > /tmp/lps-site.txt; cat /tmp/lps-site.txt
-      - name: Preparar o iPhone em português
+      - name: Preparar o iPhone (iOS 18 em português, iOS 26 em inglês)
         run: |
           sudo xcode-select -s "$(ls -d /Applications/Xcode_${{ matrix.xcode }}*.app | sort -V | tail -1)"
           brew install xcodegen >/dev/null 2>&1 & B=$!
@@ -54,11 +54,13 @@ jobs:
           c=[e for r in reversed(k) for e in d[r] if e['name'].startswith('iPhone 1') and 'Pro' not in e['name'] and 'e' not in e['name'][7:]] or [e for r in reversed(k) for e in d[r] if 'iPhone' in e['name']]
           print(c[0]['udid'])")
           echo "ID=$ID" >> "$GITHUB_ENV"; grep -n "$ID" d.json | head -1
-          # O idioma escreve-se ANTES de o ligar pela primeira vez: poupa um arranque inteiro (nos Macs Intel eram 20 min).
-          G="$HOME/Library/Developer/CoreSimulator/Devices/$ID/data/Library/Preferences"; mkdir -p "$G"
-          defaults write "$G/.GlobalPreferences" AppleLanguages -array pt-PT; defaults write "$G/.GlobalPreferences" AppleLocale -string pt_PT
-          time xcrun simctl boot "$ID"; time xcrun simctl bootstatus "$ID" >/dev/null
-          xcrun simctl spawn "$ID" defaults read "Apple Global Domain" AppleLanguages
+          xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" >/dev/null
+          # Em inglês prova-se o guia na outra língua, e poupa-se o segundo arranque (nos Macs Intel, até 20 min).
+          if [ "${{ matrix.lingua }}" = pt ]; then
+            xcrun simctl spawn "$ID" defaults write "Apple Global Domain" AppleLanguages -array pt-PT
+            xcrun simctl spawn "$ID" defaults write "Apple Global Domain" AppleLocale -string pt_PT
+            xcrun simctl shutdown "$ID"; xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" >/dev/null
+          fi
           wait $B; which xcodegen
       - name: Instalar como uma pessoa
         run: |

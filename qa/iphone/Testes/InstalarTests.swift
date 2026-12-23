@@ -63,7 +63,8 @@ final class InstalarTests: XCTestCase {
       if safari.state == .runningForeground { avisos() } else { _ = safari.wait(for: .runningForeground, timeout: 10) }
       if !repetiu && Date().timeIntervalSince(t0) > 25 { repetiu = true; nota("\(chave): o Safari não abriu o endereço à primeira, repete"); XCUIDevice.shared.system.open(URL(string: url)!) }
       let outra = safari.webViews.links["Tentar de novo"].firstMatch.exists ? safari.webViews.links["Tentar de novo"].firstMatch : safari.webViews.buttons["Tentar de novo"].firstMatch
-      if textos() < 4 && outra.exists && outra.isHittable { nota("\(chave): apareceu «Tentar de novo», toca nele"); foto("\(chave)-tentar"); outra.tap(); Thread.sleep(forTimeInterval: 5) }
+      if textos() < 4, let onde = try? outra.snapshot().frame, onde.height > 0 { // o botão pode desaparecer a meio: a página acabou de abrir
+        nota("\(chave): apareceu «Tentar de novo», toca nele"); foto("\(chave)-tentar"); if textos() < 4 { safari.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: onde.midX, dy: onde.midY)).tap() }; Thread.sleep(forTimeInterval: 5) }
       Thread.sleep(forTimeInterval: 1)
     }
     nota("\(chave): o site apareceu em \(Int(Date().timeIntervalSince(t0))) s"); Thread.sleep(forTimeInterval: 2); avisos()
@@ -77,11 +78,15 @@ final class InstalarTests: XCTestCase {
     if let b = achar(safari, ["Instalar app", "Instalar a app", "Instalar", "Baixar a app"], tipos: [.button], espera: 10) { nota("\(chave): botão «\(b.label)»"); b.tap() } else { nota("\(chave): ERRO sem botão Instalar"); XCTFail("sem botão Instalar") }
     Thread.sleep(forTimeInterval: 1.5); foto("\(chave)-seta")
 
+    // O guia tem de dizer o nome que ESTE iPhone mostra, na língua dele.
+    let ingles = !(Locale.preferredLanguages.first ?? "pt").hasPrefix("pt"); let nomeBotao = ingles ? "Add to Home Screen" : "Adicionar ao ecrã principal"
+    let diz = safari.webViews.staticTexts[nomeBotao].firstMatch.waitForExistence(timeout: 10); nota("\(chave): iPhone em \(Locale.preferredLanguages.first ?? "?"), o guia diz «\(nomeBotao)»: \(diz ? "sim" : "NÃO")"); XCTAssertTrue(diz, "\(chave): o guia não usa o nome que o iPhone mostra")
+
     // Partilhar: na barra (iOS 18 e anteriores) ou dentro de «···» (iOS 26)
     var part = achar(safari, ["ShareButton", "Partilhar", "Share"], tipos: [.button], espera: 3)
     if part == nil, let mais = achar(safari, ["MoreMenuButton", "Mais", "More", "PageFormatMenuButton"], tipos: [.button], espera: 3) { mais.tap(); Thread.sleep(forTimeInterval: 1); foto("\(chave)-mais"); arvore(safari, "\(chave)-mais"); part = achar(safari, ["Partilhar", "Share"], espera: 4) }
     guard let p = part else { XCTFail("sem Partilhar"); nota("\(chave): ERRO não achei Partilhar"); arvore(safari, "\(chave)-sem-partilhar"); return }
-    p.tap(); Thread.sleep(forTimeInterval: 2); foto("\(chave)-partilhar"); arvore(safari, "\(chave)-partilhar")
+    p.tap(); _ = achar(safari, ["Copiar", "Copy"], tipos: [.cell, .button], espera: 120); Thread.sleep(forTimeInterval: 1); foto("\(chave)-partilhar"); arvore(safari, "\(chave)-partilhar")
     let nomes = ["Adicionar ao ecrã principal", "Adicionar ao ecrã Principal", "Adicionar ao Ecrã", "Add to Home Screen", "Adicionar à Tela de Início"]
     // Só botões e células do iPhone: o nosso guia tem o mesmo texto escrito na página.
     let accoes: [XCUIElement.ElementType] = [.cell, .button]
@@ -89,12 +94,16 @@ final class InstalarTests: XCTestCase {
     if add == nil, let ver = achar(safari, ["Ver mais", "View More", "Mostrar mais"], espera: 1) { ver.tap(); Thread.sleep(forTimeInterval: 1); add = achar(safari, nomes, tipos: accoes, espera: 2) }
     for _ in 0..<4 where add == nil { safari.swipeUp(); Thread.sleep(forTimeInterval: 0.8); add = achar(safari, nomes, tipos: accoes, espera: 1) }
     guard let a = add else { XCTFail("sem Adicionar ao ecrã principal"); nota("\(chave): ERRO não achei Adicionar ao ecrã principal"); foto("\(chave)-sem-adicionar"); arvore(safari, "\(chave)-sem-adicionar"); return }
-    a.tap(); Thread.sleep(forTimeInterval: 3); foto("\(chave)-nome"); arvore(safari, "\(chave)-nome")
+    a.tap(); _ = safari.textFields.firstMatch.waitForExistence(timeout: 60); Thread.sleep(forTimeInterval: 2); foto("\(chave)-nome"); arvore(safari, "\(chave)-nome")
     let campo = safari.textFields.firstMatch; nota("\(chave): nome proposto pelo iPhone «\(campo.exists ? String(describing: campo.value ?? "") : "?")»")
-    if let ok = achar(safari, ["Adicionar", "Add"], tipos: [.button], espera: 5) { ok.tap() } else { nota("\(chave): ERRO sem botão Adicionar") }
+    // O botão certo tem este nome exato e só fica ativo quando a Apple acaba de ler o nome e o ícone.
+    let ok = safari.buttons.matching(NSPredicate(format: "label IN %@", ["Adicionar", "Add"])).firstMatch; _ = ok.waitForExistence(timeout: 20)
+    for _ in 0..<40 where !(ok.exists && ok.isEnabled) { Thread.sleep(forTimeInterval: 1) }
+    if ok.exists && ok.isEnabled { ok.tap() } else { nota("\(chave): ERRO sem botão Adicionar") }
     Thread.sleep(forTimeInterval: 4); foto("\(chave)-depois")
 
-    let depois = icones("LPS"); nota("\(chave): ícones LPS antes \(antes), agora \(depois.count): \(depois)"); foto("\(chave)-ecra-principal"); arvore(casa, "\(chave)-ecra")
+    var depois = icones("LPS"); for _ in 0..<10 where depois.count <= antes { Thread.sleep(forTimeInterval: 3); depois = icones("LPS") }
+    nota("\(chave): ícones LPS antes \(antes), agora \(depois.count): \(depois)"); foto("\(chave)-ecra-principal"); arvore(casa, "\(chave)-ecra")
     XCTAssertEqual(depois.count, antes + 1, "\(chave): devia ficar UM ícone novo")
 
     // Abrir pelo ícone
