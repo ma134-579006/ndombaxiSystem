@@ -340,6 +340,14 @@ export class ClinicController {
   @ApiOperation({ summary: 'Fatura ao convénio, a crédito, a parte coberta dos atos por cobrar' })
   invoiceInsurer(@Param('id') id: string, @Body() dto: InsurerInvoiceDto, @CurrentUser() user: JwtPayload) { return this.hospital.invoiceInsurer(this.ctx.requireTenantSchema(), id, workerOf(user), dto); }
 
+  @Get('patients/:id/coverage')
+  @Roles(Role.CASHIER)
+  @ApiOperation({ summary: 'Convénio do paciente e quanto cobre (para mostrar a conta antes de cobrar)' })
+  async coverage(@Param('id') id: string) {
+    const c = await this.hospital.resolvePatientCoverage(this.ctx.requireTenantSchema(), id);
+    return c ? { insurer: c.name, coveragePct: c.coveragePct } : { insurer: null };
+  }
+
   @Post('patients/:id/insurer')
   @Roles(Role.CASHIER)
   @ApiOperation({ summary: 'Atribui (ou remove) o convénio do paciente' })
