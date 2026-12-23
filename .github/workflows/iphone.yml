@@ -5,6 +5,7 @@ name: iPhone — instalar o Kwanza e a Loja
 on:
   workflow_dispatch:
     inputs:
+      mac: { description: 'Máquina (vazio: a normal; macos-15-intel se não houver lugar)', default: '' }
       site: { description: 'Site a testar (vazio: o desta versão, servido no Mac)', default: 'https://loja.lpsvendas.com.de' }
   pull_request:
     paths: ['apps/store/**', 'qa/iphone/**', '.github/workflows/iphone.yml']
@@ -19,15 +20,15 @@ concurrency:
 jobs:
   iphone:
     name: iPhone · ${{ matrix.nome }}
-    runs-on: ${{ matrix.mac }}
+    runs-on: ${{ inputs.mac || matrix.mac }}
     timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
         include:
-          # Macs Intel: os de processador Apple ficaram várias vezes sem máquina livre (22 e 23/12).
-          - { nome: iOS 18, mac: macos-15-intel, ios: 'iOS-18', xcode: '16.4', lingua: pt }
-          - { nome: iOS 26, mac: macos-26-intel, ios: 'iOS-26', xcode: '26.3', lingua: en }
+          # Macs com processador Apple: 4 a 5 vezes mais rápidos. Se não houver lugar, lançar à mão com mac=macos-15-intel.
+          - { nome: iOS 18, mac: macos-15, ios: 'iOS-18', xcode: '16.4', lingua: pt }
+          - { nome: iOS 26, mac: macos-15, ios: 'iOS-26', xcode: '26.3', lingua: en }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }

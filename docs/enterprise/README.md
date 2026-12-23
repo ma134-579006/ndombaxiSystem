@@ -13,7 +13,7 @@ Regra do dono do produto: **não fugir da lógica do sistema e, no design, ser f
 | 7. Offline | Feita | «Visual · offline» 15/15; motor offline 32 |
 | 8. Fiscal | Feita | 28 provas; SAF-T no esquema oficial. Certificação cabe à AGT |
 | 9. GPS, lojas, caixa | Feita | `qa/gps.mjs` 24 provas, `qa/loja.mjs`, `ecra-cliente.mjs` 21 |
-| 10. Novas funcionalidades | Propostas | No [relatório final](14-RELATORIO-FINAL.md#16-funcionalidades-novas) |
+| 10. Novas funcionalidades | Previsão do mês feita; restantes propostas | `previsao.mjs`; no [relatório final](14-RELATORIO-FINAL.md#16-funcionalidades-novas) |
 | 11. Testes automáticos | Feita | «Qualidade», «Laboratório», «Percurso visual», «Instalar…» |
 | 12. Correções | Feita | Tabela abaixo; Electron planeado |
 | 13. Painel do laboratório | Feita | [painel](painel/index.html) |
@@ -41,3 +41,15 @@ Regra do dono do produto: **não fugir da lógica do sistema e, no design, ser f
 | E-14 | P3 | Letras do pedido no ecrã do cliente mais pequenas do que o desenho (regra de estilo inválida) | Corrigida (PR #468) | EC-9, EC-11 |
 | E-15 | P2 | A encomenda chegava à equipa sem telefone quando o cliente já tinha conta e o pedido não o trazia | Vai o telefone da conta (PR #472) | `gps.mjs` G-5b |
 | E-16 | P3 | Texto azul da marca ilegível no tema escuro (contraste 2,9) e cores de estado fracas nos temas claros | Tom próprio para texto (PR #468, #472) | percurso visual (axe) |
+| E-17 | P1 | LPS Kwanza e Loja com o ecrã branco enquanto carregavam: 7,6 s numa rede 3G lenta. Visto pelo dono no iPhone dele | Logótipo e «A abrir…» logo de início; se a rede falha, explica e dá «Tentar de novo» (PR #476) | Site publicado, 3G lenta: 0,1 s · `arranque.mjs` 14 provas |
+| E-18 | P2 | Cada «Adicionar» no iPhone cria mais um ícone, sem aviso | O site pergunta antes de criar o segundo (PR #476) | `arranque.mjs`; Safari do simulador da Apple |
+| E-19 | P3 | O teclado da Loja abria sozinho e tapava o botão de instalar do Safari | Só abre ao tocar no campo (PR #476) | `arranque.mjs` |
+| E-20 | P1 | Fluxo de Caixa: as vendas de cada dia apareciam no dia anterior | O dia conta-se na hora de Luanda (PR #477) | `previsao.mjs` PM-7 |
+| E-21 | P1 | Fatura em PDF tirada mais tarde levava a data de hoje como data de emissão | Leva a data original, também no QR (PR #477) | PDF gerado e lido; `datas.test.ts` |
+| E-22 | P2 | Entre a meia-noite e a 1h, o histórico da caixa, as despesas, as comissões e os vencimentos usavam o dia anterior | Dia de Luanda em todos (PR #477), também num aparelho com o fuso errado (PR #479) | `luanda-range.spec.ts`, `multiloja.mjs` |
+| E-23 | P2 | Um gerente via no Dashboard as vendas por dia de todas as lojas | Só a loja dele (PR #477) | `previsao.mjs` PM-6 |
+| E-24 | P2 | Num aparelho com outro fuso, o gráfico do Dashboard punha as vendas no dia anterior | Dia de Luanda em qualquer aparelho (PR #479) | `datas.test.ts`: Londres, Nova Iorque, Los Angeles, Tóquio |
+| E-25 | P2 | A construção do Android parava quando o Maven Central recusava pedidos (429) | Espelho da Google, bibliotecas guardadas e nova tentativa (PR #478) | «Android — testar instalação»: 3 apps |
+| E-26 | P1 | Se a ligação caía logo a seguir à página, as apps ficavam presas em «A abrir…» sem nenhum botão. Visto no simulador da Apple | O aviso e o «Tentar de novo» vêm na própria página, só com CSS (PR #475, #480) | `arranque.mjs` com todos os ficheiros cortados; botão usado no Safari do iPhone |
+| E-27 | P2 | Ao abrir pelo ícone do iPhone via-se um ecrã branco durante segundos, e no Kwanza uma faixa branca em baixo | Imagem de abertura desenhada para o ecrã do aparelho (PR #475) | Fotografias do simulador, iOS 18 |
+| E-28 | P2 | O guia de instalação usava nomes em português num iPhone noutra língua, e não falava do «Ver mais» do iOS 26 | Nomes na língua do aparelho, tirados das páginas da Apple (PR #481) | `arranque.mjs`; iOS 18 em português, iOS 26 em inglês |

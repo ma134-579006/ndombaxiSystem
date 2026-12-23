@@ -29,6 +29,9 @@ A lista completa, com correção e reteste, está no [registo da missão](README
 | P1 | Backup sem as regras que protegem as faturas | faltavam no ficheiro | reposto e comparado, igual |
 | P1 | Abrir a caixa com a internet em baixo | mais de 25 s | 0,4 s |
 | P1 | Bibliotecas com avisos graves por tratar | 68 | 0 |
+| P1 | Kwanza e Loja em rede 3G lenta | 7,6 s de ecrã branco | 0,1 s até ao logótipo |
+| P1 | Fluxo de Caixa | vendas no dia anterior | no dia certo |
+| P1 | Data na fatura em PDF tirada mais tarde | a de hoje | a da emissão |
 | P2 | Registar 1 000 empresas | cerca de 10 min | 6 a 7 min |
 | P3 | Páginas da Gestão com textos de pouco contraste | 123 de 123 | 3 de 123 |
 
@@ -65,15 +68,18 @@ O limite é o processador de um só servidor, não a base: houve sempre 7 ou 8 l
 
 ## 15. Melhorias feitas
 
-PRs #462 a #474. Além das correções acima: 60 clientes a enviar GPS ao mesmo tempo sem misturar pontos; ecrã do cliente legível em 8 tamanhos; telefone da conta na encomenda; instaladores 3.5.742.
+PRs #462 a #481. Além das correções acima: 60 clientes a enviar GPS ao mesmo tempo sem misturar pontos; ecrã do cliente legível em 8 tamanhos; telefone da conta na encomenda; instaladores 3.5.763.
 
 ## 16. Funcionalidades novas
 
-O sistema já tem alertas inteligentes, deteção de comportamentos anormais, previsão de stock e de tesouraria, fidelização, comissões, várias lojas e armazéns. Nada foi acrescentado só para aumentar a lista. Propostas, por ordem:
+O sistema já tem alertas inteligentes, deteção de comportamentos anormais, previsão de stock e de tesouraria, fidelização, comissões, várias lojas e armazéns. Nada foi acrescentado só para aumentar a lista.
+
+**Feita a pedido: previsão do mês.** No cartão «Faturação Mensal», soma o que já se vendeu ao que é normal vender nos dias que faltam, olhando para as últimas 8 semanas e para cada dia da semana. Com menos de 14 dias de vendas não mostra nenhum número: diz quantos dias faltam. Cada gerente vê só a sua loja.
+
+Propostas, por ordem:
 
 | Proposta | Problema que resolve | Benefício | Complexidade | Depende de | Risco | Prioridade |
 |---|---|---|---|---|---|---|
-| Previsão do mês no Dashboard | O dono só sabe no fim se o mês foi bom | Reagir a tempo | Baixa | nada | Baixo | Alta |
 | App do Kwanza na App Store | No iPhone instalar exige 3 toques | 1 toque | Média | conta Apple (99 USD/ano) | Revisão da Apple | Alta |
 | Vários processos do servidor | Lento acima de 250 utilizadores | Mais empresas por servidor | Média | servidor pago | Avisos em tempo real têm de passar entre processos | Média |
 | API pública documentada | Clientes com contabilidade própria copiam dados à mão | Vender a empresas maiores | Alta | chaves e limites por empresa | Segurança | Média |
@@ -102,7 +108,6 @@ O sistema já tem alertas inteligentes, deteção de comportamentos anormais, pr
 1. Provar num iPhone e no PC tátil da loja.
 2. Decidir a conta Apple, o repositório privado e o servidor pago.
 3. Atualizar o Electron.
-4. Previsão do mês no Dashboard, se quiseres.
 
 ## Evidências
 

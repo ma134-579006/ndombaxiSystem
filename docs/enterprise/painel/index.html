@@ -145,6 +145,8 @@ E('tcarga').innerHTML=carga.map(([u,v,p,m,e,c])=>`<tr><td>${num(u)}</td><td clas
 E('mundo').innerHTML=[[1000,'empresas'],[2000,'funcionários'],[1000,'associados'],[8000,'produtos'],[6000,'vendas'],[1000,'devoluções'],[1000,'anulações'],[1000,'caixas fechadas sem diferença']].map(([a,b])=>`<div><dt>${b}</dt><dd>${num(a)}</dd></div>`).join('');
 E('antes').innerHTML=[
 ['Abrir a caixa com a internet em baixo','mais de 25 s','0,4 s'],
+['Abrir o Kwanza e a Loja numa rede 3G lenta','7,6 s de ecrã branco','0,1 s até ao logótipo'],
+['Fluxo de Caixa','vendas no dia anterior','cada venda no seu dia'],
 ['Kwanza e Loja em iPhone com iOS 14','não abriam','abrem e mostram como instalar'],
 ['Registar 1 000 empresas','cerca de 10 min, e a base caía a seguir','6 min, sem quedas'],
 ['Páginas da Gestão com letras difíceis de ler','123 de 123','3 de 123'],
@@ -172,6 +174,9 @@ E('tel').innerHTML=[['tel-caixa','Caixa no telemóvel'],['tel-kwanza','Kwanza no
 const c='Corrigido';
 E('probs').innerHTML=[
 ['P0','LPS Kwanza e Loja não abriam em iPhone e Mac antigos (Safari anterior ao 15.4)',c],
+['P1','Kwanza e Loja com o ecrã branco enquanto carregavam (visto no iPhone do dono)',c],
+['P1','Fluxo de Caixa mostrava as vendas no dia anterior',c],
+['P1','Fatura em PDF tirada mais tarde saía com a data de hoje',c],
 ['P1','Com internet fraca, a caixa e a loja ficavam presas à espera das letras do Google',c],
 ['P1','O servidor podia ser levado a visitar endereços internos',c],
 ['P1','Login só com e-mail falhava depois da 100.ª empresa',c],
@@ -180,6 +185,12 @@ E('probs').innerHTML=[
 ['P1','Janelas do telefone, do pass e dos PDF sem suporte em Safari antigo, na caixa e na gestão',c],
 ['P1','Bibliotecas com avisos de segurança graves',c],
 ['P1','Os testes não corriam sozinhos',c],
+['P1','Se a internet caía logo a seguir à página, as apps ficavam presas em «A abrir…» sem botão',c],
+['P2','Dois ícones no iPhone ao instalar duas vezes, sem aviso',c],
+['P2','O guia do iPhone usava nomes de botões noutra língua',c],
+['P2','Ecrã branco durante segundos ao abrir pelo ícone do iPhone',c],
+['P2','Depois da meia-noite, o histórico da caixa e outros relatórios abriam no dia anterior',c],
+['P2','Um gerente via as vendas por dia de todas as lojas',c],
 ['P2','Imagem de publicidade em falta deixava o ecrã do cliente preto',c],
 ['P2','A encomenda chegava à equipa sem o telefone de quem já tem conta',c],
 ['P2','Registar uma empresa fazia cerca de 750 idas à base',c],
