@@ -773,6 +773,13 @@
 .kh-shot { display: block; width: fit-content; max-width: 100%; margin-inline: auto; padding: 0; border: 1px solid #e3e8f0; border-radius: 10px; overflow: hidden; background: #fff; cursor: zoom-in; }
 .kh-shot img { display: block; width: auto; max-width: 100%; height: auto; max-height: min(46vh, 340px); }
 .kh-go { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; padding: 8px 14px; border-radius: 999px; background: #0b2447; color: #fff; font-weight: 700; font-size: 13px; text-decoration: none; }
+.kh-m p { margin: 0 0 8px; } .kh-m > :last-child { margin-bottom: 0; } .kh-m ul { margin: 0 0 8px; padding-left: 18px; } .kh-m li { margin: 3px 0; } .kh-m { overflow-wrap: anywhere; min-width: 0; }
+.kh-doing { color: #5a6780 !important; }
+.kh-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; margin-top: 10px; }
+.kh-cards > a { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 8px; border: 1px solid #e3e8f0; border-radius: 12px; background: #fff; color: #1d2940; text-decoration: none; font-size: 13px; line-height: 1.3; }
+.kh-cards img, .kh-noimg { width: 100%; height: 96px; object-fit: contain; border-radius: 8px; background: #f4f6fb; display: grid; place-items: center; font-size: 28px; font-weight: 700; color: #8a96ad; }
+.kh-ct { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } .kh-cards small { color: #5a6780; } .kh-cards s { margin-left: 6px; color: #5a6780; font-weight: 400; } .kh-cards em { font-style: normal; font-size: 12px; color: #a11d33; }
+.kh-links { display: flex; flex-wrap: wrap; gap: 8px; } .kh-links .kh-go { margin-top: 10px; }
 .kh-topics { display: flex; flex-wrap: wrap; gap: 6px; }
 .kh-topics button { border: 1px solid #cdd6e6; background: #fff; color: #1a3fb0; border-radius: 999px; padding: 6px 11px; font-size: 12.5px; cursor: pointer; }
 .kh-f { display: flex; gap: 8px; padding: 10px; border-top: 1px solid #e6eaf2; background: #fff; }
@@ -782,7 +789,7 @@
 .kh-zoom { position: fixed; inset: 0; z-index: 2; display: grid; place-items: center; padding: 16px; background: rgba(5, 8, 20, .86); cursor: zoom-out; }
 .kh-zoom img { max-width: 100%; max-height: 100%; border-radius: 10px; }
 @media (max-width: 520px) { .kh { padding: 0; } .kh-box { width: 100%; height: 100dvh; border-radius: 0; } }
-.kk-dark .kh-box { background: #0f1630; } .kk-dark .kh-body { background: #0b1124; } .kk-dark .kh-m.bot { background: #141d38; color: #e3e9f7; } .kk-dark .kh-f { background: #0f1630; border-color: #2b3655; } .kk-dark .kh-gt { color: #f1f4fc; }
+.kk-dark .kh-box { background: #0f1630; } .kk-dark .kh-body { background: #0b1124; } .kk-dark .kh-m.bot { background: #141d38; color: #e3e9f7; } .kk-dark .kh-f { background: #0f1630; border-color: #2b3655; } .kk-dark .kh-gt { color: #f1f4fc; } .kk-dark .kh-doing { color: #a9b4cd !important; } .kk-dark .kh-cards > a { background: #0f1630; border-color: #2b3655; color: #e3e9f7; } .kk-dark :is(.kh-cards img, .kh-noimg) { background: #1a2442; } .kk-dark :is(.kh-cards small, .kh-cards s) { color: #a9b4cd; } .kk-dark .kh-cards em { color: #ff9aa8; } .kk-dark .kh-links .kh-go { background: #24407a; }
 
 
 /* Mercado: escolher a empresa (logótipo + nº de produtos) e ver só os produtos dela. Quebra linha: sem scroll lateral. */

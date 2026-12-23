@@ -72,7 +72,7 @@ jobs:
       - name: Instalar como uma pessoa
         run: |
           rm -rf /tmp/lps-iphone; mkdir -p /tmp/lps-iphone; cd qa/iphone && xcodegen generate >/dev/null
-          r=0; xcodebuild test -project Prova.xcodeproj -scheme Prova -destination "id=$ID" -resultBundlePath /tmp/r.xcresult > /tmp/lps-iphone/xcodebuild.log 2>&1 || r=$?
+          r=0; xcodebuild test -project Prova.xcodeproj -scheme Prova -destination "id=$ID" -only-testing:Testes/InstalarTests -resultBundlePath /tmp/r.xcresult > /tmp/lps-iphone/xcodebuild.log 2>&1 || r=$?
           grep -E "PROVA|error:|Test Case.*(passed|failed)" /tmp/lps-iphone/xcodebuild.log | tee -a "$GITHUB_STEP_SUMMARY" | cut -c1-4000
           mkdir -p /tmp/pequenas; for f in /tmp/lps-iphone/*.png; do sips -Z 620 -s format jpeg -s formatOptions 35 "$f" --out "/tmp/pequenas/$(basename "$f" .png).jpg" >/dev/null; done; du -sh /tmp/pequenas; exit $r
       - uses: actions/upload-artifact@v4

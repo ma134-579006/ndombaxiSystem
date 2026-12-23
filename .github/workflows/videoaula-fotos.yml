@@ -1,0 +1,99 @@
+# Fotografias de cada passo da instalação, no iPhone da Apple e em português, para montar a videoaula.
+name: Videoaula — fotografias do iPhone
+on:
+  workflow_dispatch:
+  push: { branches: ['feat/videoaula-iphone', 'ci/video-*'], paths: ['qa/iphone/Testes/VideoTests.swift', 'qa/iphone/TestesMac/**', 'qa/iphone/project.yml', 'qa/videoaula/maquinas.json', '.github/workflows/videoaula-fotos.yml'] }
+permissions: { contents: read }
+concurrency: { group: 'videoaula-fotos-${{ github.ref }}', cancel-in-progress: true }
+jobs:
+  # O que se fotografa está em qa/videoaula/maquinas.json; «so» repete apenas algumas (há poucos Macs livres no GitHub)
+  lista:
+    runs-on: ubuntu-latest
+    outputs: { ap: '${{ steps.l.outputs.ap }}', mac: '${{ steps.l.outputs.mac }}' }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - id: l
+        run: |
+          python3 -c "
+          import json;d=json.load(open('qa/videoaula/maquinas.json'));so=d.get('so') or None
+          print('ap='+json.dumps([x for x in d['aparelhos'] if not so or x['nome'] in so]));print('mac='+json.dumps([x for x in d['macs'] if not so or x in so]))" | tee -a "$GITHUB_OUTPUT"
+  fotos:
+    name: Fotos · ${{ matrix.nome }}
+    needs: lista
+    if: needs.lista.outputs.ap != '[]'
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.lista.outputs.ap) }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: Preparar o iPhone em português
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_${{ matrix.xcode }}*.app | sort -V | tail -1)"
+          brew install xcodegen >/dev/null 2>&1 & B=$!
+          xcodebuild -version; xcrun simctl list devices available -j > d.json
+          ID=$(python3 -c "
+          import json,re;d=json.load(open('d.json'))['devices']
+          # Só as versões simples (iOS-27-0): há outras feitas para um único aparelho (iOS-27-1-iPhone19…).
+          k=sorted([x for x in d if d[x] and '${{ matrix.ios }}-' in x and re.search(r'iOS-[0-9]+-[0-9]+(-[0-9]+)?$',x)],key=lambda x:[int(n) for n in x.split('iOS-')[1].split('-')])
+          print([(x,[e['name'] for e in d[x]][:3]) for x in d if 'iOS' in x],file=__import__('sys').stderr)
+          if '${{ matrix.aparelho }}'=='iPad':
+            c=[e for r in reversed(k) for e in d[r] if e['name'].startswith('iPad Air 11') or e['name'].startswith('iPad (')]
+          else: c=[e for r in reversed(k) for e in d[r] if e['name'].startswith('iPhone 1') and 'Pro' not in e['name'] and 'e' not in e['name'][7:]] or [e for r in reversed(k) for e in d[r] if 'iPhone' in e['name']]
+          print(c[0]['udid'])")
+          echo "ID=$ID" >> "$GITHUB_ENV"; grep -n "$ID" d.json | head -1
+          xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" >/dev/null
+          xcrun simctl spawn "$ID" defaults write "Apple Global Domain" AppleLanguages -array pt-PT
+          xcrun simctl spawn "$ID" defaults write "Apple Global Domain" AppleLocale -string pt_PT
+          # Menos movimento: as histórias da montra ficam paradas no primeiro quadro (não se fixa a cara de ninguém no vídeo)
+          xcrun simctl spawn "$ID" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
+          xcrun simctl shutdown "$ID"; xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" >/dev/null
+          xcrun simctl status_bar "$ID" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 --operatorName ''
+          wait $B; which xcodegen
+      - name: Instalar e fotografar
+        run: |
+          rm -rf /tmp/lps-video; mkdir -p /tmp/lps-video; cd qa/iphone && xcodegen generate >/dev/null
+          r=0; xcodebuild test -project Prova.xcodeproj -scheme Prova -destination "id=$ID" -only-testing:Testes/VideoTests > /tmp/lps-video/xcodebuild.log 2>&1 || r=$?
+          grep -E "^CENA|^BOTOES|error:|Test Case.*(passed|failed)" /tmp/lps-video/xcodebuild.log | cut -c1-900; find /tmp/lps-video -name '*.png' | sort; exit $r
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'cenas-${{ matrix.nome }}', path: /tmp/lps-video, retention-days: 30 }
+  mac:
+    name: Fotos · Mac ${{ matrix.mac }}
+    needs: lista
+    if: needs.lista.outputs.mac != '[]'
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix: { mac: '${{ fromJSON(needs.lista.outputs.mac) }}' }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: Instalar no Dock e fotografar
+        run: |
+          brew install xcodegen >/dev/null 2>&1; sw_vers; system_profiler SPDisplaysDataType | grep Resolution || true
+          sudo automationmodetool enable-automationmode-without-authentication >/dev/null 2>&1 || true
+          defaults write com.apple.universalaccess reduceMotion -bool true 2>/dev/null || sudo defaults write com.apple.universalaccess reduceMotion -bool true || true
+          # Ecrã maior, para o vídeo ficar nítido (se a máquina deixar)
+          brew install displayplacer >/dev/null 2>&1 || brew install jakehilborn/jakehilborn/displayplacer >/dev/null 2>&1 || true
+          displayplacer list 2>/dev/null | grep -E "mode|Resolution|id:" | head -40 || true
+          D=$(displayplacer list 2>/dev/null | awk '/^Persistent screen id/{print $4; exit}'); for r in 1280x800 1280x720 1344x756; do displayplacer "id:$D res:$r" 2>/dev/null && break; done || true
+          cd qa/iphone && xcodegen generate >/dev/null; r=0; xcodebuild test -project Prova.xcodeproj -scheme ProvaMac -destination 'platform=macOS' -only-testing:TestesMac/VideoMacTests -resultBundlePath /tmp/mac.xcresult > /tmp/mac.log 2>&1 || r=$?
+          grep -E "^CENA|^JANELA|^LIDO|^MENUS|^FICHEIRO|error:|Test Case.*(passed|failed)" /tmp/mac.log | cut -c1-1500; mkdir -p /tmp/sai /tmp/anexos; tail -60 /tmp/mac.log > /tmp/sai/fim.log
+          xcrun xcresulttool export attachments --path /tmp/mac.xcresult --output-path /tmp/anexos; python3 - <<'P'
+          import json,pathlib,shutil
+          for t in json.load(open('/tmp/anexos/manifest.json')):
+              for a in t['attachments']:
+                  n=a['suggestedHumanReadableName']
+                  if '__' not in n: continue
+                  k,r=n.split('__',1); ext=pathlib.Path(a['exportedFileName']).suffix; base=r.split('_')[0].rsplit('.',1)[0]; d=pathlib.Path('/tmp/sai')/k; d.mkdir(exist_ok=True); shutil.copy('/tmp/anexos/'+a['exportedFileName'],d/(base+ext)); print(d/(base+ext))
+          P
+          exit $r
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'cenas-${{ matrix.mac }}', path: /tmp/sai, retention-days: 30 }

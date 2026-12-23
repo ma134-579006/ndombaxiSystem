@@ -1,0 +1,32 @@
+# Experiências no Safari do Mac: a página abre? de onde vem o ícone que fica na Dock?
+name: Mac — diagnóstico do Safari
+on:
+  workflow_dispatch:
+  push: { branches: ['ci/mac-diag*'], paths: ['qa/mac/**', 'qa/iphone/TestesMac/**', '.github/workflows/mac-diagnostico.yml'] }
+permissions: { contents: read }
+jobs:
+  mac:
+    name: Safari no ${{ matrix.mac }}
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 30
+    strategy: { fail-fast: false, matrix: { mac: [macos-15, macos-26, xcode-27] } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: |
+          sw_vers; mkdir -p /tmp/sai; brew install xcodegen >/dev/null 2>&1; sudo safaridriver --enable || true
+          python3 qa/mac/pagina.py /tmp/sai 2>&1 | grep -E "PAGINA|rror" | cut -c1-2700; osascript -e 'quit app "Safari"' || true
+          python3 qa/mac/icones.py 8100 > /tmp/sai/pedidos.txt 2>&1 & sleep 2
+          sudo automationmodetool enable-automationmode-without-authentication >/dev/null 2>&1 || true
+          cd qa/iphone && xcodegen generate >/dev/null; r=0; xcodebuild test -project Prova.xcodeproj -scheme ProvaMac -destination 'platform=macOS' -only-testing:TestesMac/IconesMacTests -resultBundlePath /tmp/mac.xcresult > /tmp/mac.log 2>&1 || r=$?
+          grep -E "^ICONE|^SEM|^LIDO|error:|Test Case.*(passed|failed)" /tmp/mac.log | cut -c1-900; mkdir -p /tmp/anexos; xcrun xcresulttool export attachments --path /tmp/mac.xcresult --output-path /tmp/anexos
+          python3 -c "
+          import json,shutil
+          for t in json.load(open('/tmp/anexos/manifest.json')):
+              for a in t['attachments']:
+                  n=a['suggestedHumanReadableName']
+                  if n.startswith('icones__'): shutil.copy('/tmp/anexos/'+a['exportedFileName'],'/tmp/sai/'+n.split('__')[1].split('_')[0]+'.png')"
+          grep -vE "favicon.ico" /tmp/sai/pedidos.txt | sort | uniq -c; exit $r
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'diag-${{ matrix.mac }}', path: /tmp/sai, retention-days: 14 }

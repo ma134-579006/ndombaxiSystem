@@ -1,6 +1,6 @@
 name: Prova
 options: { bundleIdPrefix: com.lps.prova, deploymentTarget: { iOS: "15.0" } }
-settings: { base: { GENERATE_INFOPLIST_FILE: YES, CODE_SIGNING_ALLOWED: NO, SWIFT_VERSION: "5.0" } }
+settings: { base: { GENERATE_INFOPLIST_FILE: YES, CODE_SIGNING_ALLOWED: NO, SWIFT_VERSION: "5.0", TARGETED_DEVICE_FAMILY: "1,2" } }
 targets:
   Casca:
     type: application
@@ -11,7 +11,23 @@ targets:
     platform: iOS
     sources: [Testes]
     dependencies: [{ target: Casca }]
+  CascaMac:
+    type: application
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources: [App]
+    settings: { base: { CODE_SIGN_IDENTITY: "-", CODE_SIGNING_ALLOWED: YES } }
+  TestesMac:
+    type: bundle.ui-testing
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources: [TestesMac]
+    dependencies: [{ target: CascaMac }]
+    settings: { base: { CODE_SIGN_IDENTITY: "-", CODE_SIGNING_ALLOWED: YES } }
 schemes:
+  ProvaMac:
+    build: { targets: { CascaMac: all, TestesMac: [test] } }
+    test: { targets: [TestesMac] }
   Prova:
     build: { targets: { Casca: all, Testes: [test] } }
     test: { targets: [Testes] }

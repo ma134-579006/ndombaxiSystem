@@ -116,6 +116,35 @@ body:has(.kap-point) :is(.kk-fab, .go-mbar, .sc-fab) { visibility: hidden; }
 .kap-point-card .kap-steps li { font-size: .92rem; }
 .kap-point-l { margin: 0 0 10px; color: var(--kk-mut, #5f6a80); font-size: .86rem; line-height: 1.35; }
 .kap-point-x { min-height: 44px; margin: 0 0 -8px -10px; padding: 0 10px; border: 0; background: none; color: #2563eb; font: inherit; font-weight: 700; font-size: .92rem; cursor: pointer; }
+/* Videoaula: o botão nos passos e a janela (vídeo ao alto; no computador, os passos ao lado). */
+.kap-point-a { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; margin-top: 12px; }
+.kap-point-a .kap-point-x { margin: 0; }
+.kap-aula-b { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px 0 14px; border: 0; border-radius: 12px; background: #2563eb; color: #fff; font: inherit; font-weight: 700; font-size: .95rem; cursor: pointer; }
+.kap-aula-b:hover, .kap-aula-b:focus-visible { background: #1d4ed8; }
+.kap-aula-b svg { width: 20px; height: 20px; fill: currentColor; flex: none; }
+dialog.kap-aula { width: min(860px, calc(100vw - 16px)); }
+.kap-aula-h { display: flex; align-items: flex-start; gap: 12px; padding: 16px 16px 14px; background: var(--kk-grad, linear-gradient(90deg, #3b5bff, #1a24c4)); color: #fff; }
+.kap-aula-h > div { flex: 1; min-width: 0; }
+.kap-aula-h h1 { margin: 0; font-size: 1.1rem; font-weight: 800; line-height: 1.25; }
+.kap-aula-h p { margin: 3px 0 0; font-size: .84rem; opacity: .92; overflow-wrap: anywhere; }
+.kap-aula-c { display: grid; gap: 14px; padding: 14px; }
+.kap-aula-v { background: #0a1445; border-radius: 14px; overflow: hidden; display: grid; place-items: center; position: relative; }
+.kap-aula-v video { display: block; width: 100%; height: auto; max-height: 62vh; aspect-ratio: 9 / 16; background: #0a1445; }
+.kap-aula.larga .kap-aula-v video { aspect-ratio: 16 / 10; }
+dialog.kap-aula.larga { width: min(1120px, calc(100vw - 32px)); }
+.kap-aula-e { position: absolute; left: 12px; right: 12px; bottom: 12px; margin: 0; padding: 10px 12px; border-radius: 10px; background: #fff; color: #b42318; font-size: .88rem; }
+.kap-aula-l ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.kap-aula-l li button { width: 100%; display: flex; align-items: baseline; gap: 10px; min-height: 44px; padding: 10px 12px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; font-size: .92rem; line-height: 1.35; text-align: left; cursor: pointer; }
+.kap-aula-l li button:hover { background: #f1f4fb; }
+.kap-aula-l li button.on { background: #e8edff; color: #1a24c4; font-weight: 700; }
+.kap-aula-l time { flex: none; min-width: 34px; color: #5f6a80; font-variant-numeric: tabular-nums; font-weight: 500; }
+.kap-aula-a { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+.kap-aula-a .kap-btn { flex: 1 1 150px; }
+.kap-aula-a .kap-btn > span { display: inline-flex; align-items: center; gap: 8px; }
+.kap-aula-a svg { width: 18px; height: 18px; fill: currentColor; }
+@media (min-width: 700px) { .kap-aula-c { grid-template-columns: minmax(0, 300px) minmax(0, 1fr); align-items: start; } .kap-aula.larga .kap-aula-c { grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); } }
+/* Telefone deitado: o cartão dos passos desliza por dentro em vez de sair do ecrã. */
+@media (max-height: 460px) { .kap-point-card { max-height: calc(100vh - 88px); overflow-y: auto; } .kap-point-a { position: sticky; bottom: -14px; margin: 8px -16px -14px; padding: 8px 16px 10px; background: #fff; } .kap-aula-v video { max-height: calc(100vh - 116px); } }
 .kap-point-arrow { position: absolute; width: 56px; height: 56px; fill: #fff; filter: drop-shadow(0 4px 10px rgb(0 0 0 / .35)); }
 .kap-point.at-bottom .kap-point-card, .kap-point.at-bottom-menu .kap-point-card, .kap-point.at-bottom-right .kap-point-card { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
 .kap-point.at-bottom .kap-point-arrow { bottom: calc(10px + env(safe-area-inset-bottom, 0px)); left: calc(50% - 28px); }
