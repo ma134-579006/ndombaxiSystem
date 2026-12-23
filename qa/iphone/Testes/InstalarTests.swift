@@ -48,6 +48,11 @@ final class InstalarTests: XCTestCase {
 
   func toque(_ r: CGRect) { safari.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: r.midX, dy: r.midY)).tap() }
 
+  /// Abre um endereço no Safari. Até ao iOS 16.3 não há ordem para isso: o Safari arranca já com ele.
+  func abrir(_ url: String) {
+    if #available(iOS 16.4, *) { XCUIDevice.shared.system.open(URL(string: url)!) } else { safari.terminate(); safari.launchArguments = ["-u", url]; safari.launch() }
+  }
+
   func icones(_ parte: String) -> [String] {
     XCUIDevice.shared.press(.home); Thread.sleep(forTimeInterval: 1.2)
     var nomes: [String] = []
@@ -60,11 +65,11 @@ final class InstalarTests: XCTestCase {
     let antes = icones("LPS").count
     // Simulador acabado de ligar: abre-se primeiro o Safari, senão o endereço perde-se no arranque dele.
     if safari.state != .runningForeground { safari.launch(); _ = safari.wait(for: .runningForeground, timeout: 90); Thread.sleep(forTimeInterval: 3) }
-    XCUIDevice.shared.system.open(URL(string: url)!); Thread.sleep(forTimeInterval: 2); let t0 = Date(); var repetiu = false
+    abrir(url); Thread.sleep(forTimeInterval: 2); let t0 = Date(); var repetiu = false
     func textos() -> Int { safari.state == .runningForeground ? safari.webViews.staticTexts.count : 0 }
     while textos() < 4 && Date().timeIntervalSince(t0) < 150 {
       if safari.state == .runningForeground { avisos() } else { _ = safari.wait(for: .runningForeground, timeout: 10) }
-      if !repetiu && Date().timeIntervalSince(t0) > 25 { repetiu = true; nota("\(chave): o Safari não abriu o endereço à primeira, repete"); XCUIDevice.shared.system.open(URL(string: url)!) }
+      if !repetiu && Date().timeIntervalSince(t0) > 25 { repetiu = true; nota("\(chave): o Safari não abriu o endereço à primeira, repete"); abrir(url) }
       let outra = safari.webViews.links["Tentar de novo"].firstMatch.exists ? safari.webViews.links["Tentar de novo"].firstMatch : safari.webViews.buttons["Tentar de novo"].firstMatch
       if textos() < 4, let onde = try? outra.snapshot().frame, onde.height > 0 { // o botão pode desaparecer a meio: a página acabou de abrir
         nota("\(chave): apareceu «Tentar de novo», toca nele"); foto("\(chave)-tentar"); if textos() < 4 { toque(onde) }; Thread.sleep(forTimeInterval: 5) }
@@ -75,12 +80,12 @@ final class InstalarTests: XCTestCase {
     var texto = safari.webViews.staticTexts.count
     if texto == 0 { // 1.ª abertura do Safari: pode ter um ecrã de boas-vindas por cima
       let sb = casa.alerts.buttons.allElementsBoundByIndex.map { $0.label }; nota("\(chave): avisos do sistema \(sb)"); avisos(); Thread.sleep(forTimeInterval: 2)
-      safari.terminate(); XCUIDevice.shared.system.open(URL(string: url)!); Thread.sleep(forTimeInterval: 10); avisos(); foto("\(chave)-site-2"); arvore(safari, "\(chave)-site-2"); texto = safari.webViews.staticTexts.count
+      safari.terminate(); abrir(url); Thread.sleep(forTimeInterval: 10); avisos(); foto("\(chave)-site-2"); arvore(safari, "\(chave)-site-2"); texto = safari.webViews.staticTexts.count
     }
     nota("\(chave): o site mostra \(texto) textos, \(safari.webViews.count) páginas")
     if let b = achar(safari, ["Instalar app", "Instalar a app", "Instalar", "Baixar a app"], tipos: [.button], espera: 10) { nota("\(chave): botão «\(b.label)»"); b.tap() } else { nota("\(chave): ERRO sem botão Instalar"); XCTFail("sem botão Instalar") }
     // O Safari pode ficar com o primeiro toque (aviso «Translation Available» no iOS 26): como uma pessoa, toca outra vez.
-    let cartao = safari.webViews.staticTexts["Toque aqui para fechar"].firstMatch
+    let cartao = safari.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "é a Apple que instala")).firstMatch
     if !cartao.waitForExistence(timeout: 6), let b = achar(safari, ["Instalar app", "Instalar a app"], tipos: [.button], espera: 5) { nota("\(chave): o guia não apareceu ao 1.º toque, toca outra vez"); b.tap() }
     XCTAssertTrue(cartao.waitForExistence(timeout: 10), "\(chave): o guia não apareceu"); foto("\(chave)-seta")
 
@@ -130,7 +135,23 @@ final class InstalarTests: XCTestCase {
     // Fechar e abrir outra vez, como no dia a dia: tem de aparecer logo o logótipo (a 1.ª app web do simulador começa a preto).
     clip.terminate(); XCUIDevice.shared.press(.home); Thread.sleep(forTimeInterval: 2); for _ in 0..<6 where !ic.isHittable { casa.swipeLeft(); Thread.sleep(forTimeInterval: 1) }
     if ic.isHittable { ic.tap(); _ = clip.wait(for: .runningForeground, timeout: 60); for t in 1...4 { Thread.sleep(forTimeInterval: 1); foto("\(chave)-reabrir-\(t)s") } }
+    // Voltar ao site e tocar outra vez em «Instalar»: mostra SEMPRE os passos (em 23/12/2026 ficava preso num aviso sem saída).
+    XCUIDevice.shared.press(.home); safari.activate(); Thread.sleep(forTimeInterval: 2)
+    let fechar = safari.webViews.buttons["Fechar"].firstMatch; if fechar.exists && fechar.isHittable { fechar.tap(); Thread.sleep(forTimeInterval: 1) }
+    if let b = achar(safari, ["Instalar app", "Instalar a app"], tipos: [.button], espera: 15) { b.tap() }
+    let outra = cartao.waitForExistence(timeout: 10); nota("\(chave): segundo toque em Instalar mostra os passos: \(outra ? "sim" : "NÃO")"); foto("\(chave)-segunda-vez"); XCTAssertTrue(outra, "\(chave): ao segundo toque os passos não aparecem")
     XCUIDevice.shared.press(.home)
+  }
+
+  /// Experiência: a folha «Partilhar» aberta pelo site (navigator.share) traz «Adicionar ao ecrã principal»?
+  func test0Partilhar() {
+    abrir("\(site)/partilhar.html"); _ = safari.wait(for: .runningForeground, timeout: 60); avisos()
+    guard let b = achar(safari, ["Partilhar teste"], tipos: [.button], espera: 60) else { nota("partilhar: a página não abriu"); return }
+    b.tap(); let abriu = achar(safari, ["Copiar", "Copy"], tipos: [.cell, .button], espera: 40) != nil; foto("partilhar-folha")
+    for _ in 0..<2 { safari.swipeUp(); Thread.sleep(forTimeInterval: 1) }
+    let nomes = safari.cells.matching(NSPredicate(format: "identifier == 'actionGroupCell'")).allElementsBoundByIndex.map { $0.label }
+    nota("partilhar: folha aberta \(abriu); botões \(nomes); tem o ecrã principal: \(nomes.contains { $0.contains("ecrã principal") || $0.contains("Home Screen") } ? "SIM" : "não")"); foto("partilhar-folha-2")
+    safari.terminate()
   }
 
   func test1Kwanza() { instalar("\(site)/kwanza", app: "LPS Kwanza", chave: "kwanza") }

@@ -230,15 +230,6 @@ export function InstallHost({ app }: { app: WebApp }) {
   return createPortal(<InstallDialog app={app} />, document.body);
 }
 
-/**
- * iPhone e iPad: cada «Adicionar» cria MAIS UM ícone (a Apple não junta os iguais, nem diz ao site que
- * já lá está um). Se os passos foram mostrados e a pessoa saiu logo da página — é o que acontece ao
- * adicionar —, fica anotado, e da próxima vez pergunta-se antes de criar outro.
- */
-const ICON = (app: WebApp) => `lps.icone.${app}`;
-const hasIcon = (app: WebApp) => { try { return !!localStorage.getItem(ICON(app)); } catch { return false; } };
-const noteIcon = (app: WebApp, yes: boolean) => { try { if (yes) localStorage.setItem(ICON(app), String(Date.now())); else localStorage.removeItem(ICON(app)); } catch { /* sem armazenamento */ } };
-
 /** Veio da app antiga (o botão «Atualizar Agora» dela abre aqui)? Mantém-se enquanto o separador viver. */
 const FROM_OLD = 'lps.veio-da-app-antiga';
 const fromOldApp = () => { try { return sessionStorage.getItem(FROM_OLD) === '1'; } catch { return false; } };
@@ -249,7 +240,6 @@ function InstallDialog({ app }: { app: WebApp }) {
   const can = useCanPrompt();
   const [done, setDone] = useState<false | 'agora' | 'antes'>(false);
   const [waiting, setWaiting] = useState(false);
-  const [have, setHave] = useState(false);
   const startRef = useRef<() => void>(() => undefined);
   const autoRef = useRef<() => void>(() => undefined);
   useEffect(() => {
@@ -289,7 +279,7 @@ function InstallDialog({ app }: { app: WebApp }) {
   /** O TOQUE em «Instalar»: abre logo a janela do navegador; onde não existe, aponta o botão certo. */
   const start = async () => {
     if (done) { show(); return; }
-    if (guide) { if (env?.os === 'ios' && hasIcon(app)) { setHave(true); show(); } else setSpot(guide); return; } // Apple primeiro, como na janela
+    if (guide) { setSpot(guide); return; } // Apple primeiro, como na janela
     if (deferred) { await install(); return; }
     if (!oneTapBrowser()) { show(); return; }
     setWaiting(true); show();
@@ -314,14 +304,10 @@ function InstallDialog({ app }: { app: WebApp }) {
   const [spot, setSpot] = useState<{ at: Spot; steps: React.ReactNode[] } | null>(null);
   /** Onde o navegador não instala com um toque mas tem o botão: passos com a seta a apontá-lo. */
   const guide = env ? guideFor(env) : null;
-  const point = () => { setHave(false); dialogRef.current?.close(); setSpot(guide); };
-  // Passos à vista e a página ficou escondida: a pessoa foi para o ecrã principal, onde ficou o ícone.
-  useEffect(() => {
-    if (!spot || env?.os !== 'ios') return;
-    const out = () => { if (document.visibilityState === 'hidden') { noteIcon(app, true); setSpot(null); } };
-    document.addEventListener('visibilitychange', out);
-    return () => document.removeEventListener('visibilitychange', out);
-  }, [spot]); // eslint-disable-line react-hooks/exhaustive-deps
+  const point = () => { dialogRef.current?.close(); setSpot(guide); };
+  // Até 23/12/2026 adivinhava-se que o ícone já existia (bastava sair da página com os passos à vista) e a
+  // pessoa ficava presa num aviso, sem ícone nenhum. O iPhone não diz ao site o que está instalado: nunca adivinhar.
+  useEffect(() => { try { localStorage.removeItem(`lps.icone.${app}`); } catch { /* sem armazenamento */ } }, [app]);
   const pointBtn = <button type="button" className="kap-btn" onClick={point}><span>Mostrar onde tocar</span><small>a seta aponta o botão</small></button>;
   const copyBtn = <button type="button" className="kap-btn ghost" onClick={() => void copy()}><span>{copied ? 'Ligação copiada ✓' : 'Copiar ligação'}</span><small>para colar noutro navegador</small></button>;
   const acts = (...b: React.ReactNode[]) => <div className="kap-mig-acts">{b}</div>;
@@ -331,12 +317,6 @@ function InstallDialog({ app }: { app: WebApp }) {
   if (done) body = <>
     <p className="kap-ok">{done === 'agora' ? 'Instalada.' : `O ${a.name} já está instalado neste aparelho.`} Abra-a pelo ícone do {a.name}, no ecrã principal (ou no menu Iniciar / Dock).</p>
     {fromOldApp() ? <p className="kap-lead">Pode apagar a app antiga: {detectOs() === 'android' ? 'mantenha o dedo no ícone antigo ▸ Desinstalar' : `Definições ▸ Aplicações ▸ ${a.name} ▸ Desinstalar`}. Os seus dados ficam na sua conta.</p> : null}
-  </>;
-  else if (have) body = <>
-    <p className="kap-ok">Já deve ter o {a.name} neste aparelho.</p>
-    <p className="kap-lead">Procure o ícone no ecrã principal: se a primeira página estiver cheia, fica na página ao lado (deslize para a esquerda). Se adicionar outra vez, fica com dois ícones iguais.</p>
-    {acts(<button key="k" type="button" className="kap-btn" onClick={() => dialogRef.current?.close()}><span>Vou abrir pelo ícone</span></button>,
-      <button key="o" type="button" className="kap-btn ghost" onClick={() => { noteIcon(app, false); point(); }}><span>Não vejo o ícone</span><small>mostrar os passos outra vez</small></button>)}
   </>;
   else if (waiting) body = <p className="kap-lead" role="status">A abrir a instalação…</p>;
   // iPhone/iPad primeiro: lá nenhum navegador oferece o «Instalar» com um toque.
@@ -396,8 +376,13 @@ function InstallDialog({ app }: { app: WebApp }) {
       </div>
     </dialog>
     {spot ? (
-      <div className={`kap-point at-${spot.at}`} role="status" onClick={() => setSpot(null)}>
-        <div className="kap-point-card"><b className="kap-point-t">Instalar o {a.name}</b>{steps(spot.steps)}<small>Toque aqui para fechar</small></div>
+      <div className={`kap-point at-${spot.at}`} role="dialog" aria-label={`Instalar o ${a.name}`} onClick={(e) => { if (e.target === e.currentTarget) setSpot(null); }}>
+        <div className="kap-point-card">
+          <b className="kap-point-t">Instalar o {a.name}</b>
+          <p className="kap-point-l">{env?.os === 'ios' ? `No ${env.ipad ? 'iPad' : 'iPhone'} é a Apple que instala. O ícone só aparece depois destes 3 passos, nos botões do navegador:` : 'No Mac é a Apple que instala. O ícone só aparece depois destes 3 passos, nos botões do navegador:'}</p>
+          {steps(spot.steps)}
+          <button type="button" className="kap-point-x" onClick={() => setSpot(null)}>Fechar</button>
+        </div>
         <svg className="kap-point-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20l-7-7h4.5V4h5v9H19z" /></svg>
       </div>
     ) : null}

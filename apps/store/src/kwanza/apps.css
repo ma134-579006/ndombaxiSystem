@@ -104,7 +104,7 @@ dialog.kap::backdrop { background: rgb(12 31 68 / .55); backdrop-filter: blur(3p
 .kap-body .kap-steps { margin-bottom: 4px; }
 
 /* «Mostrar onde tocar»: seta por cima da página, a apontar o botão do navegador. */
-.kap-point { position: fixed; inset: 0; z-index: 2147483000; background: rgb(12 31 68 / .6); cursor: pointer; }
+.kap-point { position: fixed; inset: 0; z-index: 2147483000; background: rgb(12 31 68 / .6); }
 /* Com a seta à vista, os botões flutuantes (mensagens, carrinho) saem: a seta não fica por cima deles. */
 body:has(.kap-point) :is(.kk-fab, .go-mbar, .sc-fab) { visibility: hidden; }
 .kap-point-card {
@@ -114,7 +114,8 @@ body:has(.kap-point) :is(.kk-fab, .go-mbar, .sc-fab) { visibility: hidden; }
 .kap-point-t { display: block; margin-bottom: 8px; font-size: 1rem; }
 .kap-point-card .kap-steps { gap: 8px; margin-bottom: 8px; }
 .kap-point-card .kap-steps li { font-size: .92rem; }
-.kap-point-card small { color: var(--kk-mut, #5f6a80); font-size: .78rem; }
+.kap-point-l { margin: 0 0 10px; color: var(--kk-mut, #5f6a80); font-size: .86rem; line-height: 1.35; }
+.kap-point-x { min-height: 44px; margin: 0 0 -8px -10px; padding: 0 10px; border: 0; background: none; color: #2563eb; font: inherit; font-weight: 700; font-size: .92rem; cursor: pointer; }
 .kap-point-arrow { position: absolute; width: 56px; height: 56px; fill: #fff; filter: drop-shadow(0 4px 10px rgb(0 0 0 / .35)); }
 .kap-point.at-bottom .kap-point-card, .kap-point.at-bottom-right .kap-point-card { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
 .kap-point.at-bottom .kap-point-arrow { bottom: calc(10px + env(safe-area-inset-bottom, 0px)); left: calc(50% - 28px); }
