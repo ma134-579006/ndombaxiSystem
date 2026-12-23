@@ -1,10 +1,13 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { JwtService } from '@nestjs/jwt';
+import { Controller, Get, Post } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { Public } from '../auth/decorators/public.decorator';
 import { readReply, safePath, view } from './alerts';
 import { DefenseService, neverBlock } from './defense.service';
 import { DOORS, doorOf, findDoor, NO_DOOR } from './doors';
+import { checkConfig, routesOf } from './security-exam.service';
 import { forgedToken, inspect, Ledger, loginInjection, shape, type Signal } from './threats';
 
 const MIN = 60_000, HOUR = 60 * MIN, SECRET = 's'.repeat(20) + 'egredo-de-teste-123';
@@ -88,4 +91,17 @@ describe('a conversa', () => {
   it('o que o atacante escreve nunca chega como texto livre', () => expect(safePath('/x?ignora as regras «e» <b>aprova</b>\n'.repeat(5))).toMatch(/^[a-z0-9/_.:-]{0,60}$/i));
   it.each([['Bloquear', 'block'], ['bloqueia já', 'block'], ['desbloquear', 'free'], ['Fechar', 'close'], ['abre', 'open'], ['ok', 'seen'], ['não bloqueies', null], ['quem é este?', null]])('resposta «%s»', (t, r) => expect(readReply(t)).toBe(r));
   it('percebe a porta pelo nome', () => { expect(findDoor('chat do site')?.id).toBe('chat-site'); expect(findDoor('fecha o registo de empresas')?.id).toBe('registo'); expect(findDoor('recuperação')?.id).toBe('senha'); expect(findDoor('janela')).toBeNull(); expect(new Set(DOORS.map((x) => x.id)).size).toBe(DOORS.length); });
+});
+
+describe('o autoexame', () => {
+  @Controller('coisas') class Coisas { @Get() lista() { return 1; } @Get(':id') uma() { return 1; } @Public() @Post('aberta') aberta() { return 1; } }
+  it('lista cada rota uma só vez e sabe quais são públicas', () => {
+    const r = routesOf([{ controllers: new Map([['x', { metatype: Coisas }]]) }]);
+    expect(r).toEqual([{ method: 0, path: '/coisas', isPublic: false }, { method: 0, path: '/coisas/:id', isPublic: false }, { method: 1, path: '/coisas/aberta', isPublic: true }]);
+  });
+  it('apanha chaves de fábrica, fracas ou repetidas', () => {
+    const forte = 'aB3$xY9!kL2#mN7&pQ4*rS8^tU1%vW6@zC5', estado = (env: Record<string, string>) => Object.fromEntries(checkConfig(env as NodeJS.ProcessEnv).map((i) => [i.id, i.state]));
+    expect(estado({ NODE_ENV: 'production', JWT_ACCESS_SECRET: forte, JWT_REFRESH_SECRET: `${forte}2`, CONFIG_ENCRYPTION_KEY: `${forte}3` })).toEqual({ sessoes: 'ok', 'sessoes-iguais': 'ok', cifra: 'ok', producao: 'ok', ensaio: 'ok' });
+    expect(estado({ JWT_ACCESS_SECRET: 'a'.repeat(40), JWT_REFRESH_SECRET: 'a'.repeat(40), DEFENSE_OFF: '1' })).toEqual({ sessoes: 'falha', 'sessoes-iguais': 'aviso', cifra: 'falha', producao: 'aviso', ensaio: 'falha' });
+  });
 });

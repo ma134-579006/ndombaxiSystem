@@ -30,6 +30,7 @@ export function routesOf(modules: Iterable<{ controllers: Map<unknown, { metatyp
   for (const m of modules) for (const c of m.controllers.values()) {
     const ctor = c.metatype as { prototype?: Record<string, unknown> } | undefined; if (!ctor?.prototype) continue;
     for (const k of Object.getOwnPropertyNames(ctor.prototype)) {
+      if (k === 'constructor') continue; // é a própria classe: o caminho dela não é uma rota
       const fn = Object.getOwnPropertyDescriptor(ctor.prototype, k)?.value as object | undefined; if (typeof fn !== 'function') continue; const p = Reflect.getMetadata('path', fn) as unknown; if (p === undefined) continue;
       const method = Number(Reflect.getMetadata('method', fn) ?? 0), isPublic = !!(Reflect.getMetadata(IS_PUBLIC_KEY, fn) ?? Reflect.getMetadata(IS_PUBLIC_KEY, ctor));
       for (const a of list(Reflect.getMetadata('path', ctor))) for (const b of list(p)) { const path = `/${[a, b].filter(Boolean).join('/')}`; out.set(`${method} ${path}`, { method, path, isPublic }); }

@@ -56,7 +56,7 @@ for (const [w, h, escuro] of [[320, 568, false], [390, 844, true], [768, 1024, f
   conf(`${w} px · o X vê-se e carrega-se; nada sai do ecrã`, x === '' && largo <= 0 && sai === 0, [x, largo > 0 && `${largo} px a mais`, sai && `${sai} elementos fora`].filter(Boolean).join(', '));
   if (w === 390) {
     await p.ev(`(()=>{const a=[...document.querySelectorAll('.sga article')].find(e=>e.textContent.includes('${IP2}'));[...a.querySelectorAll('button')].find(b=>/Bloquear/.test(b.textContent)).click()})()`);
-    conf('390 px · «Bloquear 24 horas» faz o que diz', (await p.esperar(`/Feito\\. O endereço ${IP2.replaceAll('.', '\\\\.')}/.test(document.querySelector('.sga').textContent)`, 8000)) !== null && (await pede('/public/landing', { ip: IP2 })).s === 403); await p.foto(path.join(FOTOS, 'seguranca-resposta-390.jpg'));
+    conf('390 px · «Bloquear 24 horas» faz o que diz', (await p.esperar(`document.querySelector('.sga').textContent.includes('Feito. O endereço ${IP2}')`, 8000)) !== null && (await pede('/public/landing', { ip: IP2 })).s === 403); await p.foto(path.join(FOTOS, 'seguranca-resposta-390.jpg'));
   }
   await p.ev(`document.querySelector('.sga-x').click()`); conf(`${w} px · fecha no X`, (await p.esperar(`!document.querySelector('.sga')`, 3000)) !== null);
   await p.ev(`window.dispatchEvent(new CustomEvent('nx:go',{detail:'security'}))`); const pagina = await p.esperar(`document.querySelector('.sgp-row')&&document.querySelector('.sgp-list')`, 20_000); await sleep(500); await p.foto(path.join(FOTOS, `seguranca-pagina-${w}.jpg`));
