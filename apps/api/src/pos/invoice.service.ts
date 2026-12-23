@@ -32,7 +32,22 @@ import { EinvoiceService } from '../einvoice/einvoice.service';
 import type { JwtPayload } from '@nexus/types';
 import { StockService } from '../erp/stock.service';
 import { TenantAuditService } from '../cashbox/tenant-audit.service';
+import { sameTill, sentBy } from '../cashbox/cashbox.service';
+import { storeScopeOf } from '../auth/store-scope';
+import { Role, roleHasAtLeast } from '../rbac/roles.enum';
 import { luandaDate, luandaDateTime, luandaYear } from '../common/luanda-date';
+
+/** Quem fez uma venda ou um movimento sem rede, visto pelo servidor (ver `offlineSeller`). */
+export interface OfflineSeller {
+  cashierId: string; cashierName: string; storeId: string | null;
+  /** Turnos onde o dinheiro pode entrar, por ordem: quem vendeu, o dono do turno, quem enviou. */
+  shiftUserIds: string[];
+  /** Quem enviou, quando não foi quem fez. */
+  syncedBy: { id: string; name: string } | null;
+  /** Nome indicado pela caixa e recusado. */
+  said: string | null;
+  deviceKey: string | null;
+}
 
 export interface EmitInvoiceInput {
   docType: DocumentType;
@@ -92,7 +107,11 @@ export interface EmitInvoiceInput {
   /** Venda sem rede: os turnos onde o dinheiro pode entrar, por ordem (quem vendeu, o dono do turno, quem a enviou). */
   shiftUserIds?: string[] | null;
   /** Venda sem rede enviada por outra pessoa: fica na auditoria quem a enviou. */
-  syncedBy?: string | null;
+  syncedBy?: { id: string; name: string } | null;
+  /** O nome que a caixa indicou e foi recusado (ver `offlineSeller`): também fica na auditoria. */
+  said?: string | null;
+  /** Aparelho de onde a venda sem rede vem: o turno de outra pessoa só recebe dinheiro da própria caixa. */
+  deviceKey?: string | null;
   /**
    * Linhas do documento. Dois tipos:
    *  • PRODUTO — `{ productCode, quantity }`: preço/IVA do produto, baixa stock.
@@ -775,7 +794,7 @@ export class InvoiceService {
         for (const de of turnos) {
           open = await tx.$queryRaw<{ id: string }[]>(
             Prisma.sql`SELECT id FROM cash_sessions
-                     WHERE status = 'OPEN' AND opened_by = ${de}::uuid
+                     WHERE status = 'OPEN' AND opened_by = ${de}::uuid ${de === (input.syncedBy?.id ?? input.cashierId) ? Prisma.empty : Prisma.sql`AND ${sameTill(input.deviceKey)}`}
                      ORDER BY opened_at DESC LIMIT 1 FOR SHARE`,
           );
           if (open[0]) break;
@@ -875,7 +894,7 @@ export class InvoiceService {
           ivaTotal: totals.ivaTotal,
           paymentType: input.paymentType ?? 'CASH',
           items: lines.length,
-          ...(input.syncedBy ? { syncedBy: input.syncedBy } : {}),
+          ...sentBy(input),
           ...(rxNames.length ? { prescriptionRef: input.prescriptionRef?.trim(), prescriptionItems: rxNames } : {}),
         },
       });
@@ -904,16 +923,25 @@ export class InvoiceService {
   }
 
   /**
-   * Quem vendeu, numa venda sem rede que sobe com a sessão de outra pessoa. Só vale um funcionário desta empresa; sem
-   * indicação (ou versão antiga da caixa) é quem a enviou, como sempre foi.
+   * Quem vendeu, numa venda sem rede que sobe com a sessão de outra pessoa. O nome vem da caixa, por isso:
+   *  • só vale quem é desta empresa, pode usar a caixa e é da mesma loja de quem envia; senão a venda fica em nome de
+   *    quem a enviou e a auditoria guarda o nome recusado;
+   *  • não dá permissões: tudo o que precisa de autorização continua a ser visto pela sessão que envia;
+   *  • o dinheiro só entra no turno de outra pessoa se foi aberto nesta mesma caixa (`sameTill`);
+   *  • a auditoria guarda sempre quem enviou.
+   * Sem indicação (ou versão antiga da caixa) é quem a enviou, como sempre foi.
    */
-  async offlineSeller(schema: string, user: JwtPayload, said: { operatorId?: unknown; shiftOperatorId?: unknown }): Promise<{ cashierId: string; cashierName: string; storeId: string | null; shiftUserIds: string[]; syncedBy: string | null }> {
-    const me = { cashierId: user.sub, cashierName: user.name ?? user.email, storeId: user.storeId ?? null }, id = (v: unknown) => (typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
-    const seller = id(said.operatorId), owner = id(said.shiftOperatorId), order = (first: string) => [...new Set([first, ...(owner ? [owner] : []), user.sub])];
-    if (!seller || seller === user.sub) return { ...me, shiftUserIds: order(user.sub), syncedBy: null };
-    const u = (await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ id: string; name: string | null; email: string; store_id: string | null }[]>(Prisma.sql`SELECT id::text AS id, name, email, store_id::text AS store_id FROM users WHERE id = ${seller}::uuid`)))[0];
-    if (!u) return { ...me, shiftUserIds: order(user.sub), syncedBy: null };
-    return { cashierId: u.id, cashierName: u.name || u.email, storeId: u.store_id ?? me.storeId, shiftUserIds: order(u.id), syncedBy: me.cashierName };
+  async offlineSeller(schema: string, user: JwtPayload, from: { operatorId?: unknown; shiftOperatorId?: unknown; deviceKey?: unknown }): Promise<OfflineSeller> {
+    const id = (v: unknown) => (typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
+    const deviceKey = typeof from.deviceKey === 'string' ? from.deviceKey.trim() || null : null, name = user.name ?? user.email;
+    const seller = id(from.operatorId), owner = id(from.shiftOperatorId), order = (first: string) => [...new Set([first, ...(owner ? [owner] : []), user.sub])];
+    const mine: OfflineSeller = { cashierId: user.sub, cashierName: name, storeId: user.storeId ?? null, shiftUserIds: order(user.sub), syncedBy: null, said: null, deviceKey };
+    if (!seller || seller === user.sub) return mine;
+    const u = (await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ id: string; name: string | null; email: string; role: string; store_id: string | null }[]>(Prisma.sql`SELECT id::text AS id, name, email, role, store_id::text AS store_id FROM users WHERE id = ${seller}::uuid`)))[0];
+    if (!u) return { ...mine, said: seller };
+    const here = storeScopeOf(user), there = storeScopeOf({ role: u.role, storeId: u.store_id ?? undefined } as unknown as JwtPayload);
+    if (!roleHasAtLeast(u.role as Role, Role.CASHIER) || (here && there && here !== there)) return { ...mine, said: u.name || u.email };
+    return { cashierId: u.id, cashierName: u.name || u.email, storeId: u.store_id ?? mine.storeId, shiftUserIds: order(u.id), syncedBy: { id: user.sub, name }, said: null, deviceKey };
   }
 
   /**

@@ -194,7 +194,8 @@ export class VendusClient {
   /** Modelos de talão e de A4 da conta (um deles por caixa): GET da lista só traz id, título e tipo. */
   receipts() { return this.request<any[]>('GET', 'receipts/'); }
   receipt(id: string) { return this.request('GET', `receipts/${encodeURIComponent(id)}/`); }
-  updateReceipt(id: string, body: { show_operator: 'yes' | 'no' }) { return this.request('PATCH', `receipts/${encodeURIComponent(id)}/`, { body }); }
+  /** Mostrar ou não o operador no talão. Na API 1.2 a opção passou para dentro de «show». */
+  setReceiptOperator(id: string, show: boolean) { const v = show ? 'yes' : 'no'; return this.request('PATCH', `receipts/${encodeURIComponent(id)}/`, { body: this.opts.version === '1.2' ? { show: { operator: v } } : { show_operator: v } }); }
   saft(year: number, month: number) { return this.request<{ year: number; month: number; xml: string }>('GET', 'taxauthority/saft/', { query: { year, month } }); }
 }
 

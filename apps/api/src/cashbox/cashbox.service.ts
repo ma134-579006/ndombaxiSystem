@@ -7,7 +7,20 @@ import type { CashMovementDto, CloseSessionDto, OpenSessionDto } from './dto/cas
 
 const fmtKz = (n: number) => `${n.toLocaleString('pt-PT')} Kz`;
 
-interface Actor { id?: string | null; name?: string | null }
+/** `syncedBy`/`deviceKey`: feito sem internet por esta pessoa e enviado por outra, a partir desta caixa. */
+interface Actor { id?: string | null; name?: string | null; syncedBy?: { id: string; name: string } | null; deviceKey?: string | null; said?: string | null }
+
+/** O que a auditoria guarda quando quem enviou não é quem fez (ou quando o nome indicado foi recusado). */
+export const sentBy = (a: Pick<Actor, 'syncedBy' | 'said'>) => ({ ...(a.syncedBy ? { syncedBy: a.syncedBy.name, syncedById: a.syncedBy.id } : {}), ...(a.said ? { operatorRefused: a.said } : {}) });
+
+/**
+ * O turno (de outra pessoa) é desta caixa? Uma venda que sobe com a sessão de um colega só
+ * mexe no dinheiro de quem abriu o turno NESTE aparelho: sem isto, bastava indicar o nome de
+ * alguém para lhe pôr dinheiro em falta na gaveta. Turnos sem aparelho registado passam.
+ */
+export const sameTill = (deviceKey: string | null | undefined) => Prisma.sql`NOT EXISTS (
+  SELECT 1 FROM tenant_audit_log a WHERE a.action = 'SHIFT_OPEN' AND a.entity_id = cash_sessions.id::text
+    AND COALESCE(a.details->>'deviceKey', '') NOT IN ('', ${deviceKey?.trim() || '-'}))`;
 
 interface SessionRow {
   id: string; status: string; opening_float: string; store_id: string | null;
@@ -83,7 +96,7 @@ export class CashboxService {
       await this.audit.recordInTx(tx, {
         actorId: actor.id, actorName: actor.name, action: 'SHIFT_OPEN',
         entity: 'cash_session', entityId: id,
-        details: { openingFloat: round2(dto.openingFloat), registerCode, storeId: dto.storeId ?? null },
+        details: { openingFloat: round2(dto.openingFloat), registerCode, storeId: dto.storeId ?? null, ...(dto.deviceKey?.trim() ? { deviceKey: dto.deviceKey.trim() } : {}), ...sentBy(actor) },
       });
       return { id };
     });
@@ -100,7 +113,7 @@ export class CashboxService {
     clientOpId: string | null = null,
   ): Promise<{ id: string }> {
     return this.prisma.runInTenant(schema, async (tx) => {
-      const session = await this.requireOpenSession(tx, actor.id);
+      const session = await this.requireOpenSession(tx, actor);
       // Sangria maior do que o dinheiro na gaveta: aceitava-se (ex.: 99 999 999 Kz) e o
       // esperado do turno ficava NEGATIVO — o fecho deixava de ser possível. Uma sangria
       // feita SEM REDE já aconteceu: grava-se como veio (clientOpId), como nas vendas.
@@ -128,7 +141,7 @@ export class CashboxService {
         actorId: actor.id, actorName: actor.name,
         action: dto.type === 'CASH_IN' ? 'CASH_IN' : 'CASH_OUT',
         entity: 'cash_movement', entityId: rows[0].id,
-        details: { amount: round2(dto.amount), reference: dto.reference ?? null },
+        details: { amount: round2(dto.amount), reference: dto.reference ?? null, ...sentBy(actor) },
       });
       return { id: rows[0].id };
     });
@@ -140,7 +153,7 @@ export class CashboxService {
    */
   async close(schema: string, dto: CloseSessionDto, actor: Actor) {
     return this.prisma.runInTenant(schema, async (tx) => {
-      const session = await this.requireOpenSession(tx, actor.id);
+      const session = await this.requireOpenSession(tx, actor);
 
       // Agrega os movimentos do turno.
       const agg = await tx.$queryRaw<
@@ -229,7 +242,7 @@ export class CashboxService {
       await this.audit.recordInTx(tx, {
         actorId: actor.id, actorName: actor.name, action: 'SHIFT_CLOSE',
         entity: 'cash_session', entityId: session.id,
-        details: { openingFloat, cashSales, cardSales, cashIn, cashOut, cashRefunds, advancesPaid, expected, counted, difference, verdict, salesCount },
+        details: { openingFloat, cashSales, cardSales, cashIn, cashOut, cashRefunds, advancesPaid, expected, counted, difference, verdict, salesCount, ...sentBy(actor) },
       });
 
       // Produtos vendidos no turno (para o recibo de fecho).
@@ -266,7 +279,7 @@ export class CashboxService {
    */
   async reportX(schema: string, userId: string) {
     return this.prisma.runInTenant(schema, async (tx) => {
-      const session = await this.requireOpenSession(tx, userId);
+      const session = await this.requireOpenSession(tx, { id: userId });
       const agg = await tx.$queryRaw<{ type: string; payment_type: string | null; total: string; n: number }[]>(
         Prisma.sql`SELECT type, payment_type, COALESCE(SUM(amount),0) AS total, COUNT(*)::int AS n
                    FROM cash_movements WHERE session_id = ${session.id}::uuid GROUP BY type, payment_type`,
@@ -331,10 +344,10 @@ export class CashboxService {
     );
   }
 
-  private async requireOpenSession(tx: Prisma.TransactionClient, userId?: string | null): Promise<SessionRow> {
+  private async requireOpenSession(tx: Prisma.TransactionClient, who: Actor): Promise<SessionRow> {
     const rows = await tx.$queryRaw<SessionRow[]>(
       Prisma.sql`SELECT * FROM cash_sessions
-                 WHERE status = 'OPEN' AND opened_by = ${userId ?? null}::uuid
+                 WHERE status = 'OPEN' AND opened_by = ${who.id ?? null}::uuid ${who.syncedBy ? Prisma.sql`AND ${sameTill(who.deviceKey)}` : Prisma.empty}
                  ORDER BY opened_at DESC LIMIT 1
                  FOR UPDATE`,
     );

@@ -42,7 +42,7 @@ export class DiscountGuardService {
     schema: string,
     actor: JwtPayload,
     lines: Line[],
-    opts: { approvalPin?: string | null; approvalToken?: string | null; offline?: boolean; clientOpId?: string | null },
+    opts: { approvalPin?: string | null; approvalToken?: string | null; offline?: boolean; clientOpId?: string | null; seller?: { id: string; name: string } | null },
   ): Promise<void> {
     const wanted = lines.filter((l) => l.productCode && (l.discountRate ?? 0) > 0);
     if (!wanted.length) return;
@@ -75,11 +75,12 @@ export class DiscountGuardService {
     if (!manual.length) return;
 
     const details = { lines: manual.map((m) => ({ code: m.code, discount: Math.round(m.rate * 10000) / 100, promo: Math.round(m.promo * 10000) / 100 })) };
-    const level = ROLE_LEVEL[actor.role as Role] ?? 99;
-    if (level <= MAX_LEVEL_SELF) {
-      await this.audit.record(schema, { actorId: actor.sub, actorName: actor.name ?? actor.email, action: 'MANUAL_DISCOUNT', entity: 'sale', details: { ...details, approvedBy: 'self' } });
-      return;
-    }
+    // Venda sem rede de outra pessoa: a aprovação assinada foi dada a ELA, e a auditoria diz quem deu o desconto.
+    const seller = opts.seller && opts.seller.id !== actor.sub ? opts.seller : null;
+    const token = verifyDiscountApproval(opts.approvalToken, seller?.id ?? actor.sub, schema);
+    const manager = (ROLE_LEVEL[actor.role as Role] ?? 99) <= MAX_LEVEL_SELF;
+    const own = () => this.audit.record(schema, { actorId: actor.sub, actorName: actor.name ?? actor.email, action: 'MANUAL_DISCOUNT', entity: 'sale', details: { ...details, ...(seller ? { approvedBy: null, seller: seller.name, withoutApproval: true } : { approvedBy: 'self' }) } });
+    if (manager && !(seller && token)) { await own(); return; }
     const approver = opts.approvalPin ? await this.findApprover(schema, actor, opts.approvalPin) : null;
     if (approver) {
       await this.audit.record(schema, {
@@ -91,7 +92,6 @@ export class DiscountGuardService {
     // Venda da fila offline: a aprovação foi dada no balcão (com rede) e vem como token assinado.
     // Revisão #362: o token cobre só até à taxa aprovada e serve UMA venda (a mesma
     // venda pode ser reenviada — mesmo clientOpId —, outra venda não).
-    const token = verifyDiscountApproval(opts.approvalToken, actor.sub, schema);
     const withinRate = !!token && (token.maxRate === undefined || manual.every((m) => m.rate <= token.maxRate! + TOLERANCE));
     if (token && withinRate) {
       const accepted = await this.prisma.runInTenant(schema, async (tx) => {
@@ -105,7 +105,7 @@ export class DiscountGuardService {
         await this.audit.recordInTx(tx, {
           actorId: actor.sub, actorName: actor.name ?? actor.email, action: 'MANUAL_DISCOUNT', entity: 'sale',
           details: {
-            ...details, approvedBy: { id: token.approverId, name: token.approverName },
+            ...details, approvedBy: { id: token.approverId, name: token.approverName }, ...(seller ? { seller: seller.name } : {}),
             via: opts.offline ? 'offline-token' : 'token', jti: token.jti, clientOpId: opts.clientOpId ?? null,
           },
         });
@@ -113,6 +113,7 @@ export class DiscountGuardService {
       });
       if (accepted) return;
     }
+    if (manager) { await own(); return; } // a gerência resolve sempre uma venda presa na fila
     if (token && opts.offline) {
       // Token autêntico mas já usado noutra venda, ou abaixo da taxa pedida.
       await this.audit.record(schema, { actorId: actor.sub, actorName: actor.name ?? actor.email, action: 'MANUAL_DISCOUNT_REJECTED', entity: 'sale', details: { ...details, offline: true, reason: withinRate ? 'token-reused' : 'rate-above-approval', jti: token.jti } });

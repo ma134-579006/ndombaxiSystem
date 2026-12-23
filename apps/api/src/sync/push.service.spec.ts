@@ -63,7 +63,7 @@ function makeService(opts: {
   const invoices = {
     emit: opts.emitImpl ?? jest.fn(() => Promise.resolve({ id: 'inv-1', number: 'FT A/1' })),
     // Quem vendeu: o indicado pela caixa ou, sem indicação, quem enviou a fila.
-    offlineSeller: jest.fn((_s: string, u: JwtPayload, said: { operatorId?: string }) => Promise.resolve({ cashierId: said.operatorId ?? u.sub, cashierName: said.operatorId ? 'Mariza' : u.name ?? u.email, storeId: u.storeId ?? null, shiftUserIds: [said.operatorId ?? u.sub], syncedBy: said.operatorId ? u.name ?? null : null })),
+    offlineSeller: jest.fn((_s: string, u: JwtPayload, said: { operatorId?: string }) => Promise.resolve({ cashierId: said.operatorId ?? u.sub, cashierName: said.operatorId ? 'Mariza' : u.name ?? u.email, storeId: u.storeId ?? null, shiftUserIds: [said.operatorId ?? u.sub], syncedBy: said.operatorId ? { id: u.sub, name: u.name } : null, said: null, deviceKey: (said as { deviceKey?: string }).deviceKey ?? null })),
   };
   const pos = { createCustomer: jest.fn(), updateCustomer: jest.fn() };
 
@@ -217,9 +217,13 @@ describe('PushService — vendas da fila (auditoria 2026-11-09)', () => {
     const { service, invoices, cashbox } = makeService();
     await service.push('t1', [SALE({ operatorId: quem, lines: [{ productCode: 'P1', quantity: 1 }] })], USER);
     expect(invoices.offlineSeller).toHaveBeenCalledWith('t1', USER, expect.objectContaining({ operatorId: quem }));
-    expect((invoices.emit as jest.Mock).mock.calls[0][1]).toMatchObject({ cashierId: quem, cashierName: 'Mariza', syncedBy: 'Ana' });
-    await service.push('t1', [{ opId: '00000000-0000-4000-8000-0000000000f1', seq: 1, entity: 'cashSession', op: 'create', localId: 'x', createdAt: '2026-12-23T10:00:00Z', payload: { openingFloat: 5, operatorId: quem } }], USER);
-    expect((cashbox.open as jest.Mock).mock.calls[0][2]).toEqual({ id: quem, name: 'Mariza' });
+    expect((invoices.emit as jest.Mock).mock.calls[0][1]).toMatchObject({ cashierId: quem, cashierName: 'Mariza', syncedBy: { id: USER.sub, name: 'Ana' } });
+    await service.push('t1', [{ opId: '00000000-0000-4000-8000-0000000000f1', seq: 1, entity: 'cashSession', op: 'create', localId: 'x', createdAt: '2026-12-23T10:00:00Z', payload: { openingFloat: 5, operatorId: quem, deviceKey: 'caixa-1' } }], USER);
+    // O turno guarda o aparelho e quem o enviou: é o que impede mexer no turno de alguém a partir de outra caixa.
+    expect((cashbox.open as jest.Mock).mock.calls[0][1]).toMatchObject({ openingFloat: 5, deviceKey: 'caixa-1' });
+    expect((cashbox.open as jest.Mock).mock.calls[0][2]).toEqual({ id: quem, name: 'Mariza', syncedBy: { id: USER.sub, name: 'Ana' }, said: null, deviceKey: 'caixa-1' });
+    await service.push('t1', [{ opId: '00000000-0000-4000-8000-0000000000f2', seq: 2, entity: 'cashSession', op: 'update', localId: 'x', createdAt: '2026-12-23T18:00:00Z', payload: { countedCash: 5, operatorId: quem, deviceKey: 'caixa-1' } }], USER);
+    expect((cashbox.close as jest.Mock).mock.calls[0][2]).toMatchObject({ id: quem, syncedBy: { id: USER.sub, name: 'Ana' }, deviceKey: 'caixa-1' });
   });
 
   it('NC pedida pela fila é emitida como FT e a série é a do posto registado', async () => {

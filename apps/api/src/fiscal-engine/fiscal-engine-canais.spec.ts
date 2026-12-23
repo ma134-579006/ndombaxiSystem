@@ -71,4 +71,19 @@ describe('operador no talão', () => {
     expect((await s.setReceiptOperator('t', false, { id: 'u', name: 'Ana' })).shown).toBe(false);
     expect(mudou).toEqual(['21 {"show_operator":"no"}']);
   });
+  it('na API 1.2 a opção vai dentro de «show», e um pedido que o Vendus ignora não passa por feito', async () => {
+    const enviado: string[] = [];
+    const ligado = (ignora: boolean) => {
+      const modelo = { id: 5, title: 'Talão', show: { operator: 'yes' } };
+      const fetchImpl: FetchLike = async (url, init) => {
+        if (init.method === 'PATCH') { enviado.push(String(init.body)); if (!ignora) Object.assign(modelo, JSON.parse(init.body!)); }
+        return { status: 200, headers: { get: () => null }, text: async () => JSON.stringify(/receipts\/\d/.test(url) ? modelo : [{ id: 5, title: 'Talão' }]), arrayBuffer: async () => new ArrayBuffer(0) };
+      };
+      const v = new VendusClient({ baseUrl: 'https://www.vendus.co.ao/ws', version: '1.2', apiKey: 'k'.repeat(20), fetchImpl });
+      return Object.assign(Object.create(FiscalEngineService.prototype), { linked: async () => v, companyBySchema: async () => ({ id: 'e' }), audit: { record: async () => undefined } }) as FiscalEngineService;
+    };
+    expect((await ligado(false).setReceiptOperator('t', false, { id: 'u', name: 'Ana' })).shown).toBe(false);
+    expect(enviado).toEqual(['{"show":{"operator":"no"}}']);
+    await expect(ligado(true).setReceiptOperator('t', false, { id: 'u', name: 'Ana' })).rejects.toThrow('não mudou o modelo «Talão»');
+  });
 });

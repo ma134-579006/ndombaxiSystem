@@ -207,7 +207,8 @@ class SyncController {
       // `createdAt` é obrigatório no servidor: sem ele o lote inteiro era recusado
       // (400) e o turno aberto offline nunca subia ("A enviar 1" para sempre).
       // Operações antigas guardadas sem o campo levam a hora atual.
-      const r = await api.syncPush(lote.map((o) => ({ ...o, createdAt: o.createdAt ?? new Date().toISOString() })), { company: empresa });
+      const aparelho = await deviceKey();
+      const r = await api.syncPush(lote.map((o) => ({ ...o, payload: { ...o.payload, deviceKey: aparelho }, createdAt: o.createdAt ?? new Date().toISOString() })), { company: empresa });
       for (const res of r.results ?? []) {
         // `duplicate` é a idempotência a funcionar: o servidor já tinha esta
         // operação. Sai da fila tal como uma aplicada — insistir criaria ciclo.

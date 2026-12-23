@@ -1325,11 +1325,15 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
     const v = api ?? await this.linked(schema);
     const list = await v.receipts();
     if (!list.ok) throw new ServiceUnavailableException(`Cegid Vendus: ${list.error?.message ?? 'modelos de talão indisponíveis'}`);
-    const models: { id: string; title: string; shown: boolean }[] = [];
-    for (const r of (Array.isArray(list.data) ? list.data : []).slice(0, 30)) {
-      const d = await v.receipt(String(r.id)), x = (d.data ?? {}) as Record<string, any>;
-      // Conta com a API 1.2: a opção vem dentro de «show».
-      if (d.ok) models.push({ id: String(r.id), title: String(x.title ?? r.title ?? 'Modelo'), shown: String(x.show_operator ?? x.show?.operator ?? 'yes') !== 'no' });
+    const models: { id: string; title: string; shown: boolean }[] = [], all = (Array.isArray(list.data) ? list.data : []).slice(0, 30);
+    // Cinco de cada vez: uma conta com muitos modelos não deixa o cartão à espera.
+    for (let i = 0; i < all.length; i += 5) {
+      const got = await Promise.all(all.slice(i, i + 5).map((r) => v.receipt(String(r.id))));
+      got.forEach((d, k) => {
+        const r = all[i + k], x = (d.data ?? {}) as Record<string, any>;
+        // Conta com a API 1.2: a opção vem dentro de «show».
+        if (d.ok) models.push({ id: String(r.id), title: String(x.title ?? r.title ?? 'Modelo'), shown: String(x.show_operator ?? x.show?.operator ?? 'yes') !== 'no' });
+      });
     }
     return { shown: models.some((m) => m.shown), models };
   }
@@ -1337,11 +1341,14 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
   async setReceiptOperator(schema: string, show: boolean, actor: Actor) {
     const api = await this.linked(schema), before = await this.receiptOperator(schema, api);
     for (const m of before.models.filter((x) => x.shown !== show)) {
-      const r = await api.updateReceipt(m.id, { show_operator: show ? 'yes' : 'no' });
+      const r = await api.setReceiptOperator(m.id, show);
       if (!r.ok) throw new ServiceUnavailableException(`O Cegid Vendus não aceitou a alteração no modelo «${m.title}»: ${r.error?.message ?? 'sem resposta'}`);
     }
-    await this.audit.record({ actorType: 'TENANT', actorId: actor.id ?? null, action: 'FISCAL_ENGINE_RECEIPT_OPERATOR', entity: 'fiscal_engine_company', entityId: (await this.companyBySchema(schema)).id, after: { show, models: before.models.length } });
-    return this.receiptOperator(schema, api);
+    // Confirma no Vendus: um pedido aceite mas ignorado ficava a parecer que tinha mudado.
+    const after = await this.receiptOperator(schema, api), stuck = after.models.filter((m) => m.shown !== show);
+    await this.audit.record({ actorType: 'TENANT', actorId: actor.id ?? null, action: 'FISCAL_ENGINE_RECEIPT_OPERATOR', entity: 'fiscal_engine_company', entityId: (await this.companyBySchema(schema)).id, after: { show, models: before.models.length, unchanged: stuck.length } });
+    if (stuck.length) throw new ServiceUnavailableException(`O Cegid Vendus não mudou o modelo «${stuck[0].title}». Mude-o na sua conta do Cegid Vendus.`);
+    return after;
   }
 
   // ── Sincronização de clientes e produtos ─────────────────────────────────

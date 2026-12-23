@@ -31,7 +31,7 @@ function makeController(
 ) {
   const ctx = { requireTenantSchema: () => 'tenant_1' };
   return new PosController(
-    {} as never, { offlineSeller: (_s: string, u: JwtPayload) => Promise.resolve({ cashierId: u.sub, cashierName: u.email, storeId: null, shiftUserIds: [u.sub], syncedBy: null }), ...invoices } as never, {} as never, {} as never, ctx as never, {} as never,
+    {} as never, { offlineSeller: (_s: string, u: JwtPayload) => Promise.resolve({ cashierId: u.sub, cashierName: u.email, storeId: null, shiftUserIds: [u.sub], syncedBy: null, said: null, deviceKey: null }), ...invoices } as never, {} as never, {} as never, ctx as never, {} as never,
     devices as never,
     { check: () => Promise.resolve() } as never,
     { currentSession: () => Promise.resolve(openSession) } as never,
