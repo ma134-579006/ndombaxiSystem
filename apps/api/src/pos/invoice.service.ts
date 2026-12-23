@@ -89,6 +89,13 @@ export interface EmitInvoiceInput {
   /** Venda feita sem rede (fila do aparelho): não é recusada por stock — ver EmitInvoiceDto.offline. */
   offline?: boolean;
   /**
+   * Já foi entregue ou consumido antes da fatura (prato servido, minibar, peça montada): não se recusa a conta por falta de
+   * stock nem porque o artigo saiu entretanto do catálogo. O saldo pode ficar negativo, à vista, para ser acertado.
+   */
+  delivered?: boolean;
+  /** Conta de mesa ou pedido de balcão que esta venda paga: fecha-se na mesma transação e não se cobra duas vezes. */
+  restaurantOrderId?: string | null;
+  /**
    * Linhas do documento. Dois tipos:
    *  • PRODUTO — `{ productCode, quantity }`: preço/IVA do produto, baixa stock.
    *  • LIVRE — `{ description, unitPrice (LÍQUIDO), ivaCode, quantity }`: para
@@ -99,7 +106,8 @@ export interface EmitInvoiceInput {
 
 export type EmitLineInput =
   // `unitPrice` só o usam serviços internos (ex.: loja online congela o preço do checkout); o POS não o expõe.
-  | { productCode: string; quantity: number; discountRate?: number; unitPrice?: number }
+  // `stockDone`: o stock já baixou quando foi consumido (ex.: jantar lançado na conta do quarto) — aqui não baixa outra vez.
+  | { productCode: string; quantity: number; discountRate?: number; unitPrice?: number; stockDone?: boolean }
   | { productCode?: undefined; description: string; unitPrice: number; ivaCode: IvaCode; quantity: number; discountRate?: number; exemptionReason?: string; exemptionCode?: string };
 
 export interface EmittedInvoice {
@@ -266,6 +274,8 @@ export class InvoiceService {
     const agtSeries = external ? null : await this.einvoice.seriesFor(schema, input.docType, year, { strict: !input.offline });
     const platformKey = external ? null : await this.requireSigningKey();
     const platformSigner = external ? null : await this.signing.getPlatformSigner();
+    // O que já saiu da loja não se recusa: venda da fila sem rede ou artigo já consumido.
+    const jaSaiu = input.offline === true || input.delivered === true;
     const result = await this.prisma.runInTenant(schema, async (tx) => {
       // Códigos só das linhas de PRODUTO (as linhas livres não têm produto).
       const codes = input.lines
@@ -274,18 +284,20 @@ export class InvoiceService {
 
       // 1. Carrega e bloqueia os produtos pedidos (se houver).
       const productRows = codes.length
-        ? await tx.$queryRaw<(ProductForEmission & { code: string; name: string })[]>(
+        ? await tx.$queryRaw<(ProductForEmission & { code: string; name: string; is_active: boolean })[]>(
+            // Produto desativado depois de vendido sem rede ou servido à mesa: a venda ficava presa para sempre.
             Prisma.sql`SELECT id, code, name, description, iva_code, unit_price, cost_price,
-                              exemption_reason, exemption_code, shared_stock, stock_qty,
+                              exemption_reason, exemption_code, shared_stock, stock_qty, is_active,
                               COALESCE((to_jsonb(products) ->> 'track_stock')::boolean, TRUE) AS track_stock
                        FROM products
-                       WHERE code IN (${Prisma.join(codes)}) AND is_active = TRUE
+                       WHERE code IN (${Prisma.join(codes)}) AND (is_active = TRUE OR ${jaSaiu})
                        ORDER BY id
                        FOR UPDATE`,
           )
         : [];
       const byCode = new Map<string, ProductForEmission & { code: string; name: string }>();
-      for (const p of productRows) byCode.set(p.code, p);
+      // O mesmo código pode existir num produto antigo desativado: manda o ativo.
+      for (const p of productRows) if (p.is_active || !byCode.has(p.code)) byCode.set(p.code, p);
 
       // GRUPO DE PREÇO do cliente (Vendus): preço próprio por produto. Decide o
       // SERVIDOR (o caixa não envia preços). Tenant sem as tabelas → preço normal.
@@ -577,7 +589,7 @@ export class InvoiceService {
       // stock deixa de bloquear e o saldo pode ficar negativo. A validade continua.
       const noStockOk = await sellWithoutStock(tx);
       // Venda feita SEM REDE: já aconteceu — não se valida stock nem validade aqui.
-      for (const line of input.offline ? [] : lines) {
+      for (const line of jaSaiu ? [] : lines) {
         const product = byCode.get(line.productCode);
         if (!product) continue; // linha livre (serviço/estadia) — sem stock
         if (product.track_stock === false) continue; // "Controlar stock: Não" — vende sempre
@@ -662,6 +674,16 @@ export class InvoiceService {
       );
       const invoiceId = invRows[0].id;
 
+      // Mesa ou pedido de balcão pago por esta venda: fecha aqui, ligado à fatura. Cobrar duas vezes o mesmo pedido é recusado;
+      // a venda feita sem rede já aconteceu e fica registada na mesma.
+      if (input.restaurantOrderId) {
+        const fechou = await tx.$executeRaw(
+          Prisma.sql`UPDATE restaurant_orders SET status = 'CLOSED', invoice_id = ${invoiceId}::uuid, closed_at = now(), billing_at = NULL
+                     WHERE id = ${input.restaurantOrderId}::uuid AND status = 'OPEN' AND invoice_id IS NULL`,
+        );
+        if (!fechou && !input.offline) throw new ConflictException('Este pedido já foi cobrado ou cancelado.');
+      }
+
       // Stock partilhado: se a loja do operador não tiver o produto, a saída
       // sai do stock da loja principal (entrada feita com "Todas as lojas").
       // defStoreId já resolvido acima (na validação de stock).
@@ -707,6 +729,8 @@ export class InvoiceService {
         // acima) já é o custo da receita (cost_price do prato).
         // "Controlar stock: Não" (serviço): sem movimento de stock.
         if (product.track_stock === false) continue;
+        const entrada = input.lines[lineNumber - 1];
+        if ('productCode' in entrada && entrada.productCode && entrada.stockDone) continue;
         const shelfSale = !!(recipe && recipe.length) && Number(product.stock_qty) >= line.quantity;
         if (recipe && recipe.length && !shelfSale) {
           for (const ing of recipe) {
@@ -736,7 +760,7 @@ export class InvoiceService {
             reference: number,
             referenceId: invoiceId,
             createdBy: input.cashierId ?? null,
-            allowNegative: shared || input.offline === true || noStockOk,
+            allowNegative: shared || jaSaiu || noStockOk,
           });
           // AUD-002: a venda offline não pode ser recusada (já foi feita ao cliente),
           // mas uma venda sem stock que a cobrisse (saldo negativo depois dela) vai
@@ -1027,7 +1051,7 @@ export class InvoiceService {
   }
 
   /** Abate `qty` dos lotes válidos (não caducados) do armazém, por validade mais próxima. */
-  private async consumeBatchesFefo(tx: Prisma.TransactionClient, productId: string, warehouseId: string, qty: number, today: string): Promise<void> {
+  async consumeBatchesFefo(tx: Prisma.TransactionClient, productId: string, warehouseId: string, qty: number, today: string): Promise<void> {
     let remaining = qty;
     const lots = await tx.$queryRaw<{ id: string; quantity: string }[]>(Prisma.sql`
       SELECT id, quantity FROM product_batches

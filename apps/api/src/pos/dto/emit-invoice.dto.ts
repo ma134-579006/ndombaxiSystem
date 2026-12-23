@@ -113,6 +113,11 @@ export class EmitInvoiceDto {
   @IsBoolean()
   offline?: boolean;
 
+  /** Restaurante: conta de mesa ou pedido de balcão que esta venda paga (fecha-se com a fatura e não se cobra duas vezes). */
+  @IsOptional()
+  @IsUUID()
+  restaurantOrderId?: string;
+
   /** Desconto manual (acima da promoção): PIN do supervisor/gerente que o aprova. */
   @IsOptional()
   @IsString()

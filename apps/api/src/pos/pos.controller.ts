@@ -353,6 +353,8 @@ export class PosController {
         requireOpenSession: dto.offline !== true && !localSeries(),
         prescriptionRef: dto.prescriptionRef ?? null,
         payments: dto.payments ?? null,
+        // O pedido já foi feito na cozinha: não se recusa agora por falta de ingredientes.
+        restaurantOrderId: dto.restaurantOrderId ?? null, delivered: !!dto.restaurantOrderId,
         lines: dto.lines,
       });
       if (!external || !this.fiscalEngine) return emitted;
