@@ -1,11 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { I, P } from '../members/parts';
+import { API_URL } from '../config';
+import { session } from './api';
 
 /**
- * ASSISTENTE LPS KWANZA (botão flutuante → «Assistente»). Percebe a pergunta pelas palavras e
- * responde com o guia passo a passo; cada passo tem a captura do ecrã com o sítio marcado a
- * vermelho (imagens em /kwanza-ajuda/, tiradas da própria loja). Sem rede nem IA: responde sempre.
+ * ASSISTENTE LPS KWANZA (botão flutuante → «Assistente»). As perguntas vão para o AGENTE do servidor, que procura
+ * produtos e lojas e, com a sessão do associado, vê as suas vendas, comissões e saques. Os temas em baixo abrem
+ * os guias com a captura do ecrã de cada passo (imagens em /kwanza-ajuda/); são também a resposta quando não há
+ * rede ou o agente não está disponível: responde sempre.
  */
 interface Step { text: string; img?: string }
 interface Guide { id: string; title: string; words: RegExp; steps: Step[]; go?: { label: string; hash: string } }
@@ -57,7 +60,53 @@ const GUIDES: Guide[] = [
   },
 ];
 
-type Msg = { from: 'me' | 'bot'; text?: string; guide?: Guide };
+interface Card { title: string; subtitle?: string; price?: string; oldPrice?: string; image?: string | null; url: string; badge?: string }
+interface Link { label: string; url: string }
+type Msg = { from: 'me' | 'bot'; text?: string; guide?: Guide; cards?: Card[]; links?: Link[] };
+interface Ev { type: string; tool?: string; text?: string; cards?: Card[]; links?: Link[] }
+
+const DOING: Record<string, string> = { procurar_produtos: 'A procurar produtos…', procurar_lojas: 'A procurar lojas…', meu_painel: 'A ver a sua conta…', minhas_vendas: 'A ver as suas vendas…', meus_saques: 'A ver os seus saques…', mais_vendidos: 'A ver o que mais se vende…', procurar_ajuda: 'A consultar o manual…' };
+
+/** Pergunta ao agente e vai entregando o que chega. Falha (sem rede, servidor antigo) → quem chama usa os guias. */
+async function askAgent(history: Msg[], on: (e: Ev) => void, signal: AbortSignal | undefined): Promise<void> {
+  const me = session.get();
+  const res = await fetch(`${API_URL}/kwanza/assistant`, {
+    method: 'POST', signal, headers: { 'Content-Type': 'application/json', ...(me?.token ? { Authorization: `Bearer ${me.token}` } : {}) },
+    body: JSON.stringify({ messages: history.filter((m) => m.text).slice(-12).map((m) => ({ role: m.from === 'me' ? 'user' : 'assistant', content: m.text!.slice(0, 2000) })) }),
+  });
+  if (!res.ok) throw new Error(String(res.status));
+  const read = (chunk: string) => { for (const line of chunk.split('\n')) if (line.startsWith('data: ')) { try { on(JSON.parse(line.slice(6)) as Ev); } catch { /* parte ilegível */ } } };
+  if (!res.body?.getReader) { read(await res.text()); return; } // navegadores antigos: chega tudo de uma vez
+  const reader = res.body.getReader(), dec = new TextDecoder(); let buf = '';
+  for (;;) { const { done, value } = await reader.read(); if (done) break; buf += dec.decode(value, { stream: true }); const cut = buf.lastIndexOf('\n\n'); if (cut >= 0) { read(buf.slice(0, cut)); buf = buf.slice(cut + 2); } }
+  read(buf);
+}
+
+/** Texto do agente: parágrafos, listas e negrito. Nunca entra HTML. */
+function Rich({ text }: { text: string }) {
+  const bold = (t: string) => t.split(/\*\*(.+?)\*\*/g).map((x, i) => (i % 2 ? <b key={i}>{x}</b> : x));
+  const out: React.ReactNode[] = []; let list: string[] = [];
+  const flush = () => { if (list.length) { out.push(<ul key={`l${out.length}`}>{list.map((x, i) => <li key={i}>{bold(x)}</li>)}</ul>); list = []; } };
+  for (const line of text.split('\n')) { const li = /^\s*(?:[-•*]|\d+[.)])\s+(.*)$/.exec(line); if (li) list.push(li[1]); else { flush(); const clean = line.replace(/^#+\s*/, '').trim(); if (clean) out.push(<p key={out.length}>{bold(clean)}</p>); } }
+  flush(); return <>{out}</>;
+}
+
+const safe = (u: string) => /^https:\/\//.test(u);
+/** Dentro da própria loja abre no mesmo separador; para fora, num novo. */
+const target = (u: string) => { try { return new URL(u).origin === window.location.origin ? {} : { target: '_blank', rel: 'noopener noreferrer' }; } catch { return {}; } };
+function Extras({ cards = [], links = [] }: { cards?: Card[]; links?: Link[] }) {
+  return (
+    <>
+      {cards.length ? <div className="kh-cards">{cards.filter((c) => safe(c.url)).map((c) => (
+        <a key={c.url} href={c.url} {...target(c.url)}>
+          {c.image && safe(c.image) ? <img src={c.image} alt="" loading="lazy" /> : <span className="kh-noimg" aria-hidden="true">{c.title.slice(0, 1).toUpperCase()}</span>}
+          <span className="kh-ct">{c.title}</span>{c.subtitle ? <small>{c.subtitle}</small> : null}
+          {c.price ? <b>{c.price}{c.oldPrice ? <s>{c.oldPrice}</s> : null}</b> : null}{c.badge ? <em>{c.badge}</em> : null}
+        </a>))}</div> : null}
+      {links.length ? <div className="kh-links">{links.filter((l) => safe(l.url)).map((l) => <a key={l.url} className="kh-go" href={l.url} {...target(l.url)}>{l.label} <I d={P.next} size={14} /></a>)}</div> : null}
+    </>
+  );
+}
 
 export const findGuide = (q: string) => GUIDES.find((g) => g.words.test(q)) ?? null;
 
@@ -87,14 +136,32 @@ export function HelpBot({ onClose, start }: { onClose(): void; start?: string })
   const [zoom, setZoom] = useState<string | null>(null);
   const end = useRef<HTMLDivElement | null>(null);
   const input = useRef<HTMLInputElement | null>(null);
-  const ask = (text: string) => {
-    const t = text.trim(); if (!t) return;
+  const [doing, setDoing] = useState<string | null>(null);
+  const all = useRef<Msg[]>(msgs); const stop = useRef<AbortController | null>(null);
+  const add = (...x: Msg[]) => { all.current = [...all.current, ...x]; setMsgs(all.current); };
+  /** Tema escolhido: o guia com imagens, na hora. */
+  const topic = (g: Guide) => add({ from: 'me', text: g.title }, { from: 'bot', guide: g });
+  const ask = async (text: string) => {
+    const t = text.trim(); if (!t || stop.current) return;
+    setQ(''); add({ from: 'me', text: t }); setDoing('A pensar…');
+    const ctrl = typeof AbortController === 'function' ? new AbortController() : null; stop.current = ctrl; const timer = window.setTimeout(() => ctrl?.abort(), 45_000);
+    let answer = ''; const cards: Card[] = [], links: Link[] = [];
+    try {
+      await askAgent(all.current, (e) => {
+        if (e.type === 'step_start') setDoing(DOING[e.tool ?? ''] ?? 'A tratar disso…');
+        else if (e.type === 'attachment') { cards.push(...(e.cards ?? [])); links.push(...(e.links ?? [])); }
+        else if (e.type === 'text') answer = e.text ?? '';
+        else if (e.type === 'error') answer = '';
+      }, ctrl?.signal);
+    } catch { answer = answer || ''; }
+    window.clearTimeout(timer); stop.current = null; setDoing(null);
+    if (answer) { add({ from: 'bot', text: answer, cards, links }); return; }
     const g = findGuide(t);
-    setMsgs((m) => [...m, { from: 'me', text: t }, g ? { from: 'bot', guide: g } : { from: 'bot', text: 'Ainda não sei responder a isso. Escolha um dos temas abaixo ou fale com as empresas em «Mensagens».' }]);
-    setQ('');
+    add(g ? { from: 'bot', guide: g } : { from: 'bot', text: 'Agora não consigo responder a isso. Tente daqui a pouco, escolha um dos temas abaixo ou fale com as empresas em «Mensagens».' });
   };
-  useEffect(() => { if (start) ask(start); input.current?.focus(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }); }, [msgs]);
+  useEffect(() => () => stop.current?.abort(), []);
+  useEffect(() => { if (start) { const g = findGuide(start); if (g) topic(g); else void ask(start); } input.current?.focus(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }); }, [msgs, doing]);
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { if (zoom) setZoom(null); else onClose(); } }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [zoom, onClose]);
 
   return createPortal(
@@ -102,13 +169,14 @@ export function HelpBot({ onClose, start }: { onClose(): void; start?: string })
       <div className="kh-box">
         <header className="kh-h"><span className="kh-av" aria-hidden="true"><I d={P.help} size={18} /></span><div><b>Assistente LPS Kwanza</b><small>Responde na hora</small></div><button type="button" className="kh-x" onClick={onClose} aria-label="Fechar"><I d={P.close} size={18} /></button></header>
         <div className="kh-body" aria-live="polite">
-          {msgs.map((m, i) => m.guide ? <div key={i} className="kh-m bot wide"><GuideView g={m.guide} onZoom={setZoom} /></div> : <div key={i} className={`kh-m ${m.from}`}>{m.text}</div>)}
-          <div className="kh-topics">{GUIDES.map((g) => <button key={g.id} type="button" onClick={() => ask(g.title)}>{g.title}</button>)}</div>
+          {msgs.map((m, i) => m.guide ? <div key={i} className="kh-m bot wide"><GuideView g={m.guide} onZoom={setZoom} /></div> : <div key={i} className={`kh-m ${m.from}${m.cards?.length ? ' wide' : ''}`}>{m.from === 'me' ? m.text : <Rich text={m.text ?? ''} />}<Extras cards={m.cards} links={m.links} /></div>)}
+          {doing ? <div className="kh-m bot kh-doing" role="status">{doing}</div> : null}
+          <div className="kh-topics">{GUIDES.map((g) => <button key={g.id} type="button" onClick={() => topic(g)}>{g.title}</button>)}</div>
           <div ref={end} />
         </div>
-        <form className="kh-f" onSubmit={(e) => { e.preventDefault(); ask(q); }}>
+        <form className="kh-f" onSubmit={(e) => { e.preventDefault(); void ask(q); }}>
           <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Escreva a sua pergunta" aria-label="Pergunta" maxLength={300} />
-          <button className="kh-send" disabled={!q.trim()} aria-label="Enviar"><I d={P.next} size={18} /></button>
+          <button className="kh-send" disabled={!q.trim() || !!doing} aria-label="Enviar"><I d={P.next} size={18} /></button>
         </form>
       </div>
       {zoom ? <div className="kh-zoom" onClick={() => setZoom(null)} role="presentation"><img src={zoom} alt="" /></div> : null}

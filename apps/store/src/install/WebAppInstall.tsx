@@ -4,6 +4,7 @@ import { KWANZA_APP } from '../config';
 import { isNativeApp } from '../native';
 import { appleSplash } from './appleSplash';
 import { nomesApple } from './nomesApple';
+import { VideoAula } from './VideoAula';
 import '../kwanza/apps.css';
 
 /**
@@ -16,7 +17,7 @@ import '../kwanza/apps.css';
  *  • iPhone e iPad: nenhum navegador deixa um site instalar-se com um botão (regra da Apple). Damos os
  *    passos certos, já com a seta a apontar o botão, para CADA navegador e versão (Safari 26 tem o Partilhar dentro de «···»; Chrome,
  *    Edge e Firefox do iOS 16.4+ também adicionam ao ecrã principal) e o botão «Mostrar onde tocar».
- *  • Mac: Safari 17+ «Adicionar ao Dock»; Chrome/Edge «Instalar»; Firefox e Safari antigo → outro navegador.
+ *  • Mac: Safari 17+ «Adicionar à Dock»; Chrome/Edge «Instalar»; Firefox e Safari antigo → outro navegador.
  *  • Navegador dentro de outra app (Instagram, Facebook, TikTok…): «Abrir no Safari/Chrome» ou copiar a ligação.
  */
 export type WebApp = 'kwanza' | 'loja';
@@ -67,7 +68,7 @@ const isSafari = () => /^((?!chrome|android|crios|fxios|edg).)*safari/i.test(nav
 
 /** Navegador e versões, para dar os passos certos a cada pessoa. */
 type Browser = 'safari' | 'chrome' | 'edge' | 'firefox' | 'samsung' | 'opera' | 'inapp' | 'other';
-interface Env { os: Os; ipad: boolean; browser: Browser; inApp: string | null; ios: number; safari: number }
+export interface Env { os: Os; ipad: boolean; browser: Browser; inApp: string | null; ios: number; safari: number }
 const IN_APP: [RegExp, string][] = [
   [/Instagram/i, 'Instagram'], [/FBAN|FBAV|FB_IAB|FBIOS/i, 'Facebook'], [/musical_ly|Bytedance|TikTok/i, 'TikTok'],
   [/Snapchat/i, 'Snapchat'], [/LinkedInApp/i, 'LinkedIn'], [/Twitter/i, 'X'], [/Pinterest/i, 'Pinterest'], [/Line\//i, 'LINE'],
@@ -183,7 +184,7 @@ function guideFor(env: Env): { at: Spot; steps: React.ReactNode[] } | null {
   const n = nomesApple();
   if (env.os === 'mac') return env.browser === 'safari' && env.safari >= 17 ? {
     at: 'top-right',
-    steps: [<>Clique em <b>{n.partilhar}</b> <ShareGlyph />, em cima à direita (ou menu <b>{n.ficheiro}</b>)</>, <>Escolha <b>{n.dock}</b></>, <>Clique em <b>{n.adicionar}</b>: a app fica no Dock</>],
+    steps: [<>Clique em <b>{n.partilhar}</b> <ShareGlyph />, em cima à direita (ou menu <b>{n.ficheiro}</b>)</>, <>Escolha <b>{n.dock}</b></>, <>Clique em <b>{n.adicionar}</b>: a app fica {n.dock.includes("ao Dock") ? "no" : "na"} Dock</>],
   } : null;
   if (env.os !== 'ios' || env.browser === 'inapp' || (env.browser !== 'safari' && env.ios > 0 && env.ios < 16.04)) return null;
   // iOS 26: a lista vem encolhida. O último botão da fila de baixo abre-a: «Mais» até ao 26.2, «Ver mais» nos seguintes.
@@ -376,6 +377,7 @@ function InstallDialog({ app }: { app: WebApp }) {
       <div className="kap-body">
         <p className="kap-lead">Instala-se direto do navegador: sem ficheiros, sem «app desconhecida» e sempre na versão mais nova.</p>
         {body}
+        {guide && !done ? <VideoAula env={env} app={app} nome={a.name} /> : null}
       </div>
     </dialog>
     {spot ? (
@@ -384,7 +386,7 @@ function InstallDialog({ app }: { app: WebApp }) {
           <b className="kap-point-t">Instalar o {a.name}</b>
           <p className="kap-point-l">{env?.os === 'ios' ? `No ${env.ipad ? 'iPad' : 'iPhone'} é a Apple que instala. O ícone só aparece depois destes 3 passos, nos botões do navegador:` : 'No Mac é a Apple que instala. O ícone só aparece depois destes 3 passos, nos botões do navegador:'}</p>
           {steps(spot.steps)}
-          <button type="button" className="kap-point-x" onClick={() => setSpot(null)}>Fechar</button>
+          <div className="kap-point-a"><VideoAula env={env} app={app} nome={a.name} /><button type="button" className="kap-point-x" onClick={() => setSpot(null)}>Fechar</button></div>
         </div>
         <svg className="kap-point-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20l-7-7h4.5V4h5v9H19z" /></svg>
       </div>

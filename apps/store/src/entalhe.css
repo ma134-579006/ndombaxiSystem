@@ -1,0 +1,47 @@
+/**
+ * ENTALHE DO iPHONE: na app instalada o ecrã vai até debaixo da barra das horas (e da risca de baixo). Nenhum botão pode
+ * ficar aí: tapa-se e não se consegue tocar. Esta folha dá esse espaço a TODAS as janelas, gavetas e barras; onde não há
+ * entalhe, os valores são 0 e nada muda. Prova: qa/visual/entalhe.mjs (imita o iPhone 12 Pro). Janela nova encostada ao
+ * topo ⇒ juntá-la aqui.
+ */
+:root { --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px); }
+
+/* Janelas ao centro: o fundo cobre tudo, o cartão fica no espaço livre */
+html :is(.kk-modal-bg, .kw-modal-bg, .kv-vp, .kv-lens-busy, .scan-overlay, .xf-bg) { padding-top: calc(16px + var(--sat)); padding-bottom: calc(16px + var(--sab)); }
+html :is(.modal-bg, .mu-wrap) { padding-top: calc(18px + var(--sat)); padding-bottom: calc(18px + var(--sab)); }
+html :is(.kk-qv, .kw-modal, .modal, .mu-card) { max-height: calc((100vh - 36px - var(--sat) - var(--sab)) / var(--uz, 1)); max-height: calc((100dvh - 36px - var(--sat) - var(--sab)) / var(--uz, 1)); }
+html .mu-card { overflow-y: auto; }
+html .kw-post { top: calc(50% + (var(--sat) - var(--sab)) / 2); max-height: calc(100vh - 32px - var(--sat) - var(--sab)); max-height: calc(100dvh - 32px - var(--sat) - var(--sab)); }
+html dialog:is(.kap, .kk-shdlg, .pm-dlg):modal { inset-block: var(--sat) var(--sab); max-height: calc(100vh - 16px - var(--sat) - var(--sab)); max-height: calc(100dvh - 16px - var(--sat) - var(--sab)); }
+
+/* Assistente do Kwanza: no telemóvel ocupa o ecrã todo e o cabeçalho pinta também por trás das horas */
+html .kh { padding-top: calc(16px + var(--sat)); padding-bottom: calc(16px + var(--sab)); }
+html .kh-box { height: min(680px, calc(100vh - 32px - var(--sat) - var(--sab))); height: min(680px, calc(100dvh - 32px - var(--sat) - var(--sab))); }
+html .kh-zoom { padding: calc(16px + var(--sat)) 16px calc(16px + var(--sab)); }
+html .kh-x { width: 44px; height: 44px; }
+@media (max-width: 520px) {
+  html .kh { padding: 0; }
+  html .kh-box { height: 100vh; height: 100dvh; }
+  html .kh-h { padding-top: calc(12px + var(--sat)); }
+  html .kh-f { padding-bottom: calc(10px + var(--sab)); }
+}
+
+/* Gavetas laterais */
+html .kk-drawer { padding-top: var(--sat); padding-bottom: var(--sab); }
+html .drawer { padding-top: var(--sat); padding-bottom: var(--sab); box-sizing: border-box; }
+html .kw-affdrawer { padding-top: calc(14px + var(--sat)); padding-bottom: calc(14px + var(--sab)); }
+@media (max-width: 900px) { html .kw-filters { padding-top: calc(16px + var(--sat)); padding-bottom: calc(16px + var(--sab)); } }
+
+/* Conversa aberta, avisos e notificações */
+html .ch-win { bottom: calc(16px + var(--sab)); height: min(460px, calc(100vh - 90px - var(--sat) - var(--sab))); height: min(460px, calc(100dvh - 90px - var(--sat) - var(--sab))); }
+html .kw-toast { top: calc(84px + var(--sat)); }
+@media (max-width: 640px) { html .kw-nb-pop { top: calc(64px + var(--sat)); } }
+@media (max-width: 640px) { html .go-mbar { bottom: calc(10px + var(--sab)); } }
+
+/* Barras de cima da Loja e o que se cola por baixo delas */
+html :is(.ax-header, .kw-head) { padding-top: var(--sat); }
+html .ax-catbar { top: calc(71px + var(--sat)); }
+html .sx-tabs { top: calc(64px + var(--sat)); }
+html .kw-secnav { top: calc(60px + var(--sat)); }
+/* Botão que aponta para cima (iPad e Mac): os passos começam abaixo das horas */
+html .kap-point:is(.at-top-right, .at-top-left) .kap-point-card { top: calc(76px + var(--sat)); }

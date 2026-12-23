@@ -10,6 +10,7 @@ import { TransferHost } from './transfer';
 import '@nexus/tokens/tokens.css';
 import './theme.css';
 import './acabamento.css';
+import './entalhe.css'; // a seguir a todas: afasta janelas e barras do relógio do iPhone
 import { initTheme } from './theme';
 import { initTouchUi } from './touchUi';
 import { initAutoUpdate } from './autoUpdate';

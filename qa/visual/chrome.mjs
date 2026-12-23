@@ -3,7 +3,8 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { sleep } from '../lib.mjs';
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); // sem lib.mjs: quem só precisa do Chrome (videoaula) não instala a base de dados
 
 export async function abrirChrome() {
   const exe = process.env.CHROME ?? (process.platform === 'win32' ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : 'google-chrome');

@@ -1,0 +1,26 @@
+# Amostras de voz para a videoaula (vozes livres para uso comercial: Apache 2.0 e MIT). Só corre à mão ou neste ramo.
+name: Videoaula — amostras de voz
+on:
+  workflow_dispatch:
+  push: { branches: ['feat/videoaula-iphone'], paths: ['qa/videoaula/vozes.py', '.github/workflows/videoaula-vozes.yml'] }
+permissions: { contents: read, actions: read }
+env: { REFERENCIAS: '51287264157' } # corrida com as vozes inventadas (kokoro e qwen) que dão o timbre
+jobs:
+  ptpt:
+    name: Portugal · ${{ matrix.ref }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy: { fail-fast: false, matrix: { ref: [propria, kokoro-pt-pt, qwen-amiga, qwen-homem] } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh run download "$REFERENCIAS" -R "$GITHUB_REPOSITORY" -p 'voz-*' -D refs; find refs -name '*.wav'
+          pip install -q "chatterbox-tts @ git+https://github.com/resemble-ai/chatterbox.git" soundfile faster-whisper 2>&1 | tail -2
+          python qa/videoaula/vozes.py chatterbox amostras refs ${{ matrix.ref }}; python qa/videoaula/medir.py amostras | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'ptpt-${{ matrix.ref }}', path: amostras, retention-days: 30 }
