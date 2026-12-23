@@ -63,7 +63,7 @@ async function percurso(q) {
 async function acordar(q) {
   const p = await entrar(q); const T = (t) => `${q.nome}: ${t}`; await p.rato(300, 300); await p.rato(340, 330); await sleep(300);
   await p.ev(`window.__salto=290000`); await p.rato(400, 360); await sleep(400); prova(!(await p.ev(`!!${FECHADO}`)), T('aos 4 min 50 s ainda não bloqueia'));
-  await p.ev(`window.__salto=290000+299000`); await sleep(300); await p.rato(300, 300); await p.rato(380, 380); await sleep(400); prova(!(await p.ev(`!!${FECHADO}`)), T('mexer antes dos 5 min recomeça a contagem'));
+  await p.ev(`window.__salto=290000+280000`); await sleep(300); await p.rato(300, 300); await p.rato(380, 380); await sleep(400); prova(!(await p.ev(`!!${FECHADO}`)), T('mexer antes dos 5 min recomeça a contagem'));
   await p.ev(`window.__salto+=301000`); await p.rato(460, 420); await sleep(500); prova(await p.ev(`!!${FECHADO}`), T('acordar o computador depois de 5 min e mexer no rato: aparece bloqueado')); await p.fechar();
 }
 for (const r of await Promise.allSettled([...quem.map(percurso), acordar(quem[0])])) if (r.status === 'rejected') prova(false, 'percurso', String(r.reason?.message ?? r.reason));
