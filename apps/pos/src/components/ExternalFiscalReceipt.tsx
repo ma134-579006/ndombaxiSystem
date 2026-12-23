@@ -70,7 +70,7 @@ function printHtml(html: string, paper: '80' | '58'): Promise<void> {
  * próprio: o TALÃO (térmica) e o PDF A4 vêm ambos do Vendus (série, número, hash
  * e QR intactos). Na 1.ª impressão sai o ORIGINAL; na reimpressão, a 2.ª via.
  */
-export function ExternalFiscalReceipt({ invoice, identity, reprint = false, onClose }: { invoice: EmittedInvoice; identity: DocumentIdentity | null; reprint?: boolean; onClose(): void }) {
+export function ExternalFiscalReceipt({ invoice, identity, operatorName, reprint = false, onClose }: { invoice: EmittedInvoice; identity: DocumentIdentity | null; operatorName?: string | null; reprint?: boolean; onClose(): void }) {
   const [doc, setDoc] = useState<Doc | null>(invoice.fiscal ?? null);
   const [busy, setBusy] = useState<null | 'print' | 'pdf' | 'share' | 'save' | 'refresh'>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -240,6 +240,7 @@ export function ExternalFiscalReceipt({ invoice, identity, reprint = false, onCl
           <dd>{STATE_LABEL[doc?.state ?? ''] ?? doc?.state ?? '—'}</dd>
           <dt>Total</dt>
           <dd>{formatKz(invoice.grossTotal)}</dd>
+          {operatorName ? <><dt>Atendido por</dt><dd>{operatorName}</dd></> : null}
           <dt>Ref. interna LPS</dt>
           <dd className="efr-ref">{invoice.internalNumber ?? invoice.number}</dd>
         </dl>

@@ -1,4 +1,4 @@
-import { printableOutput } from './fiscal-engine.service';
+import { FiscalEngineService, printableOutput } from './fiscal-engine.service';
 import { VendusClient, type FetchLike } from './vendus.client';
 import { webPaymentType } from '../ecommerce/orders.service';
 
@@ -54,5 +54,21 @@ describe('pedido do talão ao Vendus', () => {
     expect(u.searchParams.get('output_version')).toBe('SECOND');
     expect(u.searchParams.get('register_id')).toBe('9');
     expect(calls[0]).not.toContain('k-1234567890');
+  });
+});
+
+describe('operador no talão', () => {
+  it('vê e desliga a linha do Vendus, só nos modelos que a mostram', async () => {
+    const modelos: Record<string, Record<string, unknown>> = { 21: { id: 21, title: 'Talão', show_operator: 'yes' }, 22: { id: 22, title: 'A4', show_operator: 'no' } }, mudou: string[] = [];
+    const fetchImpl: FetchLike = async (url, init) => {
+      const id = /receipts\/(\d+)/.exec(url)?.[1]; if (id && init.method === 'PATCH') { mudou.push(`${id} ${init.body}`); Object.assign(modelos[id], JSON.parse(init.body!)); }
+      const corpo = id ? modelos[id] : Object.values(modelos).map((m) => ({ id: m.id, title: m.title }));
+      return { status: 200, headers: { get: () => null }, text: async () => JSON.stringify(corpo), arrayBuffer: async () => new ArrayBuffer(0) };
+    };
+    const v = new VendusClient({ baseUrl: 'https://www.vendus.co.ao/ws', version: '1.1', apiKey: 'k'.repeat(20), fetchImpl });
+    const s = Object.assign(Object.create(FiscalEngineService.prototype), { linked: async () => v, companyBySchema: async () => ({ id: 'e' }), audit: { record: async () => undefined } }) as FiscalEngineService;
+    expect(await s.receiptOperator('t')).toEqual({ shown: true, models: [{ id: '21', title: 'Talão', shown: true }, { id: '22', title: 'A4', shown: false }] });
+    expect((await s.setReceiptOperator('t', false, { id: 'u', name: 'Ana' })).shown).toBe(false);
+    expect(mudou).toEqual(['21 {"show_operator":"no"}']);
   });
 });

@@ -199,6 +199,14 @@ try {
     const notIssued = await call('GET', `/fiscal-engine/documents/${uuid()}/print`, { token: A });
     R.check('V-C4', 'talão de documento inexistente → 404 (nada inventado)', notIssued.status === 404, `${notIssued.status}`);
 
+    // OPERADOR: quem atendeu vai nas observações; a linha do Vendus (o dono da conta) pode esconder-se nos modelos de talão.
+    const enviado = (await mstate()).log.filter((l) => l.method === 'POST' && /\/documents\/?$/.test(l.path)).pop()?.body ?? {};
+    R.check('V-C5', 'o documento leva quem atendeu («Atendido por: …»)', /^Atendido por: \S/.test(String(enviado.notes ?? '')), j(enviado.notes));
+    let op = await ok('GET', '/fiscal-engine/receipt-operator', { token: A });
+    R.check('V-C6', 'vê-se que os modelos de talão escrevem o operador da conta', op.shown === true && op.models.length === 2, j(op));
+    op = await ok('POST', '/fiscal-engine/receipt-operator', { token: A, body: { show: false } });
+    R.check('V-C7', 'desliga-se em todos os modelos', op.shown === false && op.models.every((m) => m.shown === false), j(op));
+
     // Várias lojas e várias caixas do LPS → todas emitem pela MESMA caixa API do Vendus.
     await pub.query(`UPDATE nexus_public.plans SET "maxStores" = -1, "maxUsers" = -1 WHERE id = (SELECT "planId" FROM nexus_public.companies WHERE id = $1)`, [cid]);
     const lojas = [];

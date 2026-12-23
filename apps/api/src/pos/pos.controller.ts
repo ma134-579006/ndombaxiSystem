@@ -328,6 +328,8 @@ export class PosController {
     // passagem automática para o motor próprio); o carrinho fica no POS.
     const engine = this.fiscalEngine && !localSeries() ? await this.fiscalEngine.assertCanEmit(schema) : 'LPS';
     const external = engine === 'VENDUS';
+    // Sem rede: a venda fica em nome de quem a fez, mesmo que suba com a sessão de outra pessoa.
+    const seller = dto.offline === true ? await this.invoices.offlineSeller(schema, user, dto) : { cashierId: user.sub, cashierName: user.name ?? user.email, storeId: user.storeId ?? null };
     try {
       const emitted = await this.invoices.emit(schema, {
         fiscalEngine: external ? 'VENDUS' : 'LPS',
@@ -340,9 +342,7 @@ export class PosController {
         // número já existia lá, a replicação recusava e a fatura ficava só no posto.
         series: external ? 'VND' : localSeries() ?? deviceSeries ?? dto.series ?? 'A',
         customerId: dto.customerId ?? null,
-        cashierId: user.sub,
-        cashierName: user.name ?? user.email,
-        storeId: user.storeId ?? null,
+        ...seller,
         paymentType: dto.paymentType ?? 'CASH',
         tendered: dto.tendered ?? null,
         changeGiven: dto.changeGiven ?? null,

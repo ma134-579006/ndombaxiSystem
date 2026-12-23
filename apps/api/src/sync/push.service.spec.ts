@@ -60,7 +60,11 @@ function makeService(opts: {
     addMovement: opts.movementImpl ?? jest.fn(() => Promise.resolve({ id: 'mov-1' })),
     close: opts.closeImpl ?? jest.fn(() => Promise.resolve({ type: 'Z', expected: 100, counted: 100 })),
   };
-  const invoices = { emit: opts.emitImpl ?? jest.fn(() => Promise.resolve({ id: 'inv-1', number: 'FT A/1' })) };
+  const invoices = {
+    emit: opts.emitImpl ?? jest.fn(() => Promise.resolve({ id: 'inv-1', number: 'FT A/1' })),
+    // Quem vendeu: o indicado pela caixa ou, sem indicação, quem enviou a fila.
+    offlineSeller: jest.fn((_s: string, u: JwtPayload, said: { operatorId?: string }) => Promise.resolve({ cashierId: said.operatorId ?? u.sub, cashierName: said.operatorId ? 'Mariza' : u.name ?? u.email, storeId: u.storeId ?? null, shiftUserIds: [said.operatorId ?? u.sub], syncedBy: said.operatorId ? u.name ?? null : null })),
+  };
   const pos = { createCustomer: jest.fn(), updateCustomer: jest.fn() };
 
   const discounts = { check: jest.fn(() => Promise.resolve()) };
@@ -206,6 +210,16 @@ describe('PushService — vendas da fila (auditoria 2026-11-09)', () => {
     const [res] = await service.push('t1', [SALE({ lines: [{ description: 'x', unitPrice: 1, ivaCode: 'NOR', quantity: 1 }] })], USER);
     expect(res.status).toBe('rejected');
     expect(invoices.emit).not.toHaveBeenCalled();
+  });
+
+  it('a venda e o turno ficam em nome de quem os fez, não de quem estava ligado quando a rede voltou', async () => {
+    const quem = '00000000-0000-4000-8000-0000000000aa';
+    const { service, invoices, cashbox } = makeService();
+    await service.push('t1', [SALE({ operatorId: quem, lines: [{ productCode: 'P1', quantity: 1 }] })], USER);
+    expect(invoices.offlineSeller).toHaveBeenCalledWith('t1', USER, expect.objectContaining({ operatorId: quem }));
+    expect((invoices.emit as jest.Mock).mock.calls[0][1]).toMatchObject({ cashierId: quem, cashierName: 'Mariza', syncedBy: 'Ana' });
+    await service.push('t1', [{ opId: '00000000-0000-4000-8000-0000000000f1', seq: 1, entity: 'cashSession', op: 'create', localId: 'x', createdAt: '2026-12-23T10:00:00Z', payload: { openingFloat: 5, operatorId: quem } }], USER);
+    expect((cashbox.open as jest.Mock).mock.calls[0][2]).toEqual({ id: quem, name: 'Mariza' });
   });
 
   it('NC pedida pela fila é emitida como FT e a série é a do posto registado', async () => {

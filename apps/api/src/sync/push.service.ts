@@ -200,9 +200,7 @@ export class PushService {
         docType: p.docType === DocumentType.FS ? DocumentType.FS : DocumentType.FT,
         series: localSeries() ?? deviceSeries ?? (typeof p.series === 'string' && /^[A-Z0-9]{1,5}$/.test(p.series) && !/^L[A-Z0-9]{3}$/.test(p.series) && p.series !== 'WEB' ? p.series : 'A'),
         customerId: (p.customerId as string) ?? null,
-        cashierId: user.sub,
-        cashierName: user.name ?? user.email,
-        storeId: user.storeId ?? null,
+        ...(await this.invoices.offlineSeller(schema, user, p)), // quem vendeu, não quem enviou
         paymentType: (p.paymentType as 'CASH') ?? 'CASH',
         tendered: (p.tendered as number) ?? null,
         changeGiven: (p.changeGiven as number) ?? null,
@@ -296,7 +294,8 @@ export class PushService {
    */
   private async applyCashSession(schema: string, op: PushOpDto, user: JwtPayload): Promise<PushResultDto> {
     const p = op.payload;
-    const actor = { id: user.sub, name: user.name ?? user.email };
+    // O turno é de quem o abriu na caixa, mesmo que suba com a sessão de outra pessoa.
+    const who = await this.invoices.offlineSeller(schema, user, p), actor = { id: who.cashierId, name: who.cashierName };
 
     if (op.op === 'create') {
       try {
@@ -305,7 +304,7 @@ export class PushService {
           {
             openingFloat: Number(p.openingFloat ?? 0),
             registerCode: (p.registerCode as string) ?? undefined,
-            storeId: (p.storeId as string) ?? user.storeId ?? undefined,
+            storeId: (p.storeId as string) ?? who.storeId ?? undefined,
           },
           actor,
           op.opId, // ← unicidade imposta pelo Postgres
@@ -380,6 +379,7 @@ export class PushService {
       };
     }
     try {
+      const who = await this.invoices.offlineSeller(schema, user, p);
       const { id } = await this.cashbox.addMovement(
         schema,
         {
@@ -387,7 +387,7 @@ export class PushService {
           amount: Number(p.amount ?? 0),
           reference: (p.reference as string) ?? undefined,
         },
-        { id: user.sub, name: user.name ?? user.email },
+        { id: who.cashierId, name: who.cashierName },
         op.opId,
       );
       const result: PushResultDto = {

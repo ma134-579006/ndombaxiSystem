@@ -29,6 +29,7 @@ import { RealtimeService } from '../realtime/realtime.service';
 import { FiscalSigningService } from './fiscal-signing.service';
 import { PlatformSigningService } from '../fiscal/platform-signing.service';
 import { EinvoiceService } from '../einvoice/einvoice.service';
+import type { JwtPayload } from '@nexus/types';
 import { StockService } from '../erp/stock.service';
 import { TenantAuditService } from '../cashbox/tenant-audit.service';
 import { luandaDate, luandaDateTime, luandaYear } from '../common/luanda-date';
@@ -88,6 +89,10 @@ export interface EmitInvoiceInput {
   clientOpId?: string | null;
   /** Venda feita sem rede (fila do aparelho): não é recusada por stock — ver EmitInvoiceDto.offline. */
   offline?: boolean;
+  /** Venda sem rede: os turnos onde o dinheiro pode entrar, por ordem (quem vendeu, o dono do turno, quem a enviou). */
+  shiftUserIds?: string[] | null;
+  /** Venda sem rede enviada por outra pessoa: fica na auditoria quem a enviou. */
+  syncedBy?: string | null;
   /**
    * Linhas do documento. Dois tipos:
    *  • PRODUTO — `{ productCode, quantity }`: preço/IVA do produto, baixa stock.
@@ -757,6 +762,7 @@ export class InvoiceService {
         }
       }
 
+      let shiftFound = false;
       // Movimento de caixa: se o caixa tiver um turno aberto, regista a venda
       // no turno (com tipo de pagamento, dinheiro entregue e troco). Best-effort
       // dentro da tx — não bloqueia a emissão se não houver turno.
@@ -764,11 +770,17 @@ export class InvoiceService {
         // FOR SHARE: o fecho do turno (FOR UPDATE) espera que esta venda termine, ou
         // esta venda espera pelo fecho e já não vê o turno. Sem o bloqueio, o fecho
         // somava os movimentos e esta venda entrava depois num turno já fechado.
-        let open = await tx.$queryRaw<{ id: string }[]>(
-          Prisma.sql`SELECT id FROM cash_sessions
-                     WHERE status = 'OPEN' AND opened_by = ${input.cashierId}::uuid
+        const turnos = input.shiftUserIds?.length ? input.shiftUserIds : [input.cashierId];
+        let open: { id: string }[] = [];
+        for (const de of turnos) {
+          open = await tx.$queryRaw<{ id: string }[]>(
+            Prisma.sql`SELECT id FROM cash_sessions
+                     WHERE status = 'OPEN' AND opened_by = ${de}::uuid
                      ORDER BY opened_at DESC LIMIT 1 FOR SHARE`,
-        );
+          );
+          if (open[0]) break;
+        }
+        shiftFound = !!open[0];
         if (!open[0] && input.requireOpenSession && input.offline !== true) {
           throw new ConflictException('Caixa fechada: abra o turno antes de vender.');
         }
@@ -811,10 +823,7 @@ export class InvoiceService {
       //  - stock que ficou negativo por causa da venda.
       if (input.offline === true) {
         // Sem operador identificado também conta como «sem turno» (é o caso mais suspeito).
-        const hadShift = !!(input.cashierId && (await tx.$queryRaw<{ id: string }[]>(
-          Prisma.sql`SELECT id FROM cash_sessions WHERE status = 'OPEN' AND opened_by = ${input.cashierId}::uuid LIMIT 1`,
-        ))[0]);
-        if (!hadShift && !input.allowAnyOpenSession) {
+        if (!shiftFound && !input.allowAnyOpenSession) {
           await this.audit.recordInTx(tx, {
             actorId: input.cashierId ?? null, actorName: input.cashierName ?? null,
             action: 'OFFLINE_SALE_NO_SHIFT', entity: 'invoice', entityId: invoiceId,
@@ -866,6 +875,7 @@ export class InvoiceService {
           ivaTotal: totals.ivaTotal,
           paymentType: input.paymentType ?? 'CASH',
           items: lines.length,
+          ...(input.syncedBy ? { syncedBy: input.syncedBy } : {}),
           ...(rxNames.length ? { prescriptionRef: input.prescriptionRef?.trim(), prescriptionItems: rxNames } : {}),
         },
       });
@@ -891,6 +901,19 @@ export class InvoiceService {
     });
 
     return result;
+  }
+
+  /**
+   * Quem vendeu, numa venda sem rede que sobe com a sessão de outra pessoa. Só vale um funcionário desta empresa; sem
+   * indicação (ou versão antiga da caixa) é quem a enviou, como sempre foi.
+   */
+  async offlineSeller(schema: string, user: JwtPayload, said: { operatorId?: unknown; shiftOperatorId?: unknown }): Promise<{ cashierId: string; cashierName: string; storeId: string | null; shiftUserIds: string[]; syncedBy: string | null }> {
+    const me = { cashierId: user.sub, cashierName: user.name ?? user.email, storeId: user.storeId ?? null }, id = (v: unknown) => (typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
+    const seller = id(said.operatorId), owner = id(said.shiftOperatorId), order = (first: string) => [...new Set([first, ...(owner ? [owner] : []), user.sub])];
+    if (!seller || seller === user.sub) return { ...me, shiftUserIds: order(user.sub), syncedBy: null };
+    const u = (await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ id: string; name: string | null; email: string; store_id: string | null }[]>(Prisma.sql`SELECT id::text AS id, name, email, store_id::text AS store_id FROM users WHERE id = ${seller}::uuid`)))[0];
+    if (!u) return { ...me, shiftUserIds: order(user.sub), syncedBy: null };
+    return { cashierId: u.id, cashierName: u.name || u.email, storeId: u.store_id ?? me.storeId, shiftUserIds: order(u.id), syncedBy: me.cashierName };
   }
 
   /**

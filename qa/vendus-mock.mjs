@@ -28,6 +28,7 @@ export function startVendusMock({ port = 3997, apiKey }) {
       { id: 'NOR', rate: 23, country: 'PT', title: 'Taxa Normal (PT)' },
     ],
     exemptions: [{ id: 'M10', text: 'Isento nos termos da alínea …' }],
+    receipts: [{ id: 21, title: 'Talão', type: 'receipt', show_operator: 'yes' }, { id: 22, title: 'Documento A4', type: 'layouta4', show_operator: 'yes' }],
     clients: new Map(), products: new Map(), docs: new Map(), seq: 0, idSeq: 1000,
     log: [], urlKeyLeak: false,
   };
@@ -84,6 +85,11 @@ export function startVendusMock({ port = 3997, apiKey }) {
         const r = st.registers.find((x) => String(x.id) === path.split('/')[1]);
         return r ? send(200, { ...r, subscription_active: mode === 'subscription-off' ? 'no' : r.subscription_active }) : send(404, { message: 'No data' });
       }
+      if (path === 'receipts' && req.method === 'GET') return send(200, st.receipts.map(({ show_operator: _o, ...r }) => r)); // a lista real só traz id, título e tipo
+      if (/^receipts\/\d+$/.test(path)) {
+        const r = st.receipts.find((x) => String(x.id) === path.split('/')[1]); if (!r) return send(404, { errors: [{ message: 'Not found' }] });
+        if (req.method === 'PATCH') Object.assign(r, JSON.parse(raw || '{}')); return send(200, r);
+      }
       if (path === 'taxes') return send(200, st.taxes);
       if (path === 'taxes/exemptions') return send(200, st.exemptions);
       if (path === 'documents/paymentmethods') return send(200, [{ id: 3, title: 'Numerário', type: 'NU' }, { id: 4, title: 'Multicaixa', type: 'MB' }]);
@@ -105,6 +111,7 @@ export function startVendusMock({ port = 3997, apiKey }) {
       }
       if (path === 'documents' && req.method === 'POST') {
         if (mode === 'reject') { entry.status = 422; return send(422, { errors: [{ code: 'D010', message: 'Dados do documento inválidos (simulado)' }] }); }
+        entry.body = { notes: body.notes }; // só o que as provas precisam de ver
         const regType = st.registers.find((r) => String(r.id) === String(body.register_id))?.type;
         if (regType !== 'api') { entry.status = 422; return send(422, { errors: [{ code: 'A001', message: "Register's type must be [API] and it is not. Please edit this register using your backoffice." }] }); }
         if (!Array.isArray(body.items) || !body.items.length) return send(422, { errors: [{ message: 'items obrigatório' }] });

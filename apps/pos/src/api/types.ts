@@ -117,6 +117,9 @@ export interface EmitInvoiceInput {
   payments?: { type: Exclude<PaymentType, 'CREDIT'>; amount: number }[];
   /** Farmácia: nº da receita médica apresentada pelo cliente. */
   prescriptionRef?: string;
+  /** Só nas vendas sem rede: quem vendeu e de quem era o turno. */
+  operatorId?: string;
+  shiftOperatorId?: string;
   /** Desconto manual: PIN do supervisor/gerente que o aprovou. */
   approvalPin?: string;
   /** Prova assinada da aprovação (servidor); a fila offline envia-a no lugar do PIN. */
