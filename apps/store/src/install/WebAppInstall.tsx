@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { KWANZA_APP } from '../config';
 import { isNativeApp } from '../native';
+import { appleSplash } from './appleSplash';
 import '../kwanza/apps.css';
 
 /**
@@ -20,9 +21,9 @@ import '../kwanza/apps.css';
 export type WebApp = 'kwanza' | 'loja';
 type Os = 'android' | 'ios' | 'windows' | 'mac';
 
-const APPS: Record<WebApp, { name: string; manifest: string; icon: string; theme: string; url: string }> = {
-  kwanza: { name: 'LPS Kwanza', manifest: '/kwanza.webmanifest', icon: '/kwanza-icon-192.png', theme: '#1a24c4', url: 'https://loja.lpsvendas.com.de/kwanza' },
-  loja: { name: 'LPS Loja', manifest: '/loja.webmanifest', icon: '/loja-icon-192.png', theme: '#0f62fe', url: 'https://loja.lpsvendas.com.de/' },
+const APPS: Record<WebApp, { name: string; manifest: string; icon: string; theme: string; fundo: string; url: string }> = {
+  kwanza: { name: 'LPS Kwanza', manifest: '/kwanza.webmanifest', icon: '/kwanza-icon-192.png', theme: '#1a24c4', fundo: '#0a1445', url: 'https://loja.lpsvendas.com.de/kwanza' },
+  loja: { name: 'LPS Loja', manifest: '/loja.webmanifest', icon: '/loja-icon-192.png', theme: '#0f62fe', fundo: '#f8fbff', url: 'https://loja.lpsvendas.com.de/' },
 };
 
 /**
@@ -168,7 +169,9 @@ export function useWebAppManifest(app: WebApp): void {
     if (app === 'kwanza') meta('apple-mobile-web-app-status-bar-style', 'black-translucent');
     // O service worker (o mesmo das notificações) torna a app instalável no Chrome/Edge.
     void navigator.serviceWorker?.register('/push-sw.js', { scope: '/' }).catch(() => undefined);
-    return () => { for (const e of els) e.remove(); };
+    // iPhone e iPad: ao abrir pelo ícone vê-se logo o logótipo, e não um ecrã branco.
+    const semSplash = detectOs() === 'ios' && !RUNS_INSTALLED ? appleSplash(a.icon.replace('192', '512'), a.fundo, detectEnv().ipad) : undefined;
+    return () => { semSplash?.(); for (const e of els) e.remove(); };
   }, [app]);
 }
 
