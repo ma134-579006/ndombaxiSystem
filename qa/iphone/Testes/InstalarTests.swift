@@ -43,7 +43,8 @@ final class InstalarTests: XCTestCase {
     } while Date() < fim
     return nil
   }
-  func avisos() { for n in ["Continuar", "Continue", "Agora não", "Not Now", "Fechar", "Close", "OK"] { let b = safari.buttons[n].firstMatch; if b.exists && b.isHittable, let r = try? b.snapshot().frame, r.height > 0 { toque(r) } } // pode desaparecer a meio }
+  // Um aviso pode desaparecer a meio: toca-se no sítio dele, sem o procurar outra vez.
+  func avisos() { for n in ["Continuar", "Continue", "Agora não", "Not Now", "Fechar", "Close", "OK"] { let b = safari.buttons[n].firstMatch; if b.exists && b.isHittable, let r = try? b.snapshot().frame, r.height > 0 { toque(r) } } }
 
   func toque(_ r: CGRect) { safari.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: r.midX, dy: r.midY)).tap() }
 
