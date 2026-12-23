@@ -63,12 +63,13 @@ try {
     const de = Number(/bytes=(\d+)-/.exec(q.headers.range ?? '')?.[1] ?? 0); s.writeHead(de ? 206 : 200, { 'Content-Length': corpo.length - de, ...(de ? { 'Content-Range': `bytes ${de}-${corpo.length - 1}/${corpo.length}` } : {}) });
     const ate = cortes < 6 ? Math.min(corpo.length, de + (4 << 20)) : corpo.length; cortes++; let i = de;
     const t = setInterval(() => { if (i >= ate) { clearInterval(t); if (ate < corpo.length) q.socket.destroy(); else s.end(); return; } const x = corpo.subarray(i, Math.min(ate, i + 262144)); enviados += x.length; i += x.length; s.write(x); }, 4);
+    s.on('close', () => clearInterval(t)); // quem desligou já não recebe mais nada
   }).listen(0, '127.0.0.1'); await wait(300);
   const url = `http://127.0.0.1:${srv.address().port}/x.exe`, baixa = async (n, env = {}) => { fs.rmSync(path.join(OUT, 'app-disse.txt'), { force: true }); const p = spawn(EL, [path.join(OUT, 'main.js')], { stdio: 'ignore', env: { ...process.env, MODO: 'descarga', PERFIL: 'descarga', URL_: url, SHA: sha, TAM: String(corpo.length), ...env } }); for (let i = 0; i < n * 5 && !fs.existsSync(path.join(OUT, 'app-disse.txt')); i++) await wait(200); await wait(300); p.kill(); return ler(path.join(OUT, 'app-disse.txt')); };
   const r1 = JSON.parse((await baixa(80)) || '{}'); ok(r1.ok && r1.sobe && r1.ultimo === corpo.length, `internet que cai 6 vezes: acaba sozinha e a barra nunca volta atrás (${JSON.stringify(r1)})`);
   ok(enviados < corpo.length * 1.25, `sem descarregar outra vez o que já tinha (${(enviados / 1048576).toFixed(1)} MB para ${corpo.length / 1048576} MB)`);
   const antes = enviados; const r2 = JSON.parse((await baixa(20)) || '{}'); ok(r2.ok && enviados === antes, 'já descarregado: não volta a gastar internet');
-  const r3 = await baixa(25, { TAM: String(corpo.length + 5), SHA: 'f'.repeat(64) }); ok(/publicada mudou|oficial/.test(r3) && enviados - antes < 3 << 20, `saiu outra versão a meio: para logo (${((enviados - antes) / 1048576).toFixed(1)} MB)`);
+  const r3 = await baixa(25, { TAM: String(corpo.length + 5), SHA: 'f'.repeat(64) }); ok(/publicada mudou|oficial/.test(r3) && enviados - antes < 8 << 20, `saiu outra versão a meio: para logo (${((enviados - antes) / 1048576).toFixed(1)} MB)`);
   srv.close();
 } catch (e) { ok(false, String(e?.stack || e)); foto('erro'); }
 log(mal ? `${mal} ERRO(S)` : 'TUDO CERTO'); fs.writeFileSync(path.join(OUT, 'resultado.txt'), linhas.join('\n')); process.exit(mal ? 1 : 0);

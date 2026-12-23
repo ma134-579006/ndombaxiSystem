@@ -13,7 +13,7 @@ import { store } from './settings';
 const OUT = process.env.OUT || '.';
 app.setPath('userData', path.join(OUT, 'ud'));
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const ps = (c: string) => { try { return execFileSync('powershell.exe', ['-NoProfile', '-Command', c], { encoding: 'utf8' }).trim(); } catch (e) { return 'ERRO ' + String(e).slice(0, 200); } };
+const ps = (c: string) => { try { return execFileSync('powershell.exe', ['-NoProfile', '-Command', c], { encoding: 'utf8', timeout: 60_000 }).trim(); } catch (e) { return 'ERRO ' + String(e).slice(0, 200); } };
 const WIN = `Add-Type -AssemblyName System.Windows.Forms,System.Drawing;`;
 const primary = () => ps(`${WIN} $s=[Windows.Forms.Screen]::PrimaryScreen; $s.DeviceName`);
 const taskbar = () => ps(`${WIN} Add-Type -Namespace L -Name T -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr FindWindow(string c, string n);'; $h=[L.T]::FindWindow('Shell_TrayWnd',[NullString]::Value); if($h -eq 0){'sem barra'}else{[Windows.Forms.Screen]::FromHandle($h).DeviceName}`);
@@ -58,7 +58,7 @@ const dedo = (c: string) => ps(`Add-Type -Path '${path.join(OUT, 'dedo.cs')}'; [
 
 const linhas: string[] = [];
 let erros = 0;
-const log = (t: string) => { linhas.push(t); console.log(t); };
+const log = (t: string) => { linhas.push(t); console.log(t); fs.writeFileSync(path.join(OUT, 'resultado.txt'), linhas.join('\n')); }; // já fica escrito, se a app prender
 const fim = () => { log(erros ? `${erros} ERRO(S)` : 'TUDO CERTO'); fs.writeFileSync(path.join(OUT, 'resultado.txt'), linhas.join('\n')); app.exit(erros ? 1 : 0); };
 setTimeout(() => { erros++; log('TEMPO ESGOTADO'); fim(); }, 1_100_000);
 
@@ -249,7 +249,9 @@ app.whenReady().then(async () => {
     if (dlg !== '0') {
       ok(ms >= 0, `7b. janela de imprimir aberta: os ecrãs duplicam (${ms} ms)`); await wait(1200); foto('7b-imprimir');
       const d0 = screen.getAllDisplays()[0]; log(`     janela ${dlg}, ecrãs ${screen.getAllDisplays().length}, ${d0.bounds.width}x${d0.bounds.height}`);
-      ps(`${WIN} [Windows.Forms.SendKeys]::SendWait('{ESC}')`); await wait(600); if (janelas() !== '0') ps(`Add-Type -Namespace L -Name F -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr FindWindow(string c, string n); [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);'; [void][L.F]::SendMessage([L.F]::FindWindow('#32770',[NullString]::Value),0x10,[IntPtr]::Zero,[IntPtr]::Zero)`);
+      ps(`${WIN} [Windows.Forms.SendKeys]::SendWait('{ESC}')`); for (let i = 0; i < 5 && janelas() !== '0'; i++) await wait(500);
+      const saiu = janelas() === '0'; ok(saiu, '7b. a janela de imprimir ficou com o teclado (fecha com Esc)');
+      if (!saiu) ps(`Add-Type -Namespace L -Name F -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr FindWindow(string c, string n); [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);'; [void][L.F]::PostMessage([L.F]::FindWindow('#32770',[NullString]::Value),0x10,[IntPtr]::Zero,[IntPtr]::Zero)`);
       await voltou('7b. imprimir', 'papel2');
     } else log(`     este Windows não abriu a janela de imprimir (sem impressora): só medido por outro programa`);
     // Impressora direta, sem janela: a pausa acaba sozinha.

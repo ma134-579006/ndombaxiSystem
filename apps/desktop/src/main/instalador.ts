@@ -220,7 +220,8 @@ export async function launchInstaller(file: string, versao: string, novo = exeDe
   const caminhos: [string, number, (sinal: string) => string][] = [
     ['acompanhante', 45_000, () => `${q(powershell)} -NoLogo -NoProfile -ExecutionPolicy Bypass -STA -File ${q(guiao)}`],
     ['cmd', 20_000, (sinal) => `echo cmd> ${q(sinal)} & ${esperaFechar(process.pid)} & if not exist ${q(`${sinal}.nao`)} (`
-      + `start "" /wait ${q(file)} /currentuser --updated & if errorlevel 1 (${sys('PING.EXE')} -n 6 127.0.0.1 >nul & start "" /wait ${q(file)} /currentuser --updated)`
+      // Os parênteses à volta do «if» são precisos: sem eles, o cmd só abria a app quando o instalador falhava.
+      + `start "" /wait ${q(file)} /currentuser --updated & (if errorlevel 1 (${sys('PING.EXE')} -n 6 127.0.0.1 >nul & start "" /wait ${q(file)} /currentuser --updated))`
       + ` & if exist ${q(novo)} (start "" ${q(novo)}) else (start "" ${q(atual)}))`],
   ];
   for (const [nome, ms, linha] of caminhos) {
