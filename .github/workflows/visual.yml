@@ -98,6 +98,7 @@ jobs:
             offline) node qa/visual/caixa-offline.mjs || r=$? ;;
             *) node qa/visual/percorrer.mjs ${{ matrix.area }} || r=$? ;;
           esac
+          if [ "${{ matrix.area }}" = superadmin ] || [ "${{ matrix.area }}" = caixa ]; then node qa/visual/entalhe-lps.mjs ${{ matrix.area }} || r=$?; fi
           if [ "${{ matrix.area }}" = loja ]; then node qa/visual/arranque.mjs || r=$?; node qa/visual/videoaula.mjs http://127.0.0.1:${{ matrix.porta }} || r=$?; node qa/visual/entalhe.mjs http://127.0.0.1:${{ matrix.porta }} || r=$?; fi
           node qa/visual/seguranca.mjs falsos || r=$?
           if [ "${{ matrix.area }}" = superadmin ]; then node qa/visual/seguranca.mjs || r=$?; fi

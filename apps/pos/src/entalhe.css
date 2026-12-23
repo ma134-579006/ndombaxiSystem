@@ -1,0 +1,17 @@
+/**
+ * ENTALHE DO iPHONE na Caixa: igual ao do painel (apps/web/src/entalhe.css). Nenhum botão fica debaixo da barra das horas
+ * nem da risca de baixo; sem entalhe os valores são 0 e nada muda. Janela nova encostada ao topo ⇒ juntá-la aqui.
+ */
+:root { --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px); }
+html :is(.modal-bg, .scan-overlay, .xf-bg, .vproc-bg, .vfin-bg, .vw-bg, .va, .auth, .lock-screen, .nx-scrim, .nx-drawer) {
+  box-sizing: border-box; border-top: var(--sat) solid transparent; border-bottom: var(--sab) solid transparent; background-clip: border-box;
+}
+html .modal { max-height: min(calc(var(--vvh, 100vh) - 16px - var(--sat) - var(--sab)), calc((92vh - var(--sat) - var(--sab)) / var(--uz, 1))); }
+@supports (height: 1dvh) { html .modal { max-height: min(calc(var(--vvh, 100dvh) - 16px - var(--sat) - var(--sab)), calc((92dvh - var(--sat) - var(--sab)) / var(--uz, 1))); } }
+html dialog:is(.phone-req, .pass-dlg):modal { inset-block: var(--sat) var(--sab); max-height: calc(100vh - 24px - var(--sat) - var(--sab)); max-height: calc(100dvh - 24px - var(--sat) - var(--sab)); }
+/* Barra de topo da caixa */
+html .pos > .topbar.vtop { border-top: var(--sat) solid transparent; background-clip: border-box; }
+/* Folhas e cartões que ocupam a altura toda: a altura conta sem as horas nem a risca, e o que não cabe desliza lá dentro */
+html .modal-bg > .card { max-height: calc(100vh / var(--uz, 1) - 40px - var(--sat) - var(--sab)); max-height: calc(100dvh / var(--uz, 1) - 40px - var(--sat) - var(--sab)); }
+html .modal { overflow-y: auto; }
+@media (max-width: 520px) { html .modal-bg > :is(.cv-sheet, .consume-sheet) { height: calc(100vh / var(--uz, 1) - var(--sat) - var(--sab)); height: calc(100dvh / var(--uz, 1) - var(--sat) - var(--sab)); max-height: none; } }
