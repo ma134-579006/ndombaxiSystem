@@ -91,7 +91,8 @@ final class InstalarTests: XCTestCase {
 
     // O guia tem de dizer o nome que ESTE iPhone mostra, na língua dele.
     let ingles = !(Locale.preferredLanguages.first ?? "pt").hasPrefix("pt"); let nomeBotao = ingles ? "Add to Home Screen" : "Adicionar ao ecrã principal"
-    let diz = safari.webViews.staticTexts[nomeBotao].firstMatch.waitForExistence(timeout: 10); nota("\(chave): iPhone em \(Locale.preferredLanguages.first ?? "?"), o guia diz «\(nomeBotao)»: \(diz ? "sim" : "NÃO")"); XCTAssertTrue(diz, "\(chave): o guia não usa o nome que o iPhone mostra")
+    // (o iOS 27 junta a frase toda num só texto: basta que o nome lá esteja)
+    let diz = safari.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", nomeBotao)).firstMatch.waitForExistence(timeout: 10); nota("\(chave): iPhone em \(Locale.preferredLanguages.first ?? "?"), o guia diz «\(nomeBotao)»: \(diz ? "sim" : "NÃO")"); XCTAssertTrue(diz, "\(chave): o guia não usa o nome que o iPhone mostra")
 
     // Partilhar: na barra (iOS 18 e anteriores) ou dentro de «···» (iOS 26)
     var part = achar(safari, ["ShareButton", "Partilhar", "Share"], tipos: [.button], espera: 3)
@@ -104,7 +105,7 @@ final class InstalarTests: XCTestCase {
     var add = achar(safari, nomes, tipos: accoes, espera: 2)
     // iOS 26: a lista abre-se no último botão da fila de baixo («Mais» até ao 26.2, «Ver mais» depois). Há outro «Mais», o das apps: não é esse.
     let abrir = safari.cells.matching(NSPredicate(format: "identifier == 'actionGroupCell' AND label IN %@", ["Ver mais", "View More", "Mais", "More"])).firstMatch
-    if add == nil && abrir.exists { nota("\(chave): lista encolhida, toca em «\(abrir.label)»"); XCTAssertTrue(safari.webViews.staticTexts[abrir.label].firstMatch.exists, "\(chave): o guia não fala do botão «\(abrir.label)»"); abrir.tap(); Thread.sleep(forTimeInterval: 2); foto("\(chave)-lista"); add = achar(safari, nomes, tipos: accoes, espera: 6) }
+    if add == nil && abrir.exists { nota("\(chave): lista encolhida, toca em «\(abrir.label)»"); XCTAssertTrue(safari.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", abrir.label)).firstMatch.exists, "\(chave): o guia não fala do botão «\(abrir.label)»"); abrir.tap(); Thread.sleep(forTimeInterval: 2); foto("\(chave)-lista"); add = achar(safari, nomes, tipos: accoes, espera: 6) }
     for _ in 0..<4 where add == nil { safari.swipeUp(); Thread.sleep(forTimeInterval: 0.8); add = achar(safari, nomes, tipos: accoes, espera: 1) }
     guard let a = add else { XCTFail("sem Adicionar ao ecrã principal"); nota("\(chave): ERRO não achei Adicionar ao ecrã principal"); foto("\(chave)-sem-adicionar"); arvore(safari, "\(chave)-sem-adicionar"); return }
     a.tap(); _ = safari.textFields.firstMatch.waitForExistence(timeout: 60); Thread.sleep(forTimeInterval: 2); foto("\(chave)-nome"); arvore(safari, "\(chave)-nome")
