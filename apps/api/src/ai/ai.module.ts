@@ -3,6 +3,11 @@ import { AuditModule } from '../audit/audit.module';
 import { IntegrationsModule } from '../integrations/integrations.module';
 import { PosModule } from '../pos/pos.module';
 import { HrModule } from '../hr/hr.module';
+import { DashboardModule } from '../dashboard/dashboard.module';
+import { ReportsModule } from '../reports/reports.module';
+import { AgentInsightsService } from './agent-insights.service';
+import { AgentLoopService } from './agent-loop.service';
+import { PlatformAgentService } from './platform-agent.service';
 import { AgentService } from './agent.service';
 import { AgentToolsService } from './agent-tools.service';
 import { AgentEvalService } from './agent-eval.service';
@@ -18,9 +23,9 @@ import { AssistantService } from './assistant.service';
  * pelo Super Admin), o cliente HTTP agnóstico e o assistente profissional.
  */
 @Module({
-  imports: [AuditModule, IntegrationsModule, PosModule, HrModule],
+  imports: [AuditModule, IntegrationsModule, PosModule, HrModule, DashboardModule, ReportsModule],
   controllers: [AiController, AiAdminController],
-  providers: [AiConfigService, AiProviderClient, AiMemoryService, AssistantService, AgentService, AgentToolsService, AgentEvalService],
-  exports: [AiConfigService, AiProviderClient, AssistantService, AiMemoryService],
+  providers: [AiConfigService, AiProviderClient, AiMemoryService, AssistantService, AgentLoopService, AgentInsightsService, PlatformAgentService, AgentService, AgentToolsService, AgentEvalService],
+  exports: [AiConfigService, AiProviderClient, AssistantService, AiMemoryService, AgentLoopService],
 })
 export class AiModule {}
