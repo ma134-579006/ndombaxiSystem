@@ -20,7 +20,16 @@ elif QUAL == "qwen":
                         ("qwen-homem", "Voz masculina adulta, portuguesa de Lisboa, sotaque europeu. Calma, próxima e simpática, como quem ajuda um cliente na loja. Ritmo natural.")):
         w, sr = m.generate_voice_design(text=T, language="Portuguese", instruct=instr); grava(nome, np.asarray(w[0]), sr)
 elif QUAL == "chatterbox":
-    import torch
+    # Versão treinada só para português de Portugal (MIT). O timbre vem de uma voz de referência SINTÉTICA
+    # (as das outras amostras): nunca se imita uma pessoa verdadeira.
+    import shutil, torch
+    from huggingface_hub import hf_hub_download as baixar
     from chatterbox.mtl_tts import ChatterboxMultilingualTTS
-    m = ChatterboxMultilingualTTS.from_pretrained(device="cpu")
-    grava("chatterbox", junta([m.generate(f, language_id="pt", exaggeration=.45, cfg_weight=.4).cpu().numpy() for f in FALAS], m.sr), m.sr)
+    d = pathlib.Path("modelo"); d.mkdir(exist_ok=True); PT = "ResembleAI/Chatterbox-Multilingual-pt-pt"
+    for repo, de, para in ((PT, "t3_pt_pt.safetensors", None), (PT, "s3gen_v3.pt", "s3gen.pt"), (PT, "grapheme_mtl_merged_expanded_v1.json", None), ("ResembleAI/chatterbox", "ve.pt", None), ("ResembleAI/chatterbox", "conds.pt", None)):
+        alvo = d / (para or de); alvo.exists() or alvo.symlink_to(baixar(repo, de))
+    m = ChatterboxMultilingualTTS.from_local(d, "cpu", t3_model="t3_pt_pt.safetensors")
+    for ref in [None, *sorted(pathlib.Path(sys.argv[3]).glob("*.wav"))] if len(sys.argv) > 3 else [None]:
+        if ref: m.prepare_conditionals(str(ref), exaggeration=.5)
+        torch.manual_seed(7)
+        grava("ptpt-" + (ref.stem if ref else "propria"), junta([m.generate(f, language_id="pt", exaggeration=.5, cfg_weight=.4, temperature=.7).cpu().numpy() for f in FALAS], m.sr), m.sr)

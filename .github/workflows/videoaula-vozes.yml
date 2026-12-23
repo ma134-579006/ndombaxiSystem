@@ -11,7 +11,7 @@ jobs:
     timeout-minutes: 90
     strategy:
       fail-fast: false
-      matrix: { v: [{ q: kokoro, p: 'tts_eu_pt' }, { q: qwen, p: 'qwen-tts' }, { q: chatterbox, p: 'chatterbox-tts' }] }
+      matrix: { v: [{ q: kokoro, p: 'tts_eu_pt' }, { q: qwen, p: 'qwen-tts' }] }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
@@ -22,8 +22,27 @@ jobs:
           python qa/videoaula/vozes.py ${{ matrix.v.q }} amostras
       - uses: actions/upload-artifact@v4
         with: { name: 'voz-${{ matrix.v.q }}', path: amostras, retention-days: 14 }
-  medir:
+  ptpt:
+    name: Voz · português de Portugal
     needs: voz
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - uses: actions/download-artifact@v4
+        with: { path: refs, pattern: 'voz-*', merge-multiple: true }
+      - run: |
+          pip install -q "chatterbox-tts @ git+https://github.com/resemble-ai/chatterbox.git" soundfile 2>&1 | tail -2; ls refs
+          python qa/videoaula/vozes.py chatterbox amostras refs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'voz-ptpt', path: amostras, retention-days: 14 }
+  medir:
+    needs: [voz, ptpt]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 40
