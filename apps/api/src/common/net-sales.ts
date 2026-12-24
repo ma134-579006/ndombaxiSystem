@@ -47,7 +47,7 @@ export const fiscalDoc = (alias: string): Prisma.Sql => {
  * `fiscal`: conta também as vendas anuladas e as notas de crédito delas (ver `fiscalDoc`).
  */
 export function salePayments(has: { cash: boolean; credit: boolean }, fiscal = false): Prisma.Sql {
-  const sales = Prisma.sql`i.doc_type IN ('FT','FR','FS') AND ${fiscal ? fiscalDoc('i') : Prisma.sql`i.status <> 'A'`}`;
+  const sales = fiscal ? Prisma.sql`i.doc_type IN ('FT','FR','FS') AND ${fiscalDoc('i')}` : Prisma.sql`i.doc_type IN ('FT','FS') AND i.status <> 'A'`;
   const returns = Prisma.sql`nc.doc_type = 'NC' AND nc.status <> 'A' ${fiscal ? Prisma.empty : Prisma.sql`AND src.status <> 'A'`}`;
   const none = (id: string) => (has.credit ? Prisma.sql`CASE WHEN EXISTS (SELECT 1 FROM receivables r WHERE r.invoice_id = ${Prisma.raw(id)}) THEN 'CREDIT' ELSE 'SEM_TURNO' END` : Prisma.sql`'SEM_TURNO'`);
   if (!has.cash) {

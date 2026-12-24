@@ -1248,7 +1248,7 @@ export class AuthService {
       secret = tu?.two_fa_secret ?? null;
     }
     if (!secret || !this.twoFa.verify(token, secret)) {
-      throw new UnauthorizedException('O tempo para escrever o código terminou. Entre outra vez.');
+      throw new UnauthorizedException('Código errado ou já expirado. Confirme os 6 números e tente outra vez.');
     }
     if (user.subjectType === 'PLATFORM') {
       await this.prisma.platformUser.update({
@@ -1335,12 +1335,12 @@ export class AuthService {
     if (!secret) return true;
     if (!token) {
       throw new UnauthorizedException({
-        message: 'Two-factor authentication token required',
+        message: 'Escreva o código de verificação de 6 números.',
         error: 'TwoFaRequired',
       });
     }
     if (!this.twoFa.verify(token, secret)) {
-      throw new UnauthorizedException('O tempo para escrever o código terminou. Entre outra vez.');
+      throw new UnauthorizedException('Código errado ou já expirado. Confirme os 6 números e tente outra vez.');
     }
     return true;
   }
@@ -1373,7 +1373,7 @@ export class AuthService {
       where: { schemaName: record.tenantSchema! },
     });
     if (!company || company.status !== 'ACTIVE') {
-      throw new ForbiddenException(companyClosed(''));
+      throw new ForbiddenException(companyClosed(company?.status ?? ''));
     }
     const u = await this.tenantUsers.findById(
       record.tenantSchema!,

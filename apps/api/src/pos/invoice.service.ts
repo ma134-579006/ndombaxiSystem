@@ -1371,7 +1371,7 @@ export class InvoiceService {
       Prisma.sql`SELECT cm.session_id, COALESCE(cm.payment_type, 'CASH') AS payment_type, s.status, cm.amount
                  FROM cash_movements cm JOIN cash_sessions s ON s.id = cm.session_id
                  WHERE cm.reference_id = ${invoiceId}::uuid AND cm.type = 'SALE'
-                 ORDER BY cm.created_at DESC`,
+                 ORDER BY cm.created_at DESC, cm.amount DESC`,
     );
     const before = await tx.$queryRaw<{ payment_type: string; amount: string }[]>(
       Prisma.sql`SELECT COALESCE(payment_type, 'CASH') AS payment_type, SUM(amount) AS amount FROM cash_movements
