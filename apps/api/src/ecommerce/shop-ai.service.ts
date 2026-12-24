@@ -5,7 +5,7 @@ import { AssistantService } from '../ai/assistant.service';
 import { kz, obj, PublicAgentService, str, type Turn } from '../ai/public-agent.service';
 import { plainText } from '../common/plain-text';
 import { PrismaService } from '../prisma/prisma.service';
-import { fold, words } from './kwanza-search';
+import { fold, onlyInName, words } from './kwanza-search';
 import { StorefrontService, type CatalogProduct } from './storefront.service';
 
 export interface ShopAiTurn { from: 'client' | 'shop'; text: string }
@@ -76,7 +76,9 @@ export class ShopAiService {
     return { defs, exec: async (n, a) => {
       if (n === 'produtos_da_loja') {
         const w = words(String(a.texto ?? '')), max = Number(a.preco_maximo) || 0; const hay = (p: CatalogProduct) => fold(`${p.name} ${p.category ?? ''} ${p.description ?? ''}`); const raiz = (x: string) => (x.length > 4 ? x.slice(0, -1) : x);
-        const l = (await this.store.catalog(shop.schema)).map((p) => ({ p, s: w.length ? w.reduce((t, x) => t + (fold(p.name).includes(raiz(x)) ? 3 : hay(p).includes(raiz(x)) ? 1 : 0), 0) : p.promo ? 2 : 1 })).filter((x) => x.s > 0 && (!max || x.p.grossPrice <= max)).sort((x, y) => y.s - x.s || Number(y.p.inStock) - Number(x.p.inStock)).slice(0, 10);
+        const todos = (await this.store.catalog(shop.schema)).map((p) => ({ p, s: w.length ? w.reduce((t, x) => t + (fold(p.name).includes(raiz(x)) ? 3 : hay(p).includes(raiz(x)) ? 1 : 0), 0) : p.promo ? 2 : 1 })).filter((x) => x.s > 0).sort((x, y) => y.s - x.s || Number(y.p.inStock) - Number(x.p.inStock));
+        // «Sabonete de chocolate» não é chocolate: havendo o que a pessoa pediu, o que só tem a palavra no nome não entra.
+        const certos = todos.filter((x) => !onlyInName(x.p.name, w)), l = (certos.length ? certos : todos).filter((x) => !max || x.p.grossPrice <= max).slice(0, 10);
         for (const { p } of l) found.set(p.code, p.name);
         return { result: l.map(({ p }) => `${p.name} · ${kz(p.grossPrice)}${p.listPrice && p.listPrice > p.grossPrice ? ` (antes ${kz(p.listPrice)}${p.promo ? `, ${p.promo.name}` : ''})` : ''} · ${p.inStock || p.madeToOrder ? 'disponível' : 'ESGOTADO'}${p.category ? ` · ${p.category}` : ''}`).join('\n') || `Nada para «${a.texto ?? ''}»${max ? ` até ${kz(max)}` : ''} nesta loja.` };
       }

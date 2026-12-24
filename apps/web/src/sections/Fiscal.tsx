@@ -237,7 +237,7 @@ export function Fiscal() {
       ) : null}
 
       {tab !== 'fe' && tab !== 'motor' ? (
-        <div className="fx-save">
+        <div className={`fx-save${dirty ? ' on' : ''}`}>
           <span className="muted" style={{ fontSize: 13 }}>{dirty ? 'Tens alterações por guardar.' : 'Tudo guardado.'}</span>
           <button className="btn" onClick={save} disabled={saving || !dirty}>{saving ? 'A guardar…' : 'Guardar configuração'}</button>
         </div>

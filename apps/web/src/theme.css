@@ -2083,7 +2083,9 @@ html[data-theme]:not([data-theme="claro"]):not([data-theme="profissional"]) .btn
 .fx-extra { border-top: 1px solid var(--border); padding-top: 14px; margin-top: 14px; }
 .fx-table { overflow-x: auto; margin-top: 18px; border: 1px solid var(--border); border-radius: 12px; }
 .fx-table .ptable { margin: 0; }
-.fx-save { position: sticky; bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--glass, var(--surface)); box-shadow: 0 10px 30px -18px rgba(15, 23, 42, .45); }
+/* Só fica presa em baixo quando há alterações por guardar; sem elas, está no fim da página e não tapa nada. */
+.fx-save.on { position: sticky; bottom: 12px; z-index: 2; }
+.fx-save { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--glass, var(--surface)); box-shadow: 0 10px 30px -18px rgba(15, 23, 42, .45); }
 @media (max-width: 560px) {
   .fx-card { padding: 16px; }
   .fx-actions .btn { flex: 1 1 100%; }
