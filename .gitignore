@@ -51,4 +51,5 @@ pdf_text.txt
 # Builds do Electron (gerados)
 **/win-unpacked/
 qa/.state.json
+qa/.modulos.json
 qa/out/
