@@ -66,9 +66,10 @@
   out.esmagados = campos.filter((el) => { const r = el.getBoundingClientRect(); return r.right > 0 && r.left < W && r.height < 26; }).slice(0, 6).map((el) => `${name(el)} ${Math.round(el.getBoundingClientRect().height)}px`);
   const moldura = (el) => { const s = getComputedStyle(el); return s.borderTopStyle !== 'none' && parseFloat(s.borderTopWidth) > 0 && !/, 0\)$|transparent/.test(s.borderTopColor); };
   out.caixaDupla = campos.filter((el) => { const p = el.parentElement; return p && moldura(el) && moldura(p) && p.getBoundingClientRect().height < el.getBoundingClientRect().height + 14; }).slice(0, 6).map(name);
-  // 8b3. Desenho antigo que não volta: vidro desfocado, letras em degradê, degradês cónicos, manchas roxas de fundo e riscas laterais nos cartões
+  // 8b3. Desenho antigo que não volta: vidro desfocado, letras em degradê, degradês cónicos, manchas roxas de fundo, riscas laterais e faixas no topo dos cartões
   out.antigo = all.filter((el) => { if (!vis(el)) return false; const s = getComputedStyle(el), r = el.getBoundingClientRect(), f = s.backgroundImage; if (r.width < 60 || r.height < 20) return false;
     if (parseFloat(s.borderLeftWidth) >= 3 && parseFloat(s.borderRightWidth) <= 1 && !/, 0\)$|transparent/.test(s.borderLeftColor) && r.width > 120 && !el.closest('nav,aside,.sidebar,.inv-tabs,[role=tablist],blockquote')) return true; // risca lateral
+    if (parseFloat(s.borderTopWidth) >= 3 && parseFloat(s.borderBottomWidth) <= 1 && !/, 0\)$|transparent/.test(s.borderTopColor) && r.width > 120 && r.height > 48 && !el.closest('nav,aside,.sidebar,.inv-tabs,.fx-tabs,[role=tablist],table,footer')) return true; // faixa no topo do cartão
     return (/blur/.test(s.backdropFilter || '') && !el.matches('dialog,[popover]')) || (s.webkitBackgroundClip === 'text') || /conic-gradient/.test(f) || (/radial-gradient/.test(f) && r.width * r.height > W * 200) || /rgb\((123, 92, 255|124, 58, 237|139, 92, 246|168, 85, 247)/.test(f); }).slice(0, 6).map(name);
   // 8b4. Faixa vazia por cima do conteúdo do painel
   const pa = document.querySelector('.admin .content > .page-anim');

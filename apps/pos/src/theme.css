@@ -127,6 +127,8 @@ input { font-family: inherit; }
 .banner.danger { background: var(--danger-soft); border-color: rgba(239,68,68,.35); color: #fecaca; }
 .banner.success { background: var(--success-soft); border-color: rgba(34,197,94,.35); color: #bbf7d0; }
 .banner.info { background: var(--primary-soft); border-color: rgba(59,130,246,.35); color: #bfdbfe; }
+.banner.warn { background: rgba(245,158,11,.14); border-color: rgba(245,158,11,.4); color: #fde68a; }
+:is([data-theme="claro"], [data-theme="profissional"]) .banner.warn { background: #fff7e6; border-color: #f0d9a8; color: #7a4d00; }
 
 /* ============================================================
    LOGIN

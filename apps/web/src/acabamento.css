@@ -231,6 +231,16 @@
   .admin .content .vd-card > .vd-form + .vd-actions { margin: 16px -14px -14px; padding: 12px 14px; flex-wrap: wrap; }
 }
 
+/* ── Separadores verticais: o que não é cartão deixa folga do menu ── */
+@media (min-width: 861px) {
+  :is(.admin .content > .page-anim, .admin .content > .page-anim > div):has(> .fx-tabs.inv-tabs) > :not(.fx-tabs, .vd-crumbbar, .content-head, .print-only, .banner, .card, .fx-card, .vd-card, .modal-bg):not(:has(> :is(.card, .fx-card, .vd-card):first-child)) { margin-left: 16px; }
+}
+
+/* ── Cartões dentro das janelas em página e mosaicos: os mesmos cantos e linhas do resto ── */
+:is(.modal, .admin .content) :is(.card, .pcard, .rt-table) { border-radius: var(--ac-r); }
+.modal .card { border: 1px solid var(--border); box-shadow: none !important; }
+.admin .content .pcard { border: 1px solid var(--border); }
+
 /* ── Formulários em página (.modal.vf): campos brancos e o botão alinhado com eles ── */
 .modal.vf > .mb, .modal.vf > .mt, .modal.vf > .mf { border-left: 1px solid var(--border); border-right: 1px solid var(--border); }
 .modal.vf > .mb { border-top: 1px solid var(--border); border-radius: var(--ac-r) var(--ac-r) 0 0; padding-top: 22px; }

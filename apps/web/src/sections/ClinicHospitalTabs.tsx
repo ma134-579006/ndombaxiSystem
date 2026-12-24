@@ -181,10 +181,10 @@ export function BedsTab({ manager, ver, onPay }: TabProps) {
             const occupied = !!b.admission_id, ward = wardOf(b.ward);
             const tone = occupied ? 'var(--warning)' : b.status === 'FREE' ? 'var(--success, #30a46c)' : 'var(--muted, #888)';
             return (
-              <div key={b.id} className="pcard" style={{ textAlign: 'left', borderTop: `4px solid ${tone}` }}>
+              <div key={b.id} className="pcard" style={{ textAlign: 'left' }}>
                 <div className="thumb ui-thumb"><UiIcon e={ward[2]} size={24} /></div>
                 <div className="pinfo">
-                  <div className="pname">{b.code} <span className="muted" style={{ fontWeight: 400 }}>· {ward[1]}{b.room ? ` · ${b.room}` : ''}</span></div>
+                  <div className="pname"><span className="fx-dot" style={{ background: tone }} />{b.code} <span className="muted" style={{ fontWeight: 400 }}>· {ward[1]}{b.room ? ` · ${b.room}` : ''}</span></div>
                   {occupied ? <>
                     <div style={{ fontSize: 13.5, fontWeight: 600, overflowWrap: 'anywhere' }}>{b.admitted_patient}</div>
                     <div className="pcode">desde {fmtDT(b.admitted_at)}{b.admitted_by ? ` · ${b.admitted_by}` : ''} · até agora {KZ(soFar(b))}</div>
