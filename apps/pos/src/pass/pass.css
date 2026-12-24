@@ -17,15 +17,6 @@
 .pass-cta:focus-visible { outline: 3px solid color-mix(in oklab, var(--nx-brand-600, #1a24c4) 35%, transparent); outline-offset: 2px; }
 .pass-cta:disabled { opacity: .55; cursor: default; }
 /* No ecrã de bloqueio: opção discreta de início de sessão (como «Terminar sessão»), sem moldura nem «ou» */
-.lock-pass { width: 100%; max-width: none; margin: 14px 0 -8px; display: flex; justify-content: center; }
-.lock-pass .pass-alt { width: auto; }
-.lock-pass .pass-or { display: none; }
-.lock-pass .pass-cta { width: auto; min-height: 0; gap: 7px; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent;
-  color: rgba(243, 246, 252, .65); font-size: 13px; font-weight: 500; }
-.lock-pass .pass-cta svg { width: 16px; height: 16px; color: currentColor; }
-.lock-pass .pass-cta:hover:not(:disabled) { color: #fff; background: rgba(255, 255, 255, .06); border: 0; }
-.lock-pass .pass-cta:active:not(:disabled) { background: rgba(255, 255, 255, .12); }
-.lock-pass .pass-cta:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .pass-cta { transition: none; } }
 
 /* Leitor */

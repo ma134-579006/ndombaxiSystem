@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../api/client';
-import { LOGO_WIDE } from '../brand';
 import type { LandingConfig, PublicPlan } from '../api/types';
 import { Modal } from '../components/ui';
 import { IconCalendar, IconCheck, IconEdit, IconLedger, IconTag } from '../components/Icons';
@@ -194,12 +193,7 @@ function PlanEditor({ plan, onClose, onSaved }: { plan: PublicPlan; onClose(): v
 
 // ── Editor do conteúdo da landing ───────────────────────────
 function LandingEditor({ cfg, onSaved }: { cfg: LandingConfig; onSaved(c: LandingConfig): void }) {
-  const [heroTitle, setHeroTitle] = useState(cfg.heroTitle);
-  const [heroSubtitle, setHeroSubtitle] = useState(cfg.heroSubtitle);
   const [brandName, setBrandName] = useState(cfg.brandName);
-  const [footerText, setFooterText] = useState(cfg.footerText ?? '');
-  const [heroImages, setHeroImages] = useState((cfg.heroImages ?? []).join('\n'));
-  const [primaryColor, setPrimaryColor] = useState(cfg.primaryColor);
   const [contactEmail, setContactEmail] = useState(cfg.contactEmail ?? '');
   const [contactPhone, setContactPhone] = useState(cfg.contactPhone ?? '');
   const [trialDays, setTrialDays] = useState(String(cfg.trialDays ?? 14));
@@ -207,20 +201,11 @@ function LandingEditor({ cfg, onSaved }: { cfg: LandingConfig; onSaved(c: Landin
   const [saved, setSaved] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
+  // Só o que o site usa: a cor, os textos do topo, as imagens e o rodapé são fixos desde que a página foi refeita.
   const save = async () => {
     setSaving(true); setErr(null); setSaved(false);
     try {
-      const c = await api.landingAdmin.update({
-        brandName,
-        footerText,
-        heroTitle,
-        heroSubtitle,
-        primaryColor,
-        contactEmail,
-        contactPhone,
-        trialDays: Math.max(1, Number(trialDays) || 14),
-        heroImages: heroImages.split('\n').map((s) => s.trim()).filter(Boolean),
-      });
+      const c = await api.landingAdmin.update({ brandName, contactEmail, contactPhone, trialDays: Math.max(1, Number(trialDays) || 14) });
       onSaved(c);
       setSaved(true);
       setTimeout(() => setSaved(false), 2500);
@@ -231,81 +216,36 @@ function LandingEditor({ cfg, onSaved }: { cfg: LandingConfig; onSaved(c: Landin
     }
   };
 
-  const firstImage = heroImages.split('\n').map((s) => s.trim()).find(Boolean);
-
   return (
     <div className="fx-card">
       <div className="fx-card-h">
         <div>
           <h3>Página inicial</h3>
-          <p>Marca, textos do topo e contactos do site público. A pré-visualização à direita atualiza enquanto escreve.</p>
+          <p>Contactos que aparecem no site, no chat de suporte e a quem precisa de renovar o plano.</p>
         </div>
       </div>
       {err ? <div className="banner danger" style={{ marginBottom: 12 }}>{err}</div> : null}
 
-      <div className="pl-layout">
-        <div className="pl-form">
-          <h4 className="pl-sec">Marca</h4>
-          <div className="fx-grid">
-            <div className="field">
-              <label>Nome da marca</label>
-              <input value={brandName} onChange={(e) => setBrandName(e.target.value)} />
-            </div>
-            <div className="field">
-              <label>Cor principal</label>
-              <input type="color" className="swatch" value={primaryColor} onChange={(e) => setPrimaryColor(e.target.value)} />
-            </div>
+      <div className="pl-form">
+        <div className="fx-grid">
+          <div className="field">
+            <label htmlFor="pl-marca">Nome da marca</label>
+            <input id="pl-marca" value={brandName} onChange={(e) => setBrandName(e.target.value)} />
           </div>
           <div className="field">
-            <label>Texto do rodapé</label>
-            <input value={footerText} maxLength={300} onChange={(e) => setFooterText(e.target.value)} />
-          </div>
-
-          <h4 className="pl-sec">Topo do site</h4>
-          <div className="field">
-            <label>Título principal</label>
-            <input value={heroTitle} onChange={(e) => setHeroTitle(e.target.value)} />
+            <label htmlFor="pl-tel">Telefone de contacto</label>
+            <input id="pl-tel" type="tel" value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} />
           </div>
           <div className="field">
-            <label>Subtítulo</label>
-            <textarea value={heroSubtitle} onChange={(e) => setHeroSubtitle(e.target.value)} />
+            <label htmlFor="pl-mail">E-mail de contacto</label>
+            <input id="pl-mail" type="email" value={contactEmail} onChange={(e) => setContactEmail(e.target.value)} />
           </div>
           <div className="field">
-            <label>Imagens de fundo (carrossel) — uma URL por linha</label>
-            <textarea value={heroImages} onChange={(e) => setHeroImages(e.target.value)} style={{ minHeight: 90 }} placeholder="https://..." />
+            <label htmlFor="pl-dias">Teste grátis (dias)</label>
+            <input id="pl-dias" type="number" min={1} value={trialDays} onChange={(e) => setTrialDays(e.target.value)} />
           </div>
-
-          <h4 className="pl-sec">Contactos e teste grátis</h4>
-          <div className="fx-grid">
-            <div className="field">
-              <label>E-mail de contacto</label>
-              <input value={contactEmail} onChange={(e) => setContactEmail(e.target.value)} />
-            </div>
-            <div className="field">
-              <label>Telefone de contacto</label>
-              <input value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} />
-            </div>
-            <div className="field">
-              <label>Teste grátis (dias)</label>
-              <input type="number" min={1} value={trialDays} onChange={(e) => setTrialDays(e.target.value)} />
-            </div>
-          </div>
-          <div className="fx-note">Ao fim dos dias de teste, a empresa é bloqueada até renovar o plano.</div>
         </div>
-
-        <aside className="pl-prev" aria-label="Pré-visualização">
-          <div className="pl-prev-lb">Pré-visualização</div>
-          <div
-            className="pl-hero"
-            style={{ ['--pl-c' as string]: primaryColor, backgroundImage: firstImage ? `linear-gradient(180deg, rgba(8,13,26,.55), rgba(8,13,26,.86)), url(${firstImage})` : undefined }}
-          >
-            <div className="pl-hero-nav"><img src={LOGO_WIDE} alt={brandName} /></div>
-            <h5>{heroTitle || 'Título principal'}</h5>
-            <p>{heroSubtitle || 'Subtítulo do site'}</p>
-            <span className="pl-cta">Criar conta grátis</span>
-          </div>
-          <div className="pl-prev-foot">{footerText || '© ' + brandName}</div>
-        </aside>
+        <div className="fx-note">Ao fim dos dias de teste, a empresa é bloqueada até renovar o plano.</div>
       </div>
 
       <div className="fx-save">

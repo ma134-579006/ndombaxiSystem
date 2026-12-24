@@ -136,9 +136,6 @@ input { font-family: inherit; }
    ============================================================ */
 /* Login da caixa: adapta-se a QUALQUER ecrã SEM rolar — altura fixa ao
    ecrã (calc(100dvh / var(--uz, 1))) e medidas verticais em clamp()+vh. */
-.login-screen { height: calc(100vh / var(--uz, 1)); height: calc(100vh / var(--uz, 1)); height: calc(100dvh / var(--uz, 1)); display: flex; flex-direction: column;
-  justify-content: safe center; align-items: center; padding: clamp(8px, calc(1.6vh / var(--uz, 1)), 24px) 16px; overflow: hidden; }
-.login-card { width: 100%; max-width: 420px; padding: clamp(16px, calc(2.6vh / var(--uz, 1)), 30px); margin: auto; }
 .brand { display: flex; flex-direction: column; align-items: center; margin-bottom: clamp(8px, calc(2vh / var(--uz, 1)), 22px); }
 .brand .logo {
   width: 74px; height: 74px; border-radius: 20px; display: grid; place-items: center;
@@ -153,7 +150,6 @@ input { font-family: inherit; }
 }
 .topbar-logo { width: 38px; height: 38px; border-radius: 10px; object-fit: contain; background: var(--surface-2); border: 1px solid var(--border); padding: 3px; }
 .brand .tag { color: var(--muted); font-size: 11px; font-size: clamp(11px, calc(1.6vh / var(--uz, 1)), 13px); letter-spacing: 1px; margin-top: 2px; }
-.login-fields { display: flex; flex-direction: column; gap: clamp(6px, calc(1.3vh / var(--uz, 1)), 14px); }
 /* Grelha de operadores (escolher nome na caixa). Se houver muitos operadores,
    rola SÓ a lista (a página do login fica justa, sem rolar). */
 .op-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: 10px; max-height: calc(52vh / var(--uz, 1)); overflow-y: auto; }
@@ -175,34 +171,12 @@ input { font-family: inherit; }
 /* Teclado virtual aberto: alinha o login ao topo e esconde o acessório
    (logo, rodapé, toggle) enquanto se escreve — campos + botão cabem acima
    do teclado sem rolar. O margin é só rede de segurança. */
-html.kbd-open .login-screen { justify-content: flex-start; }
-html.kbd-open .login-card { margin-bottom: 300px; }
-html.kbd-open .login-card .brand,
-html.kbd-open .login-card .toggle-row,
-html.kbd-open .login-card .footer-credit { display: none; }
 
 /* Campos/botão/rodapé do login encolhem com a altura (scoped .login-card). */
-.login-card .field { gap: clamp(3px, calc(0.6vh / var(--uz, 1)), 6px); }
-.login-card .field > label { font-size: 11px; font-size: clamp(11px, calc(1.5vh / var(--uz, 1)), 13px); }
-.login-card .input-wrap { min-height: 40px; min-height: clamp(40px, calc(6.2vh / var(--uz, 1)), 52px); }
-.login-card .input-wrap > input { height: 38px; height: clamp(38px, calc(6vh / var(--uz, 1)), 50px); font-size: 14px; font-size: clamp(14px, calc(2vh / var(--uz, 1)), 16px); }
-.login-card .btn.lg { height: 42px; height: clamp(42px, calc(6.4vh / var(--uz, 1)), 60px); }
-.login-card .footer-credit { margin: clamp(8px, calc(1.6vh / var(--uz, 1)), 18px) 0 0; }
 /* Telemóvel: o teclado-no-ecrã não é preciso (tem teclado nativo). */
-@media (max-width: 560px) { .login-card .toggle-row { display: none; } }
 /* Ecrãs baixos: esconde só o acessório. */
-@media (max-height: 640px) {
-  .login-card .brand .tag { display: none; }
-  .login-card .toggle-row .hint { display: none; }
-  .login-card .footer-credit { display: none; }
-}
-@media (max-height: 500px) { .login-card .toggle-row { display: none; } }
 /* Ecrã baixo (landscape OU teclado nativo aberto): campos a 2 colunas
    para caber sem rolar mesmo com metade do ecrã tapada. */
-@media (max-height: 520px) and (min-width: 340px) {
-  .login-card .login-fields { flex-flow: row wrap; gap: 8px 10px; }
-  .login-card .login-fields > .field { flex: 1 1 calc(50% - 6px); }
-}
 
 /* ============================================================
    POS / CAIXA
@@ -636,7 +610,6 @@ html.kbd-open .login-card .footer-credit { display: none; }
 [data-theme="profissional"] .banner.success { background: #e8f6ef; border-color: #bfe6d0; color: #15803d; }
 [data-theme="profissional"] ::-webkit-scrollbar-thumb { background: #cdd5e3; }
 
-
 .theme-menu { position: absolute; top: calc(100% + 8px); right: 0; z-index: 200; width: 200px; max-height: calc(70vh / var(--uz, 1)); overflow-y: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 13px; box-shadow: var(--shadow); padding: 6px; }
 .theme-menu-h { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); padding: 7px 9px 4px; }
 .theme-opt { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px; border-radius: 10px; color: var(--text); font-size: 14px; font-weight: 600; text-align: left; background: transparent; border: none; cursor: pointer; transition: background .12s; }
@@ -851,22 +824,8 @@ body { line-height: 1.5; }
    ════════════════════════════════════════════════════════════ */
 
 /* Login da caixa: aurora suave de fundo + entrada do cartão. */
-.login-page, .login { position: relative; isolation: isolate; overflow: hidden; }
-.login-page::before, .login::before {
-  content: ''; position: absolute; z-index: -1; top: -22vmax; left: -14vmax; width: 50vmax; height: 50vmax;
-  border-radius: 50%; filter: blur(70px); opacity: .5; pointer-events: none;
-  background: radial-gradient(circle, var(--primary-soft), transparent 65%);
-}
-.login-page::after, .login::after {
-  content: ''; position: absolute; z-index: -1; bottom: -24vmax; right: -16vmax; width: 50vmax; height: 50vmax;
-  border-radius: 50%; filter: blur(70px); opacity: .45; pointer-events: none;
-  background: radial-gradient(circle, rgba(168,85,247,.16), transparent 65%);
-}
 @media (prefers-reduced-motion: no-preference) {
-  .login-page::before, .login::before { animation: pos-aur 15s ease-in-out infinite alternate; }
-  .login-page::after, .login::after { animation: pos-aur 19s ease-in-out infinite alternate-reverse; }
   @keyframes pos-aur { from { transform: translate3d(0,0,0) scale(1); } to { transform: translate3d(5vmax,3vmax,0) scale(1.12); } }
-  .login-card { animation: pos-login-in .5s cubic-bezier(.2,.7,.3,1) both; }
   @keyframes pos-login-in { from { opacity: 0; transform: translateY(16px) scale(.985); } to { opacity: 1; transform: none; } }
 }
 
@@ -902,7 +861,7 @@ body { line-height: 1.5; }
 /* Safari iOS antigo (sem dvh): altura "cheia" correta sem a barra de
    endereço a tapar o botão "Finalizar venda". */
 @supports (-webkit-touch-callout: none) and (not (height: 100dvh)) {
-  .app-bg, .login-screen { height: -webkit-fill-available; }
+  .app-bg { height: -webkit-fill-available; }
   .pos { height: 100%; }
 }
 
@@ -931,69 +890,21 @@ button, .btn, .prod, .icon-btn, .chip { -webkit-tap-highlight-color: transparent
   .conn { padding: 0 6px; height: 32px; }
 }
 
-/* ════════════════════════════════════════════════════════════
-   VÍDEO DE FUNDO do login — ENTERPRISE: 2 filmagens reais em
-   crossfade (tecnologia ↔ compra), duotone azul-ciano, grelha
-   digital, varrimento e scanline. Camada fixa por baixo do login.
-   ════════════════════════════════════════════════════════════ */
-.login { position: relative; isolation: isolate; }
-.login-video { position: absolute; inset: 0; z-index: -1; overflow: hidden; background: #050b18; }
-.login-video video {
-  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
-  /* base para o duotone: tira o "castanho" e prepara o tom técnico */
-  filter: grayscale(.62) brightness(.78) contrast(1.16) saturate(1.05);
-}
 /* crossfade 22 s entre tecnologia (A) e compra (B) */
-.login-video .lv-a { animation: lv-xa 22s ease-in-out infinite; }
-.login-video .lv-b { opacity: 0; animation: lv-xb 22s ease-in-out infinite; }
-@keyframes lv-xa { 0%, 41% { opacity: 1; } 50%, 91% { opacity: 0; } 100% { opacity: 1; } }
-@keyframes lv-xb { 0%, 41% { opacity: 0; } 50%, 91% { opacity: 1; } 100% { opacity: 0; } }
 
 /* DUOTONE tecnológico: azul-profundo → ciano (cores de tecnologia) */
-.lv-tone { position: absolute; inset: 0; mix-blend-mode: color;
-  background: linear-gradient(135deg, #0b3aa8 0%, #0e63d8 45%, #06b6d4 100%); }
-.lv-tone::after { content: ''; position: absolute; inset: 0; mix-blend-mode: screen; opacity: .34;
-  background: radial-gradient(60% 70% at 78% 22%, rgba(6,182,212,.55), transparent 65%),
-              radial-gradient(50% 60% at 14% 80%, rgba(99,102,241,.45), transparent 65%); }
 
 /* grelha digital (HUD) */
-.lv-grid { position: absolute; inset: 0; opacity: .16;
-  background:
-    linear-gradient(rgba(125,211,252,.45) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(125,211,252,.45) 1px, transparent 1px);
-  background-size: 44px 44px;
-  -webkit-mask-image: radial-gradient(80% 80% at 50% 50%, #000 30%, transparent 100%);
-  mask-image: radial-gradient(80% 80% at 50% 50%, #000 30%, transparent 100%); }
 
 /* varrimento de luz diagonal (a cada ciclo) */
-.lv-sweep { position: absolute; inset: -20%; pointer-events: none; opacity: .5;
-  background: linear-gradient(100deg, transparent 42%, rgba(125,211,252,.16) 50%, transparent 58%);
-  animation: lv-sweep 11s ease-in-out infinite; }
-@keyframes lv-sweep { 0%, 12% { transform: translateX(-55%); } 55%, 100% { transform: translateX(55%); } }
 
 /* scanline fina a descer (toque "ecrã técnico") */
-.lv-scan { position: absolute; left: 0; right: 0; top: -4px; height: 3px; opacity: .55;
-  background: linear-gradient(90deg, transparent, rgba(103,232,249,.8), transparent);
-  box-shadow: 0 0 18px rgba(103,232,249,.55);
-  animation: lv-scan 7.5s linear infinite; }
-@keyframes lv-scan { from { transform: translateY(0); } to { transform: translateY(calc(110vh / var(--uz, 1))); } }
 
 /* véu para leitura (mais frio, sem castanhos) */
-.login-video-veil { position: absolute; inset: 0;
-  background:
-    radial-gradient(90% 90% at 50% 42%, rgba(4,10,24,.36) 0%, rgba(4,10,24,.62) 62%, rgba(4,10,24,.84) 100%),
-    linear-gradient(180deg, rgba(4,10,24,.5), rgba(4,10,24,.3) 40%, rgba(4,10,24,.7)); }
 
 /* cartão em vidro sobre o vídeo, sem mudar o layout */
-.login .card { -webkit-backdrop-filter: blur(14px) saturate(130%); backdrop-filter: blur(14px) saturate(130%); }
-.login .brand h1, .login .brand .tg { text-shadow: 0 2px 18px rgba(0,0,0,.55); }
-@media (prefers-reduced-motion: reduce) { .login-video video, .lv-sweep, .lv-scan { display: none; } }
 
 /* POS: o contentor do login é .login-screen */
-.login-screen { position: relative; isolation: isolate; }
-.login-screen > .login-video { position: absolute; inset: 0; z-index: -1; }
-.login-card { -webkit-backdrop-filter: blur(14px) saturate(130%); backdrop-filter: blur(14px) saturate(130%);
-  background: color-mix(in srgb, var(--surface) 84%, transparent); }
 
 /* ============================================================
    ASPETO TECNOLÓGICO (cards · operadores · fotos) — SÓ no ECRÃ.
@@ -1026,37 +937,17 @@ button, .btn, .prod, .icon-btn, .chip { -webkit-tap-highlight-color: transparent
 }
 
 /* WORDMARK premium "LPS Vendas" (gradiente do logo) — consistente com web. */
-@media screen {
-  .login .brand h1, .login-card .brand h1 {
-    background: linear-gradient(100deg, #22d3ee 0%, #5b95ff 46%, #a855f7 100%);
-    -webkit-background-clip: text; background-clip: text;
-    -webkit-text-fill-color: transparent; color: transparent;
-    font-weight: 900; letter-spacing: -.015em; text-shadow: none;
-    filter: drop-shadow(0 2px 16px rgba(91,149,255,.45));
-  }
-}
 
 /* ============================================================
    AUTH (login da caixa) — ESCURO FIXO, formulário à esquerda e
    vídeo a fundir-se à direita (sem linha). Igual ao gestor.
    ============================================================ */
-.auth { position: fixed; inset: 0; display: flex; background: #0a0e1a; color: #eaf0fa; z-index: 1; overflow: hidden; }
-.auth::before { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
-  background:
-    linear-gradient(90deg, #0a0e1a 0%, #0a0e1a 24%, rgba(10,14,26,.92) 38%, rgba(10,14,26,.55) 55%, rgba(10,14,26,.12) 74%, rgba(10,14,26,0) 88%),
-    linear-gradient(0deg, rgba(7,10,20,.45), rgba(7,10,20,0) 35%); }
-.auth-panel { position: relative; z-index: 2; width: 360px; width: clamp(360px, 46%, 600px); flex: none; display: flex; align-items: center; justify-content: center;
-  padding: 28px clamp(22px, 4vw, 60px); overflow-y: auto; background: transparent; }
-.auth-form { width: 100%; max-width: 380px; }
-.auth-title { margin: 0 0 22px; font-size: 26px; font-size: clamp(26px, calc(4.2vh / var(--uz, 1)), 34px); font-weight: 800; letter-spacing: -.02em; color: #fff; }
 .auth-label { display: block; font-size: 13px; color: #9fb0cc; margin: 14px 0 6px; font-weight: 600; }
 .auth-input { width: 100%; height: 50px; border-radius: 12px; border: 1px solid #232d44; background: #121a2e; color: #fff;
   padding: 0 15px; font-size: 15px; outline: none; transition: border-color .15s, box-shadow .15s; }
 .auth-input::placeholder { color: #5d6b85; }
 .auth-input:focus { border-color: #7b5cff; box-shadow: 0 0 0 3px rgba(123,92,255,.22); }
 .auth-sublinks { display: flex; justify-content: space-between; align-items: center; margin: 12px 2px 18px; font-size: 13px; }
-.auth-remember { display: inline-flex; align-items: center; gap: 7px; color: #9fb0cc; cursor: pointer; user-select: none; }
-.auth-remember input { width: 16px; height: 16px; accent-color: #7b5cff; cursor: pointer; }
 .auth-sublinks a { color: #8ea6ff; cursor: pointer; text-decoration: none; }
 .auth-sublinks a:hover { text-decoration: underline; }
 .auth-btn { width: 100%; height: 52px; border: none; border-radius: 12px; cursor: pointer; color: #fff;
@@ -1067,9 +958,6 @@ button, .btn, .prod, .icon-btn, .chip { -webkit-tap-highlight-color: transparent
 .auth-btn:hover { filter: brightness(1.07); }
 .auth-btn:active { transform: translateY(1px); }
 .auth-btn:disabled { opacity: .65; cursor: default; }
-.auth-or { display: flex; align-items: center; gap: 12px; color: #5d6b85; font-size: 12px; margin: 16px 0; }
-.auth-or::before, .auth-or::after { content: ''; flex: 1; height: 1px; background: #232d44; }
-.auth-google { display: flex; justify-content: center; }
 .auth-error { background: rgba(239,68,68,.14); border: 1px solid rgba(239,68,68,.4); color: #fecaca;
   border-radius: 11px; padding: 11px 13px; font-size: 13.5px; font-weight: 600; margin-bottom: 14px; }
 
@@ -1080,16 +968,6 @@ button, .btn, .prod, .icon-btn, .chip { -webkit-tap-highlight-color: transparent
   background: linear-gradient(135deg, #4f7cff, #7c4dff); box-shadow: 0 8px 26px rgba(79,124,255,.45); }
 .handoff-name { font-size: 17px; font-weight: 700; color: #fff; }
 .handoff-email { font-size: 13px; color: #8794ad; margin-top: 2px; }
-.auth-media { position: absolute; inset: 0; z-index: 0; overflow: hidden; background: #050b18; }
-.auth-media .login-video { z-index: 0; }
-.auth-media .login-video-veil { display: none; }
-.auth-media .lv-tone { opacity: .35; }
-@media (max-width: 860px) {
-  .auth::before { background:
-    linear-gradient(90deg, #0a0e1a 0%, rgba(10,14,26,.92) 45%, rgba(10,14,26,.62) 72%, rgba(10,14,26,.35) 100%),
-    linear-gradient(0deg, rgba(7,10,20,.5), rgba(7,10,20,0) 40%); }
-  .auth-panel { width: 100%; }
-}
 
 /* Campo de PIN com botão "olho" */
 .auth-pass { position: relative; }
@@ -1101,10 +979,6 @@ button, .btn, .prod, .icon-btn, .chip { -webkit-tap-highlight-color: transparent
 /* ============================================================
    COMPATIBILIDADE — navegadores antigos (sem color-mix/aspect-ratio).
    ============================================================ */
-@supports not (background: color-mix(in srgb, red, blue)) {
-  /* cartão de login translúcido sobre o vídeo → fundo sólido legível */
-  .login-card { background: rgba(17, 26, 46, 0.92); }
-}
 @supports not (aspect-ratio: 4 / 3) {
   .scan-box video { min-height: 300px; }
 }
@@ -1150,45 +1024,6 @@ button, .btn, .prod, .icon-btn, .chip { -webkit-tap-highlight-color: transparent
 .adv-badge.danger { background: rgba(239,68,68,.15); color: #ef4444; }
 .adv-badge.muted { background: rgba(148,163,184,.15); color: var(--muted); }
 
-/* ===== Ecrã de bloqueio (idle 5 min) — estilo Windows 11, enterprise ===== */
-.lock-screen { position: fixed; inset: 0; z-index: 4000; display: flex; flex-direction: column;
-  align-items: center; color: #fff; overflow: hidden;
-  width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; /* é uma janela <dialog>: por cima de tudo */
-  background: radial-gradient(1200px 700px at 50% -10%, #1b2a4a 0%, #0b1326 55%, #070d1c 100%);
-  animation: lock-fade .35s ease both; }
-@keyframes lock-fade { from { opacity: 0; } to { opacity: 1; } }
-.lock-aurora { position: absolute; inset: -20% -10% auto -10%; height: 70%; pointer-events: none; filter: blur(70px); opacity: .55;
-  background:
-    radial-gradient(400px 300px at 20% 30%, rgba(59,130,246,.55), transparent 70%),
-    radial-gradient(420px 320px at 80% 20%, rgba(139,92,246,.5), transparent 70%),
-    radial-gradient(380px 300px at 60% 60%, rgba(14,165,233,.45), transparent 70%); }
-.lock-top { position: absolute; top: 22px; left: 0; right: 0; display: flex; align-items: center; justify-content: center; gap: 10px; }
-.lock-logo { width: 34px; height: 34px; border-radius: 9px; box-shadow: 0 6px 18px -6px rgba(0,0,0,.6); }
-.lock-sys { font-weight: 800; letter-spacing: .3px; font-size: 16px; opacity: .92; }
-.lock-clock { margin-top: calc(16vh / var(--uz, 1)); text-align: center; text-shadow: 0 6px 30px rgba(0,0,0,.5); }
-.lock-time { font-size: 64px; font-size: clamp(64px, 16vw, 132px); font-weight: 200; line-height: .95; letter-spacing: 2px; }
-.lock-date { margin-top: 6px; font-size: 14px; font-size: clamp(14px, 3.6vw, 20px); opacity: .85; text-transform: capitalize; }
-.lock-card { margin-top: auto; margin-bottom: clamp(36px, calc(8vh / var(--uz, 1)), 90px); display: flex; flex-direction: column; align-items: center;
-  gap: 8px; padding: 22px 26px; width: min(360px, 90vw); border-radius: 20px;
-  background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16);
-  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); box-shadow: 0 30px 80px -30px rgba(0,0,0,.7); }
-.lock-av { width: 76px; height: 76px; border-radius: 999px; object-fit: cover; border: 2px solid rgba(255,255,255,.5); box-shadow: 0 8px 22px -8px rgba(0,0,0,.6); }
-.lock-av-ph { display: grid; place-items: center; font-size: 30px; font-weight: 800; background: linear-gradient(160deg, #3b82f6, #8b5cf6); color: #fff; }
-.lock-name { font-size: 19px; font-weight: 800; margin-top: 4px; }
-.lock-role { font-size: 12.5px; opacity: .8; margin-top: -2px; }
-.lock-form { display: flex; gap: 8px; margin-top: 12px; width: 100%; }
-.lock-pin { flex: 1; min-width: 0; height: 46px; border-radius: 12px; border: 1px solid rgba(255,255,255,.25);
-  background: rgba(255,255,255,.12); color: #fff; text-align: center; font-size: 20px; letter-spacing: 8px; padding: 0 12px; }
-.lock-pin::placeholder { color: rgba(255,255,255,.55); letter-spacing: normal; }
-.lock-pin:focus { outline: none; border-color: #60a5fa; background: rgba(255,255,255,.18); }
-.lock-btn { flex: none; height: 46px; padding: 0 18px; border-radius: 12px; border: none; cursor: pointer;
-  font-weight: 800; color: #fff; background: linear-gradient(160deg, #3b82f6, #2563eb); }
-.lock-btn:disabled { opacity: .6; }
-.lock-err { color: #fecaca; background: rgba(239,68,68,.22); border: 1px solid rgba(239,68,68,.4); padding: 7px 12px; border-radius: 10px; font-size: 13px; margin-top: 4px; }
-.lock-other { margin-top: 8px; background: transparent; border: none; color: rgba(255,255,255,.65); font-size: 12.5px; font-weight: 700; cursor: pointer; }
-.lock-other:hover { color: #fff; }
-.lock-hint { position: absolute; bottom: 16px; left: 0; right: 0; text-align: center; font-size: 12px; opacity: .6; padding: 0 16px; }
-
 /* ===== Documento retroativo (opções) ===== */
 .doc-opts { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
 .doc-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
@@ -1196,8 +1031,6 @@ button, .btn, .prod, .icon-btn, .chip { -webkit-tap-highlight-color: transparent
 .seg { display: inline-flex; gap: 4px; background: var(--surface-2, rgba(255,255,255,.05)); border: 1px solid var(--border); border-radius: 10px; padding: 3px; flex-wrap: wrap; }
 .seg button { border: none; background: transparent; color: var(--muted); font-size: 13px; font-weight: 700; padding: 7px 12px; border-radius: 8px; cursor: pointer; }
 .seg button.on { background: var(--primary); color: #fff; }
-
-.lock-secs { font-size: .42em; font-weight: 300; opacity: .7; vertical-align: baseline; letter-spacing: 1px; }
 
 /* ════════════════════════════════════════════════════════════
    GOD MODE — DESIGN SYSTEM ENTERPRISE (2026-07) · CAIXA
@@ -1233,66 +1066,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--primary, #3b82
 /* Prato com ficha tecnica: "Sob encomenda" (informativo, nao alarmante). */
 .stock-mto { color: #60a5fa; font-weight: 700; font-size: 12px; }
 
-/* ═══ Ecrã de bloqueio — design system v2 (mesma identidade do login) ═══ */
-.lock-screen {
-  background:
-    radial-gradient(900px 520px at 50% -8%, rgba(67,83,255,.38), transparent 70%),
-    linear-gradient(180deg, var(--nx-gray-900, #0b1020) 0%, #070b18 100%);
-  font-family: inherit;
-}
-.lock-screen::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .5;
-  background-image: linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px);
-  background-size: 44px 44px; -webkit-mask-image: radial-gradient(ellipse at 50% 30%, #000 0%, transparent 70%); mask-image: radial-gradient(ellipse at 50% 30%, #000 0%, transparent 70%); }
-.lock-aurora { opacity: .5; background:
-  radial-gradient(420px 300px at 22% 30%, rgba(67,83,255,.6), transparent 70%),
-  radial-gradient(420px 320px at 78% 20%, rgba(152,163,255,.4), transparent 70%),
-  radial-gradient(360px 280px at 58% 62%, rgba(36,48,232,.5), transparent 70%); }
-.lock-top, .lock-clock, .lock-card, .lock-hint { z-index: 1; }
-.lock-logo { border-radius: 10px; box-shadow: 0 0 0 1px rgba(255,255,255,.14), 0 8px 22px -8px rgba(0,0,0,.7); }
-.lock-sys { font-weight: 700; letter-spacing: .01em; opacity: .95; }
-.lock-time { font-weight: 300; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.lock-secs { font-weight: 300; opacity: .55; }
-.lock-date { font-weight: 500; opacity: .78; letter-spacing: .01em; }
-.lock-card { gap: 6px; padding: 24px; border-radius: 20px;
-  background: linear-gradient(180deg, rgba(255,255,255,.09), rgba(255,255,255,.04));
-  border: 1px solid rgba(255,255,255,.14);
-  box-shadow: 0 1px 0 rgba(255,255,255,.08) inset, 0 32px 80px -32px rgba(0,0,0,.75); }
-.lock-av { width: 72px; height: 72px; border: 2px solid rgba(255,255,255,.22); box-shadow: 0 0 0 4px rgba(67,83,255,.28), 0 10px 24px -10px rgba(0,0,0,.7); }
-.lock-av-ph { background: linear-gradient(135deg, var(--nx-brand-500, #4353ff), var(--nx-brand-700, #1b23ae)); }
-.lock-name { font-size: 18px; font-weight: 700; letter-spacing: -.01em; }
-.lock-role { font-size: 12.5px; opacity: .72; font-weight: 500; }
-.lock-form { margin-top: 14px; }
-.lock-pin { height: 46px; border-radius: 12px; border: 1px solid rgba(255,255,255,.2); background: rgba(8,12,30,.55);
-  transition: border-color .15s, box-shadow .15s, background .15s; }
-.lock-pin:hover { border-color: rgba(255,255,255,.32); }
-.lock-pin:focus, .lock-pin:focus-visible { outline: none; border-color: var(--nx-brand-300, #98a3ff); background: rgba(8,12,30,.7); box-shadow: 0 0 0 3px rgba(102,116,255,.35); }
-.lock-btn { height: 46px; border-radius: 12px; font-weight: 700; letter-spacing: .01em;
-  background: linear-gradient(135deg, var(--nx-brand-500, #4353ff), var(--nx-brand-700, #1b23ae));
-  box-shadow: 0 10px 24px -12px rgba(67,83,255,.9); transition: transform .08s, filter .15s, box-shadow .15s; }
-.lock-btn:hover:not(:disabled) { filter: brightness(1.08); }
-.lock-btn:active:not(:disabled) { transform: translateY(1px); }
-.lock-btn:focus-visible, .lock-other:focus-visible { outline: 2px solid var(--nx-brand-300, #98a3ff); outline-offset: 2px; }
-.lock-err { border-radius: 10px; }
-.lock-other { padding: 6px 10px; border-radius: 8px; font-weight: 600; color: rgba(255,255,255,.7); }
-.lock-other:hover { color: #fff; background: rgba(255,255,255,.08); }
-.lock-hint { opacity: .55; }
 /* Alturas curtas: nada sobrepõe (relógio + cartão empilham e compactam) */
-@media (max-height: 640px) {
-  .lock-clock { margin-top: calc(11vh / var(--uz, 1)); }
-  .lock-time { font-size: 44px; font-size: clamp(44px, calc(12vh / var(--uz, 1)), 96px); }
-  .lock-card { margin-bottom: 44px; padding: 14px 18px; }
-  .lock-av { width: 52px; height: 52px; }
-  .lock-form { margin-top: 8px; }
-}
-@media (max-height: 460px) {
-  .lock-top, .lock-hint { display: none; }
-  .lock-clock { margin-top: calc(3vh / var(--uz, 1)); }
-  .lock-time { font-size: 40px; }
-  .lock-date { display: none; }
-  .lock-card { margin-bottom: 8px; padding: 10px 14px; gap: 2px; }
-  .lock-av { display: none; }
-}
-@media (prefers-reduced-motion: reduce) { .lock-screen { animation: none; } .lock-btn { transition: none; } }
 
 /* ════════════════════════════════════════════════════════════
    PROCESSAMENTO v3 — anel em gradiente índigo com pulso interno,
@@ -1372,9 +1146,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--primary, #3b82
 }
 
 /* ── Logo LPS Vendas: sempre visível (v9) ─────────────────────────────── */
-.auth-logo-wide { display: block; width: auto; height: 64px; max-height: 84px; max-width: min(100%, 300px); height: 44px; height: clamp(44px, calc(9.5vh / var(--uz, 1)), 84px); max-width: 100%; object-fit: contain; margin: 0 0 clamp(6px, calc(1.6vh / var(--uz, 1)), 16px) -6px; filter: drop-shadow(0 6px 18px rgba(0,0,0,.45)); }
 .topbar-logo { width: 44px; height: 44px; padding: 2px; }
-.lock-logo { width: 46px; height: 46px; border-radius: 10px; }
 @media (max-width: 720px) { .topbar-logo { width: 36px; height: 36px; } }
 
 /* ════════════════════════════════════════════════════════════
@@ -1414,58 +1186,6 @@ img.u-av { background: var(--surface-2); }
 .acct2-item.danger:hover { background: color-mix(in srgb, var(--danger, #dc2626) 8%, transparent); }
 @media (max-width: 560px) { .acct2-btn { padding-right: 3px; } .acct2-caret { display: none; } }
 @media (prefers-reduced-motion: reduce) { .acct2-pop { animation: none; } .acct2-caret { transition: none; } }
-
-/* ════════════════════════════════════════════════════════════
-   ECRÃ DE BLOQUEIO v3 — sóbrio e profissional: fundo escuro neutro,
-   relógio limpo (sem segundos), cartão de vidro com campo + botão integrados.
-   ════════════════════════════════════════════════════════════ */
-.lock-screen.v3 { color: #f3f6fc; background: #070b16; font-family: inherit; }
-.lock-screen.v3 .lock-aurora { display: none; }
-.lock-screen.v3 .lock-bg { position: absolute; inset: 0; pointer-events: none;
-  background:
-    radial-gradient(60% 45% at 50% 0%, rgba(36,48,232,.32), transparent 70%),
-    radial-gradient(40% 35% at 85% 100%, rgba(36,48,232,.14), transparent 70%),
-    linear-gradient(180deg, #0a1022 0%, #070b16 100%); }
-.lock-screen.v3 .lock-top { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; justify-content: space-between;
-  gap: 12px; padding: 18px clamp(16px, 4vw, 32px); }
-.lock-screen.v3 .lock-brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; letter-spacing: -.01em; }
-.lock-screen.v3 .lock-logo { width: auto; height: 28px; max-width: 64px; object-fit: contain; border-radius: 0; box-shadow: none; }
-.lock-screen.v3 .lock-state { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
-  color: rgba(243,246,252,.8); background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); }
-.lock-screen.v3 .lock-clock { position: relative; margin-top: clamp(84px, calc(16vh / var(--uz, 1)), 150px); text-align: center; text-shadow: none; }
-.lock-screen.v3 .lock-time { font-size: 64px; font-size: clamp(64px, 13vw, 112px); font-weight: 300; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
-.lock-screen.v3 .lock-date { margin-top: 10px; font-size: 14px; font-size: clamp(14px, 2.4vw, 17px); font-weight: 500; opacity: .72; text-transform: none; }
-.lock-screen.v3 .lock-date::first-letter { text-transform: uppercase; }
-.lock-screen.v3 .lock-card { position: relative; width: min(360px, calc(100vw - 32px)); margin: auto auto clamp(56px, calc(10vh / var(--uz, 1)), 110px); padding: 26px 24px 18px;
-  display: flex; flex-direction: column; align-items: center; gap: 4px; border-radius: 20px;
-  background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12);
-  -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); box-shadow: 0 30px 80px -30px rgba(0,0,0,.8); }
-.lock-screen.v3 .lock-av { width: 64px !important; height: 64px !important; font-size: 22px !important; border: 0; box-shadow: 0 0 0 4px rgba(255,255,255,.08); margin-bottom: 8px; }
-.lock-screen.v3 .lock-name { font-size: 17px; font-weight: 600; letter-spacing: -.01em; margin: 0; text-align: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lock-screen.v3 .lock-role { font-size: 13px; opacity: .65; margin: 0; }
-.lock-screen.v3 .lock-form { width: 100%; margin-top: 18px; display: block; }
-.lock-screen.v3 .lock-field { display: flex; align-items: center; height: 48px; padding: 4px; border-radius: 12px;
-  background: rgba(0,0,0,.28); border: 1px solid rgba(255,255,255,.16); transition: border-color .15s, box-shadow .15s; }
-.lock-screen.v3 .lock-field:focus-within { border-color: #8f9bff; box-shadow: 0 0 0 3px rgba(102,116,255,.3); }
-.lock-screen.v3 .lock-field.bad { border-color: rgba(248,113,113,.7); }
-.lock-screen.v3 .lock-pin { flex: 1; min-width: 0; height: 100%; padding: 0 12px; border: 0 !important; background: transparent !important; box-shadow: none !important;
-  color: #fff; font-size: 15px; outline: none; text-align: left; letter-spacing: normal; }
-.lock-screen.v3 .lock-pin::placeholder { color: rgba(243,246,252,.45); }
-.lock-screen.v3 .lock-go { flex: none; width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 9px; cursor: pointer;
-  color: #fff; background: #2430e8; transition: background-color .15s, transform .15s; }
-.lock-screen.v3 .lock-go:hover { background: #3341ff; }
-.lock-screen.v3 .lock-go:active { transform: scale(.96); }
-.lock-screen.v3 .lock-go:disabled { opacity: .7; cursor: default; }
-.lock-screen.v3 .lock-go:focus-visible { outline: 2px solid #b4c1ff; outline-offset: 2px; }
-.lock-screen.v3 .lock-spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35); border-top-color: #fff; animation: lock-rot .7s linear infinite; }
-@keyframes lock-rot { to { transform: rotate(360deg); } }
-.lock-screen.v3 .lock-err { width: 100%; margin-top: 10px; padding: 0; background: none; border: 0; color: #fca5a5; font-size: 13px; text-align: left; }
-.lock-screen.v3 .lock-other { display: inline-flex; align-items: center; gap: 7px; margin-top: 14px; padding: 8px 10px; border-radius: 8px;
-  font-size: 13px; font-weight: 500; color: rgba(243,246,252,.65); }
-.lock-screen.v3 .lock-other:hover { color: #fff; background: rgba(255,255,255,.06); }
-.lock-screen.v3 .lock-hint { position: absolute; bottom: 18px; font-size: 12px; opacity: .5; }
-@media (max-height: 620px) { .lock-screen.v3 .lock-clock { margin-top: 64px; } .lock-screen.v3 .lock-time { font-size: 56px; } .lock-screen.v3 .lock-hint { display: none; } }
-@media (prefers-reduced-motion: reduce) { .lock-screen.v3 .lock-spin { animation: none; } }
 
 /* ── Azulejo de produto v2 (Caixa): foto ou iniciais coloridas, nome em 2 linhas,
    stock como etiqueta e preço em destaque — mesmo desenho do painel ── */
@@ -1712,10 +1432,7 @@ html.touch-ui .btn.sm { min-height: 40px; }
 .lang-pick-dark .lang-pick-menu button.on { color: #b9a8ff; }
 @keyframes langDrop { from { opacity: 0; transform: translateY(-4px) scale(.98); } to { opacity: 1; transform: none; } }
 
-/* ── Login / registo: retoque (mesmo layout e cores) ─────────────────────── */
-.auth-top { position: relative; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 12px; } /* acima do título e dos campos (a animação de entrada cria camadas próprias) */
-.auth-top .auth-logo-wide { margin-bottom: 0; }
-.auth-top + * { margin-top: clamp(8px, calc(1.6vh / var(--uz, 1)), 16px); }
+/* ── Login / registo: retoque (mesmo layout e cores) ─────────────────────── */ /* acima do título e dos campos (a animação de entrada cria camadas próprias) */
 .auth-input { transition: border-color var(--nx-dur-micro, .12s) var(--nx-ease-out, ease), box-shadow var(--nx-dur-enter, .2s) var(--nx-ease-out, ease), background var(--nx-dur-enter, .2s) var(--nx-ease-out, ease); }
 .auth-input:focus { background-color: rgba(123,92,255,.06); }
 .auth-btn { position: relative; overflow: hidden; transition: filter var(--nx-dur-micro, .12s) var(--nx-ease-out, ease), transform var(--nx-dur-micro, .12s) var(--nx-ease-out, ease), box-shadow var(--nx-dur-enter, .2s) var(--nx-ease-out, ease); }
@@ -1725,19 +1442,8 @@ html.touch-ui .btn.sm { min-height: 40px; }
 .auth-btn:active:not(:disabled) { transform: translateY(1px) scale(.995); }
 @keyframes authSheen { from { left: -60%; } to { left: 120%; } }
 @media (prefers-reduced-motion: no-preference) {
-  .auth-enter > * { animation: authRise .5s var(--nx-ease-out, cubic-bezier(.16,1,.3,1)) both; }
-  .auth-enter > :nth-child(1) { animation-delay: .02s; }
-  .auth-enter > :nth-child(2) { animation-delay: .06s; }
-  .auth-enter > :nth-child(3) { animation-delay: .1s; }
-  .auth-enter > :nth-child(4) { animation-delay: .13s; }
-  .auth-enter > :nth-child(5) { animation-delay: .16s; }
-  .auth-enter > :nth-child(6) { animation-delay: .19s; }
-  .auth-enter > :nth-child(7) { animation-delay: .22s; }
-  .auth-enter > :nth-child(8) { animation-delay: .25s; }
-  .auth-enter > :nth-child(n+9) { animation-delay: .28s; }
   .auth-error { animation: authShake .42s var(--nx-ease-out, ease) both; }
 }
-@keyframes authRise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 @keyframes authShake { 0%, 100% { transform: none; } 20% { transform: translateX(-6px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
 
 /* Idioma no menu da conta da caixa (antes na barra do topo). */
@@ -1749,7 +1455,6 @@ html.touch-ui .btn.sm { min-height: 40px; }
   min-height: 34px; padding: 6px 4px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 13px; cursor: pointer;
 }
 .lang-choice button.on { border-color: var(--primary); background: var(--primary); color: #fff; }
-
 
 /* Botão de fechar injetado nas janelas que não trazem o seu (modalClose.ts). */
 .modal-x-auto { position: absolute; top: 10px; right: 10px; z-index: 5; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; border: 0; background: rgba(120,130,150,.18); color: var(--text, #141c4d); cursor: pointer; padding: 0; }
@@ -1807,176 +1512,25 @@ html.touch-ui .btn.sm { min-height: 40px; }
   filter: none;
 }
 
-/* ── Animação de ABERTURA do ecrã de bloqueio: fundo escurece, relógio desce,
-   cartão sobe. @starting-style (sem JS); só com movimento permitido. */
 @media (prefers-reduced-motion: no-preference) {
-  .lock-screen.v3 .lock-clock { transition: opacity .6s ease .08s, translate .7s cubic-bezier(.16, 1, .3, 1) .08s; }
-  .lock-screen.v3 .lock-card { transition: opacity .55s ease .16s, translate .65s cubic-bezier(.16, 1, .3, 1) .16s, scale .65s cubic-bezier(.16, 1, .3, 1) .16s; }
-  .lock-screen.v3 .lock-top { transition: opacity .5s ease .24s; }
-  @starting-style {
-    .lock-screen.v3 .lock-clock { opacity: 0; translate: 0 -18px; }
-    .lock-screen.v3 .lock-card { opacity: 0; translate: 0 26px; scale: .97; }
-    .lock-screen.v3 .lock-top { opacity: 0; }
-  }
 }
 
-/* ════════════════════════════════════════════════════════════
-   ECRÃ DE BLOQUEIO v4 — moderno (pedido do dono do produto).
-   Ecrã largo: relógio à esquerda, cartão de desbloqueio à direita.
-   Telemóvel: empilhado. Vidro fosco, anel colorido na foto, campo e botão
-   com resposta a rato/toque/teclado; movimento só para quem não pediu menos.
-   ════════════════════════════════════════════════════════════ */
-.lock-screen.v3 {
-  --lk-1: var(--nx-brand-500, #4353ff); --lk-2: #7c3aed; --lk-3: #06b6d4;
-  color: #f5f7ff; background: #050816; overflow-x: hidden; overflow-y: auto;
-  /* empilhado: topo · espaço · relógio · cartão · espaço · dica — cada um na sua linha (zero sobreposições) */
-  display: grid; grid-template-rows: auto minmax(16px, 1fr) auto auto minmax(16px, 1fr) auto; grid-template-columns: minmax(0, 1fr);
-}
-.lock-screen.v3 .lock-bg {
-  background:
-    radial-gradient(42% 38% at 18% 22%, color-mix(in srgb, var(--lk-1) 55%, transparent), transparent 70%),
-    radial-gradient(38% 34% at 82% 78%, color-mix(in srgb, var(--lk-2) 45%, transparent), transparent 70%),
-    radial-gradient(30% 28% at 70% 18%, color-mix(in srgb, var(--lk-3) 28%, transparent), transparent 70%),
-    linear-gradient(160deg, #0a0f2a 0%, #050816 60%, #070a1c 100%);
-  @media (prefers-reduced-motion: no-preference) { animation: lk-drift 26s ease-in-out infinite alternate; }
-}
 /* grelha discreta que desvanece nas bordas */
-.lock-screen.v3 .lock-bg::after {
-  content: ""; position: absolute; inset: 0; opacity: .35;
-  background-image: linear-gradient(rgba(255,255,255,.05) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.05) 1px, transparent 1px);
-  background-size: 44px 44px;
-  -webkit-mask-image: radial-gradient(70% 60% at 50% 45%, #000 30%, transparent 80%); mask-image: radial-gradient(70% 60% at 50% 45%, #000 30%, transparent 80%);
-}
 @keyframes lk-drift { from { scale: 1; translate: 0 0; } to { scale: 1.12; translate: -2% 1.5%; } }
 
-.lock-screen.v3 .lock-top { position: relative; grid-row: 1; z-index: 2; }
-.lock-screen.v3 .lock-logo { height: 30px; filter: drop-shadow(0 4px 14px rgba(0,0,0,.45)); }
-.lock-screen.v3 .lock-state { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.14);
-  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
-
 /* zona central: relógio + cartão */
-.lock-screen.v3 .lock-clock, .lock-screen.v3 .lock-card { z-index: 2; }
-.lock-screen.v3 .lock-clock { grid-row: 3; justify-self: center; margin: 0 0 22px; }
-.lock-screen.v3 .lock-time {
-  font-size: clamp(68px, 16vw, 148px); font-weight: 200; letter-spacing: -.045em; line-height: .9;
-  background: linear-gradient(180deg, #ffffff 30%, rgba(214,222,255,.62)); -webkit-background-clip: text; background-clip: text; color: transparent;
-}
-.lock-screen.v3 .lock-date { margin-top: 14px; font-size: clamp(14px, 2.2vw, 18px); font-weight: 500; opacity: .78; }
-
-.lock-screen.v3 .lock-card {
-  grid-row: 4; justify-self: center; margin: 0; width: min(380px, calc(100vw - 32px));
-  padding: 30px 26px 20px; gap: 6px; border-radius: 26px; border: 1px solid transparent;
-  background:
-    linear-gradient(rgba(16,22,48,.62), rgba(10,14,34,.62)) padding-box,
-    linear-gradient(135deg, rgba(255,255,255,.34), rgba(255,255,255,.05) 40%, color-mix(in srgb, var(--lk-1) 60%, transparent)) border-box;
-  -webkit-backdrop-filter: blur(24px) saturate(140%); backdrop-filter: blur(24px) saturate(140%);
-  box-shadow: 0 40px 90px -30px rgba(0,0,0,.85), inset 0 1px 0 rgba(255,255,255,.08);
-  @media (prefers-reduced-motion: no-preference) { animation: lk-in .7s linear(0, .45 15%, 1.06 35%, .98 55%, 1.01 75%, 1) both, lk-fade .45s ease-out both; }
-}
 @keyframes lk-in { from { translate: 0 26px; scale: .97; } }
 @keyframes lk-fade { from { opacity: 0; } }
 
 /* foto com anel em gradiente */
-.lock-screen.v3 .lock-av {
-  width: 76px !important; height: 76px !important; font-size: 26px !important; margin-bottom: 10px;
-  box-shadow: 0 0 0 3px #0b1030, 0 0 0 6px transparent, 0 14px 30px -10px rgba(0,0,0,.7) !important;
-  outline: 3px solid transparent; outline-offset: 3px;
-  background-clip: padding-box;
-  position: relative;
-}
-.lock-screen.v3 .lock-card::before {
-  content: ""; position: absolute; top: 24px; left: 50%; width: 88px; height: 88px; translate: -50% 0; border-radius: 50%;
-  background: conic-gradient(from 210deg, var(--lk-1), var(--lk-3), var(--lk-2), var(--lk-1));
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px)); mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px));
-  @media (prefers-reduced-motion: no-preference) { animation: lk-spin 8s linear infinite; }
-}
 @keyframes lk-spin { to { rotate: 1turn; } }
-.lock-screen.v3 .lock-name { font-size: 19px; font-weight: 700; }
-.lock-screen.v3 .lock-role { font-size: 13px; opacity: .7; }
 
 /* campo + botão */
-.lock-screen.v3 .lock-form { margin-top: 20px; }
-.lock-screen.v3 .lock-field {
-  height: 54px; padding: 5px 5px 5px 14px; border-radius: 16px;
-  background: rgba(3,6,20,.55); border: 1px solid rgba(255,255,255,.14);
-  transition: border-color .15s ease-out, box-shadow .15s ease-out, background-color .15s ease-out;
-}
-.lock-screen.v3 .lock-field::before {
-  content: ""; flex: none; width: 18px; height: 18px; opacity: .6;
-  background: currentColor;
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M17 8h-1V6.11a4 4 0 1 0-8 0V8H7a3 3 0 0 0-3 3v8a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-8a3 3 0 0 0-3-3zm-7-1.89A2.06 2.06 0 0 1 12 4a2.06 2.06 0 0 1 2 2.11V8h-4z'/%3E%3C/svg%3E") center / contain no-repeat;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M17 8h-1V6.11a4 4 0 1 0-8 0V8H7a3 3 0 0 0-3 3v8a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-8a3 3 0 0 0-3-3zm-7-1.89A2.06 2.06 0 0 1 12 4a2.06 2.06 0 0 1 2 2.11V8h-4z'/%3E%3C/svg%3E") center / contain no-repeat;
-}
-.lock-screen.v3 .lock-field:hover { border-color: rgba(255,255,255,.26); }
-.lock-screen.v3 .lock-field:focus-within { border-color: #a5b4ff; background: rgba(3,6,20,.7); box-shadow: 0 0 0 4px color-mix(in srgb, var(--lk-1) 35%, transparent); }
-.lock-screen.v3 .lock-field.bad { border-color: #f87171; box-shadow: 0 0 0 4px rgba(248,113,113,.18);
-  @media (prefers-reduced-motion: no-preference) { animation: lk-shake .35s ease-out; }
-}
 @keyframes lk-shake { 25% { translate: -5px 0; } 50% { translate: 4px 0; } 75% { translate: -2px 0; } }
-.lock-screen.v3 .lock-pin { font-size: 16px; padding: 0 10px; letter-spacing: .02em; }
-.lock-screen.v3 .lock-go {
-  width: 44px; height: 44px; border-radius: 12px;
-  background: linear-gradient(135deg, var(--lk-1), var(--lk-2));
-  box-shadow: 0 8px 22px -8px color-mix(in srgb, var(--lk-1) 80%, transparent);
-  transition: box-shadow .15s ease-out, scale .15s ease-out, filter .15s ease-out;
-}
-.lock-screen.v3 .lock-go:hover { filter: brightness(1.12); box-shadow: 0 10px 28px -8px color-mix(in srgb, var(--lk-1) 95%, transparent); }
-.lock-screen.v3 .lock-go:active { scale: .95; transform: none; }
-.lock-screen.v3 .lock-go:focus-visible { outline: 2px solid #ffffff; outline-offset: 3px; }
-.lock-screen.v3 .lock-err { margin-top: 12px; text-align: center; }
-.lock-screen.v3 .lock-other { margin-top: 16px; }
-.lock-screen.v3 .lock-other:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
-.lock-screen.v3 .lock-hint { position: relative; grid-row: 6; z-index: 2; justify-self: center; bottom: auto; padding: 0 16px 18px; }
 
 /* ecrã largo: relógio à esquerda, cartão à direita */
-@media (min-width: 900px) and (min-height: 560px) {
-  .lock-screen.v3 { grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); grid-template-rows: auto minmax(0, 1fr) auto; }
-  .lock-screen.v3 .lock-top { grid-column: 1 / -1; grid-row: 1; }
-  .lock-screen.v3 .lock-hint { grid-column: 1 / -1; grid-row: 3; }
-  .lock-screen.v3 .lock-clock { grid-column: 1; grid-row: 2; align-self: center; justify-self: start; margin: 0 0 0 clamp(40px, 8vw, 120px); text-align: left; }
-  .lock-screen.v3 .lock-card { grid-column: 2; grid-row: 2; align-self: center; justify-self: start; }
-}
-@media (max-height: 620px) and (max-width: 899px) {
-  .lock-screen.v3 .lock-time { font-size: 60px; }
-  .lock-screen.v3 .lock-clock { margin-bottom: 14px; }
-}
 
 /* Ecrãs muito baixos (telemóvel na horizontal): sem foto, sem anel e cartão compacto. */
-@media (max-height: 460px) {
-  .lock-screen.v3 .lock-card::before { display: none; }
-  .lock-screen.v3 .lock-av { display: none; }
-  .lock-screen.v3 .lock-card { padding: 16px 18px 12px; }
-  .lock-screen.v3 .lock-form { margin-top: 10px; }
-}
 
-/* REGRA PERMANENTE: o ecrã de bloqueio NUNCA tem scroll — ajusta-se a qualquer ecrã.
-   Tamanhos acompanham a altura (dvh) e, quanto mais baixo o ecrã, mais se esconde o que é
-   secundário (dica → data → topo → relógio); o cartão de desbloqueio fica sempre inteiro. */
-.lock-screen.v3 { overflow: hidden; height: 100dvh; max-height: 100dvh; }
-.lock-screen.v3 .lock-time { font-size: clamp(40px, min(16vw, 15dvh), 148px); }
-.lock-screen.v3 .lock-card { max-height: calc(100dvh - 16px); }
-@media (max-height: 640px) {
-  .lock-screen.v3 .lock-hint { display: none; }
-  .lock-screen.v3 .lock-card { padding: 20px 22px 14px; }
-  .lock-screen.v3 .lock-av { width: 60px !important; height: 60px !important; font-size: 21px !important; margin-bottom: 6px; }
-  .lock-screen.v3 .lock-card::before { top: 14px; width: 72px; height: 72px; }
-  .lock-screen.v3 .lock-form { margin-top: 12px; }
-  .lock-screen.v3 .lock-other { margin-top: 10px; }
-}
-@media (max-height: 540px) {
-  .lock-screen.v3 .lock-date { display: none; }
-  .lock-screen.v3 .lock-clock { margin-bottom: 10px; }
-}
-@media (max-height: 520px) {
-  .lock-screen.v3 { grid-template-rows: auto minmax(0, 1fr) auto auto minmax(0, 1fr) auto; }
-  .lock-screen.v3 .lock-card::before, .lock-screen.v3 .lock-av { display: none; }
-  .lock-screen.v3 .lock-card { padding: 14px 18px 10px; }
-}
-@media (max-height: 400px) {
-  .lock-screen.v3 .lock-top, .lock-screen.v3 .lock-clock { display: none; }
-  .lock-screen.v3 .lock-card { padding: 12px 16px 10px; }
-  .lock-screen.v3 .lock-field { height: 46px; }
-  .lock-screen.v3 .lock-go { width: 38px; height: 38px; }
-}
 /* Tema escuro: o azul da marca, mais claro, só para TEXTO (contraste ≥ 5,9 nos fundos escuros). */
 :root:not([data-theme]) { --primary-text: #8b97ff; }

@@ -193,46 +193,16 @@
 
 /* ── Ativar a empresa (pós-registo) no estilo Vendus ───────────────────── */
 .va-setup .va-col { max-width: 520px; }
-.va .auth-brandhead { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 0 0 20px; text-align: center; }
-.va .auth-brandhead .ic { display: none; }
-.va .auth-brandhead h1 { margin: 0; font-size: 1.7rem; font-weight: 600; line-height: 1.2; color: #212529; }
-.va .auth-brandhead .sub { margin: 6px 0 0; color: #4b5563; font-size: 1rem; }
-.va .setup-steps { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0 0 18px; }
-.va .setup-steps .st { display: flex; align-items: center; gap: 8px; color: #6b7280; font-size: 14px; font-weight: 500; }
-.va .setup-steps .dot { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: #e5e7eb; color: #4b5563; font-weight: 600; font-size: 13px; }
-.va .setup-steps .st.on .dot, .va .setup-steps .st.done .dot { background: var(--va-primary); color: #fff; }
-.va .setup-steps .st.on { color: #212529; }
-.va .setup-steps .bar { width: 48px; height: 2px; background: #e5e7eb; }
-.va .setup-steps .bar.done { background: var(--va-primary); }
-.va .auth-glass { background: #fff; border: 1px solid rgba(102, 102, 102, .11); box-shadow: 0 .125rem .25rem rgba(0, 0, 0, .075); padding: 25px; text-align: left; border-radius: 0; color: #212529; backdrop-filter: none; }
-.va .auth-glass .loading { color: #6c757d !important; text-align: center; }
-.va .auth-field { margin-bottom: 18px; }
-.va .auth-field .auth-label { margin-top: 0 !important; }
-.va .auth-inwrap { position: relative; }
-.va .auth-inwrap .vmark { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); }
 .va .auth-input.ok { border-color: #22c55e; }
 .va .auth-input.bad { border-color: #dc3545; }
 .va select.auth-input { appearance: auto; padding-right: 16px; }
 .va .auth-hint { margin-top: 6px; font-size: 12px; color: #6c757d; }
 .va .auth-hint.ok { color: #198754; }
 .va .auth-hint.bad { color: #b02a37; }
-.va .auth-logo { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; }
-.va .auth-logo .lgbox { width: 64px; height: 64px; flex: none; display: grid; place-items: center; border: 1px dashed #c3cddf; border-radius: 8px; background: #f8faff; color: #8a94a6; overflow: hidden; }
-.va .auth-logo .lgbox img { width: 100%; height: 100%; object-fit: contain; }
 .va .auth-btn.ghost { background: #fff; color: var(--va-primary); box-shadow: inset 0 0 0 1px var(--va-primary); }
 .va .auth-btn.ghost:hover { background: #f3f7fe; }
 .va .auth-btn.sm { width: auto; margin-top: 0; padding: 8px 18px; font-size: 14px; display: inline-flex; align-items: center; gap: 6px; }
-.va .auth-btnrow { display: flex; gap: 10px; flex-wrap: wrap; }
-.va .auth-btnrow .auth-btn { margin-top: 10px; }
-.va .auth-note { margin: 0 0 14px; padding: 12px 14px; border-radius: 4px; background: #f3f7fe; border: 1px solid #d6e2fb; font-size: 13px; color: #333; }
-.va .auth-note.ok { background: #e8f6ee; border-color: #badbcc; color: #0f5132; }
-.va .auth-note .bankrow + .bankrow { margin-top: 8px; }
-.va .auth-note .iban { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; }
 .va .auth-hint.neutral strong { color: #212529 !important; }
-.va .auth-file { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border: 1px dashed #c3cddf; border-radius: 4px; background: #f8faff; color: #4b5563; font-size: 13px; cursor: pointer; }
-.va .auth-file.has { border-style: solid; border-color: #22c55e; color: #0f5132; background: #e8f6ee; }
-.va .auth-foot { margin: 1.5rem 0 0; text-align: center; color: #6c757d; }
-.va .auth-foot a { display: inline-flex; align-items: center; gap: 6px; }
 
 /* Sem scroll: ver useFitHeight (o conteúdo encolhe para caber na janela). */
 .va-col, .va-form { transform-origin: top center; }
@@ -296,7 +266,6 @@
 .vw-hero { display: block; width: min(551px, 100%); height: auto; max-height: 300px; object-fit: contain; margin: 28px auto 0; border-radius: 10px; }
 .vw-promo { max-width: 600px; margin: 20px auto 0; padding: 15px; border-radius: 8px; background: #fff; box-shadow: 0 .125rem .5rem rgba(0, 0, 0, .06); font-size: 15px; }
 .vw-promo b { color: #ff5c35; font-weight: 500; }
-.vw .auth-glass { padding: 0; border: 0; box-shadow: none; background: transparent; }
 .vw-mhead, .vw-mpanel { display: none; }
 @media (max-width: 767px) {
   .vw { flex-direction: column; }
@@ -351,3 +320,58 @@
 .va-kbd-float { position: fixed; right: 16px; bottom: 16px; z-index: 120; display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px; border-radius: 999px; background: var(--surface, #fff); color: var(--text, #1c2433); border: 1px solid var(--border, #d5dbe6); font-size: 13px; cursor: pointer; user-select: none; }
 .va-kbd-float input { width: 16px; height: 16px; margin: 0; accent-color: var(--va-primary, #1577eb); }
 html.kbd-open .va-kbd-float { display: none; }
+
+/* ── Entre o login e o painel: plano expirado, renovação e conta em aprovação (ver AuthFrame) ── */
+html.shadow-on .va { top: calc(52px + var(--sat, 0px)); } /* por baixo da barra «Modo shadow» do Super Admin */
+.va-title { margin: 0; font-size: 1.5rem; font-weight: 600; line-height: 1.25; color: #212529; }
+.va-sub { margin: 6px 0 0; font-size: 15px; color: #4b5563; }
+.va-info { margin: 18px 0 0; padding: 12px 14px; border-radius: 4px; background: #f3f7fe; border: 1px solid #d6e2fb; font-size: 14px; color: #333; }
+.va-how { margin: 18px 0 0; padding-left: 1.35em; font-size: 14px; color: #333; }
+.va-how li + li { margin-top: 6px; }
+.va-how li::marker { color: var(--va-primary); font-weight: 600; }
+.va-linkbtn { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 6px; border: 0; border-radius: 4px; background: none; font: inherit; font-size: 14px; font-weight: 500; color: var(--va-primary); cursor: pointer; }
+.va-linkbtn:hover { text-decoration: underline; }
+:is(.va-linkbtn, .va-btn):focus-visible { outline: 2px solid var(--va-primary); outline-offset: 2px; }
+.va-pay .va-error { margin: 18px 0 0; }
+.va-plans { min-width: 0; margin: 18px 0 0; padding: 0; border: 0; }
+.va-plans legend { padding: 0; margin: 0 0 8px; font-size: 13px; color: #333; }
+.va-plans label { display: flex; align-items: center; gap: 10px; min-height: 45px; padding: 8px 14px; border: 1px solid #c3cddf; background: #fff; font-size: 14px; color: #212529; cursor: pointer; }
+.va-plans label + label { margin-top: -1px; }
+.va-plans label:first-of-type { border-radius: 4px 4px 0 0; }
+.va-plans label:last-of-type { border-radius: 0 0 4px 4px; }
+.va-plans label:has(input:checked) { position: relative; border-color: var(--va-primary); background: #f3f7fe; }
+.va-plans label:has(input:focus-visible) { position: relative; outline: 2px solid var(--va-primary); outline-offset: 1px; }
+.va-plans input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--va-primary); }
+.va-plans span { flex: 1; min-width: 0; }
+.va-plans b { font-weight: 600; white-space: nowrap; }
+.va-banks { margin: 18px 0 0; }
+.va-bank { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid #d6e2fb; background: #f3f7fe; font-size: 14px; color: #333; }
+.va-bank:first-of-type { border-radius: 4px 4px 0 0; }
+.va-bank:last-of-type { border-radius: 0 0 4px 4px; }
+.va-bank:only-of-type { border-radius: 4px; }
+.va-bank + .va-bank { border-top: 0; }
+.va-bank > span { flex: 1; min-width: 0; }
+.va-bank small { display: block; font-size: 13px; color: #212529; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.va-file { position: relative; display: flex; align-items: center; gap: 10px; min-height: 45px; margin-top: 14px; padding: 10px 14px; border: 1px dashed #8a94a6; border-radius: 4px; background: #f8faff; font-size: 14px; color: #333; cursor: pointer; }
+.va-file span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.va-file input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.va-file:hover { border-color: var(--va-primary); }
+.va-file:focus-within { outline: 2px solid var(--va-primary); outline-offset: 2px; }
+.va-file.has { border-style: solid; border-color: #198754; background: #e8f6ee; color: #0f5132; }
+/* Conversa com o administrador */
+.pa-note { display: flex; gap: 12px; align-items: flex-start; }
+.pa-pulse { flex: none; width: 9px; height: 9px; margin-top: 6px; border-radius: 50%; background: var(--va-primary); }
+.pa-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 14px 0 0; font-size: 14px; color: #333; }
+.pa-sub small { flex-basis: 100%; font-size: 13px; color: #4b5563; }
+.pa-chip { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #e7eefe; color: #1b3fae; }
+.pa-chip.s-active { background: #e8f6ee; color: #0f5132; }
+.pa-chip:is(.s-rejected, .s-expired) { background: #fdecec; color: #842029; }
+.pa-chat { display: flex; flex-direction: column; gap: 8px; min-height: 96px; max-height: 220px; overflow-y: auto; overscroll-behavior: contain; padding: 10px; border: 1px solid #c3cddf; border-radius: 4px; background: #f8faff; }
+.pa-empty { margin: auto; font-size: 13px; color: #5f6875; }
+.pa-msg { max-width: 84%; padding: 8px 12px; border-radius: 8px; font-size: 14px; overflow-wrap: anywhere; }
+.pa-msg.me { align-self: flex-end; background: var(--va-primary); color: #fff; }
+.pa-msg.them { align-self: flex-start; background: #fff; border: 1px solid #d6e2fb; color: #212529; }
+.pa-who { margin-bottom: 2px; font-size: 12px; opacity: .85; }
+.pa-send { display: flex; gap: 8px; margin-top: 10px; }
+.pa-send .va-input { flex: 1; min-width: 0; }
+.pa-send .va-btn { flex: none; display: grid; place-items: center; width: 52px; height: 45px; margin: 0; padding: 0; border-radius: 4px; }

@@ -3,6 +3,9 @@ import { api } from '../api/client';
 import type { AuthLook, PublicPlan } from '../api/types';
 import { GOOGLE_CLIENT_ID } from '../config';
 import { loadGsi } from '../components/GoogleSignInButton';
+import { SupportChat } from '../components/SupportChat';
+import { IconLogout } from '../components/Icons';
+import { LOGO_WIDE } from '../brand';
 import { nativeGoogleAvailable, nativeGoogleSignIn } from '../nativeGoogle';
 import { desktopGoogleAvailable, desktopGoogleSignIn } from '../desktopGoogle';
 import './vendus-auth.css';
@@ -198,4 +201,30 @@ export function useFitHeight<T extends HTMLElement>(pad = 24, fromParent = false
     return () => { window.removeEventListener('resize', fit); mo.disconnect(); };
   }, [pad, fromParent]);
   return ref;
+}
+
+/**
+ * MOLDURA dos ecrãs que ficam entre o login e o painel (plano expirado, renovação, conta em aprovação):
+ * o mesmo logótipo, cartão claro e botão do login, com o suporte à mão.
+ */
+export function AuthFrame({ title, sub, children, onLogout }: { title: string; sub?: React.ReactNode; children: React.ReactNode; onLogout(): void }) {
+  const pub = useAuthPublic();
+  // Dentro da empresa como Super Admin há uma barra de 52 px por cima.
+  const fitRef = useFitHeight<HTMLDivElement>(document.documentElement.classList.contains('shadow-on') ? 50 : 24);
+  return (
+    <div className="va" style={lookVars(pub?.look)}>
+      <main className="va-login">
+        <div className="va-col" ref={fitRef}>
+          <img className="va-logo" src={LOGO_WIDE} alt="LPS Vendas" />
+          <div className="va-card">
+            <h1 className="va-title">{title}</h1>
+            {sub ? <p className="va-sub">{sub}</p> : null}
+            {children}
+          </div>
+          <p className="va-back"><button type="button" className="va-linkbtn" onClick={onLogout}><IconLogout size={15} /> Terminar sessão</button></p>
+        </div>
+      </main>
+      <SupportChat />
+    </div>
+  );
 }

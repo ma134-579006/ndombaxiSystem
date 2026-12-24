@@ -262,7 +262,6 @@
 .kk-dark .kk-btn-primary.kk-btn-quiet { background: transparent; }
 .kk-btn-orange { width: 100%; display: inline-flex; align-items: center; justify-content: center; background: var(--kk-p); color: #fff; border: 0; border-radius: 6px; font-weight: 700; font-size: 17px; min-height: 52px; }
 .kk-btn-orange:disabled { opacity: .55; cursor: default; }
-.kk-btn-green { display: inline-flex; align-items: center; justify-content: center; background: #2fce5e; color: #fff; border: 0; border-radius: 6px; font-weight: 700; font-size: 14px; letter-spacing: .5px; padding: 12px 34px; justify-self: start; }
 .kk-btn-outline-o { width: 100%; background: #fff; color: var(--kk-p); border: 1px solid var(--kk-p); border-radius: 6px; font-weight: 700; font-size: 15px; min-height: 44px; }
 
 /* ───── gavetas e fundo escuro ───── */
@@ -440,8 +439,7 @@
 .kk-mk-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .kk-ob, .kk-sb { min-height: 44px; border-radius: 22px; font-size: 15px; font-weight: 500; }
 .kk-ob { background: #fff; border: 1px solid var(--kk-p); color: var(--kk-p); }
-.kk-ob.blue { border-color: #2563eb; color: #2563eb; }
-.kk-sb { background: #2563eb; border: 0; color: #fff; font-weight: 700; }
+.kk-sb { background: #1a24c4; border: 0; color: #fff; font-weight: 600; } /* uma só cor de ação, a mesma dos outros botões */
 .kk-input { display: flex; align-items: center; gap: 8px; background: #fff; border: 1px solid #c8ccd4; border-radius: 4px; padding: 0 12px; color: var(--kk-mut); }
 .kk-input input { flex: 1; border: 0; padding: 12px 0; font: inherit; font-size: 15px; outline: none; background: none; }
 .kk-sub { display: flex; align-items: center; gap: 10px; margin: 8px 0 0; font-size: 22px; font-weight: 700; }

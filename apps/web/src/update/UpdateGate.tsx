@@ -49,10 +49,10 @@ function Melhorias({ notes, fixes }: { notes: string[]; fixes: string[] }) {
   if (linhas.length === 0) return null;
   return (
     <>
-      <div style={{ fontSize: 13, fontWeight: 700, marginTop: 18, marginBottom: 6, opacity: 0.75 }}>
+      <div style={{ fontSize: 14, fontWeight: 600, marginTop: 18, marginBottom: 6 }}>
         Melhorias
       </div>
-      <ul style={{ margin: 0, paddingLeft: 18, fontSize: 14, lineHeight: 1.7, opacity: 0.9 }}>
+      <ul style={{ margin: 0, paddingLeft: 18, fontSize: 14, lineHeight: 1.6, color: '#4b5563' }}>
         {linhas.map((l, i) => <li key={i}>{l}</li>)}
       </ul>
     </>
@@ -63,9 +63,8 @@ function Faixa({ children, tom }: { children: React.ReactNode; tom: 'aviso' | 't
   return (
     <div style={{
       position: 'fixed', left: 0, right: 0, top: 0, zIndex: 2147483000,
-      padding: '10px 16px', fontSize: 14, fontWeight: 600, textAlign: 'center',
-      color: '#fff', background: tom === 'trabalho' ? '#1f2937' : '#2430E8',
-      boxShadow: '0 2px 12px rgba(0,0,0,.25)',
+      padding: '10px 16px', fontSize: 14, fontWeight: 500, textAlign: 'center',
+      color: '#fff', background: tom === 'trabalho' ? '#1f2937' : '#1b45f4',
     }}>
       {children}
     </div>
@@ -136,34 +135,31 @@ export function UpdateGate() {
       style={{
         position: 'fixed', inset: 0, zIndex: 2147483600,
         display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20,
-        background: 'rgba(6,10,20,.92)', backdropFilter: 'blur(6px)',
-        fontFamily: 'Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif',
+        background: '#f3f7fe', color: '#212529',
+        fontFamily: "'DM Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
       }}
     >
       <div style={{
-        width: '100%', maxWidth: 520, background: '#0f1626', color: '#eef2ff',
-        border: '1px solid rgba(255,255,255,.10)', borderRadius: 18, padding: '30px 30px 26px',
-        boxShadow: '0 30px 80px rgba(0,0,0,.55)', maxHeight: 'calc(90vh / var(--uz, 1))', overflowY: 'auto',
+        width: '100%', maxWidth: 470, boxSizing: 'border-box', background: '#fff',
+        border: '1px solid #dfe5f0', borderRadius: 4, padding: 25,
+        boxShadow: '0 1px 3px rgba(15,23,42,.08)', maxHeight: 'calc(90vh / var(--uz, 1))', overflowY: 'auto',
       }}>
-        <div style={{ fontSize: 13, fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase', opacity: 0.6 }}>
-          LPS Vendas
-        </div>
-        <h1 style={{ fontSize: 26, fontWeight: 800, margin: '10px 0 12px' }}>
+        <h1 style={{ fontSize: 24, fontWeight: 600, lineHeight: 1.25, margin: '0 0 8px' }}>
           Nova versão disponível
         </h1>
-        <p style={{ fontSize: 15, lineHeight: 1.6, margin: 0, opacity: 0.85 }}>
+        <p style={{ fontSize: 15, lineHeight: 1.55, margin: 0, color: '#4b5563' }}>
           Foi disponibilizada uma nova versão do LPS Vendas. Para continuar a
           utilizar o sistema é obrigatório atualizar.
         </p>
 
         <div style={{ display: 'flex', gap: 12, marginTop: 22 }}>
-          <div style={{ flex: 1, background: 'rgba(255,255,255,.05)', borderRadius: 12, padding: '12px 14px' }}>
-            <div style={{ fontSize: 12, opacity: 0.6 }}>Versão instalada</div>
-            <div style={{ fontSize: 20, fontWeight: 700, marginTop: 2 }}>{s.decision?.current}</div>
+          <div style={{ flex: 1, minWidth: 0, border: '1px solid #dfe5f0', borderRadius: 4, padding: '10px 14px' }}>
+            <div style={{ fontSize: 13, color: '#4b5563' }}>Versão instalada</div>
+            <div style={{ fontSize: 18, fontWeight: 600, marginTop: 2 }}>{s.decision?.current}</div>
           </div>
-          <div style={{ flex: 1, background: 'rgba(36,48,232,.20)', borderRadius: 12, padding: '12px 14px', border: '1px solid rgba(99,102,241,.35)' }}>
-            <div style={{ fontSize: 12, opacity: 0.75 }}>Nova versão</div>
-            <div style={{ fontSize: 20, fontWeight: 800, marginTop: 2 }}>{d.release.version}</div>
+          <div style={{ flex: 1, minWidth: 0, border: '1px solid #1b45f4', borderRadius: 4, padding: '10px 14px', background: '#f3f7fe' }}>
+            <div style={{ fontSize: 13, color: '#4b5563' }}>Nova versão</div>
+            <div style={{ fontSize: 18, fontWeight: 600, marginTop: 2 }}>{d.release.version}</div>
           </div>
         </div>
 
@@ -179,7 +175,7 @@ export function UpdateGate() {
           }}
         />
 
-        <div style={{ marginTop: 14, fontSize: 12, textAlign: 'center', opacity: 0.55 }}>
+        <div style={{ marginTop: 16, fontSize: 13, color: '#4b5563' }}>
           Todo o seu trabalho já foi enviado e guardado em segurança.
         </div>
       </div>

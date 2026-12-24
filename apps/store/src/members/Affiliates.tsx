@@ -324,7 +324,7 @@ function Transactions({ code, token, me, accounts, onTab, onDone }: { code: stri
       </div>
       <div className="kw-trans-head">
         <h1 className="kw-aff-title"><I d={P.box} size={22} /> Histórico de transações</h1>
-        <button className="kw-btn kw-btn-green" onClick={() => setForm((v) => !v)} disabled={me.balance <= 0}>FAZER SAQUES</button>
+        <button className="kw-btn kw-btn-primary" onClick={() => setForm((v) => !v)} disabled={me.balance <= 0}>Fazer saque</button>
       </div>
       {form ? (
         <form className="kw-profile kw-pop" onSubmit={(e) => void submit(e)}>

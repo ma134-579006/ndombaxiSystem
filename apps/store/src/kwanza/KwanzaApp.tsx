@@ -1547,9 +1547,9 @@ function Market({ products, go, banner, token, me, flash, mine }: { products: MP
       {banner ? <img className="kk-dash-ad" src={bannerSrc(banner)!} alt="" /> : null}
       <div className="kk-mk-btns">
         <button className="kk-ob" onClick={() => go({ n: 'sales' })}>Minhas Vendas</button>
-        <button className={mine ? 'kk-ob blue' : 'kk-sb'} onClick={() => go({ n: 'market' })}>Associar-me</button>
-        <button className={mine ? 'kk-sb' : 'kk-ob blue'} onClick={() => go({ n: 'market', t: 'mine' })}>Sou associado(a)</button>
-        <button className="kk-ob blue" onClick={() => go({ n: 'withdraw' })}>Transações (Saques)</button>
+        <button className={mine ? 'kk-ob' : 'kk-sb'} onClick={() => go({ n: 'market' })}>Associar-me</button>
+        <button className={mine ? 'kk-sb' : 'kk-ob'} onClick={() => go({ n: 'market', t: 'mine' })}>Sou associado(a)</button>
+        <button className="kk-ob" onClick={() => go({ n: 'withdraw' })}>Transações (Saques)</button>
       </div>
       <label className="kk-input"><I d={P.search} size={16} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar produto" aria-label="Buscar produto" /></label>
       <div className="kv-coz" role="tablist" aria-label="Empresas">
@@ -1569,7 +1569,7 @@ function Market({ products, go, banner, token, me, flash, mine }: { products: MP
           <span className="kv-co-logo"><ShopLogo logo={`${API_URL}/kwanza/media/c/${encodeURIComponent(co.code)}`} img={co.img} /></span>
           <div><b>{co.name}</b><small>{co.n} {co.n === 1 ? 'produto' : 'produtos'}{co.mine ? ` · associado(a) a ${co.mine}` : ''}</small></div>
           {talk.includes(co.code)
-            ? <button type="button" className="kk-ob blue" onClick={() => go({ n: 'msgs', c: co.code })}><I d={P.chat} size={15} /> Mensagem</button>
+            ? <button type="button" className="kk-ob" onClick={() => go({ n: 'msgs', c: co.code })}><I d={P.chat} size={15} /> Mensagem</button>
             : <button type="button" className="kk-ob" onClick={() => go({ n: 'msgs', c: KW_PLATFORM_CODE })}><I d={P.chat} size={15} /> Falar com o LPS Kwanza</button>}
         </div>
       ) : null}
@@ -1701,7 +1701,7 @@ function Withdraw({ token, d, onDone, go }: { token: string; d: Dashboard | null
         <Kpi tone="warn" label="Saque em análise" value={kz(d.requested)} />
         <Kpi tone="ok" label="Total já retirado" value={kz(d.withdrawn)} />
       </div>
-      <button className="kk-btn-green" onClick={() => setOpen((o) => !o)}>FAZER SAQUES</button>
+      <button className="kw-btn kw-btn-primary" onClick={() => setOpen((o) => !o)}>Fazer saque</button>
       {open ? (
         <Sec title="Fazer saque">
           <form className="kw-form2" onSubmit={(e) => void submit(e)}>

@@ -673,8 +673,6 @@
 .kw-switch input:checked + i { background: var(--kw-p); }
 .kw-switch input:checked + i::after { transform: translateX(16px); }
 .kw-trans-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.kw-btn-green { background: #12b76a; border-color: #12b76a; color: #fff; font-weight: 700; letter-spacing: .3px; }
-.kw-btn-green:hover:not(:disabled) { background: #0e9f5b; border-color: #0e9f5b; color: #fff; }
 .kw-acc-pick { display: grid; gap: 8px; }
 .kw-acc-opt { display: flex; gap: 10px; align-items: center; border: 1px solid var(--kw-line); border-radius: 6px; padding: 10px 12px; cursor: pointer; transition: border-color .2s, background .2s; }
 .kw-acc-opt.on { border-color: var(--kw-p); background: var(--kw-soft); }
@@ -1094,7 +1092,7 @@
   .kw-react-b { flex: 1; justify-content: center; }
   .kw-guar > .kw-btn { margin-left: 0; width: 100%; }
   .kw-rev-h small { margin-left: 0; flex-basis: 100%; }
-  .kw-track-f { flex-direction: column; }
+  .kw-track-f { flex-direction: column; } .kw-track-f input { flex: none; width: 100%; } /* em coluna, «flex: 1» esmagava a altura do campo */
 }
 @media (prefers-reduced-motion: reduce) { .kw-react-b, .kw-stars.pick button, .kw-rate-bars em { transition: none; } }
 

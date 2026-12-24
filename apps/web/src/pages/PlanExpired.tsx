@@ -1,60 +1,51 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
+import { formatDate } from '../format';
 import { PayStep } from './CompanySetup';
 import { PendingApproval } from './PendingApproval';
-import { IconLogout, IconCard } from '../components/Icons';
-import { LoginShowcase } from '../components/LoginShowcase';
+import { AuthFrame } from './vendusAuth';
 
 /**
- * Plano EXPIRADO: o sistema bloqueia o acesso geral. A empresa vê uma
- * notificação com um botão de ativação que abre o pagamento (renovação) →
- * envia o comprovativo → aguarda a aprovação do Super Admin → volta a entrar
+ * Plano EXPIRADO: o sistema bloqueia o acesso geral. A empresa vê um aviso com o botão de renovar,
+ * que abre o pagamento → envia o comprovativo → aguarda a aprovação do Super Admin → volta a entrar
  * com todos os dados preservados.
  */
 export function PlanExpired({ onResolved }: { onResolved(): void }) {
   const { logout } = useAuth();
   const [step, setStep] = useState<'notice' | 'pay' | 'waiting'>('notice');
+  const [endedAt, setEndedAt] = useState<string | null>(null);
+  useEffect(() => { api.onboarding.setupStatus().then((s) => setEndedAt(s.expiresAt ?? null)).catch(() => undefined); }, []);
 
   if (step === 'waiting') {
     return (
       <PendingApproval
         onApproved={onResolved}
         title="Renovação em aprovação"
-        subtitle="O administrador está a validar o seu pagamento de renovação"
-        intro={<>Comprovativo de renovação enviado. Assim que o <strong>Super Admin</strong> aprovar, o acesso é restabelecido com todos os seus dados.</>}
+        subtitle="O administrador está a validar o seu pagamento"
+        intro={<>Recebemos o comprovativo. Assim que for aprovado, volta a entrar com todos os seus dados.</>}
       />
     );
   }
 
+  if (step === 'pay') {
+    return (
+      <AuthFrame title="Renovar plano" onLogout={() => void logout()}>
+        <PayStep onNext={() => setStep('waiting')} allowPlanChoice />
+        <p className="va-center"><button type="button" className="va-linkbtn" onClick={() => setStep('notice')}>Voltar</button></p>
+      </AuthFrame>
+    );
+  }
+
   return (
-    <div className="auth pe">
-      <div className="auth-panel">
-        <div className="auth-form pe-form">
-          <div className="pe-badge"><IconCard size={26} /></div>
-          <span className="pe-chip">Acesso suspenso</span>
-          <h1 className="auth-title">Plano expirado</h1>
-          <p className="pe-sub">Renove para voltar a aceder ao seu negócio.</p>
-          {step === 'notice' ? (
-            <div className="pe-card">
-              <div className="banner danger">
-                <div>O período do seu plano terminou e o acesso está <strong>bloqueado</strong>. Os seus dados estão guardados em segurança.</div>
-              </div>
-              <p className="pe-text">
-                Para reativar, faça o pagamento da renovação e envie o comprovativo. Após a aprovação do administrador, entra novamente com tudo como estava.
-              </p>
-              <button className="auth-btn" onClick={() => setStep('pay')}>
-                <IconCard size={18} /> Ativar / Renovar plano
-              </button>
-            </div>
-          ) : (
-            <PayStep auth onNext={() => setStep('waiting')} allowPlanChoice />
-          )}
-          <p className="auth-foot">
-            <a onClick={() => void logout()} className="pe-out"><IconLogout size={15} /> Terminar sessão</a>
-          </p>
-        </div>
-      </div>
-      <div className="auth-media"><LoginShowcase /></div>
-    </div>
+    <AuthFrame title="Plano expirado" sub={endedAt ? `Terminou em ${formatDate(endedAt)}. Renove para voltar a entrar.` : 'Renove para voltar a entrar.'} onLogout={() => void logout()}>
+      <p className="va-info">Os seus produtos, vendas e clientes estão guardados e voltam a aparecer tal como os deixou.</p>
+      <ol className="va-how">
+        <li>Escolha o plano e faça a transferência.</li>
+        <li>Envie o comprovativo por aqui.</li>
+        <li>O administrador confirma e o acesso abre logo.</li>
+      </ol>
+      <button type="button" className="va-btn" onClick={() => setStep('pay')}>Renovar plano</button>
+    </AuthFrame>
   );
 }

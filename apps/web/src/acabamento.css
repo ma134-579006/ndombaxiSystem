@@ -174,7 +174,7 @@
 @media (min-width: 761px) { .admin .content .fx-wide:has(> .vd-head:first-child, > .sticky-top:first-child > .vd-head:first-child) { margin-top: -50px; } }
 /* Página de um só nível e sem ações: o conteúdo sobe, sem faixa vazia por cima. */
 @media (min-width: 761px) {
-  .admin .content > .page-anim:has(> .vd-crumbbar .vd-crumb:not(:has(.sep))):not(:has(.content-head:not(:has(> h2:only-child)))):not(:has(.vd-head)) { padding-top: 22px; }
+  .admin .content > .page-anim:has(> .vd-crumbbar):not(:has(> .vd-crumbbar .sep)):not(:has(.content-head > :not(h2:only-child))):not(:has(.vd-head)) { padding-top: 22px; } /* sem :has() dentro de :has(): o navegador deita a regra toda fora */
 }
 /* Cartões lado a lado alinhados pelo topo (o 2.º herdava a margem de «cartão por baixo de cartão»). */
 .admin .content :is(.cols-2, .ge-layout) > :is(.card, .fx-card) { margin-top: 0 !important; }
@@ -401,3 +401,15 @@ html:not([data-theme="claro"], [data-theme="profissional"]) .admin .content .vd-
 .modal.vf .rt-next > .vd-f { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
 .modal.vf .rt-next > .vd-f > span { text-align: left; }
 .modal.vf .rt-next > .vd-f > input { width: 100%; }
+/* Pesquisa com lupa: a caixa é a de fora; o campo por dentro não tem outra. */
+.admin .content .fx-search > input { min-height: 0 !important; height: 100% !important; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; }
+/* «Modo shadow»: o menu lateral começa por baixo da barra de 52 px e acaba no fundo do ecrã (media o ecrã inteiro e a página deslizava). */
+@media (min-width: 901px) { html.shadow-on .admin .sidebar, html.shadow-on .admin .sidebar.vds { height: calc(100vh / var(--uz, 1) - 52px - var(--sat, 0px)); height: calc(100dvh / var(--uz, 1) - 52px - var(--sat, 0px)); } }
+/* Um exemplo comprido dentro de um campo acaba em «…», não a meio de uma letra. */
+.admin :is(input, textarea):placeholder-shown { text-overflow: ellipsis; }
+/* Cartões numa grelha começam todos à mesma altura, e o estado («Desligada») nunca é cortado. */
+.admin .content .pgrid > .card { margin: 0 !important; }
+.admin .content .row > .pill { flex: none; }
+/* Escolher um ficheiro: campo e botão como os outros (o do navegador ficava cinzento e quadrado). */
+.admin input[type="file"]:not([hidden]) { height: auto; padding: 5px !important; font-size: 14px; color: var(--muted); }
+.admin input[type="file"]::file-selector-button { min-height: 30px; margin: 0 12px 0 0; padding: 4px 14px; border: 1px solid var(--primary); border-radius: var(--ac-r); background: transparent; color: var(--primary-text, var(--primary)); font: 600 14px/1.3 var(--font); cursor: pointer; }

@@ -1026,8 +1026,8 @@ export const api = {
   // ── Subscrições — pagamento da plataforma ──────────────────
   // Contas bancárias (público p/ escolher; admin p/ gerir)
   banks: () => request<BankAccount[]>('GET', '/subscription/bank-accounts', undefined, { auth: false }),
-  // Planos públicos (para a empresa escolher/renovar)
-  plans: () => request<PublicPlan[]>('GET', '/landing/plans', undefined, { auth: false }),
+  // Planos públicos (para a empresa escolher/renovar): vêm com a página inicial, só os que estão à venda.
+  plans: () => request<PublicLanding>('GET', '/public/landing', undefined, { auth: false }).then((l) => l.plans ?? []),
   // Lado da EMPRESA (gestor)
   subscription: {
     mine: () => request<Subscription[]>('GET', '/subscription/mine'),

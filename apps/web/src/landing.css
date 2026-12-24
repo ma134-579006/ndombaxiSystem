@@ -344,8 +344,6 @@
 
 /* Contraste: o login abre num modal sobre fundo escuro — a marca tem de ser
    sempre legível, independentemente do tema (claro/escuro). */
-.lp-modal-bg .login .brand h1 { color: #fff; }
-.lp-modal-bg .login .brand .tg { color: #aebcd2; }
 
 /* ════════════════════════════════════════════════════════════
    CHAT DE SUPORTE flutuante + COMENTÁRIOS da comunidade

@@ -125,7 +125,7 @@ export function AutoUpdatePanel({ release, onManual }: { release: OfficialReleas
     <div style={{ marginTop: 24 }} aria-live="polite">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, fontSize: 14, fontWeight: 600 }}>
         <span style={{ minWidth: 0 }}>{titulo}</span>
-        <span style={{ fontSize: 22, fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>{pct}%</span>
+        <span style={{ fontSize: 20, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{pct}%</span>
       </div>
       <div
         role="progressbar"
@@ -133,21 +133,21 @@ export function AutoUpdatePanel({ release, onManual }: { release: OfficialReleas
         aria-valuemax={100}
         aria-valuenow={pct}
         aria-label="Progresso da atualização"
-        style={{ marginTop: 10, height: 12, borderRadius: 999, background: 'rgba(255,255,255,.10)', overflow: 'hidden' }}
+        style={{ marginTop: 10, height: 10, borderRadius: 999, background: '#e3e9f6', overflow: 'hidden' }}
       >
         <div style={{
           width: `${pct}%`, height: '100%', borderRadius: 999,
-          background: fase === 'erro' ? '#ef4444' : 'linear-gradient(90deg,#2430E8,#22d3ee)',
+          background: fase === 'erro' ? '#dc3545' : '#1b45f4',
           transition: 'width .25s ease',
         }} />
       </div>
-      <div style={{ marginTop: 8, fontSize: 13, opacity: 0.7, fontVariantNumeric: 'tabular-nums' }}>
+      <div style={{ marginTop: 8, fontSize: 13, color: '#4b5563', fontVariantNumeric: 'tabular-nums' }}>
         {total > 0 ? `${formatMb(fase === 'instalar' ? total : p.received)} de ${formatMb(total)}` : formatMb(p.received)}
       </div>
       {fase === 'erro' ? (
         <>
-          <div style={{ marginTop: 12, fontSize: 14, color: '#fca5a5' }}>{erro}</div>
-          <div style={{ marginTop: 8, fontSize: 13, opacity: 0.8 }}>{contagem > 0 ? `Nova tentativa automática em ${contagem} s…` : 'Volta a tentar sozinha quando regressar à app.'}</div>
+          <div style={{ marginTop: 12, fontSize: 14, color: '#b02a37' }}>{erro}</div>
+          <div style={{ marginTop: 8, fontSize: 13, color: '#4b5563' }}>{contagem > 0 ? `Nova tentativa automática em ${contagem} s…` : 'Volta a tentar sozinha quando regressar à app.'}</div>
           {/* Só depois de várias falhas seguidas: alternativa discreta (não é preciso tocar). */}
           {falhas >= 3 ? <button type="button" onClick={onManual} style={link}>Descarregar manualmente</button> : null}
         </>
@@ -157,10 +157,10 @@ export function AutoUpdatePanel({ release, onManual }: { release: OfficialReleas
 }
 
 const btn: React.CSSProperties = {
-  width: '100%', marginTop: 26, height: 52, borderRadius: 999, border: 0,
-  background: '#2430E8', color: '#fff', fontSize: 16, fontWeight: 700, cursor: 'pointer',
+  width: '100%', marginTop: 26, height: 48, borderRadius: 50, border: 0,
+  background: '#1b45f4', color: '#fff', fontSize: 17, fontWeight: 600, cursor: 'pointer',
 };
 const link: React.CSSProperties = {
   display: 'block', margin: '12px auto 0', background: 'transparent', border: 0,
-  color: '#c7d2fe', fontSize: 14, textDecoration: 'underline', cursor: 'pointer',
+  color: '#1b45f4', fontSize: 14, textDecoration: 'underline', cursor: 'pointer',
 };
