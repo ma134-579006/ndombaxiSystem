@@ -74,7 +74,7 @@ jobs:
           for p in types agt-xml replication update-core shop-link; do pnpm --filter @nexus/$p build; done
           pnpm --filter @nexus/api exec prisma generate
           pnpm --filter @nexus/api build & A=$!
-          (cd apps/${{ matrix.app }} && AULAS=iphone-16-safari,iphone-17-safari,ipad-27-safari,mac-15-safari NODE_OPTIONS=--max-old-space-size=6144 pnpm exec vite build --outDir "$RUNNER_TEMP/site" --emptyOutDir) & B=$!
+          (cd apps/${{ matrix.app }} && AULAS=iphone-15-safari,iphone-16-safari,iphone-17-safari,ipad-27-safari,mac-15-safari NODE_OPTIONS=--max-old-space-size=6144 pnpm exec vite build --outDir "$RUNNER_TEMP/site" --emptyOutDir) & B=$!
           wait $A; wait $B
           mkdir -p qa/out && curl -sfL https://registry.npmjs.org/axe-core/-/axe-core-4.10.3.tgz | tar xz -O package/axe.min.js > qa/out/axe.min.js
       - name: Cortar a internet (nada sai para as Finanças, e-mail ou WhatsApp)
