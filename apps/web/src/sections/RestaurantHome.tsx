@@ -47,7 +47,7 @@ export function RestaurantHome({ onGo }: { onGo(section: string): void }) {
       ) : null}
 
       {/* ── Vendas de HOJE (todos os canais) — a receita real do dia ── */}
-      <div className="card" style={{ marginBottom: 14, background: 'linear-gradient(135deg, color-mix(in srgb, var(--primary) 10%, transparent), transparent)' }}>
+      <div className="card vd-lead" style={{ marginBottom: 14 }}>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
           <div>
             <div className="muted" style={{ fontSize: 12.5 }}>Vendas de hoje · todos os canais</div>
@@ -71,11 +71,11 @@ export function RestaurantHome({ onGo }: { onGo(section: string): void }) {
       </div>
 
       {/* ── Pressão da cozinha ── */}
-      <div className="card" style={{ marginBottom: 14, borderLeft: `4px solid ${kitchenTone === 'crit' ? 'var(--danger, #e5484d)' : kitchenTone === 'warn' ? 'var(--warning)' : 'var(--primary)'}` }}>
+      <div className="card" style={{ marginBottom: 14 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
           <div className="ui-ic-lg"><UiIcon e="👨‍🍳" size={29} /></div>
           <div style={{ flex: 1, minWidth: 200 }}>
-            <div style={{ fontWeight: 800, fontSize: 16 }}>Cozinha (KDS)</div>
+            <div style={{ fontWeight: 700, fontSize: 16, display: 'flex', alignItems: 'center', gap: 8 }}>Cozinha (KDS)<span className="fx-dot" style={{ background: kitchenTone === 'crit' ? 'var(--danger)' : kitchenTone === 'warn' ? 'var(--warning)' : 'var(--success)' }} /></div>
             <div className="muted" style={{ fontSize: 13 }}>
               {d
                 ? d.kitchen.queue === 0 && !(d.kitchen.online ?? 0)
@@ -99,7 +99,7 @@ export function RestaurantHome({ onGo }: { onGo(section: string): void }) {
 
       {/* ── Alertas de cardápio (ingredientes) ── */}
       {d && (d.menu.outOfStock > 0 || d.menu.lowStock > 0) ? (
-        <div className="card" style={{ marginBottom: 14, borderLeft: `4px solid ${d.menu.outOfStock > 0 ? 'var(--warning)' : 'var(--primary)'}` }}>
+        <div className="card" style={{ marginBottom: 14 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
             <div className="ui-ic-lg"><UiIcon e="🧾" size={26} /></div>
             <div style={{ flex: 1, minWidth: 200 }}>
@@ -170,7 +170,6 @@ function ActionCard({ icon, title, desc, onClick, badge }: { icon: string; title
       <div className="pinfo">
         <div className="pname">{title}</div>
         <div className="pcode">{desc}</div>
-        <div className="pfoot"><span className="pill on">Abrir</span></div>
       </div>
       {badge ? <span className="pill pcard-n">{badge}</span> : null}
     </button>

@@ -10,6 +10,7 @@ import { useLockFocus } from './useLockFocus';
 import { screenLock } from '../ads/customerScreen';
 import { porCimaDeTudo, tempoParado, vigiarInatividade } from '@nexus/tokens/inatividade';
 import { LOCK_KEY, sess } from '../auth/sessionStore';
+import './lock.css';
 
 const IDLE_MS = tempoParado(); // 5 min sem atividade → bloqueia (não faz logout)
 type Estado = { who: string; last: number; locked: boolean };
@@ -165,8 +166,7 @@ export function IdleLock({ photo, name, role }: { photo: string | null; name: st
     const dateLabel = `${WEEKDAYS[now.getDay()]}, ${now.getDate()} de ${MONTHS[now.getMonth()]} de ${now.getFullYear()}`;
 
   return (
-    <dialog ref={dlg} className="lock-screen v3" aria-label="Ecrã bloqueado">
-      <div className="lock-bg" aria-hidden="true" />
+    <dialog ref={dlg} className="lock-screen" aria-label="Ecrã bloqueado">
       <header className="lock-top">
         <span className="lock-brand"><img className="lock-logo" src={LOGO_SRC} alt="" /><span>{SYSTEM_NAME}</span></span>
         <span className="lock-state">
@@ -215,7 +215,7 @@ export function IdleLock({ photo, name, role }: { photo: string | null; name: st
         </button>
       </div>
 
-      <div className="lock-hint">Bloqueado por inatividade · introduza {comSenha ? 'a palavra-passe' : 'o PIN'} para continuar</div>
+      <div className="lock-hint">Bloqueado por inatividade · escreva {comSenha ? 'a palavra-passe' : 'o PIN'} para continuar</div>
     </dialog>
   );
 }

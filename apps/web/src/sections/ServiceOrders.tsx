@@ -538,7 +538,7 @@ function ReceptionPanel({ o, isVehicle, onChanged }: { o: ServiceOrderDetail['or
           </div>
 
           <div className="row" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 10 }}>
-            <div className="field" style={{ width: 140, margin: 0 }}><label>Tempo estimado (min)</label>
+            <div className="field" style={{ width: 170, margin: 0 }}><label>Tempo estimado (min)</label>
               <input value={est} onChange={(e) => setEst(e.target.value.replace(/\D/g, ''))} inputMode="numeric" placeholder="ex.: 120" /></div>
             <div className="field" style={{ width: 210, margin: 0 }}><label>Marcação (agenda)</label>
               <input type="datetime-local" value={sched} onChange={(e) => setSched(e.target.value)} /></div>
@@ -735,7 +735,7 @@ function OSDetail({ detail, onClose, onChanged, onInvoiced }: { detail: ServiceO
         <form className="row" style={{ gap: 8, marginBottom: 12, alignItems: 'flex-end', flexWrap: 'wrap' }} onSubmit={(e) => void addLabor(e)}>
           <div className="field" style={{ flex: '1 1 160px', margin: 0 }}><label htmlFor="so-ld">Mão-de-obra / serviço</label><input id="so-ld" value={labor.description} maxLength={200} onChange={(e) => setLabor({ ...labor, description: e.target.value })} placeholder="ex.: Substituição de óleo" /></div>
           <div className="field" style={{ flex: '0 1 110px', margin: 0 }}><label htmlFor="so-lp">Preço</label><input id="so-lp" value={labor.price} onChange={(e) => setLabor({ ...labor, price: e.target.value.replace(/[^\d.,\s]/g, '') })} inputMode="decimal" placeholder="0" /></div>
-          <div className="field" style={{ flex: '0 1 100px', margin: 0 }}><label htmlFor="so-li">IVA</label><select id="so-li" value={labor.iva} onChange={(e) => setLabor({ ...labor, iva: e.target.value })}>{IVA.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
+          <div className="field" style={{ flex: '0 1 190px', margin: 0 }}><label htmlFor="so-li">IVA</label><select id="so-li" value={labor.iva} onChange={(e) => setLabor({ ...labor, iva: e.target.value })}>{IVA.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
           <button type="submit" className="btn" disabled={busy}>Adicionar</button>
         </form>
       </> : null}

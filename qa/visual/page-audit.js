@@ -53,7 +53,7 @@
   const textEls = all.filter((el) => el.childNodes.length && [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim().length > 1) && vis(el));
   out.tinyText = textEls.filter((el) => parseFloat(getComputedStyle(el).fontSize) < 11).slice(0, 6).map((el) => `${name(el)} ${getComputedStyle(el).fontSize}`);
   // 6. Texto cortado sem reticências
-  out.clipped = textEls.filter((el) => { const s = getComputedStyle(el); return el.scrollWidth > el.clientWidth + 2 && /(hidden|clip)/.test(s.overflowX) && s.textOverflow !== 'ellipsis' && el.clientWidth > 0; }).slice(0, 6).map(name);
+  out.clipped = textEls.filter((el) => { const s = getComputedStyle(el); return el.scrollWidth > el.clientWidth + 2 && /(hidden|clip)/.test(s.overflowX) && s.textOverflow !== 'ellipsis' && el.clientWidth > 1; }).slice(0, 6).map(name);
   // 7. Campos sem nome acessível
   out.unlabeled = [...document.querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]),select,textarea')].filter((el) => vis(el) && !el.labels?.length && !el.getAttribute('aria-label') && !el.getAttribute('aria-labelledby') && !el.getAttribute('title')).slice(0, 6).map(name);
   // 8. Botões sem texto nem nome
@@ -62,6 +62,20 @@
   const campos = [...document.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]),select,textarea')].filter(vis);
   out.crus = campos.filter((el) => { const s = getComputedStyle(el); return s.borderTopStyle !== 'none' && parseFloat(s.borderTopWidth) > 0 && s.borderTopColor === 'rgb(118, 118, 118)'; }).slice(0, 6).map(name);
   out.estreitos = campos.filter((el) => { const s = getComputedStyle(el), r = el.getBoundingClientRect(); return r.right > 0 && r.left < W && el.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) < 26; }).slice(0, 6).map((el) => `${name(el)} ${el.clientWidth}px`);
+  // 8b2. Campo esmagado na altura, ou caixa dentro de caixa (o campo e o que o envolve, ambos com moldura e do mesmo tamanho)
+  out.esmagados = campos.filter((el) => { const r = el.getBoundingClientRect(); return r.right > 0 && r.left < W && r.height < 26; }).slice(0, 6).map((el) => `${name(el)} ${Math.round(el.getBoundingClientRect().height)}px`);
+  const moldura = (el) => { const s = getComputedStyle(el); return s.borderTopStyle !== 'none' && parseFloat(s.borderTopWidth) > 0 && !/, 0\)$|transparent/.test(s.borderTopColor); };
+  out.caixaDupla = campos.filter((el) => { const p = el.parentElement; return p && moldura(el) && moldura(p) && p.getBoundingClientRect().height < el.getBoundingClientRect().height + 14; }).slice(0, 6).map(name);
+  // 8b3. Desenho antigo que não volta: vidro desfocado, letras em degradê, degradês cónicos, manchas roxas de fundo, riscas laterais e faixas no topo dos cartões
+  out.antigo = all.filter((el) => { if (!vis(el)) return false; const s = getComputedStyle(el), r = el.getBoundingClientRect(), f = s.backgroundImage; if (r.width < 60 || r.height < 20) return false;
+    if (parseFloat(s.borderLeftWidth) >= 3 && parseFloat(s.borderRightWidth) <= 1 && !/, 0\)$|transparent/.test(s.borderLeftColor) && r.width > 120 && !el.closest('nav,aside,.sidebar,.inv-tabs,[role=tablist],blockquote')) return true; // risca lateral
+    if (parseFloat(s.borderTopWidth) >= 3 && parseFloat(s.borderBottomWidth) <= 1 && !/, 0\)$|transparent/.test(s.borderTopColor) && r.width > 120 && r.height > 48 && !el.closest('nav,aside,.sidebar,.inv-tabs,.fx-tabs,[role=tablist],table,footer')) return true; // faixa no topo do cartão
+    return (/blur/.test(s.backdropFilter || '') && !el.matches('dialog,[popover]')) || (s.webkitBackgroundClip === 'text') || /conic-gradient/.test(f) || (/radial-gradient/.test(f) && r.width * r.height > W * 200) || /rgb\((123, 92, 255|124, 58, 237|139, 92, 246|168, 85, 247)/.test(f); }).slice(0, 6).map(name);
+  // 8b4. Faixa vazia por cima do conteúdo do painel
+  const pa = document.querySelector('.admin .content > .page-anim');
+  if (pa && W > 760) { const t = pa.getBoundingClientRect().top, p = Math.min(...[...pa.querySelectorAll('*')].filter((el) => vis(el) && !el.closest('.print-only') && (textEls.includes(el) || el.matches('input,button,img,.card,.fx-card,[class*=stat]') || (el.offsetWidth > 200 && el.offsetHeight > 24 && !/, 0\)$|transparent/.test(getComputedStyle(el).backgroundColor)))).map((el) => el.getBoundingClientRect().top)); out.faixa = pa.parentElement.scrollTop < 4 && Number.isFinite(p) && p - t > 50 ? Math.round(p - t) : 0; }
+  // 8b5. Botões que existem na página mas que um estilo esconde (os leitos da clínica não tinham «Internar» nem «Alta» à vista)
+  out.escondidos = [...document.querySelectorAll('.admin .content button, .modal button, .admin .content a[href]')].filter((el) => (el.textContent || '').trim() && el.getBoundingClientRect().width === 0 && !el.closest('[hidden],details:not([open]),dialog:not([open]),.print-only,.vd-crumbbar,.vd-filters,.doc-filters,.flt-toggle,[aria-hidden=true],[inert]')).slice(0, 8).map(name);
   // 8c. Botões e campos cortados pelo cartão onde estão (o cartão esconde o que sai e a página não desliza: ninguém dava por isso)
   out.cortados = inter.filter((el) => { const r = el.getBoundingClientRect(); for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { const s = getComputedStyle(p); if (/(auto|scroll)/.test(s.overflowX)) return false; if (/(hidden|clip)/.test(s.overflowX)) return r.right > p.getBoundingClientRect().right + 3 && r.left < p.getBoundingClientRect().right; } return false; }).slice(0, 6).map(name);
   // 9. Texto (palavras) para procurar erros de português / placeholders

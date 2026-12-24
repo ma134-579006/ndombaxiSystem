@@ -524,7 +524,7 @@ function ResDetail({ detail, manager, onClose, onChanged, onInvoiced }: { detail
           <form className="row" style={{ gap: 8, marginBottom: 12, alignItems: 'flex-end', flexWrap: 'wrap' }} onSubmit={(e) => void addExtra(e)}>
             <div className="field" style={{ flex: '1 1 150px', margin: 0 }}><label htmlFor="hx-d">Extra / serviço</label><input id="hx-d" value={extra.description} maxLength={200} onChange={(e) => setExtra({ ...extra, description: e.target.value })} placeholder="ex.: Lavandaria" /></div>
             <div className="field" style={{ flex: '0 1 110px', margin: 0 }}><label htmlFor="hx-p">Preço</label><input id="hx-p" value={extra.price} onChange={(e) => setExtra({ ...extra, price: e.target.value.replace(/[^\d.,\s]/g, '') })} inputMode="decimal" placeholder="0" /></div>
-            <div className="field" style={{ flex: '0 1 120px', margin: 0 }}><label htmlFor="hx-i">IVA</label><select id="hx-i" value={extra.iva} onChange={(e) => setExtra({ ...extra, iva: e.target.value })}>{IVA.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
+            <div className="field" style={{ flex: '0 1 190px', margin: 0 }}><label htmlFor="hx-i">IVA</label><select id="hx-i" value={extra.iva} onChange={(e) => setExtra({ ...extra, iva: e.target.value })}>{IVA.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
             <button type="submit" className="btn" disabled={busy}>Adicionar</button>
           </form>
         </>

@@ -78,9 +78,9 @@ export function EmergencyTab() {
           : rows.map((r) => {
             const risk = riskOf(r.risk), late = r.status === 'WAITING' && r.wait_min > risk.max;
             return (
-              <div key={r.id} className="list-row" style={{ padding: '10px 14px', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', borderLeft: `5px solid ${risk.color}` }}>
+              <div key={r.id} className="list-row" style={{ padding: '10px 14px', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                 <div style={{ flex: '1 1 240px', minWidth: 0 }}>
-                  <strong style={{ fontSize: 14 }}>{r.patient_name}</strong>
+                  <strong style={{ fontSize: 14 }}><span className="fx-dot" style={{ background: risk.color, marginRight: 8 }} />{r.patient_name}</strong>
                   <div className="muted" style={{ fontSize: 12.5, overflowWrap: 'anywhere' }}>
                     {r.complaint || 'sem queixa registada'} · <span style={late ? { color: 'var(--danger)', fontWeight: 600 } : undefined}>{r.status === 'WAITING' ? 'espera há' : 'chegou há'} {mins(r.wait_min)}{late && risk.max ? ` (máximo ${mins(risk.max)})` : ''}</span>
                     {r.professional ? ` · ${r.professional}` : ''}{r.room ? ` · sala ${r.room}` : ''}
@@ -181,15 +181,15 @@ export function BedsTab({ manager, ver, onPay }: TabProps) {
             const occupied = !!b.admission_id, ward = wardOf(b.ward);
             const tone = occupied ? 'var(--warning)' : b.status === 'FREE' ? 'var(--success, #30a46c)' : 'var(--muted, #888)';
             return (
-              <div key={b.id} className="pcard" style={{ textAlign: 'left', borderTop: `4px solid ${tone}` }}>
+              <div key={b.id} className="pcard bed" style={{ textAlign: 'left' }}>
                 <div className="thumb ui-thumb"><UiIcon e={ward[2]} size={24} /></div>
                 <div className="pinfo">
-                  <div className="pname">{b.code} <span className="muted" style={{ fontWeight: 400 }}>· {ward[1]}{b.room ? ` · ${b.room}` : ''}</span></div>
+                  <div className="pname"><span className="fx-dot" style={{ background: tone }} />{b.code} <span className="muted" style={{ fontWeight: 400 }}>· {ward[1]}{b.room ? ` · ${b.room}` : ''}</span></div>
                   {occupied ? <>
                     <div style={{ fontSize: 13.5, fontWeight: 600, overflowWrap: 'anywhere' }}>{b.admitted_patient}</div>
                     <div className="pcode">desde {fmtDT(b.admitted_at)}{b.admitted_by ? ` · ${b.admitted_by}` : ''} · até agora {KZ(soFar(b))}</div>
                   </> : <div className="pcode">{BED_LABEL[b.status] ?? b.status} · diária {KZ(b.daily_rate)}</div>}
-                  <div className="pfoot" style={{ gap: 6, flexWrap: 'wrap', justifyContent: 'flex-start' }}>
+                  <div className="pfoot">
                     {occupied ? <>
                       <button className="btn sm" disabled={busy} onClick={() => void discharge(b, 'DISCHARGED')}>Alta</button>
                       <button className="btn sm ghost" disabled={busy} onClick={() => setMoving(b)}>Mudar de leito</button>

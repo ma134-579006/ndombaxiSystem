@@ -49,30 +49,29 @@
     shown = true;
     function el(tag, css, text) { var e = document.createElement(tag); e.style.cssText = css; if (text) e.textContent = text; return e; }
     var wrap = el('div', 'position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;'
-      + 'padding:20px;background:rgba(6,10,21,.94);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;');
+      + 'padding:20px;background:#f3f7fe;color:#212529;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;');
     wrap.setAttribute('role', 'alertdialog');
     wrap.setAttribute('aria-modal', 'true');
     wrap.setAttribute('aria-label', 'Atualização obrigatória');
     wrap.id = 'ndx-update';
-    var card = el('div', 'width:100%;max-width:420px;max-height:100%;overflow:auto;background:#0f1630;border:1px solid rgba(255,255,255,.12);'
-      + 'border-radius:18px;padding:24px;color:#e2e8f0;box-shadow:0 20px 60px rgba(0,0,0,.5);text-align:center;');
-    card.appendChild(el('div', 'font-size:13px;font-weight:700;letter-spacing:.04em;color:#94a3b8;text-transform:uppercase;', 'LPS Vendas'));
-    card.appendChild(el('h1', 'font-size:22px;font-weight:700;color:#fff;margin:8px 0 10px;', 'Nova versão disponível'));
-    card.appendChild(el('p', 'font-size:15px;line-height:1.5;color:#cbd5e1;margin:0 0 18px;',
+    var card = el('div', 'width:100%;max-width:470px;max-height:100%;overflow:auto;box-sizing:border-box;background:#fff;border:1px solid #dfe5f0;'
+      + 'border-radius:4px;padding:25px;box-shadow:0 1px 3px rgba(15,23,42,.08);text-align:left;');
+    card.appendChild(el('h1', 'font-size:24px;font-weight:600;line-height:1.25;margin:0 0 8px;', 'Nova versão disponível'));
+    card.appendChild(el('p', 'font-size:15px;line-height:1.55;color:#4b5563;margin:0 0 18px;',
       !opts.install ? 'Para continuar é obrigatório atualizar.'
         : opts.android ? 'A atualizar automaticamente. No fim, toque em «Instalar».'
           : 'A atualizar automaticamente. A app vai fechar e reabrir sozinha.'));
     var vers = el('div', 'display:flex;gap:10px;margin-bottom:20px;');
     function box(label, value, hi) {
-      var b = el('div', 'flex:1;min-width:0;padding:10px;border-radius:12px;background:' + (hi ? 'rgba(67,83,255,.22)' : 'rgba(255,255,255,.06)') + ';');
-      b.appendChild(el('div', 'font-size:12px;color:#94a3b8;', label));
-      b.appendChild(el('div', 'font-size:17px;font-weight:700;color:#fff;overflow-wrap:anywhere;', value));
+      var b = el('div', 'flex:1;min-width:0;padding:10px 14px;border-radius:4px;border:1px solid ' + (hi ? '#1b45f4;background:#f3f7fe;' : '#dfe5f0;'));
+      b.appendChild(el('div', 'font-size:13px;color:#4b5563;', label));
+      b.appendChild(el('div', 'font-size:18px;font-weight:600;overflow-wrap:anywhere;', value));
       return b;
     }
     vers.appendChild(box('Versão instalada', opts.installed, false));
     vers.appendChild(box('Nova versão', opts.version, true));
     card.appendChild(vers);
-    var btnCss = 'width:100%;padding:14px;border:0;border-radius:12px;background:#2430e8;color:#fff;font-size:16px;font-weight:700;cursor:pointer;';
+    var btnCss = 'width:100%;padding:12px;border:0;border-radius:50px;background:#1b45f4;color:#fff;font-family:inherit;font-size:17px;font-weight:600;cursor:pointer;';
 
     if (!opts.install) {
       var btn = el('button', btnCss, 'Atualizar Agora');
@@ -83,19 +82,19 @@
       // ── Barra 0–100 % ────────────────────────────────────────────────
       var head = el('div', 'display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:14px;font-weight:600;text-align:left;');
       var label = el('span', 'min-width:0;', 'A descarregar…');
-      var pctEl = el('span', 'font-size:22px;font-weight:800;color:#fff;', '0%');
+      var pctEl = el('span', 'font-size:20px;font-weight:600;', '0%');
       head.appendChild(label); head.appendChild(pctEl);
-      var track = el('div', 'margin-top:10px;height:12px;border-radius:999px;background:rgba(255,255,255,.10);overflow:hidden;');
+      var track = el('div', 'margin-top:10px;height:10px;border-radius:999px;background:#e3e9f6;overflow:hidden;');
       track.setAttribute('role', 'progressbar');
       track.setAttribute('aria-valuemin', '0');
       track.setAttribute('aria-valuemax', '100');
       track.setAttribute('aria-label', 'Progresso da atualização');
-      var bar = el('div', 'width:0;height:100%;border-radius:999px;background:linear-gradient(90deg,#2430E8,#22d3ee);transition:width .25s ease;');
+      var bar = el('div', 'width:0;height:100%;border-radius:999px;background:#1b45f4;transition:width .25s ease;');
       track.appendChild(bar);
-      var sizeEl = el('div', 'margin-top:8px;font-size:13px;color:#94a3b8;text-align:left;', opts.total ? '0 MB de ' + mb(opts.total) : '');
-      var errEl = el('div', 'margin-top:12px;font-size:14px;color:#fca5a5;display:none;');
-      var retry = el('div', 'margin-top:8px;font-size:13px;color:#cbd5e1;text-align:left;display:none;', '');
-      var manualBtn = el('button', 'display:none;margin:12px auto 0;background:transparent;border:0;color:#c7d2fe;font-size:14px;text-decoration:underline;cursor:pointer;', 'Descarregar manualmente');
+      var sizeEl = el('div', 'margin-top:8px;font-size:13px;color:#4b5563;', opts.total ? '0 MB de ' + mb(opts.total) : '');
+      var errEl = el('div', 'margin-top:12px;font-size:14px;color:#b02a37;display:none;');
+      var retry = el('div', 'margin-top:8px;font-size:13px;color:#4b5563;display:none;', '');
+      var manualBtn = el('button', 'display:none;margin:12px auto 0;background:transparent;border:0;color:#1b45f4;font-size:14px;text-decoration:underline;cursor:pointer;', 'Descarregar manualmente');
       manualBtn.type = 'button';
       manualBtn.addEventListener('click', function () { opts.manual(); });
       card.appendChild(head); card.appendChild(track); card.appendChild(sizeEl);
@@ -145,7 +144,7 @@
         running = true;
         if (retryTimer) { clearInterval(retryTimer); retryTimer = null; }
         errEl.style.display = 'none'; retry.style.display = 'none'; manualBtn.style.display = 'none';
-        bar.style.background = 'linear-gradient(90deg,#2430E8,#22d3ee)';
+        bar.style.background = '#1b45f4';
         label.textContent = 'A descarregar a versão ' + opts.version;
         opts.install(setPct, function (err) {
           running = false;
@@ -159,7 +158,7 @@
           }
           askedPermission = /Instalar apps desconhecidas/.test(err);
           label.textContent = 'Não foi possível concluir a atualização';
-          bar.style.background = '#ef4444';
+          bar.style.background = '#dc3545';
           errEl.textContent = err;
           errEl.style.display = 'block';
           scheduleRetry();

@@ -7,9 +7,8 @@
 .va {
   --va-primary: #1b45f4;
   --va-page: #f3f7fe;
-  --va-link: #007bff;
-  --va-side-from: rgba(0, 70, 254, .9);
-  --va-side-to: #002a98;
+  --va-link: #1b45f4;
+  --va-side-from: #2430e8;
   position: fixed; inset: 0; z-index: 1; overflow-x: hidden; overflow-y: auto;
   font-family: 'DM Sans', 'Helvetica Neue', Arial, sans-serif; font-size: 16px; line-height: 1.5;
   color: #212529; background: var(--va-page); -webkit-font-smoothing: antialiased;
@@ -30,15 +29,15 @@
 .va-label { display: block; font-size: 13px; color: #333; margin: 0 0 8px; }
 .va-row .va-label { margin-bottom: 8px; }
 .va-mt { margin-top: 25px; }
-.va-link-sm { font-size: 13px; font-weight: 600; color: #209ffe !important; }
+.va-link-sm { font-size: 13px; font-weight: 600; color: var(--va-link) !important; }
 .va-input { display: block; width: 100%; height: 45px; padding: 11px 16px; font: inherit; font-size: 13px; color: #212529;
   background: #fff; border: 1px solid #c3cddf; border-radius: 4px; outline: 0; transition: border .2s; }
-.va-input::placeholder { color: #8a94a6; opacity: 1; }
+.va-input::placeholder { color: #5b6472; opacity: 1; }
 .va-input:focus { border-color: var(--va-primary); }
 .va-pass { position: relative; }
 .va-pass .va-input { padding-right: 46px; }
 .va-pass .auth-eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; display: grid; place-items: center;
-  border: 0; background: transparent; color: #8a94a6; cursor: pointer; border-radius: 6px; }
+  border: 0; background: transparent; color: #5b6472; cursor: pointer; border-radius: 6px; }
 .va-pass .auth-eye:hover { color: #333; }
 .va-btn { display: block; width: 100%; margin-top: 25px; padding: 10px 20px; border: 0; border-radius: 50px; background: var(--va-primary); color: #fff;
   font: inherit; font-size: 18px; font-weight: 600; text-align: center; cursor: pointer; transition: box-shadow .2s, transform .2s, filter .2s; }
@@ -47,7 +46,7 @@
 .va-btn:disabled { opacity: .8; cursor: default; box-shadow: none; background: #999; }
 .va-center { text-align: center; margin: 15px 0 0; }
 .va-or { position: relative; margin: 24px 0; border-top: 1px solid #e0e1e2; font-size: 14px; font-family: sans-serif; }
-.va-or span { position: absolute; left: 50%; top: -20px; width: 50px; margin-left: -25px; padding: 10px; background: #f9fafc; color: #999; line-height: 1.15; }
+.va-or span { position: absolute; left: 50%; top: -20px; width: 50px; margin-left: -25px; padding: 10px; background: #f9fafc; color: #5b6472; line-height: 1.15; }
 .va-social { display: flex; align-items: center; justify-content: center; width: 100%; margin-top: .5rem; padding: 10px 12px; border: 0;
   border-radius: 50px; font: inherit; font-size: 18px; font-weight: 600; cursor: pointer; transition: background-color .2s, box-shadow .2s, filter .2s; }
 .va-social img, .va-social svg { width: 26px; height: 26px; margin-right: 1rem; flex: none; }
@@ -56,7 +55,7 @@
 .va-social.f { background: #4267b2; color: #fff; }
 .va-social.f:hover { filter: brightness(1.06); }
 .va-social:disabled { opacity: .7; cursor: default; }
-.va-back { margin: 1.5rem 0 0; color: #6c757d; text-align: center; }
+.va-back { margin: 1.5rem 0 0; color: #5b6472; text-align: center; }
 .va-foot-tools { display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap; margin-top: 14px; font-size: 13px; }
 .va-error { margin: 0 0 14px; padding: 10px 12px; border-radius: 4px; background: #fdecec; border: 1px solid #f5c2c7; color: #842029; font-size: 13px; }
 .va-choices p { margin: 0 0 10px; font-size: 13px; color: #333; }
@@ -65,15 +64,15 @@
 .va-choice:hover { border-color: var(--va-primary); color: var(--va-primary); }
 .va-2fa { margin-top: 25px; padding: 14px; border: 1px solid #c3cddf; border-radius: 4px; background: #f8faff; }
 .va-2fa-h { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; font-size: 13px; color: #333; }
-.va-2fa-h small { display: block; color: #6c757d; }
+.va-2fa-h small { display: block; color: #5b6472; }
 .va-2fa .va-input { letter-spacing: .4em; text-align: center; font-size: 18px; }
-.va-2fa-resend { margin-top: 8px; border: 0; background: none; padding: 0; color: #209ffe; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.va-2fa-resend { margin-top: 8px; border: 0; background: none; padding: 0; color: var(--va-link); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .va-2fa-resend:disabled { color: #9aa4b2; cursor: default; }
 
 /* ── REGISTO ───────────────────────────────────────────── */
 .va-reg { display: flex; min-height: 100%; background: #f2f5f9; }
 .va-side { position: fixed; top: 0; left: 0; bottom: 0; width: 447px; padding: 40px 20px; color: #fff;
-  background: linear-gradient(180deg, var(--va-side-from) 0%, var(--va-side-to) 100%); }
+  background: var(--va-side-from); }
 .va-side-logo { margin-top: 12vh; margin-bottom: 3rem; text-align: center; }
 .va-side-logo img { width: 200px; max-width: 100%; height: auto; margin-bottom: 3rem; }
 .va-tst-wrap { position: relative; height: 250px; margin-bottom: 10vh; padding: 20px; }
@@ -101,21 +100,21 @@
 .va-fl select { padding-right: 2.25rem; background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23343a40' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e");
   background-repeat: no-repeat; background-position: right .75rem center; background-size: 16px 12px; }
 .va-fl input::placeholder { color: transparent; }
-.va-fl input:focus, .va-fl select:focus { border-color: #86b7fe; box-shadow: 0 0 0 .25rem rgba(13, 110, 253, .25); }
+.va-fl input:focus, .va-fl select:focus { border-color: var(--va-primary); box-shadow: 0 0 0 .2rem rgba(36, 48, 232, .18); }
 .va-fl label { position: absolute; top: 0; left: 0; z-index: 2; height: 100%; padding: 1rem .75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   pointer-events: none; border: 1px solid transparent; transform-origin: 0 0; transition: opacity .1s ease-in-out, transform .1s ease-in-out; color: #212529; }
 .va-fl input:focus ~ label, .va-fl input:not(:placeholder-shown) ~ label, .va-fl select ~ label {
   transform: scale(.85) translateY(-.5rem) translateX(.15rem); color: rgba(33, 37, 41, .65); }
 .va-fl .auth-eye { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); z-index: 3; width: 36px; height: 36px; display: grid; place-items: center;
-  border: 0; background: transparent; color: #6b7280; cursor: pointer; border-radius: 6px; }
+  border: 0; background: transparent; color: #5b6472; cursor: pointer; border-radius: 6px; }
 .va-fl.pw input { padding-right: 48px; }
 .va-meter { height: 5px; width: 100%; margin-top: 5px; border-radius: 3px; background: #ddd; overflow: hidden; }
 .va-meter > i { display: block; height: 100%; border-radius: 3px; transition: width .3s ease, background-color .3s ease; }
 .va-meter-txt { display: flex; justify-content: space-between; margin-top: 5px; font-size: .8rem; }
-.va-reqs { margin-top: 10px; font-size: .8rem; color: #6c757d; }
+.va-reqs { margin-top: 10px; font-size: .8rem; color: #5b6472; }
 .va-req { display: flex; align-items: center; gap: 5px; margin-top: 5px; }
-.va-req b { width: 1em; font-size: .9rem; text-align: center; color: #dc3545; }
-.va-req.ok b { color: #28a745; }
+.va-req b { width: 1em; font-size: .9rem; text-align: center; color: #b02a37; }
+.va-req.ok b { color: #15803d; }
 .va-check { display: flex; align-items: flex-start; gap: .5em; margin: 25px 0; }
 .va-check input { width: 1em; height: 1em; margin-top: .25em; flex: none; accent-color: #0d6efd; }
 .va-check label { cursor: pointer; }
@@ -126,7 +125,7 @@
 .va-btn-sq:disabled { opacity: .65; cursor: default; }
 .va-spin { width: 1rem; height: 1rem; border: .2em solid currentColor; border-right-color: transparent; border-radius: 50%; animation: va-spin .75s linear infinite; }
 @keyframes va-spin { to { transform: rotate(360deg); } }
-.va-divider { position: relative; margin: 25px 0; text-align: center; color: #6b7280; }
+.va-divider { position: relative; margin: 25px 0; text-align: center; color: #5b6472; }
 .va-divider::before, .va-divider::after { content: ''; position: absolute; top: 50%; width: 45%; height: 1px; background: #e5e7eb; }
 .va-divider::before { left: 0; }
 .va-divider::after { right: 0; }
@@ -167,7 +166,7 @@
 /* Títulos e mensagens do cartão (Recuperar / Nova Password). */
 .va-h1 { margin: 0 0 .5rem; font-size: 18px; font-weight: 500; line-height: 1.2; text-align: center; color: #212529; }
 .va-ok { margin: 10px 0 0; padding: 10px 12px; border-radius: 4px; background: #e8f6ee; border: 1px solid #badbcc; color: #0f5132; font-size: 13px; }
-.va-muted { margin: 1rem 0 0; color: #6c757d; text-align: center; font-size: 14px; }
+.va-muted { margin: 1rem 0 0; color: #5b6472; text-align: center; font-size: 14px; }
 /* ResetView (partilhada com a Caixa) dentro do cartão claro. */
 .va .auth-error { margin: 0 0 14px; padding: 10px 12px; border-radius: 4px; background: #fdecec; border: 1px solid #f5c2c7; color: #842029; font-size: 13px; }
 .va .auth-label { display: block; margin: 25px 0 8px; font-size: 13px; color: #333; }
@@ -175,64 +174,34 @@
 .va .auth-input { display: block; width: 100%; height: 45px; padding: 11px 46px 11px 16px; font: inherit; font-size: 13px; color: #212529; background: #fff;
   border: 1px solid #c3cddf; border-radius: 4px; outline: 0; box-shadow: none; }
 .va .auth-input:focus { border-color: var(--va-primary); }
-.va .auth-eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; display: grid; place-items: center; border: 0; background: transparent; color: #8a94a6; cursor: pointer; }
+.va .auth-eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; display: grid; place-items: center; border: 0; background: transparent; color: #5b6472; cursor: pointer; }
 .va .auth-btn { display: block; width: 100%; margin-top: 25px; padding: 10px 20px; border: 0; border-radius: 50px; background: var(--va-primary); color: #fff;
   font: inherit; font-size: 18px; font-weight: 600; cursor: pointer; }
 .va .auth-btn:disabled { opacity: .8; background: #999; }
-.va .muted { color: #6c757d; }
+.va .muted { color: #5b6472; }
 .va .banner.success { padding: 10px 12px; border-radius: 4px; background: #e8f6ee; border: 1px solid #badbcc; color: #0f5132; font-size: 13px; }
 .va .auth-2fa { margin-top: 25px; padding: 14px; border: 1px solid #c3cddf; border-radius: 4px; background: #f8faff; }
 .va .auth-2fa-h { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; font-size: 13px; color: #333; }
-.va .auth-2fa-h small { display: block; color: #6c757d; }
-.va .auth-2fa-resend { margin-top: 8px; border: 0; background: none; padding: 0; color: #209ffe; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.va .auth-2fa-h small { display: block; color: #5b6472; }
+.va .auth-2fa-resend { margin-top: 8px; border: 0; background: none; padding: 0; color: var(--va-link); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .va .auth-hint.bad { color: #b02a37; font-size: 12px; }
 .va-pw { position: relative; }
 .va-adm-prev { margin-top: 14px; padding: 18px; border-radius: 10px; background: #f3f7fe; font-family: 'DM Sans', Arial, sans-serif; }
-.va-fl2 { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); column-gap: 1rem; }
+.va-fl2 { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); column-gap: 1rem; }
 @media (max-width: 420px) { .va-fl2 { grid-template-columns: 1fr; } }
 
 /* ── Ativar a empresa (pós-registo) no estilo Vendus ───────────────────── */
 .va-setup .va-col { max-width: 520px; }
-.va .auth-brandhead { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 0 0 20px; text-align: center; }
-.va .auth-brandhead .ic { display: none; }
-.va .auth-brandhead h1 { margin: 0; font-size: 1.7rem; font-weight: 600; line-height: 1.2; color: #212529; }
-.va .auth-brandhead .sub { margin: 6px 0 0; color: #4b5563; font-size: 1rem; }
-.va .setup-steps { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0 0 18px; }
-.va .setup-steps .st { display: flex; align-items: center; gap: 8px; color: #6b7280; font-size: 14px; font-weight: 500; }
-.va .setup-steps .dot { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: #e5e7eb; color: #4b5563; font-weight: 600; font-size: 13px; }
-.va .setup-steps .st.on .dot, .va .setup-steps .st.done .dot { background: var(--va-primary); color: #fff; }
-.va .setup-steps .st.on { color: #212529; }
-.va .setup-steps .bar { width: 48px; height: 2px; background: #e5e7eb; }
-.va .setup-steps .bar.done { background: var(--va-primary); }
-.va .auth-glass { background: #fff; border: 1px solid rgba(102, 102, 102, .11); box-shadow: 0 .125rem .25rem rgba(0, 0, 0, .075); padding: 25px; text-align: left; border-radius: 0; color: #212529; backdrop-filter: none; }
-.va .auth-glass .loading { color: #6c757d !important; text-align: center; }
-.va .auth-field { margin-bottom: 18px; }
-.va .auth-field .auth-label { margin-top: 0 !important; }
-.va .auth-inwrap { position: relative; }
-.va .auth-inwrap .vmark { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); }
 .va .auth-input.ok { border-color: #22c55e; }
 .va .auth-input.bad { border-color: #dc3545; }
 .va select.auth-input { appearance: auto; padding-right: 16px; }
-.va .auth-hint { margin-top: 6px; font-size: 12px; color: #6c757d; }
-.va .auth-hint.ok { color: #198754; }
+.va .auth-hint { margin-top: 6px; font-size: 12px; color: #5b6472; }
+.va .auth-hint.ok { color: #146c43; }
 .va .auth-hint.bad { color: #b02a37; }
-.va .auth-logo { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; }
-.va .auth-logo .lgbox { width: 64px; height: 64px; flex: none; display: grid; place-items: center; border: 1px dashed #c3cddf; border-radius: 8px; background: #f8faff; color: #8a94a6; overflow: hidden; }
-.va .auth-logo .lgbox img { width: 100%; height: 100%; object-fit: contain; }
 .va .auth-btn.ghost { background: #fff; color: var(--va-primary); box-shadow: inset 0 0 0 1px var(--va-primary); }
 .va .auth-btn.ghost:hover { background: #f3f7fe; }
 .va .auth-btn.sm { width: auto; margin-top: 0; padding: 8px 18px; font-size: 14px; display: inline-flex; align-items: center; gap: 6px; }
-.va .auth-btnrow { display: flex; gap: 10px; flex-wrap: wrap; }
-.va .auth-btnrow .auth-btn { margin-top: 10px; }
-.va .auth-note { margin: 0 0 14px; padding: 12px 14px; border-radius: 4px; background: #f3f7fe; border: 1px solid #d6e2fb; font-size: 13px; color: #333; }
-.va .auth-note.ok { background: #e8f6ee; border-color: #badbcc; color: #0f5132; }
-.va .auth-note .bankrow + .bankrow { margin-top: 8px; }
-.va .auth-note .iban { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; }
 .va .auth-hint.neutral strong { color: #212529 !important; }
-.va .auth-file { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border: 1px dashed #c3cddf; border-radius: 4px; background: #f8faff; color: #4b5563; font-size: 13px; cursor: pointer; }
-.va .auth-file.has { border-style: solid; border-color: #22c55e; color: #0f5132; background: #e8f6ee; }
-.va .auth-foot { margin: 1.5rem 0 0; text-align: center; color: #6c757d; }
-.va .auth-foot a { display: inline-flex; align-items: center; gap: 6px; }
 
 /* Sem scroll: ver useFitHeight (o conteúdo encolhe para caber na janela). */
 .va-col, .va-form { transform-origin: top center; }
@@ -244,22 +213,22 @@
 .vw-steps { list-style: none; margin: 0; padding: 0; }
 .vw-steps li { position: relative; }
 .vw-steps li + li::before { content: ''; position: absolute; left: 14px; top: -14px; width: 1px; height: 14px; background: #ced4da; }
-.vw-steps button { display: flex; align-items: center; gap: 11px; width: 100%; padding: 13px 0; border: 0; background: none; font: inherit; font-size: 16px; color: #6c757d; text-align: left; cursor: pointer; }
+.vw-steps button { display: flex; align-items: center; gap: 11px; width: 100%; padding: 13px 0; border: 0; background: none; font: inherit; font-size: 16px; color: #5b6472; text-align: left; cursor: pointer; }
 .vw-steps button:disabled { cursor: default; }
 .vw-steps li.on button, .vw-steps li.done button { color: #212529; }
 .vw-num { width: 29px; height: 29px; flex: none; display: grid; place-items: center; border-radius: 50%; background: #6c757d; color: #fff; font-size: 14.4px; }
 .vw-steps li.on .vw-num, .vw-steps li.done .vw-num { background: var(--va-primary-wz, #0047fe); }
 .vw-side-foot { margin-top: auto; display: grid; gap: 10px; }
 .vw-side-foot a { color: #666 !important; font-size: 16px; display: inline-flex; align-items: center; gap: 6px; }
-.vw-side-foot a + a { font-size: 13px; color: #8a94a6 !important; }
+.vw-side-foot a + a { font-size: 13px; color: #5b6472 !important; }
 .vw-main { flex: 1; min-width: 0; height: 100%; overflow: hidden; padding: 32px; background: #f8f9fa; }
 .vw-body { max-width: 1100px; margin: 0 auto; transform-origin: top center; }
-.vw-loading { color: #6c757d; padding: 40px; text-align: center; }
+.vw-loading { color: #5b6472; padding: 40px; text-align: center; }
 .vw-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 24px; }
 .vw-head h4 { margin: 0; font-size: 24px; font-weight: 500; line-height: 1.2; color: #212529; }
 .vw-help { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; color: #0047fe !important; white-space: nowrap; }
 .vw-help span { width: 16px; height: 16px; display: grid; place-items: center; border: 1.5px solid currentColor; border-radius: 50%; font-size: 11px; line-height: 1; }
-.vw-req { color: #dc3545; }
+.vw-req { color: #b02a37; }
 .vw-fl { position: relative; margin-bottom: 16px; flex: 1; min-width: 0; }
 .vw-fl input, .vw-fl select { display: block; width: 100%; height: 58px; padding: 26px 12px 10px; font: inherit; font-size: 16px; line-height: 1.25; color: #212529;
   background: #fff; border: 1px solid #dee2e6; border-radius: 6px; outline: 0; appearance: none; transition: border-color .15s, box-shadow .15s; }
@@ -271,13 +240,13 @@
 .vw-group { display: flex; align-items: stretch; margin-bottom: 16px; }
 .vw-group .vw-fl { margin-bottom: 0; }
 .vw-group .vw-fl input { border-radius: 6px 0 0 6px; }
-.vw-append { flex: none; width: 140px; height: 58px; border: 1px solid #ced4da; border-left: 0; border-radius: 0 6px 6px 0; background: #f8f9fa; color: #6c757d; font: inherit; font-size: 16px; cursor: pointer; }
+.vw-append { flex: none; width: 140px; height: 58px; border: 1px solid #ced4da; border-left: 0; border-radius: 0 6px 6px 0; background: #f8f9fa; color: #5b6472; font: inherit; font-size: 16px; cursor: pointer; }
 .vw-append:hover { background: #eef0f3; }
 .vw-hint { margin: -8px 0 16px; font-size: 13px; }
-.vw-hint.ok { color: #198754; } .vw-hint.bad { color: #b02a37; }
+.vw-hint.ok { color: #146c43; } .vw-hint.bad { color: #b02a37; }
 .vw-err { margin-bottom: 16px; padding: 10px 12px; border-radius: 6px; background: #fdecec; border: 1px solid #f5c2c7; color: #842029; font-size: 14px; }
 .vw-logo-up { display: inline-flex; align-items: center; gap: 10px; margin: 0 0 8px; color: #4b5563; font-size: 14px; cursor: pointer; }
-.vw-logo-box { width: 40px; height: 40px; display: grid; place-items: center; border: 1px dashed #c3cddf; border-radius: 6px; background: #fff; overflow: hidden; color: #8a94a6; }
+.vw-logo-box { width: 40px; height: 40px; display: grid; place-items: center; border: 1px dashed #c3cddf; border-radius: 6px; background: #fff; overflow: hidden; color: #5b6472; }
 .vw-logo-box img { width: 100%; height: 100%; object-fit: contain; }
 .vw-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 24px; }
 .vw-btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid #0047fe; border-radius: 6px; background: #0047fe; color: #fff; font: inherit; font-size: 16px; line-height: 24px; cursor: pointer; transition: filter .15s, background-color .15s; }
@@ -291,12 +260,11 @@
 .vw-radio input { width: 1em; height: 1em; accent-color: #0047fe; }
 .vw-welcome { text-align: center; padding-top: 16px; }
 .vw-welcome h2 { margin: 0 0 18px; font-size: 25.6px; font-weight: 500; color: #0047fe; }
-.vw-welcome p { max-width: 600px; margin: 0 auto 24px; color: #6c757d; }
+.vw-welcome p { max-width: 600px; margin: 0 auto 24px; color: #5b6472; }
 .vw-needhelp { display: block; width: max-content; margin: 14px auto 0; font-size: 14px; color: #5d738c !important; text-decoration: underline !important; }
 .vw-hero { display: block; width: min(551px, 100%); height: auto; max-height: 300px; object-fit: contain; margin: 28px auto 0; border-radius: 10px; }
 .vw-promo { max-width: 600px; margin: 20px auto 0; padding: 15px; border-radius: 8px; background: #fff; box-shadow: 0 .125rem .5rem rgba(0, 0, 0, .06); font-size: 15px; }
-.vw-promo b { color: #ff5c35; font-weight: 500; }
-.vw .auth-glass { padding: 0; border: 0; box-shadow: none; background: transparent; }
+.vw-promo b { color: #c2410c; font-weight: 500; }
 .vw-mhead, .vw-mpanel { display: none; }
 @media (max-width: 767px) {
   .vw { flex-direction: column; }
@@ -343,7 +311,7 @@
 .va-via label:has(input:disabled) { opacity: .55; cursor: not-allowed; }
 .va-via input { accent-color: var(--nx-primary, #0f62fe); margin: 0; }
 .va-via small { color: var(--nx-text-muted, #6b7686); font-size: 11px; }
-.va-help { margin: -4px 0 12px; font-size: 12px; line-height: 1.4; color: #6b7280; }
+.va-help { margin: -4px 0 12px; font-size: 12px; line-height: 1.4; color: #5b6472; }
 
 /* Caixinha «Ativar teclado virtual» (PCs táteis sem teclado). */
 .va-remember.va-kbd { display: flex; width: fit-content; margin-top: 9px; }
@@ -351,3 +319,58 @@
 .va-kbd-float { position: fixed; right: 16px; bottom: 16px; z-index: 120; display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px; border-radius: 999px; background: var(--surface, #fff); color: var(--text, #1c2433); border: 1px solid var(--border, #d5dbe6); font-size: 13px; cursor: pointer; user-select: none; }
 .va-kbd-float input { width: 16px; height: 16px; margin: 0; accent-color: var(--va-primary, #1577eb); }
 html.kbd-open .va-kbd-float { display: none; }
+
+/* ── Entre o login e o painel: plano expirado, renovação e conta em aprovação (ver AuthFrame) ── */
+html.shadow-on .va { top: calc(52px + var(--sat, 0px)); } /* por baixo da barra «Modo shadow» do Super Admin */
+.va-title { margin: 0; font-size: 1.5rem; font-weight: 600; line-height: 1.25; color: #212529; }
+.va-sub { margin: 6px 0 0; font-size: 15px; color: #4b5563; }
+.va-info { margin: 18px 0 0; padding: 12px 14px; border-radius: 4px; background: #f3f7fe; border: 1px solid #d6e2fb; font-size: 14px; color: #333; }
+.va-how { margin: 18px 0 0; padding-left: 1.35em; font-size: 14px; color: #333; }
+.va-how li + li { margin-top: 6px; }
+.va-how li::marker { color: var(--va-primary); font-weight: 600; }
+.va-linkbtn { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 6px; border: 0; border-radius: 4px; background: none; font: inherit; font-size: 14px; font-weight: 500; color: var(--va-primary); cursor: pointer; }
+.va-linkbtn:hover { text-decoration: underline; }
+:is(.va-linkbtn, .va-btn):focus-visible { outline: 2px solid var(--va-primary); outline-offset: 2px; }
+.va-pay .va-error { margin: 18px 0 0; }
+.va-plans { min-width: 0; margin: 18px 0 0; padding: 0; border: 0; }
+.va-plans legend { padding: 0; margin: 0 0 8px; font-size: 13px; color: #333; }
+.va-plans label { display: flex; align-items: center; gap: 10px; min-height: 45px; padding: 8px 14px; border: 1px solid #c3cddf; background: #fff; font-size: 14px; color: #212529; cursor: pointer; }
+.va-plans label + label { margin-top: -1px; }
+.va-plans label:first-of-type { border-radius: 4px 4px 0 0; }
+.va-plans label:last-of-type { border-radius: 0 0 4px 4px; }
+.va-plans label:has(input:checked) { position: relative; border-color: var(--va-primary); background: #f3f7fe; }
+.va-plans label:has(input:focus-visible) { position: relative; outline: 2px solid var(--va-primary); outline-offset: 1px; }
+.va-plans input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--va-primary); }
+.va-plans span { flex: 1; min-width: 0; }
+.va-plans b { font-weight: 600; white-space: nowrap; }
+.va-banks { margin: 18px 0 0; }
+.va-bank { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid #d6e2fb; background: #f3f7fe; font-size: 14px; color: #333; }
+.va-bank:first-of-type { border-radius: 4px 4px 0 0; }
+.va-bank:last-of-type { border-radius: 0 0 4px 4px; }
+.va-bank:only-of-type { border-radius: 4px; }
+.va-bank + .va-bank { border-top: 0; }
+.va-bank > span { flex: 1; min-width: 0; }
+.va-bank small { display: block; font-size: 13px; color: #212529; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.va-file { position: relative; display: flex; align-items: center; gap: 10px; min-height: 45px; margin-top: 14px; padding: 10px 14px; border: 1px dashed #8a94a6; border-radius: 4px; background: #f8faff; font-size: 14px; color: #333; cursor: pointer; }
+.va-file span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.va-file input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.va-file:hover { border-color: var(--va-primary); }
+.va-file:focus-within { outline: 2px solid var(--va-primary); outline-offset: 2px; }
+.va-file.has { border-style: solid; border-color: #198754; background: #e8f6ee; color: #0f5132; }
+/* Conversa com o administrador */
+.pa-note { display: flex; gap: 12px; align-items: flex-start; }
+.pa-pulse { flex: none; width: 9px; height: 9px; margin-top: 6px; border-radius: 50%; background: var(--va-primary); }
+.pa-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 14px 0 0; font-size: 14px; color: #333; }
+.pa-sub small { flex-basis: 100%; font-size: 13px; color: #4b5563; }
+.pa-chip { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #e7eefe; color: #1b3fae; }
+.pa-chip.s-active { background: #e8f6ee; color: #0f5132; }
+.pa-chip:is(.s-rejected, .s-expired) { background: #fdecec; color: #842029; }
+.pa-chat { display: flex; flex-direction: column; gap: 8px; min-height: 96px; max-height: 220px; overflow-y: auto; overscroll-behavior: contain; padding: 10px; border: 1px solid #c3cddf; border-radius: 4px; background: #f8faff; }
+.pa-empty { margin: auto; font-size: 13px; color: #5f6875; }
+.pa-msg { max-width: 84%; padding: 8px 12px; border-radius: 8px; font-size: 14px; overflow-wrap: anywhere; }
+.pa-msg.me { align-self: flex-end; background: var(--va-primary); color: #fff; }
+.pa-msg.them { align-self: flex-start; background: #fff; border: 1px solid #d6e2fb; color: #212529; }
+.pa-who { margin-bottom: 2px; font-size: 12px; opacity: .85; }
+.pa-send { display: flex; gap: 8px; margin-top: 10px; }
+.pa-send .va-input { flex: 1; min-width: 0; }
+.pa-send .va-btn { flex: none; display: grid; place-items: center; width: 52px; height: 45px; margin: 0; padding: 0; border-radius: 4px; }

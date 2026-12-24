@@ -5,7 +5,7 @@ name: Percurso visual
 on:
   workflow_dispatch:
   pull_request:
-    paths: ['apps/api/src/security/**', 'apps/web/**', 'apps/pos/**', 'apps/store/**', 'packages/tokens/**', 'packages/ui/**', 'qa/visual/**', '.github/workflows/visual.yml']
+    paths: ['apps/api/src/security/**', 'apps/web/**', 'apps/pos/**', 'apps/store/**', 'packages/tokens/**', 'packages/ui/**', 'apps/mobile-shell/launcher/**', 'apps/desktop/resources/**', 'apps/api/src/common/mail/**', 'qa/visual/**', '.github/workflows/visual.yml']
 
 permissions:
   contents: read
@@ -31,6 +31,7 @@ jobs:
           - { area: loja, app: store, porta: 5175 }
           - { area: cliente, app: pos, porta: 5174 }
           - { area: offline, app: pos, porta: 5174 }
+          - { area: entrada, app: web, porta: 5173 } # login, plano expirado, renovar, avisos de atualização, arranque das apps e e-mails
     services:
       postgres:
         image: postgres:16
@@ -57,7 +58,7 @@ jobs:
       RATE_LIMIT_IP_PER_MIN: '100000'
       RATE_LIMIT_TENANT_PER_MIN: '100000'
       AUTH_RATE_LIMIT_PER_MIN: '100000'
-      CORS_ORIGINS: http://localhost:5173,http://localhost:5174,http://localhost:5175
+      CORS_ORIGINS: http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:5176
       VITE_API_URL: http://127.0.0.1:3901
       AXE: ${{ github.workspace }}/qa/out/axe.min.js
       # Autodefesa: aqui conta também os pedidos deste computador, para provar que o uso normal não dá alarme.
@@ -77,6 +78,7 @@ jobs:
           pnpm --filter @nexus/api build & A=$!
           (cd apps/${{ matrix.app }} && AULAS=iphone-15-safari,iphone-16-safari,iphone-17-safari,ipad-27-safari,mac-15-safari NODE_OPTIONS=--max-old-space-size=6144 pnpm exec vite build --outDir "$RUNNER_TEMP/site" --emptyOutDir) & B=$!
           wait $A; wait $B
+          if [ "${{ matrix.area }}" = entrada ]; then (cd apps/pos && NODE_OPTIONS=--max-old-space-size=6144 pnpm exec vite build --outDir "$RUNNER_TEMP/caixa" --emptyOutDir); node qa/visual/preparar-entrada.mjs "$RUNNER_TEMP/arranque"; fi
           mkdir -p qa/out && curl -sfL https://registry.npmjs.org/axe-core/-/axe-core-4.10.3.tgz | tar xz -O package/axe.min.js > qa/out/axe.min.js
       - name: Cortar a internet (nada sai para as Finanças, e-mail ou WhatsApp)
         run: |
@@ -89,6 +91,7 @@ jobs:
           (cd apps/api && pnpm exec prisma db push --skip-generate && pnpm prisma:seed)
           (cd apps/api && nohup node dist/main.js > ../../qa/out/api.log 2>&1 &)
           nohup node qa/visual/serve.mjs "$RUNNER_TEMP/site" ${{ matrix.porta }} > qa/out/site.log 2>&1 &
+          if [ "${{ matrix.area }}" = entrada ]; then nohup node qa/visual/serve.mjs "$RUNNER_TEMP/caixa" 5174 > qa/out/caixa.log 2>&1 & nohup node qa/visual/serve.mjs "$RUNNER_TEMP/arranque" 5176 > qa/out/arranque.log 2>&1 & fi
           for i in $(seq 1 60); do curl -sf -m 2 http://127.0.0.1:3901/health >/dev/null && exit 0; sleep 1; done; tail -50 qa/out/api.log; exit 1
       - name: Empresa fictícia com vendas, devoluções e fechos
         run: |
@@ -100,6 +103,7 @@ jobs:
           case "${{ matrix.area }}" in
             cliente) node qa/visual/ecra-cliente.mjs || r=$? ;;
             offline) node qa/visual/caixa-offline.mjs || r=$? ;;
+            entrada) node qa/visual/entrada.mjs || r=$? ;;
             modulos) for m in RESTAURANT HOSPITALITY SERVICES CLINIC PHARMACY; do node qa/visual/percorrer.mjs modulos $m || r=$?; ESCURO=1 node qa/visual/percorrer.mjs modulos $m || r=$?; done ;;
             *) node qa/visual/percorrer.mjs ${{ matrix.area }} || r=$? ;;
           esac

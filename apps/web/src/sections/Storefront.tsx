@@ -20,7 +20,6 @@ export function Storefront() {
   const [tagline, setTagline] = useState('');
   const [logoUrl, setLogoUrl] = useState('');
   const [primaryColor, setPrimaryColor] = useState('#2563eb');
-  const [secondaryColor, setSecondaryColor] = useState('#0ea5e9');
   const [contactEmail, setContactEmail] = useState('');
   const [contactPhone, setContactPhone] = useState('');
   const [address, setAddress] = useState('');
@@ -95,7 +94,6 @@ export function Storefront() {
     setTagline(s.tagline ?? '');
     setLogoUrl(s.logo_url ?? '');
     setPrimaryColor(s.primary_color || '#2563eb');
-    setSecondaryColor(s.secondary_color || '#0ea5e9');
     setContactEmail(s.contact_email ?? '');
     setContactPhone(s.contact_phone ?? '');
     setAddress(s.address ?? '');
@@ -135,7 +133,6 @@ export function Storefront() {
         tagline,
         logoUrl: logoUrl || undefined,
         primaryColor,
-        secondaryColor,
         contactEmail,
         contactPhone,
         address,
@@ -201,11 +198,8 @@ export function Storefront() {
           </div>
           <label className="lo-f"><span>Nome da marca</span><input className="vd-in" value={brandName} onChange={(e) => setBrandName(e.target.value)} placeholder="NovaShop" /></label>
           <label className="lo-f"><span>Slogan</span><input className="vd-in" value={tagline} onChange={(e) => setTagline(e.target.value)} /></label>
-          <div className="lo-2">
-            <label className="lo-f"><span>Cor principal</span><span className="lo-color"><input type="color" aria-label="Escolher cor principal" value={primaryColor} onChange={(e) => setPrimaryColor(e.target.value)} /><input className="vd-in" aria-label="Cor principal (hexadecimal)" value={primaryColor} onChange={(e) => setPrimaryColor(e.target.value)} /></span></label>
-            <label className="lo-f"><span>Cor secundária</span><span className="lo-color"><input type="color" aria-label="Escolher cor secundária" value={secondaryColor} onChange={(e) => setSecondaryColor(e.target.value)} /><input className="vd-in" aria-label="Cor secundária (hexadecimal)" value={secondaryColor} onChange={(e) => setSecondaryColor(e.target.value)} /></span></label>
-          </div>
-          <div className="lo-preview" style={{ background: `linear-gradient(135deg, ${primaryColor}, ${secondaryColor})` }}>
+          <label className="lo-f"><span>Cor principal</span><span className="lo-color"><input type="color" aria-label="Escolher cor principal" value={primaryColor} onChange={(e) => setPrimaryColor(e.target.value)} /><input className="vd-in" aria-label="Cor principal (hexadecimal)" value={primaryColor} onChange={(e) => setPrimaryColor(e.target.value)} /></span></label>
+          <div className="lo-preview" style={{ background: primaryColor }}>
             {logoUrl ? <img src={logoUrl} alt="" /> : null}
             <div><b>{brandName || 'A sua marca'}</b>{tagline ? <span>{tagline}</span> : null}</div>
           </div>

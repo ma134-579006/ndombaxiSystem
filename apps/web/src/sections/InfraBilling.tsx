@@ -159,15 +159,14 @@ function EditInfra({ p, onClose, onSaved }: { p: InfraProviderView; onClose(): v
 
 const CSS = `
 .infra-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:14px}
-.infra-card{background:var(--nx-surface,#fff);border:1px solid var(--nx-border,#e5e7eb);border-left:5px solid var(--nx-border,#e5e7eb);border-radius:14px;padding:14px 16px;min-width:0;display:flex;flex-direction:column}
-.infra-card.t-ok{border-left-color:var(--nx-success,#16a34a)}.infra-card.t-warn{border-left-color:var(--nx-warning,#f59e0b)}.infra-card.t-danger{border-left-color:var(--nx-danger,#dc2626)}
+.infra-card{background:var(--nx-surface,#fff);border:1px solid var(--nx-border,#e5e7eb);border-radius:var(--ac-r,4px);padding:14px 16px;min-width:0;display:flex;flex-direction:column}
 .infra-card header{display:flex;gap:10px;justify-content:space-between;align-items:flex-start}
 .infra-card h3{margin:0;font-size:15px;overflow-wrap:anywhere}.infra-card header p{margin:2px 0 0;font-size:12px}
 .infra-st{flex:none;font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;background:#e5e7eb;color:#374151}
 .infra-st.s-ok{background:var(--nx-success-soft,#dcfce7);color:var(--nx-success,#166534)}.infra-st.s-suspended,.infra-st.s-down{background:var(--nx-danger-soft,#fee2e2);color:var(--nx-danger,#991b1b)}
 .infra-plan{margin:10px 0 8px;font-size:13px}
 .infra-count{display:flex;gap:8px;flex-wrap:wrap}
-.infra-count span{background:var(--nx-surface-2,#f3f4f6);border-radius:10px;padding:6px 10px;text-align:center;min-width:56px}
+.infra-count span{background:var(--nx-surface-2,#f3f4f6);border-radius:var(--ac-r,4px);padding:6px 10px;text-align:center;min-width:56px}
 .infra-count b{display:block;font-size:22px;font-variant-numeric:tabular-nums;line-height:1.1}.infra-count small{font-size:11px;color:var(--nx-text-muted,#6b7280)}
 .t-danger .infra-count b{color:var(--nx-danger,#dc2626)}.t-warn .infra-count b{color:var(--nx-warning,#b45309)}
 .infra-over{color:var(--nx-danger,#dc2626);font-weight:800}

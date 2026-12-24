@@ -111,7 +111,8 @@
 .kk-dark .kw-social .kw-f input, .kk-dark .kw-social .kw-f select, .kk-dark .kw-social .kw-f textarea { background: #101830; border-color: #40507c; color: var(--kk-ink); }
 .kk-dark .kw-social .kw-f ::placeholder { color: #a7b2c9; opacity: 1; }
 .kk.kk-dark .kk-btn-add { background: transparent; border-color: #93a4ff; color: #c9d4f5; }
-.kk.kk-dark .kk-btn-buy, .kk.kk-dark .kw-btn-primary { background: #3346e0; color: #fff; }
+.kk.kk-dark :is(.kk-btn-buy, .kw-btn-primary, .kk-sb) { background: #3346e0; color: #fff; }
+.kk.kk-dark .kk-ob { background: transparent; }
 .kk.kk-dark .kk-chip.kk-stock { color: #6fd9a3 !important; }
 .kk.kk-dark .kk-chip.kk-stock.out { color: #ff9a86 !important; }
 .kk-dark .kw-rate-login, .kk-dark .kk-box-n { color: #a7b2c9; }

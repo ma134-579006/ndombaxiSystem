@@ -188,7 +188,7 @@ export function RestaurantKitchen({ onGo }: { onGo?: (section: string) => void }
               const isNew = t.kitchenStatus === 'NEW';
               const tone = t.waitMin >= 15 ? 'var(--danger, #e5484d)' : t.waitMin >= 8 ? 'var(--warning)' : 'var(--primary)';
               return (
-                <div key={t.id} className="card" style={{ padding: 0, overflow: 'hidden', borderTop: `4px solid ${tone}` }}>
+                <div key={t.id} className="card" style={{ padding: 0, overflow: 'hidden', borderColor: tone }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', borderBottom: '1px solid var(--border, #0002)' }}>
                     <strong style={{ fontSize: 14 }}>{t.customerName || 'Cliente'}</strong>
                     <span className="pill on" style={{ fontSize: 11 }}>ONLINE</span>
@@ -235,7 +235,7 @@ export function RestaurantKitchen({ onGo }: { onGo?: (section: string) => void }
             const urgent = t.priority > 0;
             const tone = urgent ? 'var(--danger, #e5484d)' : t.oldest >= 15 ? 'var(--danger, #e5484d)' : t.oldest >= 8 ? 'var(--warning)' : 'var(--success, #30a46c)';
             return (
-              <div key={t.orderId} className="card" style={{ padding: 0, overflow: 'hidden', borderTop: `4px solid ${tone}`, boxShadow: urgent ? '0 0 0 2px var(--danger, #e5484d)' : undefined }}>
+              <div key={t.orderId} className="card" style={{ padding: 0, overflow: 'hidden', borderColor: tone, boxShadow: urgent ? '0 0 0 2px var(--danger, #e5484d)' : undefined }}>
                 <div className="kds-h" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px 8px', padding: '10px 14px', borderBottom: '1px solid var(--border, #0002)' }}>
                   <strong style={{ fontSize: 15 }}><UiIcon e={t.isCounter ? 'bag' : 'chair'} size={16} /> {t.table}</strong>
                   {t.isCounter ? <span className="pill on" style={{ fontSize: 11 }}>BALCÃO</span> : null}

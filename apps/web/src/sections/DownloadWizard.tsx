@@ -56,7 +56,6 @@ export function DownloadWizard({ onDone, onCancel }: Props) {
     <div className="dw">
       {/* ── Cabeçalho animado ── */}
       <header className="dw-hero">
-        <div className="dw-hero-glow" aria-hidden="true" />
         <div className="dw-badge">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 3v4M3 5h4M6 17v4M4 19h4M13 3l2.5 6.5L22 12l-6.5 2.5L13 21l-2.5-6.5L4 12l6.5-2.5L13 3Z" /></svg>
           Publicação assistida

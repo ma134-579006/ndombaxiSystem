@@ -1,15 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { api, ApiError } from '../api/client';
-import { useAuth } from '../auth/AuthContext';
+import { api } from '../api/client';
 import type {
   AppPlatform,
-  BankAccount,
   LandingConfig,
-  PlanTier,
   PublicPlan,
   PublicLanding,
   PublicRelease,
-  RegisterCompanyResult,
 } from '../api/types';
 import { LOGO_WIDE } from '../brand';
 import { CAIXA_URL, STORE_URL } from '../config';
@@ -23,11 +19,6 @@ import '../landingV.css';
 import { initLandingReveal } from '../landingReveal';
 import { CLOUD_API_CHANGED } from '../cloudApi';
 
-/** Duração do ciclo do plano: 1 → "mês", N → "N meses". */
-function dur(months: number): string {
-  return months <= 1 ? 'mês' : `${months} meses`;
-}
-
 function kzNum(n: number): string {
   return n.toLocaleString('pt-PT', { maximumFractionDigits: 0 });
 }
@@ -37,7 +28,7 @@ function kz(n: number): string {
 
 interface Props {
   onGoLogin(): void; // abre o painel de login normal
-  onGoRegister?(): void; // abre o registo simples (email/Google)
+  onGoRegister(): void; // abre o registo simples (email/Google)
 }
 
 const IMG = (f: string) => `${import.meta.env.BASE_URL}landing/${f}`;
@@ -129,10 +120,7 @@ export function Landing({ onGoLogin, onGoRegister }: Props) {
     window.addEventListener('lps:abrir', abrir);
     return () => window.removeEventListener('lps:abrir', abrir);
   }, [onGoLogin, onGoRegister]);
-  const { loginTenant } = useAuth();
   const [data, setData] = useState<PublicLanding | null>(null);
-  const [showRegister, setShowRegister] = useState(false);
-  const [presetTier, setPresetTier] = useState<PlanTier>('BUSINESS');
   const [releases, setReleases] = useState<Record<AppPlatform, PublicRelease | null> | null>(null);
   const [lang, setLang] = useState<LandingLang>(initialLang);
   const [langOpen, setLangOpen] = useState(false);
@@ -238,11 +226,7 @@ export function Landing({ onGoLogin, onGoRegister }: Props) {
     return () => el.remove();
   }, [plans, brand, cfg?.showPricing]);
 
-  const openRegister = (tier: PlanTier = 'BUSINESS') => {
-    if (onGoRegister) { onGoRegister(); return; }
-    setPresetTier(tier);
-    setShowRegister(true);
-  };
+  const openRegister = () => onGoRegister();
   const goSol = (s: SolTab) => {
     setSol(s); setMenuOpen(false);
     document.getElementById('solucoes')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -265,7 +249,7 @@ export function Landing({ onGoLogin, onGoRegister }: Props) {
   // Função e não componente: definido aqui dentro, um componente era recriado a cada passagem do
   // carrossel e perdia a classe de entrada, ficando invisível na faixa azul.
   const cta = (className = '', label = t.tryFree) => (
-    <button type="button" className={`lv-btn ${className}`} onClick={() => openRegister('BUSINESS')}>{label}</button>
+    <button type="button" className={`lv-btn ${className}`} onClick={() => openRegister()}>{label}</button>
   );
 
   return (
@@ -311,10 +295,10 @@ export function Landing({ onGoLogin, onGoRegister }: Props) {
             </div>
           </div>
           <button type="button" className="lv-btn-o" onClick={onGoLogin}>{t.login}</button>
-          <button type="button" className="lv-btn sm" onClick={() => openRegister('BUSINESS')}>{t.signup}</button>
+          <button type="button" className="lv-btn sm" onClick={() => openRegister()}>{t.signup}</button>
           <button type="button" className="lv-burger" aria-label="Menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}><svg width="24" height="18" viewBox="0 0 24 18" aria-hidden="true" focusable="false"><rect y="0" width="24" height="2.4" rx="1.2" fill="currentColor" /><rect y="7.8" width="24" height="2.4" rx="1.2" fill="currentColor" /><rect y="15.6" width="24" height="2.4" rx="1.2" fill="currentColor" /></svg></button>
         </div>
-        <div className={`lv-mmenu${menuOpen ? ' open' : ''}`} aria-hidden={!menuOpen}>
+        <div className={`lv-mmenu${menuOpen ? ' open' : ''}`} {...(menuOpen ? {} : { inert: '' })}>
           <button type="button" onClick={() => goSol('fat')}>{t.navFat}</button>
           <button type="button" onClick={() => goSol('ret')}>{t.navRet}</button>
           <button type="button" onClick={() => goSol('rest')}>{t.navRest}</button>
@@ -323,7 +307,7 @@ export function Landing({ onGoLogin, onGoRegister }: Props) {
           <a href="#faq" onClick={() => setMenuOpen(false)}>{t.navFaq}</a>
           <div className="lv-mmenu-acts">
             <button type="button" className="lv-btn-o" onClick={() => { setMenuOpen(false); onGoLogin(); }}>{t.login}</button>
-            <button type="button" className="lv-btn" onClick={() => { setMenuOpen(false); openRegister('BUSINESS'); }}>{t.signup}</button>
+            <button type="button" className="lv-btn" onClick={() => { setMenuOpen(false); openRegister(); }}>{t.signup}</button>
           </div>
         </div>
       </nav>
@@ -439,7 +423,7 @@ export function Landing({ onGoLogin, onGoRegister }: Props) {
                   ) : (
                     <div className="lv-price"><b className="sm">{t.onConsult}</b></div>
                   )}
-                  <button type="button" className="lv-btn block" onClick={() => openRegister(p.tier)}>{t.tryFree}</button>
+                  <button type="button" className="lv-btn block" onClick={() => openRegister()}>{t.tryFree}</button>
                   <ul>
                     <li><IconCheck size={16} /> {p.maxStores === -1 ? t.storesInf : fill(t.stores, { n: p.maxStores })}</li>
                     <li><IconCheck size={16} /> {p.maxUsers === -1 ? t.usersInf : fill(t.users, { n: p.maxUsers })}</li>
@@ -588,7 +572,7 @@ export function Landing({ onGoLogin, onGoRegister }: Props) {
             </div>
             <div><h5>{t.fAccount}</h5>
               <button type="button" onClick={onGoLogin}>{t.fLogin}</button>
-              <button type="button" onClick={() => openRegister('BUSINESS')}>{t.fSignup}</button>
+              <button type="button" onClick={() => openRegister()}>{t.fSignup}</button>
             </div>
           </div>
           <div className="lv-fbar">
@@ -616,16 +600,6 @@ export function Landing({ onGoLogin, onGoRegister }: Props) {
       </footer>
 
       <SupportChat />
-
-      {showRegister && (
-        <RegisterModal
-          presetTier={presetTier}
-          plans={plans}
-          onClose={() => setShowRegister(false)}
-          onLogin={onGoLogin}
-          loginTenant={loginTenant}
-        />
-      )}
     </div>
   );
 }
@@ -640,254 +614,4 @@ function moduleLabel(m: string): string {
     WHITE_LABEL: 'Marca própria (white-label)',
   };
   return map[m] ?? m;
-}
-
-// ── Modal de registo de empresa ─────────────────────────────
-interface RegProps {
-  presetTier: PlanTier;
-  plans: PublicPlan[];
-  onClose(): void;
-  onLogin(): void;
-  loginTenant(input: { companyCode: string; email: string; password: string }): Promise<void>;
-}
-
-function RegisterModal({ presetTier, plans, onClose, onLogin, loginTenant }: RegProps) {
-  const [name, setName] = useState('');
-  const [companyCode, setCompanyCode] = useState('');
-  const [nif, setNif] = useState('');
-  const [responsibleName, setResponsibleName] = useState('');
-  const [responsibleEmail, setResponsibleEmail] = useState('');
-  const [responsiblePhone, setResponsiblePhone] = useState('');
-  const [planTier, setPlanTier] = useState<PlanTier>(presetTier);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<RegisterCompanyResult | null>(null);
-
-  // auto-sugere o código a partir do nome
-  const onName = (v: string) => {
-    setName(v);
-    if (!companyCode || companyCode === slug(name)) setCompanyCode(slug(v));
-  };
-
-  const submit = async () => {
-    setError(null);
-    if (!name.trim() || !companyCode.trim() || !nif.trim() || !responsibleName.trim() || !responsibleEmail.trim()) {
-      setError('Preencha todos os campos obrigatórios.');
-      return;
-    }
-    setLoading(true);
-    try {
-      const res = await api.registerCompany({
-        companyCode: companyCode.trim(),
-        name: name.trim(),
-        nif: nif.trim(),
-        responsibleName: responsibleName.trim(),
-        responsibleEmail: responsibleEmail.trim(),
-        responsiblePhone: responsiblePhone.trim() || undefined,
-        planTier,
-      });
-      setDone(res);
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Não foi possível criar a conta.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  if (done) {
-    return <SetupSubscription result={done} plans={plans} planTier={planTier} onLogin={onLogin} onClose={onClose} />;
-  }
-
-  return (
-    <div className="lp-modal-bg" onClick={onClose}>
-      <div className="lp-modal" onClick={(e) => e.stopPropagation()}>
-        <button className="x" onClick={onClose}>×</button>
-        <h3>Criar conta de empresa</h3>
-        <p className="msub">Comece em minutos. A sua conta fica ativa após aprovação da plataforma.</p>
-        {error && <div className="lp-err">{error}</div>}
-
-        <div className="lp-field">
-          <label>Nome da empresa *</label>
-          <input value={name} onChange={(e) => onName(e.target.value)} placeholder="ex.: NovaShop Lda" autoFocus />
-        </div>
-        <div className="grid2">
-          <div className="lp-field">
-            <label>Código (login) *</label>
-            <input value={companyCode} onChange={(e) => setCompanyCode(slug(e.target.value))} placeholder="novashop" />
-          </div>
-          <div className="lp-field">
-            <label>NIF *</label>
-            <input value={nif} onChange={(e) => setNif(e.target.value)} placeholder="5417000000" inputMode="numeric" />
-          </div>
-        </div>
-        <div className="lp-field">
-          <label>Nome do responsável *</label>
-          <input value={responsibleName} onChange={(e) => setResponsibleName(e.target.value)} placeholder="Manuel ..." />
-        </div>
-        <div className="grid2">
-          <div className="lp-field">
-            <label>E-mail *</label>
-            <input value={responsibleEmail} onChange={(e) => setResponsibleEmail(e.target.value)} placeholder="gestor@empresa.ao" />
-          </div>
-          <div className="lp-field">
-            <label>Telefone</label>
-            <input value={responsiblePhone} onChange={(e) => setResponsiblePhone(e.target.value)} placeholder="+244 ..." />
-          </div>
-        </div>
-        <div className="lp-field">
-          <label>Plano</label>
-          <select value={planTier} onChange={(e) => setPlanTier(e.target.value as PlanTier)}>
-            {plans.map((p) => (
-              <option key={p.id} value={p.tier}>
-                {p.name}{p.tier === 'FREE' ? ' — Grátis (teste)' : p.priceKz > 0 ? ` — ${kz(p.priceKz)}/${dur(p.durationMonths)}` : ' — sob consulta'}
-              </option>
-            ))}
-          </select>
-        </div>
-        <button className="lp-btn primary" style={{ width: '100%', justifyContent: 'center', marginTop: 6 }} onClick={submit} disabled={loading}>
-          {loading ? 'A criar conta…' : 'Criar conta'}
-        </button>
-        <p style={{ textAlign: 'center', marginTop: 14, fontSize: 13, color: '#5a6679' }}>
-          Já tem conta? <a style={{ color: 'var(--lp-primary)', fontWeight: 700, cursor: 'pointer' }} onClick={onLogin}>Entrar</a>
-        </p>
-      </div>
-    </div>
-  );
-}
-
-function fileToB64(file: File): Promise<{ data: string; type: string; name: string }> {
-  return new Promise((res, rej) => {
-    const r = new FileReader();
-    r.onload = () => { const s = String(r.result); res({ data: s.includes(',') ? s.slice(s.indexOf(',') + 1) : s, type: file.type || 'image/jpeg', name: file.name }); };
-    r.onerror = () => rej(new Error('read'));
-    r.readAsDataURL(file);
-  });
-}
-
-function Creds({ result }: { result: RegisterCompanyResult }) {
-  return (
-    <div className="lp-ok" style={{ marginTop: 10 }}>
-      <div className="lp-credlabel">Empresa</div><div className="lp-cred">{result.companyCode}</div>
-      <div className="lp-credlabel" style={{ marginTop: 10 }}>E-mail</div><div className="lp-cred">{result.adminEmail}</div>
-      <div className="lp-credlabel" style={{ marginTop: 10 }}>Senha temporária</div><div className="lp-cred">{result.temporaryPassword}</div>
-    </div>
-  );
-}
-
-/** Passo de subscrição na landing (sem login): escolher plano → IBAN → comprovativo. */
-function SetupSubscription({
-  result, plans, planTier, onLogin, onClose,
-}: {
-  result: RegisterCompanyResult;
-  plans: PublicPlan[];
-  planTier: PlanTier;
-  onLogin(): void;
-  onClose(): void;
-}) {
-  const [banks, setBanks] = useState<BankAccount[]>([]);
-  const [planId, setPlanId] = useState('');
-  const [bankId, setBankId] = useState('');
-  const [sub, setSub] = useState<{ id: string } | null>(null);
-  const [submitted, setSubmitted] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    setPlanId((plans.find((p) => p.tier === planTier) ?? plans[0])?.id ?? '');
-    void (async () => {
-      try { const b = await api.banks(); setBanks(b); setBankId(b[0]?.id ?? ''); } catch { /* mostra credenciais à mesma */ }
-    })();
-  }, [plans, planTier]);
-
-  const plan = plans.find((p) => p.id === planId);
-  const bank = banks.find((b) => b.id === bankId);
-
-  const createSub = async () => {
-    setErr(null);
-    if (!planId) { setErr('Escolhe um plano.'); return; }
-    if (!bankId) { setErr('A plataforma ainda não configurou um IBAN. Entra depois e conclui a subscrição.'); return; }
-    setBusy(true);
-    try { setSub(await api.setup.createSubscription(result.setupToken, { planId, method: 'IBAN', bankAccountId: bankId })); }
-    catch (e) { setErr(e instanceof ApiError ? e.message : 'Falha ao subscrever.'); }
-    finally { setBusy(false); }
-  };
-
-  const upload = async (file?: File) => {
-    if (!file || !sub) return;
-    if (file.size > 4_000_000) { setErr('Imagem demasiado grande (máx ~4 MB).'); return; }
-    setBusy(true); setErr(null);
-    try { const f = await fileToB64(file); await api.setup.submitProof(result.setupToken, sub.id, { fileName: f.name, fileType: f.type, fileData: f.data }); setSubmitted(true); }
-    catch (e) { setErr(e instanceof ApiError ? e.message : 'Falha ao enviar o comprovativo.'); }
-    finally { setBusy(false); }
-  };
-
-  return (
-    <div className="lp-modal-bg" onClick={onClose}>
-      <div className="lp-modal" onClick={(e) => e.stopPropagation()}>
-        <button className="x" onClick={onClose}>×</button>
-        {submitted ? (
-          <>
-            <h3>Comprovativo enviado</h3>
-            <p className="msub">A tua subscrição está <b>em análise</b>. Assim que a plataforma aprovar, a tua conta fica <b>activa</b>. Entra depois com:</p>
-            <Creds result={result} />
-            <button className="lp-btn primary" style={{ width: '100%', justifyContent: 'center', marginTop: 14 }} onClick={onLogin}>Ir para o login</button>
-          </>
-        ) : !sub ? (
-          <>
-            <h3>Conta criada! Falta concluir a subscrição</h3>
-            <p className="msub">Escolhe o plano e a conta para transferir. A seguir envias o comprovativo (obrigatório).</p>
-            {err && <div className="lp-err">{err}</div>}
-            <div className="lp-field">
-              <label>Plano</label>
-              <select value={planId} onChange={(e) => setPlanId(e.target.value)}>
-                {plans.map((p) => <option key={p.id} value={p.id}>{p.name}{p.priceKz > 0 ? ` — ${kz(p.priceKz)}/${p.durationMonths}m` : ' — sob consulta'}</option>)}
-              </select>
-            </div>
-            <div className="lp-field">
-              <label>Conta bancária (IBAN da plataforma)</label>
-              <select value={bankId} onChange={(e) => setBankId(e.target.value)}>
-                {banks.length === 0 ? <option value="">(ainda sem IBAN configurado)</option> : null}
-                {banks.map((b) => <option key={b.id} value={b.id}>{b.bankName} — {b.iban}</option>)}
-              </select>
-            </div>
-            <button className="lp-btn primary" style={{ width: '100%', justifyContent: 'center', marginTop: 6 }} onClick={createSub} disabled={busy || !planId}>
-              {busy ? 'A criar…' : `Subscrever ${plan && plan.priceKz > 0 ? `(${kz(plan.priceKz)})` : ''}`}
-            </button>
-            <details style={{ marginTop: 12 }}>
-              <summary className="msub" style={{ cursor: 'pointer' }}>Ver as minhas credenciais de acesso</summary>
-              <Creds result={result} />
-            </details>
-          </>
-        ) : (
-          <>
-            <h3>Paga e envia o comprovativo</h3>
-            <p className="msub">Transfere <b>{plan ? kz(plan.priceKz) : ''}</b> para a conta da plataforma:</p>
-            {bank ? (
-              <div className="lp-ok" style={{ marginBottom: 12 }}>
-                <div className="lp-credlabel">{bank.bankName} · {bank.accountHolder}</div>
-                <div className="lp-cred">{bank.iban}</div>
-              </div>
-            ) : null}
-            {err && <div className="lp-err">{err}</div>}
-            <button className="lp-btn primary" style={{ width: '100%', justifyContent: 'center' }} onClick={() => fileRef.current?.click()} disabled={busy}>
-              {busy ? 'A enviar…' : 'Enviar comprovativo (foto)'}
-            </button>
-            <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => upload(e.target.files?.[0])} />
-            <p className="msub" style={{ marginTop: 12, fontSize: 12 }}>A plataforma verifica o comprovativo e ativa a tua conta. Podes acompanhar e conversar depois de entrares.</p>
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function slug(s: string): string {
-  return s
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/[^a-z0-9-]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 40);
 }

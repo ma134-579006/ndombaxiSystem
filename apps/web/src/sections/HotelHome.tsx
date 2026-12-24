@@ -47,7 +47,7 @@ export function HotelHome({ onGo }: { onGo(section: string): void }) {
       ) : null}
 
       {/* ── Vendas de HOJE (todos os canais) ── */}
-      <div className="card" style={{ marginBottom: 14, background: 'linear-gradient(135deg, color-mix(in srgb, var(--primary) 10%, transparent), transparent)' }}>
+      <div className="card vd-lead" style={{ marginBottom: 14 }}>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
           <div>
             <div className="muted" style={{ fontSize: 12.5 }}>Vendas de hoje · todos os canais</div>
@@ -72,7 +72,7 @@ export function HotelHome({ onGo }: { onGo(section: string): void }) {
 
       {/* ── Limpeza / manutenção pendentes ── */}
       {d && opsPending > 0 ? (
-        <div className="card" style={{ marginBottom: 14, borderLeft: `4px solid ${d.ops.maintenanceOpen > 0 ? 'var(--warning)' : 'var(--primary)'}` }}>
+        <div className="card" style={{ marginBottom: 14 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
             <div className="ui-ic-lg"><UiIcon e="🧹" size={26} /></div>
             <div style={{ flex: 1, minWidth: 200 }}>
@@ -194,7 +194,6 @@ function ActionCard({ icon, title, desc, onClick, badge }: { icon: string; title
       <div className="pinfo">
         <div className="pname">{title}</div>
         <div className="pcode">{desc}</div>
-        <div className="pfoot"><span className="pill on">Abrir</span></div>
       </div>
       {badge ? <span className="pill pcard-n">{badge}</span> : null}
     </button>

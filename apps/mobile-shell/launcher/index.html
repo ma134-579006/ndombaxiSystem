@@ -3,11 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#0a1033" />
+  <meta name="theme-color" content="#2430e8" />
   <!--
     LANÇADOR — o primeiro ecrã da aplicação: escolher Painel de Gestão ou Caixa.
-    Design empresarial (2026-11-29): painel da marca à esquerda (proposta e pontos de
-    confiança), superfície clara à direita com os dois módulos, atalhos 1/2, estado da
+    Painel liso com o azul da marca à esquerda, superfície clara à direita com os dois módulos, atalhos 1/2, estado da
     ligação e versão. No telemóvel fica tudo empilhado. Sem animações pesadas.
     MESMO DESIGN em apps/desktop/resources/modules/launcher/index.html (só mudam CSP e scripts).
     Os alvos são ./gestao/index.html (e não ./gestao/): o html5mode do Capacitor reescreve
@@ -19,9 +18,8 @@
   <title>LPS Vendas</title>
   <style>
     :root {
-      --ink: #0f172a; --muted: #5b6477; --line: #e3e6ee; --surface: #f5f6fa; --card: #ffffff;
+      --ink: #0f172a; --muted: #5b6477; --line: #e3e6ee; --surface: #f3f7fe; --card: #ffffff;
       --brand: #2430e8; --brand-ink: #1a24c4; --brand-soft: #eef0ff;
-      --pos: #0f7a4a; --pos-soft: #e7f6ee;
       --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -33,49 +31,34 @@
     /* ── Painel da marca ── */
     .brand {
       position: relative; overflow: hidden; color: #fff; display: flex; flex-direction: column;
-      padding: 40px 48px; background: linear-gradient(160deg, #070b24 0%, #0f1866 58%, #2430e8 130%);
+      padding: 40px 48px; background: var(--brand);
     }
-    .brand::before { /* grelha fina */
-      content: ""; position: absolute; inset: 0; pointer-events: none;
-      background-image: linear-gradient(rgba(255,255,255,.045) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.045) 1px, transparent 1px);
-      background-size: 44px 44px;
-      -webkit-mask-image: linear-gradient(180deg, #000 0%, transparent 85%); mask-image: linear-gradient(180deg, #000 0%, transparent 85%);
-    }
-    .brand::after { /* brilho */
-      content: ""; position: absolute; width: 560px; height: 560px; right: -260px; bottom: -260px; border-radius: 50%;
-      background: radial-gradient(circle, rgba(79,107,255,.45), transparent 65%); pointer-events: none;
-    }
-    .brand > * { position: relative; z-index: 1; }
     .brand-top { display: flex; align-items: center; gap: 12px; }
-    .brand-top img { width: 76px; height: 76px; object-fit: contain; filter: drop-shadow(0 6px 16px rgba(0,0,0,.45)); }
+    .brand-top img { width: 76px; height: 76px; object-fit: contain; }
     .brand-top b { font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
     .brand-mid { margin: auto 0; padding: 40px 0; max-width: 440px; }
-    .eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .14em; color: #a5b4fc; text-transform: uppercase; }
-    .brand h1 { margin-top: 14px; font-size: clamp(28px, 3.2vw, 40px); line-height: 1.12; font-weight: 700; letter-spacing: -.025em; }
+    .brand h1 { font-size: clamp(28px, 3.2vw, 40px); line-height: 1.12; font-weight: 600; letter-spacing: -.02em; }
     .trust { list-style: none; margin-top: 28px; display: grid; gap: 14px; }
-    .trust li { display: flex; align-items: center; gap: 12px; font-size: 15px; color: #dbe2ff; }
-    .trust i { flex: none; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.14); }
-    .trust svg { width: 15px; height: 15px; stroke: #fff; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-    .brand-foot { font-size: 12.5px; color: #8b97d6; }
+    .trust li { display: flex; align-items: center; gap: 12px; font-size: 15px; color: #fff; }
+    .trust i { flex: none; width: 20px; height: 20px; display: grid; place-items: center; }
+    .trust svg { width: 18px; height: 18px; stroke: #fff; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    .brand-foot { font-size: 12.5px; color: rgba(255,255,255,.8); }
 
     /* ── Escolha do módulo ── */
     .pick { display: flex; flex-direction: column; padding: 40px clamp(24px, 6vw, 88px); min-width: 0; }
     .pick-in { margin: auto 0; width: 100%; max-width: 640px; }
-    .pick h2 { font-size: 28px; font-weight: 700; letter-spacing: -.02em; }
+    .pick h2 { font-size: 26px; font-weight: 600; letter-spacing: -.02em; }
     .pick .lead { margin-top: 6px; font-size: 15.5px; color: var(--muted); }
     .tiles { margin-top: 28px; display: grid; gap: 14px; }
     .tile {
       position: relative; width: 100%; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 18px;
       padding: 22px 22px 22px 20px; text-align: left; font: inherit; color: inherit; cursor: pointer;
-      background: var(--card); border: 1px solid var(--line); border-radius: 16px;
-      box-shadow: 0 1px 2px rgba(15,23,42,.04);
-      transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease;
+      background: var(--card); border: 1px solid var(--line); border-radius: 6px;
+      transition: border-color .15s ease;
     }
-    .tile:hover { border-color: #c7ccf9; box-shadow: 0 10px 28px rgba(36,48,232,.12); transform: translateY(-1px); }
-    .tile:active { transform: translateY(0) scale(.995); }
+    .tile:hover { border-color: var(--brand); }
     .tile:focus-visible { outline: 3px solid rgba(36,48,232,.35); outline-offset: 2px; }
-    .tile .ic { width: 56px; height: 56px; border-radius: 14px; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand); }
-    .tile.pos .ic { background: var(--pos-soft); color: var(--pos); }
+    .tile .ic { width: 56px; height: 56px; border-radius: 6px; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand); }
     .tile .ic svg { width: 28px; height: 28px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
     .tile b { display: block; font-size: 18px; font-weight: 650; letter-spacing: -.01em; }
     .tile small { display: block; margin-top: 4px; font-size: 14px; line-height: 1.45; color: var(--muted); }
@@ -84,13 +67,12 @@
     .side { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
     .tile .go { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: #f1f3f8; color: #475069; transition: background .15s ease, color .15s ease; }
     .tile:hover .go { background: var(--brand); color: #fff; }
-    .tile.pos:hover .go { background: var(--pos); }
     kbd { font: 600 11.5px/1 var(--font); color: #6b7489; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; padding: 3px 7px; background: #fff; }
 
     .status { margin-top: 28px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 13px; color: var(--muted); }
     .pill { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 999px; background: #fff; border: 1px solid var(--line); font-weight: 600; color: #334155; }
-    .dot { width: 8px; height: 8px; border-radius: 50%; background: #16a34a; box-shadow: 0 0 0 3px rgba(22,163,74,.15); }
-    .pill.off .dot { background: #d97706; box-shadow: 0 0 0 3px rgba(217,119,6,.15); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #16a34a; }
+    .pill.off .dot { background: #d97706; }
     .status .note { flex-basis: 100%; }
 
     /* ── Telemóvel / janelas estreitas: empilhado ── */
@@ -99,7 +81,7 @@
       .brand { padding: max(22px, env(safe-area-inset-top)) 22px 26px; }
       .brand-top img { width: 60px; height: 60px; }
       .brand-mid { margin: 0; padding: 22px 0 0; }
-      .brand h1 { font-size: 24px; margin-top: 10px; }
+      .brand h1 { font-size: 24px; }
       .trust { margin-top: 18px; gap: 10px; }
       .trust li { font-size: 14px; }
       .brand-foot { display: none; }
@@ -120,7 +102,6 @@
     <aside class="brand">
       <div class="brand-top"><img src="./mark.png" alt="" /><b>LPS Vendas</b></div>
       <div class="brand-mid">
-        <p class="eyebrow">Gestão · Caixa · Faturação</p>
         <h1>Toda a sua empresa num só sistema.</h1>
         <ul class="trust">
           <li><i><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6zM9 12l2 2 4-4"/></svg></i>Faturação certificada pela AGT</li>

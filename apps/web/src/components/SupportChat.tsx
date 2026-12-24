@@ -185,6 +185,13 @@ export function SupportChat() {
     window.setTimeout(() => { setOpen(false); setClosing(false); setView('home'); }, 200);
   };
 
+  // «Falar com o suporte» noutro sítio do ecrã abre a gaveta.
+  useEffect(() => {
+    const show = () => { setClosing(false); setOpen(true); };
+    window.addEventListener('nx:suporte', show);
+    return () => window.removeEventListener('nx:suporte', show);
+  }, []);
+
   // Esc fecha a gaveta (ou volta da conversa para a Ajuda).
   useEffect(() => {
     if (!open) return;

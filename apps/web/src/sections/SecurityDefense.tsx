@@ -28,7 +28,7 @@ export function SecurityDefense() {
     <>
       {err ? <div className="banner danger">{err}</div> : null}
       <div className="sec-kpis">
-        <div className="sec-kpi main"><span>Defesa</span><b>{v.on ? 'Ligada' : 'Desligada'}</b></div>
+        <div className="sec-kpi"><span>Defesa</span><b>{v.on ? 'Ligada' : 'Desligada'}</b></div>
         <div className="sec-kpi"><span>Ataques em 24 horas</span><b>{v.today.attacks}</b></div>
         <div className="sec-kpi"><span>Pedidos suspeitos em 24 horas</span><b>{v.today.requests}</b></div>
         <div className="sec-kpi"><span>Endereços travados</span><b>{v.blocks.length}</b></div>

@@ -54,7 +54,7 @@
 .hd-x:hover, .hd-icbtn:hover { background: var(--hd-soft); }
 
 /* Início */
-.hd-home { background: #fff; background: linear-gradient(180deg, #f3f4fe 0, #fff 260px); background: linear-gradient(180deg, color-mix(in srgb, var(--hd-primary) 7%, #fff) 0, #fff 260px); }
+.hd-home { background: #fff; }
 .hd-home-top { display: flex; align-items: center; justify-content: space-between; padding: 24px 28px 0 40px; }
 .hd-logo { height: 40px; width: auto; max-width: 190px; object-fit: contain; }
 .hd-msgr .hd-hello { margin: 64px 40px 32px; font-size: 28px; line-height: 1.25; font-weight: 600; letter-spacing: -.01em; color: var(--hd-text); }

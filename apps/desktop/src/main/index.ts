@@ -491,7 +491,7 @@ function createWindow(): BrowserWindow {
     // A janela só aparece quando tiver conteúdo — evita o retângulo branco a
     // piscar que faz uma aplicação parecer amadora.
     show: false,
-    backgroundColor: '#080d1a', // a cor de fundo do próprio LPS Vendas
+    backgroundColor: '#f3f7fe', // a cor de fundo do arranque e do login: a janela não pisca a escuro
     title: 'LPS Vendas',
     icon: path.join(__dirname, '..', '..', 'build', 'icon.png'),
     // Menu escondido — a navegação faz-se pelo LANÇADOR (1.º ecrã) e pela seta

@@ -53,6 +53,8 @@ async function percurso(q) {
     const m = await p.ev(`(()=>{const l=document.querySelector('.lock-screen'),f=[];if(l.scrollHeight>l.clientHeight+1||l.scrollWidth>l.clientWidth+1)f.push('desliza '+l.scrollWidth+'×'+l.scrollHeight);for(const b of l.querySelectorAll('button,input')){const r=b.getBoundingClientRect();if(r.width&&(r.left<0||r.top<0||r.right>innerWidth+1||r.bottom>innerHeight+1))f.push((b.className||b.tagName)+' fora')}return f.join('; ')})()`);
     prova(m === '', T(`cabe em ${w}×${h} sem deslizar`), m);
   }
+  prova(await p.ev(`document.scrollingElement.scrollHeight<=innerHeight||getComputedStyle(document.documentElement).overflowY==='hidden'`), T('a página por trás também não desliza'));
+  for (const [w, h] of [[360, 640], [844, 390]]) { await p.tamanho(w, h); await sleep(250); await p.foto(`qa/out/visual/bloqueio-${AREA}${q.semPin ? '-sem-pin' : ''}-${w}.jpg`); }
   await p.tamanho(1366, 768); await p.foto(`qa/out/visual/bloqueio-${AREA}${q.semPin ? '-sem-pin' : ''}.jpg`);
   if (q.semPin) { await p.escreve('482913'); const v = await p.esperar(`/não tem PIN/.test(document.querySelector('.lock-err')?.textContent||'')`, 12_000); prova(v !== null, T('é avisado de que não tem PIN e pode usar a palavra-passe'), await p.ev(`document.querySelector('.lock-err')?.textContent||''`)); }
   await p.escreve(caixa && !q.semPin ? '000111' : 'errada-de-proposito'); await p.esperar(`document.querySelector('.lock-err')&&!document.querySelector('.lock-spin')`, 12_000); prova(await p.ev(`!!${FECHADO}`), T('com a chave errada continua bloqueado'), await p.ev(`document.querySelector('.lock-err')?.textContent||''`));

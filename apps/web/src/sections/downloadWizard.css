@@ -16,15 +16,7 @@
   border-radius: var(--radius, 16px);
   padding: 28px 30px;
   margin-bottom: 24px;
-  background:
-    radial-gradient(680px 260px at 12% -20%, color-mix(in srgb, var(--primary, #3b82f6) 26%, transparent), transparent 70%),
-    linear-gradient(180deg, color-mix(in srgb, var(--primary, #3b82f6) 8%, transparent), transparent 60%),
-    var(--surface, #12151c);
-}
-.dw-hero-glow {
-  position: absolute; inset: 0; pointer-events: none;
-  background: radial-gradient(420px 200px at 88% 130%, color-mix(in srgb, var(--primary, #3b82f6) 30%, transparent), transparent 70%);
-  opacity: .8; animation: dw-pulse 5s ease-in-out infinite;
+  background: var(--surface, #12151c);
 }
 .dw-hero > * { position: relative; z-index: 1; }
 .dw-badge {
@@ -70,7 +62,6 @@
 .dw-plat:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--primary, #3b82f6) 60%, var(--border, #233149)); box-shadow: 0 14px 30px -18px var(--primary, #3b82f6); }
 .dw-plat.on { border-color: var(--primary, #3b82f6); background: color-mix(in srgb, var(--primary, #3b82f6) 10%, var(--surface, #12151c)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary, #3b82f6) 22%, transparent); }
 .dw-plat-ic { flex: 0 0 auto; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 11px; background: color-mix(in srgb, var(--primary, #3b82f6) 16%, transparent); color: var(--primary, #3b82f6); }
-.dw-plat.on .dw-plat-ic { animation: dw-float 2.6s ease-in-out infinite; }
 .dw-plat-ic svg { width: 24px; height: 24px; }
 .dw-plat-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .dw-plat-t b { font-size: 14.5px; font-weight: 800; }
@@ -116,8 +107,6 @@
 /* ── Animações ── */
 @keyframes dw-up { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @keyframes dw-fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes dw-pulse { 0%, 100% { opacity: .5; } 50% { opacity: 1; } }
-@keyframes dw-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
 @keyframes dw-spin { to { transform: rotate(360deg); } }
 
 @media (max-width: 720px) {

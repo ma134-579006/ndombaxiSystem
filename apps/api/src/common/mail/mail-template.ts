@@ -3,7 +3,7 @@
  *
  * Feito para clientes de e-mail (tabelas + estilos inline, 600 px, imagens com alt), por isso
  * aparece igual no Gmail, Outlook, Apple Mail e telemóveis:
- *   cabeçalho com o logótipo e a empresa → faixa de destaque (tipo, título, data/hora de Luanda)
+ *   cabeçalho com o logótipo e a empresa → tipo e título
  *   → saudação e texto → tabela de detalhes → código ou botão de ação → caixa de dica → rodapé.
  *
  * Os serviços continuam a escrever texto simples (`mail.send`) e `textToEmailHtml` transforma-o:
@@ -14,8 +14,7 @@
  *  - «— Assinatura» no fim            → assinatura do cartão.
  */
 
-const BRAND = '#1a24c4';
-const BRAND_2 = '#3d4af5';
+const BRAND = '#1b45f4'; // o azul do login
 const INK = '#0f172a';
 const TEXT = '#1e293b';
 const MUTED = '#64748b';
@@ -27,11 +26,11 @@ const PANEL = (process.env.PUBLIC_PANEL_URL || 'https://admin.lpsvendas.com.de')
 const LOGO = `${SITE}/email/logo.png`;
 
 type Kind = 'notice' | 'code' | 'alert' | 'info';
-const KIND: Record<Kind, { label: string; from: string; to: string; tip: string }> = {
-  notice: { label: 'Notificação', from: BRAND, to: BRAND_2, tip: 'Responda o quanto antes: o botão leva-o diretamente à página certa no painel.' },
-  code: { label: 'Código de verificação', from: '#0f766e', to: '#14b8a6', tip: 'Nunca partilhe este código. A equipa do LPS Vendas nunca o pede por telefone, WhatsApp ou e-mail.' },
-  alert: { label: 'Alerta', from: '#b45309', to: '#f59e0b', tip: 'Este alerta pede ação. Se já tratou do assunto, pode ignorar esta mensagem.' },
-  info: { label: 'LPS Vendas', from: BRAND, to: BRAND_2, tip: 'Se não reconhece este pedido, ignore este e-mail — nada muda na sua conta.' },
+const KIND: Record<Kind, { label: string; color: string; tip: string }> = {
+  notice: { label: 'Notificação', color: BRAND, tip: 'Responda o quanto antes: o botão leva-o diretamente à página certa no painel.' },
+  code: { label: 'Código de verificação', color: BRAND, tip: 'Nunca partilhe este código. A equipa do LPS Vendas nunca o pede por telefone, WhatsApp ou e-mail.' },
+  alert: { label: 'Alerta', color: '#b45309', tip: 'Este alerta pede ação. Se já tratou do assunto, pode ignorar esta mensagem.' },
+  info: { label: 'LPS Vendas', color: BRAND, tip: 'Se não reconhece este pedido, ignore este e-mail — nada muda na sua conta.' },
 };
 
 export function escapeHtml(s: string): string {
@@ -52,16 +51,16 @@ function nowLuanda(): string {
 function button(href: string, label: string): string {
   const h = escapeHtml(href);
   return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:28px auto 10px"><tr>
-<td align="center" bgcolor="${BRAND}" style="border-radius:12px;background:${BRAND};background-image:linear-gradient(135deg,${BRAND},${BRAND_2});box-shadow:0 6px 16px rgba(26,36,196,.28)">
-<a href="${h}" target="_blank" style="display:inline-block;padding:15px 34px;font:700 15px/1.2 ${FONT};color:#ffffff;text-decoration:none;border-radius:12px;letter-spacing:.2px">${escapeHtml(label)} &rarr;</a>
+<td align="center" bgcolor="${BRAND}" style="border-radius:50px;background:${BRAND}">
+<a href="${h}" target="_blank" style="display:inline-block;padding:14px 34px;font:600 16px/1.2 ${FONT};color:#ffffff;text-decoration:none;border-radius:50px">${escapeHtml(label)}</a>
 </td></tr></table>
 <p style="margin:8px 0 0;font:12px/1.55 ${FONT};color:${MUTED};text-align:center">O botão não abre? Copie este endereço para o navegador:<br><a href="${h}" style="color:${BRAND};word-break:break-all">${escapeHtml(href)}</a></p>`;
 }
 
 function codeBox(code: string): string {
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0 8px"><tr>
-<td align="center" style="padding:22px 10px;background:#f0fdfa;border:1px dashed #5eead4;border-radius:14px">
-<div style="font:700 11px/1 ${FONT};letter-spacing:1.6px;text-transform:uppercase;color:#0f766e;margin-bottom:12px">O seu código</div>
+<td align="center" style="padding:22px 10px;background:#f3f7fe;border:1px solid #d6e2fb;border-radius:4px">
+<div style="font:600 13px/1 ${FONT};color:${MUTED};margin-bottom:12px">O seu código</div>
 <div style="font:800 36px/1 'Courier New',Courier,monospace;letter-spacing:10px;color:${INK}">${escapeHtml(code)}</div>
 </td></tr></table>`;
 }
@@ -70,14 +69,13 @@ function detailsTable(rows: Array<[string, string]>): string {
   const tr = rows.map(([k, v], i) => `<tr>
 <td style="padding:11px 14px;${i ? `border-top:1px solid ${LINE};` : ''}font:600 13px/1.4 ${FONT};color:${MUTED};white-space:nowrap;vertical-align:top;width:34%">${escapeHtml(k)}</td>
 <td style="padding:11px 14px;${i ? `border-top:1px solid ${LINE};` : ''}font:600 14px/1.45 ${FONT};color:${INK};vertical-align:top">${linkify(escapeHtml(v))}</td></tr>`).join('');
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 18px;background:#f8fafc;border:1px solid ${LINE};border-radius:12px;border-collapse:separate">${tr}</table>`;
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 18px;background:#f8fafc;border:1px solid ${LINE};border-radius:4px;border-collapse:separate">${tr}</table>`;
 }
 
 function tipBox(kind: Kind): string {
-  const k = KIND[kind];
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:26px 0 0"><tr>
-<td style="padding:14px 16px;background:#f8fafc;border-left:4px solid ${k.from};border-radius:8px;font:13px/1.55 ${FONT};color:#334155">
-<strong style="color:${INK}">${kind === 'code' ? 'Segurança' : 'Dica'}:</strong> ${escapeHtml(k.tip)}</td></tr></table>`;
+<td style="padding:14px 16px;background:#f3f7fe;border:1px solid #d6e2fb;border-radius:4px;font:13px/1.55 ${FONT};color:#334155">
+<strong style="color:${INK}">${kind === 'code' ? 'Segurança' : 'Dica'}:</strong> ${escapeHtml(KIND[kind].tip)}</td></tr></table>`;
 }
 
 /** Documento completo com o modelo da marca. */
@@ -98,20 +96,20 @@ export function renderEmail(p: {
 
 <tr><td style="padding:0 6px 12px;font:12px/1.4 ${FONT};color:${MUTED}" align="right">${escapeHtml(nowLuanda())} · hora de Luanda</td></tr>
 
-<tr><td style="background:#ffffff;border:1px solid ${LINE};border-radius:18px;overflow:hidden;box-shadow:0 10px 30px rgba(15,23,42,.06)">
+<tr><td style="background:#ffffff;border:1px solid ${LINE};border-radius:4px;overflow:hidden">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
     <td style="padding:16px 24px" valign="middle"><a href="${SITE}" style="text-decoration:none"><img src="${LOGO}" width="56" height="56" alt="LPS Vendas" style="display:inline-block;vertical-align:middle;border:0;outline:none"><span style="display:inline-block;vertical-align:middle;margin-left:10px;font:800 18px/1.15 ${FONT};color:${BRAND}">LPS Vendas<br><span style="font:500 11px/1.6 ${FONT};color:${MUTED};letter-spacing:.3px">Gestão · Caixa · Faturação AGT</span></span></a></td>
     ${company ? `<td align="right" style="padding:16px 24px" valign="middle"><span style="display:inline-block;padding:7px 12px;border:1px solid ${LINE};border-radius:999px;background:#f8fafc;font:700 12px/1 ${FONT};color:${INK}">${escapeHtml(company)}</span></td>` : ''}
   </tr></table>
 
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-    <td bgcolor="${k.from}" style="padding:26px 30px 28px;background:${k.from};background-image:linear-gradient(135deg,${k.from} 0%,${k.to} 100%)">
-      <span style="display:inline-block;padding:5px 11px;border-radius:999px;background:rgba(255,255,255,.18);font:700 11px/1 ${FONT};letter-spacing:1.2px;text-transform:uppercase;color:#ffffff">${escapeHtml(k.label)}</span>
-      <h1 style="margin:14px 0 0;font:800 24px/1.3 ${FONT};color:#ffffff">${escapeHtml(p.title)}</h1>
+    <td style="padding:24px 30px 0;border-top:1px solid ${LINE}">
+      <p style="margin:0;font:600 13px/1.4 ${FONT};color:${k.color}">${escapeHtml(k.label)}</p>
+      <h1 style="margin:6px 0 0;font:600 24px/1.3 ${FONT};color:${INK}">${escapeHtml(p.title)}</h1>
     </td>
   </tr></table>
 
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="padding:28px 30px 30px;font:15px/1.7 ${FONT};color:${TEXT}">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="padding:18px 30px 30px;font:15px/1.7 ${FONT};color:${TEXT}">
     ${p.contentHtml}
     ${tipBox(kind)}
     ${p.signature ? `<p style="margin:26px 0 0;padding-top:18px;border-top:1px solid ${LINE};font:13px/1.55 ${FONT};color:${MUTED}">Com os melhores cumprimentos,<br><strong style="color:${INK}">${escapeHtml(p.signature)}</strong></p>` : ''}
@@ -120,11 +118,11 @@ export function renderEmail(p: {
 
 <tr><td align="center" style="padding:22px 10px 0">
   <p style="margin:0 0 12px;font:600 13px/1.6 ${FONT}">
-    <a href="${PANEL}" style="color:${BRAND};text-decoration:none">Abrir o painel</a>
+    <a href="${PANEL}" style="color:${BRAND};text-decoration:none;white-space:nowrap">Abrir o painel</a>
     <span style="color:#cbd5e1">&nbsp;&nbsp;|&nbsp;&nbsp;</span>
-    <a href="${SITE}" style="color:${BRAND};text-decoration:none">lpsvendas.com.de</a>
+    <a href="${SITE}" style="color:${BRAND};text-decoration:none;white-space:nowrap">lpsvendas.com.de</a>
     <span style="color:#cbd5e1">&nbsp;&nbsp;|&nbsp;&nbsp;</span>
-    <a href="${PANEL}/?s=profile" style="color:${BRAND};text-decoration:none">O meu perfil</a>
+    <a href="${PANEL}/?s=profile" style="color:${BRAND};text-decoration:none;white-space:nowrap">O meu perfil</a>
   </p>
   <p style="margin:0;font:12px/1.65 ${FONT};color:${MUTED}">
     Recebeu esta mensagem porque tem conta no LPS Vendas — os avisos chegam por e-mail e WhatsApp.<br>
@@ -265,7 +263,7 @@ function itemsTable(items: RichItem[], totals: Array<[string, string]>): string 
 <td align="right" style="padding:${i ? 4 : 12}px 14px ${last ? 14 : 4}px 0;${i ? '' : `border-top:2px solid ${LINE};`}white-space:nowrap;font:${last ? `800 17px` : `600 13px`}/1.4 ${FONT};color:${last ? BRAND : INK}">${escapeHtml(v)}</td></tr>`;
   }).join('');
   return `<p style="margin:8px 0 8px;font:700 12px/1.4 ${FONT};letter-spacing:1px;text-transform:uppercase;color:${MUTED}">Produtos (${items.length})</p>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 18px;border:1px solid ${LINE};border-radius:12px;border-collapse:separate">${rows}${tot}</table>`;
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 18px;border:1px solid ${LINE};border-radius:4px;border-collapse:separate">${rows}${tot}</table>`;
 }
 
 /** E-mail completo de uma notificação rica: saudação, texto, detalhes, produtos, totais e botão. */

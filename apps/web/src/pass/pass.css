@@ -17,15 +17,6 @@
 .pass-cta:focus-visible { outline: 3px solid color-mix(in oklab, var(--nx-brand-600, #1a24c4) 35%, transparent); outline-offset: 2px; }
 .pass-cta:disabled { opacity: .55; cursor: default; }
 /* No ecrã de bloqueio: opção discreta de início de sessão (como «Terminar sessão»), sem moldura nem «ou» */
-.lock-pass { width: 100%; max-width: none; margin: 14px 0 -8px; display: flex; justify-content: center; }
-.lock-pass .pass-alt { width: auto; }
-.lock-pass .pass-or { display: none; }
-.lock-pass .pass-cta { width: auto; min-height: 0; gap: 7px; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent;
-  color: rgba(243, 246, 252, .65); font-size: 13px; font-weight: 500; }
-.lock-pass .pass-cta svg { width: 16px; height: 16px; color: currentColor; }
-.lock-pass .pass-cta:hover:not(:disabled) { color: #fff; background: rgba(255, 255, 255, .06); border: 0; }
-.lock-pass .pass-cta:active:not(:disabled) { background: rgba(255, 255, 255, .12); }
-.lock-pass .pass-cta:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .pass-cta { transition: none; } }
 
 /* Leitor */
@@ -35,17 +26,17 @@
   box-shadow: 0 30px 80px -20px rgba(2, 6, 23, .55);
 }
 .pass-dlg:modal { overscroll-behavior: contain; }
-.pass-dlg::backdrop { background: rgba(2, 6, 23, .62); backdrop-filter: blur(4px); overflow: hidden; overscroll-behavior: contain; }
+.pass-dlg::backdrop { background: rgba(2, 6, 23, .62); overflow: hidden; overscroll-behavior: contain; }
 .pass-dlg-h { display: flex; gap: 12px; align-items: flex-start; padding: 18px 18px 12px; }
 .pass-dlg-h h1 { margin: 0; font-size: 18px; font-weight: 800; letter-spacing: -.01em; }
 .pass-dlg-h p { margin: 3px 0 0; font-size: 13px; color: #64748b; }
-.pass-dlg-ic { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; color: #fff; background: linear-gradient(135deg, #0b1846, var(--nx-brand-600, #1a24c4)); }
+.pass-dlg-ic { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; color: #fff; background: var(--nx-brand-600, #1a24c4); }
 .pass-dlg-x { margin-left: auto; flex: none; width: 34px; height: 34px; border-radius: 10px; border: 0; background: #f1f5f9; color: #334155; font-size: 22px; line-height: 1; cursor: pointer; }
 .pass-dlg-x:hover { background: #e2e8f0; }
 
 .pass-stage {
   position: relative; margin: 0 18px; aspect-ratio: 4 / 3; border-radius: 16px; overflow: hidden;
-  background: radial-gradient(120% 90% at 50% 0%, #1e293b, #020617); display: grid; place-items: center;
+  background: #020617; display: grid; place-items: center;
 }
 .pass-stage video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .pass-stage video.mirror { transform: scaleX(-1); }
@@ -73,8 +64,7 @@
 .pass-btn-sm:disabled { opacity: .5; cursor: default; }
 /* Trocar câmara: ícone discreto sobre a imagem (só com mais de uma câmara) */
 .pass-flip { position: absolute; top: 10px; right: 10px; z-index: 2; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, .28); background: rgba(15, 23, 42, .45); color: #fff; cursor: pointer;
-  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); transition: background-color .15s ease; }
+  border: 1px solid rgba(255, 255, 255, .28); background: rgba(15, 23, 42, .45); color: #fff; cursor: pointer; transition: background-color .15s ease; }
 .pass-flip:hover { background: rgba(15, 23, 42, .65); }
 .pass-flip:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 

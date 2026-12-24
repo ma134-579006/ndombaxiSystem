@@ -650,7 +650,7 @@ function ProductionTab({ products, onProduced, onGo }: { products: ManagerProduc
                   <div className="pinfo">
                     <div className="pname" style={{ fontSize: 13.5 }}>{p.name}</div>
                     <div className="pcode">{p.code}</div>
-                    <div className="pfoot"><span className="pill on">{Number(p.stock_qty) > 0 ? `${Number(p.stock_qty)} na prateleira` : 'Sob encomenda'}</span></div>
+                    <div className="pcode">{Number(p.stock_qty) > 0 ? `${Number(p.stock_qty)} na prateleira` : 'Sob encomenda'}</div>
                   </div>
                 </button>
               ))}
@@ -699,7 +699,7 @@ function ProductionTab({ products, onProduced, onGo }: { products: ManagerProduc
           <button className="btn lg block" onClick={() => void produce()} disabled={busy || !enough}>{busy ? 'A produzir…' : `Registar fornada de ${n || 0}`}</button>
 
           {last ? (
-            <div className="card" style={{ marginTop: 12, borderLeft: '4px solid var(--success)' }}>
+            <div className="card" style={{ marginTop: 12 }}>
               <strong>Última fornada</strong>
               <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>
                 {last.produced}× produzido(s) · custo unitário {KZ(last.unitCost)} · custo médio agora {KZ(last.costPrice)} · em stock {last.stockAfter}.
@@ -753,8 +753,8 @@ function ReportsTab() {
   }, [days]);
 
   // Função (não componente): estável entre renders.
-  const group = ({ title, icon, g, accent }: { title: string; icon: string; g: RestaurantSalesReport['commercial']; accent: string }) => (
-    <div className="card" style={{ flex: '1 1 260px', borderTop: `3px solid ${accent}` }}>
+  const group = ({ title, icon, g }: { title: string; icon: string; g: RestaurantSalesReport['commercial'] }) => (
+    <div className="card" style={{ flex: '1 1 260px' }}>
       <h3 className="ui-h3" style={{ margin: '0 0 10px' }}><UiIcon e={icon} size={18} /> {title}</h3>
       <div className="kpi-grid" style={{ gridTemplateColumns: '1fr 1fr', margin: 0 }}>
         <div className="kpi-card"><div className="kpi-label">Receita</div>
@@ -791,8 +791,8 @@ function ReportsTab() {
         <div className="card"><p className="muted" style={{ margin: 0 }}>A carregar o relatório…</p></div>
       ) : (
         <div className="row" style={{ gap: 12, alignItems: 'stretch', flexWrap: 'wrap' }}>
-          {group({ title: 'Comercial (revenda)', icon: '🛒', g: rep.commercial, accent: 'var(--primary)' })}
-          {group({ title: 'Produção (fabricado)', icon: '🏭', g: rep.production, accent: 'var(--warning)' })}
+          {group({ title: 'Comercial (revenda)', icon: '🛒', g: rep.commercial })}
+          {group({ title: 'Produção (fabricado)', icon: '🏭', g: rep.production })}
         </div>
       )}
     </>

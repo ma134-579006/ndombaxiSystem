@@ -1,6 +1,6 @@
 /* Termo da empresa no registo: linha igual à de «Novidades» + diálogo nativo (só o termo tem scroll). */
 .va-check.td-check { margin-top: -12px; }
-.td-link { display: inline; padding: 0; border: 0; background: none; font: inherit; color: #0d6efd; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; overflow-wrap: anywhere; }
+.td-link { display: inline; padding: 0; border: 0; background: none; font: inherit; color: #1b45f4; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; overflow-wrap: anywhere; }
 .td-check.seen .td-link { color: #15803d; }
 .td-dlg { padding: 0; border: 0; border-radius: 14px; width: min(680px, calc(100vw - 24px)); max-width: none; height: min(760px, calc(100dvh - 24px)); max-height: none; box-shadow: 0 24px 64px rgba(15, 23, 42, .3); background: #fff; color: #1f2937; overflow: hidden; }
 .td-dlg::backdrop { background: rgba(15, 23, 42, .55); }

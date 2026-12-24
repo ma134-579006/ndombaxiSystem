@@ -1,9 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { readFileProgress } from '../components/feedback';
+import React, { useEffect, useState } from 'react';
+import { readFileProgress, toast } from '../components/feedback';
 import { api, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import type { BankAccount, PublicPlan } from '../api/types';
-import { IconCard, IconImage, IconLogout, IconCheck } from '../components/Icons';
+import { IconImage, IconLogout, IconCheck } from '../components/Icons';
 import { lookVars, useAuthPublic, useFitHeight } from './vendusAuth';
 import { KeyboardToggle } from '../keyboard/AutoKeyboard';
 import { LOGO_WIDE } from '../brand';
@@ -177,7 +177,7 @@ export function CompanySetup({ onDone }: { onDone(): void }) {
           ) : step === 'pay' ? (
             <section>
               <div className="vw-head"><h4>Pagamento</h4><Help /></div>
-              <PayStep auth onNext={next} />
+              <PayStep onNext={next} />
               <div className="vw-actions"><button type="button" className="vw-btn ghost" onClick={prev}>Anterior</button></div>
             </section>
           ) : step === 'company' ? (
@@ -249,8 +249,17 @@ export function CompanySetup({ onDone }: { onDone(): void }) {
   );
 }
 
-export function PayStep({ onNext, allowPlanChoice = false, auth = false }: { onNext(): void; allowPlanChoice?: boolean; auth?: boolean }) {
-  const [banks, setBanks] = useState<BankAccount[]>([]);
+/** «15.000», «15 000,50» ou «15000.5» → número (com `Number` «15.000» virava 15 Kz). Vazio → undefined; ilegível → null. */
+export function kzFrom(v: string): number | undefined | null {
+  const t = v.replace(/kz|\s/gi, '');
+  if (!t) return undefined;
+  const n = Number(/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(t) ? t.replace(/\./g, '').replace(',', '.') : t.replace(',', '.'));
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+/** Pagar o plano (ao criar a conta ou ao renovar): plano, contas para a transferência e comprovativo. */
+export function PayStep({ onNext, allowPlanChoice = false }: { onNext(): void; allowPlanChoice?: boolean }) {
+  const [banks, setBanks] = useState<BankAccount[] | null>(null);
   const [plan, setPlan] = useState<{ planId: string; planName: string; priceKz: number; tier?: string } | null>(null);
   const [plans, setPlans] = useState<PublicPlan[]>([]);
   const [chosenPlanId, setChosenPlanId] = useState<string>('');
@@ -258,25 +267,27 @@ export function PayStep({ onNext, allowPlanChoice = false, auth = false }: { onN
   const [amount, setAmount] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    api.banks().then(setBanks).catch(() => undefined);
-    api.onboarding.myPlan().then((p) => { setPlan(p); if (p && !chosenPlanId) setChosenPlanId(p.planId); }).catch(() => undefined);
-    if (allowPlanChoice) api.plans().then((ps) => setPlans(ps.filter((p) => p.isPublic))).catch(() => undefined);
+    api.banks().then(setBanks).catch(() => setErr('Sem ligação ao servidor. Verifique a internet e tente de novo.'));
+    api.onboarding.myPlan().then((p) => { setPlan(p); if (p) setChosenPlanId((v) => v || p.planId); }).catch(() => undefined);
+    if (allowPlanChoice) api.plans().then(setPlans).catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const chosenPlan = plans.find((p) => p.id === chosenPlanId);
-  const dueKz = chosenPlan ? chosenPlan.priceKz : (plan?.priceKz ?? 0);
+  // O plano que a empresa já tem aparece sempre, mesmo que já não esteja à venda.
+  const options = allowPlanChoice && plan && !plans.some((p) => p.id === plan.planId)
+    ? [{ id: plan.planId, name: plan.planName, priceKz: plan.priceKz, tier: plan.tier }, ...plans] : plans;
+  const chosen = (allowPlanChoice ? options.find((p) => p.id === chosenPlanId) : null) ?? (plan ? { id: plan.planId, name: plan.planName, priceKz: plan.priceKz, tier: plan.tier } : null);
   // Plano GRATUITO: ativação imediata — sem transferência nem comprovativo.
-  const isFree = (chosenPlan ? chosenPlan.tier : plan?.tier) === 'FREE';
+  const isFree = chosen?.tier === 'FREE';
+  const onRequest = !!chosen && !isFree && chosen.priceKz <= 0; // preço combinado com a equipa
+  const noBanks = banks !== null && banks.length === 0;
 
   const activateFree = async () => {
     setErr(null); setBusy(true);
     try {
-      const wantPlanId = allowPlanChoice ? (chosenPlanId || plan?.planId) : plan?.planId;
-      if (!wantPlanId) { setErr('Plano não encontrado. Contacte o suporte.'); setBusy(false); return; }
-      await api.subscription.create({ planId: wantPlanId, method: 'IBAN' });
+      if (!chosen) { setErr('Plano não encontrado. Fale com o suporte.'); return; }
+      await api.subscription.create({ planId: chosen.id, method: 'IBAN' });
       onNext();
     } catch (e) {
       setErr(e instanceof ApiError ? e.message : 'Não foi possível ativar o plano gratuito.');
@@ -285,13 +296,16 @@ export function PayStep({ onNext, allowPlanChoice = false, auth = false }: { onN
 
   const onFile = (f?: File) => {
     if (!f) return;
-    if (f.size > 4_000_000) { setErr('Imagem demasiado grande (máx. ~4 MB).'); return; }
-    void readFileProgress(f).then((data) => setFile({ name: f.name, type: f.type, data: data }));
+    if (f.size > 4_000_000) { setErr('O ficheiro é demasiado grande (máximo 4 MB).'); return; }
+    setErr(null);
+    void readFileProgress(f).then((data) => setFile({ name: f.name, type: f.type, data }));
   };
 
   const submit = async () => {
     setErr(null);
-    if (!file) { setErr('Carregue o comprovativo (screenshot) do pagamento.'); return; }
+    const paid = kzFrom(amount);
+    if (paid === null) { setErr('Escreva o valor pago só com números, por exemplo 15 000.'); return; }
+    if (!file) { setErr('Junte o comprovativo da transferência (foto ou PDF).'); return; }
     setBusy(true);
     try {
       // Reaproveita uma subscrição PENDENTE; se só existir ACTIVE/EXPIRED/REJEITADA
@@ -299,138 +313,72 @@ export function PayStep({ onNext, allowPlanChoice = false, auth = false }: { onN
       const subs = await api.subscription.mine().catch(() => []);
       let sub = subs.find((s) => s.status === 'PENDING_PAYMENT' || s.status === 'IN_REVIEW');
       // Renovação com escolha de plano: força uma nova subscrição com o plano escolhido.
-      const wantPlanId = allowPlanChoice ? (chosenPlanId || plan?.planId) : plan?.planId;
-      if (allowPlanChoice && wantPlanId && sub && sub.planId !== wantPlanId) sub = undefined;
+      if (allowPlanChoice && chosen && sub && sub.planId !== chosen.id) sub = undefined;
       if (!sub) {
-        if (!wantPlanId) { setErr('Plano não encontrado. Contacte o suporte.'); setBusy(false); return; }
-        sub = await api.subscription.create({ planId: wantPlanId, method: 'IBAN', bankAccountId: banks[0]?.id });
+        if (!chosen) { setErr('Plano não encontrado. Fale com o suporte.'); return; }
+        sub = await api.subscription.create({ planId: chosen.id, method: 'IBAN', bankAccountId: banks?.[0]?.id });
       }
-      await api.subscription.submitProof(sub.id, { fileName: file.name, fileType: file.type, fileData: file.data, amountKz: amount ? Number(amount) : undefined });
+      await api.subscription.submitProof(sub.id, { fileName: file.name, fileType: file.type, fileData: file.data, amountKz: paid === undefined ? undefined : Math.round(paid) });
       onNext();
     } catch (e) {
       setErr(e instanceof ApiError ? e.message : 'Não foi possível enviar o comprovativo.');
     } finally { setBusy(false); }
   };
 
-  // ── NOVO visual (identidade do login): usado no CompanySetup ──────────────
-  if (auth) {
-    return (
-      <div className="auth-glass auth-stepanim">
-        {err ? <div className="auth-error">{err}</div> : null}
-        {allowPlanChoice && plans.length > 0 ? (
-          <div className="auth-field">
-            <label className="auth-label" style={{ marginTop: 0 }}>Escolha o plano para renovar</label>
-            <select className="auth-input" value={chosenPlanId} onChange={(e) => setChosenPlanId(e.target.value)}>
-              {plans.map((p) => (
-                <option key={p.id} value={p.id}>{p.name} — {p.priceKz > 0 ? `${formatInt(p.priceKz)} Kz` : 'sob consulta'}</option>
-              ))}
-            </select>
-          </div>
-        ) : null}
+  const price = (kz: number, tier?: string) => (kz > 0 ? `${formatInt(kz)} Kz` : tier === 'FREE' ? 'Grátis' : 'Preço a combinar');
+  const copy = (v: string) => { void navigator.clipboard?.writeText(v).then(() => toast.success('IBAN copiado.')).catch(() => undefined); };
+  const support = <button type="button" className="va-btn" onClick={() => window.dispatchEvent(new Event('nx:suporte'))}>Falar com o suporte</button>;
 
-        {isFree ? (
-          <>
-            <div className="auth-note ok">
-              Plano <strong>{chosenPlan?.name ?? plan?.planName ?? 'Gratuito'}</strong> — grátis. Ativação imediata, sem pagamento nem aprovação.
-            </div>
-            <button className="auth-btn" onClick={activateFree} disabled={busy}>
-              {busy ? 'A ativar…' : 'Ativar plano gratuito e continuar'}
-            </button>
-          </>
-        ) : (
-          <>
-            <p className="auth-hint neutral" style={{ margin: '0 0 12px', fontSize: 13 }}>
-              {allowPlanChoice
-                ? (chosenPlan ? <>Plano <strong style={{ color: '#fff' }}>{chosenPlan.name}</strong>{dueKz > 0 ? ` — ${formatInt(dueKz)} Kz` : ''}. </> : null)
-                : (plan ? <>Plano <strong style={{ color: '#fff' }}>{plan.planName}</strong>{plan.priceKz > 0 ? ` — ${formatInt(plan.priceKz)} Kz` : ''}. </> : null)}
-              Faça a transferência para uma das contas e anexe o comprovativo.
-            </p>
-
-            {banks.length > 0 ? (
-              <div className="auth-note">
-                {banks.map((b) => (
-                  <div key={b.id} className="bankrow">
-                    <strong>{b.bankName}</strong> · {b.accountHolder}<br />
-                    <span className="iban">{b.iban}</span>
-                  </div>
-                ))}
-              </div>
-            ) : <p className="auth-hint neutral" style={{ marginBottom: 12 }}>Contas bancárias serão indicadas pelo suporte.</p>}
-
-            <div className="auth-field">
-              <label className="auth-label" style={{ marginTop: 0 }}>Valor pago (Kz, opcional)</label>
-              <input className="auth-input" value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder="ex.: 15000" />
-            </div>
-
-            <label className={`auth-file ${file ? 'has' : ''}`} style={{ marginTop: 10 }}>
-              {file ? <IconCheck size={16} /> : <IconImage size={16} />}
-              <span>{file ? file.name : 'Carregar comprovativo (screenshot ou PDF)'}</span>
-              <input ref={fileRef} type="file" accept="image/*,application/pdf" hidden onChange={(e) => onFile(e.target.files?.[0])} />
-            </label>
-
-            <button className="auth-btn" onClick={submit} disabled={busy}>
-              {busy ? 'A enviar…' : 'Enviar comprovativo e continuar'}
-            </button>
-          </>
-        )}
-      </div>
-    );
-  }
-
-  // ── Visual ANTIGO (inalterado) — usado por PlanExpired (.login/.box) ──────
   return (
-    <div className="card">
-      {err ? <div className="banner danger" style={{ marginBottom: 12 }}>{err}</div> : null}
-      {allowPlanChoice && plans.length > 0 ? (
-        <div className="field">
-          <label>Escolha o plano para renovar</label>
-          <select value={chosenPlanId} onChange={(e) => setChosenPlanId(e.target.value)}>
-            {plans.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name} — {p.priceKz > 0 ? `${formatInt(p.priceKz)} Kz` : 'sob consulta'}
-              </option>
-            ))}
-          </select>
-        </div>
-      ) : null}
+    <form className="va-pay" noValidate onSubmit={(e) => { e.preventDefault(); void (isFree ? activateFree() : submit()); }}>
+      {options.length > 1 && allowPlanChoice ? (
+        <fieldset className="va-plans">
+          <legend>Escolha o plano</legend>
+          {options.map((p) => (
+            <label key={p.id}>
+              <input type="radio" name="plano" value={p.id} checked={chosen?.id === p.id} onChange={() => setChosenPlanId(p.id)} />
+              <span>{p.name}</span><b>{price(p.priceKz, p.tier)}</b>
+            </label>
+          ))}
+        </fieldset>
+      ) : chosen ? <p className="va-info">Plano <b>{chosen.name}</b> · {price(chosen.priceKz, chosen.tier)}</p> : null}
+
       {isFree ? (
         <>
-          <div className="banner info" style={{ display: 'block', marginBottom: 12 }}>
-            Plano <strong>{chosenPlan?.name ?? plan?.planName ?? 'Gratuito'}</strong> — grátis.
-            Ativação imediata, sem pagamento nem aprovação.
-          </div>
-          <button className="btn lg block" onClick={activateFree} disabled={busy}>
-            <IconCheck size={18} /> {busy ? 'A ativar…' : 'Ativar plano gratuito e continuar'}
-          </button>
+          <p className="va-info">Este plano é grátis: abre logo, sem pagamento nem aprovação.</p>
+          {err ? <div className="va-error" role="alert">{err}</div> : null}
+          <button type="submit" className="va-btn" disabled={busy}>{busy ? 'A ativar…' : 'Ativar o plano grátis'}</button>
         </>
-      ) : (<>
-      <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>
-        {allowPlanChoice
-          ? (chosenPlan ? <>Plano <strong>{chosenPlan.name}</strong>{dueKz > 0 ? <> — {formatInt(dueKz)} Kz</> : null}. </> : null)
-          : (plan ? <>Plano <strong>{plan.planName}</strong>{plan.priceKz > 0 ? <> — {formatInt(plan.priceKz)} Kz</> : null}. </> : null)}
-        Faça a transferência para uma das contas e anexe o comprovativo.
-      </p>
-      {banks.length > 0 ? (
-        <div className="banner info" style={{ display: 'block', marginBottom: 12 }}>
-          {banks.map((b) => (
-            <div key={b.id} style={{ marginBottom: 6 }}>
-              <strong>{b.bankName}</strong> · {b.accountHolder}<br />
-              <span style={{ fontFamily: 'monospace' }}>{b.iban}</span>
+      ) : onRequest || noBanks ? (
+        <>
+          <p className="va-info">{onRequest ? 'O preço deste plano é combinado com a nossa equipa.' : 'Os dados para a transferência são dados pelo suporte, que também confirma o pagamento.'}</p>
+          {err ? <div className="va-error" role="alert">{err}</div> : null}
+          {support}
+        </>
+      ) : (
+        <>
+          {banks ? (
+            <div className="va-banks">
+              <p className="va-label">Transfira para uma destas contas:</p>
+              {banks.map((b) => (
+                <div key={b.id} className="va-bank">
+                  <span><b>{b.bankName}</b> · {b.accountHolder}<small>{b.iban}</small></span>
+                  <button type="button" className="va-linkbtn" onClick={() => copy(b.iban)} aria-label={`Copiar o IBAN do ${b.bankName}`}>Copiar</button>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-      ) : <div className="muted" style={{ fontSize: 12, marginBottom: 12 }}>Contas bancárias serão indicadas pelo suporte.</div>}
-
-      <div className="field"><label>Valor pago (Kz, opcional)</label>
-        <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder="ex.: 15000" /></div>
-      <label className="btn ghost block" style={{ marginBottom: 10 }}>
-        <IconImage size={16} /> {file ? `Comprovativo: ${file.name}` : 'Carregar comprovativo (screenshot)'}
-        <input ref={fileRef} type="file" accept="image/*,application/pdf" hidden onChange={(e) => onFile(e.target.files?.[0])} />
-      </label>
-      <button className="btn lg block" onClick={submit} disabled={busy}>
-        <IconCard size={18} /> {busy ? 'A enviar…' : 'Enviar comprovativo e continuar'}
-      </button>
-      </>)}
-    </div>
+          ) : null}
+          <label className="va-label va-mt" htmlFor="va-paid">Valor pago em Kz (opcional)</label>
+          <input id="va-paid" className="va-input" value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" autoComplete="off" placeholder={chosen && chosen.priceKz > 0 ? formatInt(chosen.priceKz) : '15 000'} />
+          <label className={`va-file${file ? ' has' : ''}`}>
+            {file ? <IconCheck size={16} /> : <IconImage size={16} />}
+            <span>{file ? file.name : 'Juntar o comprovativo (foto ou PDF)'}</span>
+            <input type="file" accept="image/*,application/pdf" onChange={(e) => onFile(e.target.files?.[0])} />
+          </label>
+          {err ? <div className="va-error va-mt" role="alert">{err}</div> : null}
+          <button type="submit" className="va-btn" disabled={busy || !banks}>{busy ? 'A enviar…' : 'Enviar comprovativo'}</button>
+        </>
+      )}
+    </form>
   );
 }

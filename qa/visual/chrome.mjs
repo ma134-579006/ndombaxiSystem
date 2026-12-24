@@ -12,7 +12,9 @@ export async function abrirChrome() {
   let ws, proc, perfil;
   for (let vez = 1; vez <= 3 && !ws; vez++) {
     const porta = 9300 + Math.floor(Math.random() * 4000); perfil = fs.mkdtempSync(path.join(os.tmpdir(), 'visual-')); let caiu = false;
-    proc = spawn(exe, ['--headless=new', '--no-sandbox', `--remote-debugging-port=${porta}`, `--user-data-dir=${perfil}`, '--no-first-run', '--disable-extensions', '--lang=pt-PT', '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required',
+    proc = spawn(exe, ['--headless=new', '--no-sandbox', `--remote-debugging-port=${porta}`, `--user-data-dir=${perfil}`, '--no-first-run', '--disable-extensions', '--lang=pt-PT', '--hide-scrollbars',
+      // Computador com rato: sem isto o Chrome sem janela diz que não há rato e o menu lateral nunca aparecia nas fotografias. O modo telemóvel volta a pôr o toque.
+      '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4', '--autoplay-policy=no-user-gesture-required',
       '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', 'about:blank'], { stdio: 'ignore' });
     proc.once('exit', () => { caiu = true; }); proc.once('error', () => { caiu = true; });
     for (let i = 0; i < 100 && !ws && !caiu; i++) { try { ws = (await (await fetch(`http://127.0.0.1:${porta}/json/version`)).json()).webSocketDebuggerUrl; } catch { await sleep(200); } }

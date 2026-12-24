@@ -1,6 +1,5 @@
 import React from 'react';
 import { isChunkError, reloadForNewVersion } from '../lazyRetry';
-import { UiIcon } from '../components/UiIcon';
 
 /**
  * Captura erros de render para que a app NUNCA fique em "tela branca".
@@ -35,20 +34,19 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
     if (!this.state.error) return this.props.children;
     // Ficheiro antigo após uma publicação: mostra só «A actualizar…» enquanto recarrega.
     if (isChunkError(this.state.error) && justTriggeredReload()) {
-      return <div style={{ minHeight: 'calc(100dvh / var(--uz, 1))', display: 'grid', placeItems: 'center', background: '#0b1020', color: '#c7ceff', fontFamily: 'system-ui, sans-serif' }}>A actualizar…</div>;
+      return <div style={{ minHeight: 'calc(100dvh / var(--uz, 1))', display: 'grid', placeItems: 'center', background: '#f3f7fe', color: '#212529', fontFamily: "'DM Sans', system-ui, sans-serif" }}>A atualizar…</div>;
     }
     return (
-      <div style={{ minHeight: 'calc(100dvh / var(--uz, 1))', display: 'grid', placeItems: 'center', padding: 24, background: '#0c1426', color: '#eaf0fa', fontFamily: 'system-ui, sans-serif' }}>
-        <div style={{ maxWidth: 440, textAlign: 'center', background: '#111a2e', border: '1px solid #233149', borderRadius: 16, padding: 24 }}>
-          <div className="ui-ic-lg"><UiIcon e="⚠️" size={32} /></div>
-          <h2 style={{ margin: '0 0 8px' }}>Ocorreu um erro inesperado</h2>
-          <p style={{ color: '#93a3c0', fontSize: 14, marginTop: 0 }}>
-            A aplicação encontrou um problema. Tente recarregar — os seus dados estão guardados em segurança.
+      <div style={{ minHeight: 'calc(100dvh / var(--uz, 1))', display: 'grid', placeItems: 'center', padding: 24, background: '#f3f7fe', color: '#212529', fontFamily: "'DM Sans', system-ui, sans-serif" }}>
+        <div style={{ width: '100%', maxWidth: 470, boxSizing: 'border-box', background: '#fff', border: '1px solid #dfe5f0', borderRadius: 4, padding: 25, boxShadow: '0 1px 3px rgba(15,23,42,.08)' }} role="alert">
+          <h1 style={{ margin: '0 0 8px', fontSize: 24, fontWeight: 600 }}>Algo correu mal</h1>
+          <p style={{ color: '#4b5563', fontSize: 15, margin: 0 }}>
+            Os seus dados estão guardados. Recarregue a página para continuar.
           </p>
-          <pre style={{ textAlign: 'left', fontSize: 11, color: '#fca5a5', background: '#0a1020', border: '1px solid #233149', borderRadius: 10, padding: 10, overflow: 'auto', maxHeight: 140 }}>
+          <pre style={{ margin: '16px 0 0', fontSize: 12, color: '#4b5563', background: '#f8faff', border: '1px solid #dfe5f0', borderRadius: 4, padding: 10, overflow: 'auto', maxHeight: 120, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
             {String(this.state.error?.message || this.state.error)}
           </pre>
-          <button onClick={this.hardReload} style={{ marginTop: 12, width: '100%', height: 46, borderRadius: 12, border: 'none', background: '#2430e8', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>
+          <button type="button" onClick={this.hardReload} style={{ marginTop: 20, width: '100%', height: 48, borderRadius: 50, border: 0, background: '#1b45f4', color: '#fff', fontFamily: 'inherit', fontSize: 17, fontWeight: 600, cursor: 'pointer' }}>
             Recarregar
           </button>
         </div>
