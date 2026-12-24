@@ -12,6 +12,8 @@
  *   ML-TROCA  trocar de loja: sem PIN recusa; PIN de gerente de OUTRA loja recusa;
  *             PIN do gerente da loja de destino aceita; com turno aberto recusa;
  *             a sessão nova passa a ver só a loja nova; admin troca sem PIN.
+ *   ML-EQUIPA quem atende ou gere uma loja tem de ter a sua; não muda com o turno aberto
+ *   ML-PROD   cada caixa só mostra (e só vende) os produtos da sua loja
  * Uso: node qa/multiloja.mjs     Saída: qa/out/multiloja.json
  */
 import fs from 'node:fs';
@@ -31,6 +33,117 @@ async function staff(nick) {
 async function fecharTurno(t) {
   const cur = await call('GET', '/cashbox/session/current', { token: t });
   if (cur.body && cur.body.id) await call('POST', '/cashbox/session/close', { token: t, body: { countedCash: Number(cur.body.opening_float ?? 0) } });
+}
+
+/** PRODUTOS POR LOJA: o que a caixa de uma loja mostra não é o catálogo da empresa inteira. */
+async function produtosPorLoja({ c, A, cx1, cx2 }) {
+  const pre = `ML${Date.now().toString().slice(-7)}`;
+  const novo = async (n, over = {}, token = A) => (await ok('POST', '/pos/products', { token, body: { code: `${pre}${n}`, name: `Multiloja ${pre} ${n}`, ivaCode: 'NOR', unitPrice: 1000, costPrice: 500, stockQty: 0, ...over } }));
+  const entra = (p, loja, q) => ok('POST', '/erp/stock/entry', { token: A, body: { productId: p.id, warehouseId: loja, quantity: q, unitCost: 500 } });
+  const ve = async (cx, p) => {
+    const lista = await ok('GET', `/pos/products?limit=20&caixa=1&q=${pre}`, { token: cx.token });
+    const porId = await ok('GET', `/pos/products/by-ids?ids=${p.id}`, { token: cx.token });
+    const noTexto = lista.some((x) => x.id === p.id);
+    if (noTexto !== porId.some((x) => x.id === p.id)) throw new Error('a pesquisa e a procura por id não concordam');
+    return noTexto;
+  };
+  const vende = (cx, p) => call('POST', '/pos/invoices', { token: cx.token, body: { lines: [{ productCode: p.code, quantity: 1 }], paymentType: 'CASH', tendered: 1e6, clientOpId: uuid() } });
+  const par = async (p) => `${(await ve(cx1, p)) ? 'SUP1' : '-'} ${(await ve(cx2, p)) ? 'SUP2' : '-'}`;
+  const semStock = (on) => ok('PATCH', '/site/settings', { token: A, body: { allowSellWithoutStock: on } });
+  await semStock(false);
+
+  // Pelo stock: só onde o produto já teve unidades.
+  const y = await novo('Y');
+  R.check('ML-PROD-1', 'sem stock em loja nenhuma aparece nas duas (ainda não se sabe de quem é)', (await par(y)) === 'SUP1 SUP2', await par(y));
+  await entra(y, ST.SUP2, 3);
+  R.check('ML-PROD-2', 'com stock só na SUP2 não aparece na caixa da SUP1', (await par(y)) === '- SUP2', await par(y));
+  await ok('POST', '/erp/stock/transfer', { token: A, body: { productId: y.id, fromStoreId: ST.SUP2, toStoreId: ST.SUP1, quantity: 1 } });
+  R.check('ML-PROD-3', 'transferido para a SUP1 passa a aparecer nas duas', (await par(y)) === 'SUP1 SUP2', await par(y));
+  const v = await vende(cx1, y);
+  R.check('ML-PROD-4', 'vendida a última unidade da SUP1, continua lá (esgotado, não desaparece)', v.status < 300 && (await par(y)) === 'SUP1 SUP2', `${v.status} ${await par(y)}`);
+  const pt = await novo('P', { sharedStock: true, stockQty: 5 });
+  R.check('ML-PROD-5', 'stock partilhado aparece em todas', (await par(pt)) === 'SUP1 SUP2', await par(pt));
+
+  // Vender sem stock: o stock não diz de que loja é — nada se esconde sem alguém o escolher.
+  const z = await novo('Z'); await entra(z, ST.SUP2, 3);
+  await semStock(true);
+  R.check('ML-PROD-6', 'com «vender sem stock» ligado, o stock não esconde nada', (await par(z)) === 'SUP1 SUP2', await par(z));
+  await ok('PATCH', `/pos/products/${z.id}`, { token: A, body: { storeIds: [ST.SUP2] } });
+  R.check('ML-PROD-7', 'escolhida a SUP2 na ficha, sai da caixa da SUP1', (await par(z)) === '- SUP2', await par(z));
+  const nao = await vende(cx1, z), sim = await vende(cx2, z);
+  R.check('ML-PROD-8', 'a SUP1 não o vende, nem por um carrinho antigo; a SUP2 vende', nao.status === 400 && /nesta loja/.test(nao.body?.message ?? '') && sim.status < 300, `${nao.status} ${nao.body?.message} / ${sim.status}`);
+  const mem = await ok('GET', `/pos/products/changes?limit=5000&since=${encodeURIComponent(new Date(Date.now() - 600_000).toISOString())}`, { token: cx1.token });
+  R.check('ML-PROD-9', 'a memória do aparelho da SUP1 fica a saber que não é dela', mem.items.find((x) => x.id === z.id)?.in_store === false && mem.items.find((x) => x.id === y.id)?.in_store === true);
+  const painel = await ok('GET', `/pos/products/all?limit=50&loja=${ST.SUP2}&q=${pre}`, { token: A });
+  const semLoja = await ok('GET', `/pos/products/all?limit=50&loja=NONE&q=${pre}`, { token: A });
+  R.check('ML-PROD-10', 'o painel filtra por loja e pelos que não têm loja', painel.length === 1 && painel[0].id === z.id && !semLoja.some((x) => x.id === z.id) && semLoja.some((x) => x.id === y.id), `${painel.length} / ${semLoja.length}`);
+  await entra(z, ST.SUP1, 2);
+  R.check('ML-PROD-11', 'entrada de stock na SUP1: passa a vender-se lá também', (await par(z)) === 'SUP1 SUP2', await par(z));
+  await semStock(false);
+
+  // Vários de uma vez, e os que ainda não têm loja.
+  const lote = await ok('POST', '/pos/products/stores', { token: A, body: { ids: [y.id, z.id], storeIds: [ST.SUP1] } });
+  R.check('ML-PROD-12', 'várias lojas de uma vez: os dois ficam só na SUP1', lote.updated === 2 && (await par(y)) === 'SUP1 -' && (await par(z)) === 'SUP1 -', `${lote.updated} ${await par(y)} ${await par(z)}`);
+  const antes = (await c.query('SELECT count(*)::int n FROM products WHERE COALESCE(cardinality(store_ids),0) = 0 AND NOT is_ingredient')).rows[0].n;
+  const resto = await ok('POST', '/pos/products/stores', { token: A, body: { unassigned: true, storeIds: [ST.SUP2, ST.SUP1] } });
+  const yFicou = (await c.query('SELECT store_ids::text[] AS s FROM products WHERE id = $1', [y.id])).rows[0].s;
+  R.check('ML-PROD-13', 'dar loja aos que não têm: todos esses, e só esses', resto.updated === antes && yFicou.length === 1 && yFicou[0] === ST.SUP1, `${resto.updated}/${antes}`);
+  await c.query('UPDATE products SET store_ids = NULL');
+  const todas = await ok('PATCH', `/pos/products/${z.id}`, { token: A, body: { storeIds: (await ok('GET', '/staff/stores', { token: A })).filter((s) => s.is_active).map((s) => s.id) } });
+  R.check('ML-PROD-14', 'todas as lojas marcadas guarda-se como «todas»', !(todas.store_ids ?? []).length, JSON.stringify(todas.store_ids));
+
+  // Gerente de uma loja.
+  const ger = await staff('gerente-sup1');
+  const g = await novo('G', {}, ger.token);
+  R.check('ML-PROD-15', 'o produto que o gerente da SUP1 cria é da SUP1', (await par(g)) === 'SUP1 -', await par(g));
+  const m1 = await call('PATCH', `/pos/products/${g.id}`, { token: ger.token, body: { storeIds: [] } });
+  const m2 = await call('POST', '/pos/products/stores', { token: ger.token, body: { ids: [g.id], storeIds: [] } });
+  const m3 = await call('PATCH', `/pos/products/${g.id}`, { token: ger.token, body: { unitPrice: 1200 } });
+  R.check('ML-PROD-16', 'o gerente não decide pelas outras lojas, mas continua a editar o produto', m1.status === 403 && m2.status === 403 && m3.status === 200, `${m1.status} ${m2.status} ${m3.status}`);
+  const falsa = await call('PATCH', `/pos/products/${z.id}`, { token: A, body: { storeIds: [uuid()] } });
+  R.check('ML-PROD-17', 'loja inexistente é recusada', falsa.status === 400, falsa.status);
+  // Administrador sem loja: a caixa dele vende pela loja principal.
+  const deposito = (await c.query('SELECT id FROM stores WHERE is_active ORDER BY is_default DESC, created_at LIMIT 1')).rows[0].id;
+  await ok('PATCH', `/pos/products/${y.id}`, { token: A, body: { storeIds: [deposito] } });
+  const adm = await ok('GET', `/pos/products?limit=20&caixa=1&q=${pre}`, { token: A });
+  R.check('ML-PROD-18', 'administrador sem loja: a caixa mostra a loja principal', adm.some((x) => x.id === y.id) && !adm.some((x) => x.id === g.id), adm.map((x) => x.name.slice(-1)).join(','));
+  await c.query('UPDATE products SET store_ids = NULL, is_active = CASE WHEN code LIKE $1 THEN FALSE ELSE is_active END', [`${pre}%`]);
+}
+
+/** FUNCIONÁRIOS POR LOJA. */
+async function equipaPorLoja({ c, A, cx1 }) {
+  const n = Date.now().toString().slice(-7);
+  const cria = (nick, role, storeId) => call('POST', '/staff/users', { token: A, body: { name: `QA equipa ${nick}`, email: mail(`eq-${nick}-${n}`), role, storeId, password: S.pass, pin: '482915', mustResetPw: false } });
+  const sem = await cria('sem', 'CASHIER');
+  R.check('ML-EQUIPA-1', 'operador de caixa sem loja é recusado, com explicação', sem.status === 400 && /loja onde/.test(sem.body?.message ?? ''), `${sem.status} ${sem.body?.message}`);
+  const falsa = await cria('falsa', 'CASHIER', uuid());
+  R.check('ML-EQUIPA-2', 'loja inexistente é recusada', falsa.status === 400, falsa.status);
+  const dir = await cria('dir', 'REGIONAL_MANAGER');
+  R.check('ML-EQUIPA-3', 'gerente regional pode ficar com todas', dir.status < 300, dir.status);
+  const nova = await ok('POST', '/staff/stores', { token: A, body: { code: `E${n}`.slice(0, 8), name: `Loja da Equipa ${n}` } });
+  const com = await cria('com', 'CASHIER', nova.id);
+  const id = (com.body?.user ?? com.body)?.id;
+  R.check('ML-EQUIPA-4', 'com loja é criado nela', com.status < 300 && (com.body?.user ?? com.body)?.store_id === nova.id, com.status);
+  const fecha = await call('PATCH', `/staff/stores/${nova.id}`, { token: A, body: { isActive: false } });
+  const apaga = await call('DELETE', `/staff/stores/${nova.id}`, { token: A });
+  R.check('ML-EQUIPA-5', 'loja com equipa não se desativa nem se elimina', fecha.status === 400 && apaga.status === 400 && /funcionário/.test(fecha.body?.message ?? ''), `${fecha.status} ${apaga.status} ${fecha.body?.message}`);
+  const tira = await call('PATCH', `/staff/users/${id}`, { token: A, body: { storeId: null } });
+  const sobe = await call('PATCH', `/staff/users/${id}`, { token: A, body: { storeId: null, role: 'REGIONAL_MANAGER' } });
+  const desce = await call('PATCH', `/staff/users/${id}`, { token: A, body: { role: 'CASHIER' } });
+  R.check('ML-EQUIPA-6', 'não se tira a loja a um caixa; promovido pode; despromovido volta a precisar', tira.status === 400 && sobe.status === 200 && desce.status === 400, `${tira.status} ${sobe.status} ${desce.status}`);
+  const semEquipa = await call('PATCH', `/staff/stores/${nova.id}`, { token: A, body: { isActive: false } });
+  R.check('ML-EQUIPA-7', 'sem equipa a loja já se desativa, e não aceita funcionários', semEquipa.status === 200 && (await call('PATCH', `/staff/users/${id}`, { token: A, body: { storeId: nova.id } })).status === 400, semEquipa.status);
+  const turno = await call('PATCH', `/staff/users/${cx1.user.id}`, { token: A, body: { storeId: ST.SUP3 } });
+  R.check('ML-EQUIPA-8', 'com o turno aberto não muda de loja', turno.status === 400 && /turno/.test(turno.body?.message ?? ''), `${turno.status} ${turno.body?.message}`);
+  // Contas antigas (antes de a loja ser obrigatória): continuam a entrar e a ser editadas.
+  await c.query('UPDATE users SET store_id = NULL, role = $2 WHERE id = $1', [id, 'CASHIER']);
+  const antiga = await call('POST', '/auth/login/staff', { body: { email: mail(`eq-com-${n}`), pin: '482915' } });
+  const edita = await call('PATCH', `/staff/users/${id}`, { token: A, body: { name: 'QA equipa antiga' } });
+  const muda = await call('PATCH', `/staff/users/${id}`, { token: A, body: { storeId: ST.SUP2 } });
+  const ficha = (await c.query('SELECT store_id FROM users WHERE id = $1', [id])).rows[0];
+  const reg = (await c.query(`SELECT count(*)::int n FROM nexus_public.audit_logs WHERE action = 'STAFF_STORE_CHANGED' AND "entityId" = $1`, [id])).rows[0].n;
+  R.check('ML-EQUIPA-9', 'conta antiga sem loja entra, edita-se e recebe a loja (fica registado)', antiga.status < 300 && edita.status === 200 && muda.status === 200 && ficha.store_id === ST.SUP2 && reg > 0, `${antiga.status} ${edita.status} ${muda.status} ${reg}`);
+  for (const u of [id, (dir.body?.user ?? dir.body)?.id]) await call('POST', `/staff/users/${u}/deactivate`, { token: A });
 }
 
 async function main() {
@@ -99,6 +212,9 @@ async function main() {
   R.check('ML-STOCK-2', '/erp/stock do administrador tem várias lojas', new Set(skA.map((r) => r.warehouse_id)).size > 1);
   const low = await ok('GET', '/erp/stock/low', { token: cx2.token });
   R.check('ML-STOCK-3', '/erp/stock/low do caixa2 só tem a SUP2', low.every((r) => r.warehouse_id === ST.SUP2), `${low.length} linhas`);
+
+  await produtosPorLoja({ c, A, cx1, cx2 });
+  await equipaPorLoja({ c, A, cx1 });
 
   // ── Trocar de loja ──
   const ms = await ok('GET', '/auth/my-stores', { token: cx2.token });

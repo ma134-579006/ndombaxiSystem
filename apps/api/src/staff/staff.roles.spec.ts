@@ -1,6 +1,27 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { Role } from '../rbac/roles.enum';
-import { TENANT_ASSIGNABLE_ROLES, assertAssignableRole, isAssignableTenantRole } from './staff.roles';
+import { TENANT_ASSIGNABLE_ROLES, assertAssignableRole, isAssignableTenantRole, resolveStaffStore } from './staff.roles';
+
+describe('loja do funcionário', () => {
+  const uma = [{ id: 'a' }], duas = [{ id: 'a' }, { id: 'b' }];
+
+  it('com várias lojas, quem atende ou gere uma loja tem de ter a sua', () => {
+    for (const r of [Role.STORE_MANAGER, Role.SHIFT_SUPERVISOR, Role.CASHIER, Role.ATTENDANT]) {
+      expect(() => resolveStaffStore(r, undefined, duas)).toThrow('Escolha a loja');
+      expect(resolveStaffStore(r, 'b', duas)).toBe('b');
+    }
+  });
+
+  it('a direção pode ficar com todas; com uma só loja nada muda', () => {
+    expect(resolveStaffStore(Role.COMPANY_ADMIN, null, duas)).toBeNull();
+    expect(resolveStaffStore(Role.REGIONAL_MANAGER, '', duas)).toBeNull();
+    expect(resolveStaffStore(Role.CASHIER, undefined, uma)).toBeNull();
+  });
+
+  it('loja desativada ou inventada é recusada', () => {
+    expect(() => resolveStaffStore(Role.CASHIER, 'z', duas)).toThrow('não existe');
+  });
+});
 
 describe('staff.roles', () => {
   it('os papéis atribuíveis não incluem SUPER_ADMIN', () => {

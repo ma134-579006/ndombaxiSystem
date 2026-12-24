@@ -140,13 +140,39 @@ export function reconcileWithCatalog<P extends CatalogProduct>(
   return { lines: changed ? out : lines, removed, clamped, changed };
 }
 
+/**
+ * Produtos contra os quais se confere o carrinho. A grelha só carrega os primeiros
+ * `grid`: num catálogo maior, um artigo lido pelo código de barras não está nela e era
+ * retirado do carrinho («já não está à venda»). Esses vão buscar-se por identificador;
+ * sem resposta (sem rede), ficam como estão — nunca se tira um artigo por não se saber.
+ */
+export async function catalogForCart<P extends CatalogProduct>(
+  lines: StoredLine<P>[], loaded: P[], grid: number, fetchByIds: (ids: string[]) => Promise<P[]>,
+): Promise<P[]> {
+  const outside = outsideGrid(lines, loaded, grid);
+  if (!outside.length) return loaded;
+  const found: P[] = [];
+  for (let i = 0; i < outside.length; i += 100) {
+    const part = outside.slice(i, i + 100);
+    found.push(...(await fetchByIds(part.map((p) => p.id)).catch(() => part)));
+  }
+  return [...loaded, ...found];
+}
+
+/** Artigos do carrinho que a grelha não carregou (vazio se ela tem o catálogo todo). */
+export function outsideGrid<P extends CatalogProduct>(lines: StoredLine<P>[], loaded: P[], grid: number): P[] {
+  if (loaded.length < grid) return [];
+  const have = new Set(loaded.map((p) => p.id));
+  return lines.filter((l) => !have.has(l.product.id)).map((l) => l.product);
+}
+
 /** Texto curto para avisar o funcionário do que a reconciliação mudou. */
 export function describeReconcile(r: Pick<ReconcileResult<unknown>, 'removed' | 'clamped'>): string | null {
   const parts: string[] = [];
   const missing = r.removed.filter((x) => x.reason === 'missing').map((x) => x.name);
   const out = r.removed.filter((x) => x.reason === 'out_of_stock').map((x) => x.name);
   if (out.length) parts.push(`Sem stock, retirado do carrinho: ${out.join(', ')}`);
-  if (missing.length) parts.push(`Já não está à venda, retirado do carrinho: ${missing.join(', ')}`);
+  if (missing.length) parts.push(`Já não está à venda nesta loja, retirado do carrinho: ${missing.join(', ')}`);
   if (r.clamped.length) parts.push(`Quantidade ajustada ao stock: ${r.clamped.map((c) => `${c.name} (${c.from}→${c.to})`).join(', ')}`);
   return parts.length ? parts.join('. ') + '.' : null;
 }

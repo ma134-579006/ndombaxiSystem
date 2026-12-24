@@ -6,7 +6,7 @@ import { AuditService } from '../audit/audit.service';
 import { ROLE_LEVEL, Role } from '../rbac/roles.enum';
 import { CreateStaffDto, ResetPasswordDto, SetPinDto, UpdateStaffDto } from './dto/staff.dto';
 import { CreateStoreDto, UpdateStoreDto } from './dto/store.dto';
-import { assertAssignableRole } from './staff.roles';
+import { assertAssignableRole, resolveStaffStore } from './staff.roles';
 import { StaffRepository, type StaffRow, type StoreRow } from './staff.repository';
 import { PlanLimitsService } from '../plans/plan-limits.service';
 import { OfflineCredentialsService } from '../auth/offline-credentials.service';
@@ -70,7 +70,11 @@ export class StaffService {
   }
 
   async updateStore(schema: string, id: string, dto: UpdateStoreDto): Promise<StoreRow> {
-    await this.repo.getStore(schema, id); // garante existência (404)
+    const store = await this.repo.getStore(schema, id); // garante existência (404)
+    if (dto.isActive === false && store.is_active) {
+      if (store.is_default) throw new BadRequestException('A loja principal não pode ser desativada.');
+      await this.assertNoTeam(schema, store);
+    }
     return this.repo.updateStore(schema, id, dto);
   }
 
@@ -80,6 +84,7 @@ export class StaffService {
     actor: StaffActor,
     id: string,
   ): Promise<{ deleted: boolean; deactivated: boolean }> {
+    await this.assertNoTeam(schema, await this.repo.getStore(schema, id));
     const result = await this.repo.removeStore(schema, id);
     await this.audit.record({
       actorType: 'TENANT',
@@ -90,6 +95,12 @@ export class StaffService {
       entityId: id,
     });
     return result;
+  }
+
+  /** Uma loja com equipa não se fecha: os funcionários ficavam numa loja que já não existe. */
+  private async assertNoTeam(schema: string, store: StoreRow): Promise<void> {
+    const n = await this.repo.activeStaffIn(schema, store.id);
+    if (n > 0) throw new BadRequestException(`${store.name} ainda tem ${n} funcionário(s) ativo(s). Mude-os primeiro para outra loja.`);
   }
 
   // ── Funcionários ───────────────────────────────────────────
@@ -110,6 +121,8 @@ export class StaffService {
   async createStaff(schema: string, actor: StaffActor, dto: CreateStaffDto): Promise<CreatedStaff> {
     await this.planLimits.assertCanCreate(schema, 'users');
     const role = assertAssignableRole(actor.role as Role, dto.role);
+    // `id` = conta que um posto criou e está a subir: já existe lá, não se recusa cá.
+    const storeId = dto.id ? dto.storeId ?? null : resolveStaffStore(role, dto.storeId, await this.activeStores(schema));
     const email = dto.email.toLowerCase();
     if (await this.repo.existsByEmail(schema, email)) {
       throw new ConflictException('Já existe um funcionário com este e-mail.');
@@ -127,7 +140,7 @@ export class StaffService {
       name: dto.name,
       role,
       passwordHash,
-      storeId: dto.storeId ?? null,
+      storeId,
       pinHash,
       mustResetPw: !dto.password || dto.mustResetPw === true, // senha gerada (ou temporária replicada) → trocar no 1.º login
       phone: cleanPhone(dto.phone),
@@ -164,14 +177,32 @@ export class StaffService {
     if (dto.phone !== undefined && id !== actor.sub && (ROLE_LEVEL[target.role as Role] ?? 99) <= (ROLE_LEVEL[actor.role as Role] ?? 99)) {
       throw new ForbiddenException('Só pode alterar o telemóvel de contas com menos permissões do que a sua (cada um muda o seu no Perfil).');
     }
+    // Loja: confere-se quando se mexe nela ou no papel (as contas antigas sem loja continuam a poder ser editadas).
+    let storeId: string | null | undefined;
+    if (dto.storeId !== undefined || (role && role !== target.role)) {
+      storeId = resolveStaffStore(role ?? target.role, dto.storeId !== undefined ? dto.storeId : target.store_id, await this.activeStores(schema));
+      if (storeId !== target.store_id) {
+        if (await this.repo.hasOpenShift(schema, id)) {
+          throw new BadRequestException(`${target.name} tem o turno de caixa aberto. Feche-o antes de mudar de loja: o turno pertence à loja onde abriu.`);
+        }
+        await this.audit.record({
+          actorType: 'TENANT', actorId: actor.sub, tenantSchema: schema, action: 'STAFF_STORE_CHANGED', entity: 'User', entityId: id,
+          before: { storeId: target.store_id }, after: { storeId },
+        });
+      }
+    }
     return this.repo.updateStaff(schema, id, {
       name: dto.name,
       role,
-      storeId: dto.storeId,
+      storeId,
       isActive: dto.isActive,
       photoUrl: dto.photoUrl,
       phone: dto.phone === undefined ? undefined : cleanPhone(dto.phone),
     });
+  }
+
+  private async activeStores(schema: string): Promise<StoreRow[]> {
+    return (await this.repo.listStores(schema)).filter((s) => s.is_active);
   }
 
   async resetPassword(

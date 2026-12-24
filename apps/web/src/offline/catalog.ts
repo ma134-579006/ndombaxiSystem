@@ -14,6 +14,8 @@ type Row = Record<string, unknown> & { id: string; name?: string; code?: string;
 
 const STORE = 'products';
 const META = 'meta';
+/** O mesmo cursor da Caixa (no Android a memória é a mesma): `:loja` trouxe a marca `in_store`. */
+const CURSOR = 'cursor:loja';
 
 function dbName(company: string): string { return `ndombaxi.catalog.${company.toLowerCase()}`; }
 
@@ -50,7 +52,7 @@ let syncing = false;
 /** Só os campos que as páginas usam (menos bytes por produto = memória mais rápida e leve). */
 const CAMPOS = ['id', 'code', 'barcode', 'name', 'description', 'category_id', 'brand', 'iva_code', 'exemption_reason', 'exemption_code',
   'unit_price', 'cost_price', 'stock_qty', 'image_url', 'show_online', 'shared_stock', 'is_ingredient', 'is_production', 'unit',
-  'is_active', 'has_recipe', 'reserved', 'portions_available', 'updated_cursor'];
+  'is_active', 'has_recipe', 'reserved', 'portions_available', 'updated_cursor', 'in_store', 'store_ids', 'track_stock'];
 function compacto(it: Row): Row {
   const o: Record<string, unknown> = {};
   for (const k of CAMPOS) if (it[k] !== undefined && it[k] !== null) o[k] = it[k];
@@ -73,7 +75,7 @@ export async function syncCatalog(
   let total = 0;
   try {
     const db = await open(company);
-    let cur = (await metaGet<{ since: string; after: string }>(db, 'cursor')) ?? { since: '', after: '' };
+    let cur = (await metaGet<{ since: string; after: string }>(db, CURSOR)) ?? { since: '', after: '' };
     for (;;) {
       const page = await fetchPage(cur.since, cur.after);
       // `relaxed`: não força o disco a cada página (5–10× mais rápido a encher a
@@ -86,7 +88,7 @@ export async function syncCatalog(
       // sincronização pede só o que mudou depois dele.
       if (page.next) cur = page.next;
       else if (last?.updated_cursor) cur = { since: last.updated_cursor, after: last.id };
-      tx.objectStore(META).put(cur, 'cursor');
+      tx.objectStore(META).put(cur, CURSOR);
       await done(tx);
       total += page.items.length;
       onProgress?.(total);

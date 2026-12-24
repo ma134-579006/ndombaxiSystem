@@ -206,6 +206,8 @@ export interface ManagerProduct {
   /** Doses possíveis com o stock atual dos ingredientes. */
   portions_available?: string | number | null;
   is_active: boolean;
+  /** Lojas onde se vende (vazio/null = todas). */
+  store_ids?: string[] | null;
 }
 export interface CreateProductInput {
   /** Código de barras — opcional: vazio gera um EAN-13 automaticamente. */
@@ -251,6 +253,8 @@ export interface UpdateProductInput {
   requiresPrescription?: boolean;
   isProduction?: boolean;
   unit?: string;
+  /** Lojas onde se vende: vazio = todas; omisso = não mexe. */
+  storeIds?: string[];
 }
 
 /** Encomenda online (web_orders). Campos snake_case do raw SQL. */
@@ -840,6 +844,8 @@ export const STAFF_ROLE_LABELS: Record<StaffRoleName, string> = {
   CASHIER: 'Operador de caixa', ATTENDANT: 'Atendente',
 };
 export const STAFF_ROLES = Object.keys(STAFF_ROLE_LABELS) as StaffRoleName[];
+/** Papéis de uma loja: com várias lojas, têm de ter a sua (a direção pode ter todas). */
+export const STORE_ROLES: readonly StaffRoleName[] = ['STORE_MANAGER', 'SHIFT_SUPERVISOR', 'CASHIER', 'ATTENDANT'];
 
 export interface ManagerStore {
   id: string; code: string; name: string; address: string | null;

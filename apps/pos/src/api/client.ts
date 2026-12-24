@@ -147,7 +147,7 @@ async function request<T>(
     const u = new URL(path, 'http://x');
     const rows = await queryCatalog(company, {
       q: u.searchParams.get('q') ?? '', limit: Number(u.searchParams.get('limit')) || 300,
-      offset: Number(u.searchParams.get('offset')) || 0,
+      offset: Number(u.searchParams.get('offset')) || 0, anyStore: u.searchParams.get('caixa') !== '1',
     }).catch(() => []);
     return rows as unknown as T;
   };
@@ -355,6 +355,9 @@ function sondarServidor(): void {
     .finally(() => clearTimeout(t));
 }
 
+/** Quantos produtos a grelha da Caixa carrega: com menos do que isto, tem o catálogo todo. */
+export const POS_GRID = 300;
+
 export const api = {
   /** Notificações do aparelho (Web Push). */
   pushKey: () => request<{ key: string }>('GET', '/push/key', undefined, { auth: false, background: true }),
@@ -403,14 +406,18 @@ export const api = {
     verifyPhoneCode: (code: string) => request<{ phone: string | null; phoneVerified: boolean }>('POST', '/auth/me/phone/verify', { code }),
   },
 
-  /** Página/pesquisa do catálogo (q: código/barras exatos, nome, marca). Nunca a lista inteira. */
-  listProducts: (o: { q?: string; limit?: number; offset?: number } = {}) => {
+  /** Página/pesquisa do catálogo, até `POS_GRID` de cada vez (q: código/barras exatos, nome, marca). Nunca a lista inteira. */
+  listProducts: (o: { q?: string; limit?: number; offset?: number; /** Procura em todas as lojas da empresa. */ anyStore?: boolean } = {}) => {
     const p = new URLSearchParams();
     if (o.q) p.set('q', o.q);
-    p.set('limit', String(o.limit ?? 300));
+    p.set('limit', String(o.limit ?? POS_GRID));
     if (o.offset) p.set('offset', String(o.offset));
+    // Várias lojas: a caixa só mostra o que se vende na loja em que está.
+    if (!o.anyStore) p.set('caixa', '1');
     return request<Product[]>('GET', `/pos/products?${p.toString()}`);
   },
+  /** Produtos do carrinho que não estão na grelha. Só o servidor sabe: sem rede dá erro (o carrinho fica como está). */
+  productsByIds: (ids: string[]) => request<Product[]>('GET', `/pos/products/by-ids?ids=${ids.join(',')}`),
   /** Categorias de produto (separadores do catálogo no POS). */
   categories: () => request<Array<{ id: string; name: string }>>('GET', '/erp/stock/categories'),
   /** Estado resumido da subscrição (todas as funções): % do período gasto e dias restantes. */

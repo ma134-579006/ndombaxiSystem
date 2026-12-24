@@ -70,8 +70,8 @@ async function main() {
   // Utilizadores por papel (PIN de 6 dígitos para a caixa).
   const roles = [
     ['gestor', 'REGIONAL_MANAGER', null], ['gerente-sup1', 'STORE_MANAGER', 'SUP1'],
-    ['supervisor-sup1', 'SHIFT_SUPERVISOR', 'SUP1'], ['auditor', 'ATTENDANT', null],
-    ['contabilista', 'ATTENDANT', null], ['compras', 'STORE_MANAGER', 'ARM'],
+    ['supervisor-sup1', 'SHIFT_SUPERVISOR', 'SUP1'], ['auditor', 'ATTENDANT', 'SEDE'],
+    ['contabilista', 'ATTENDANT', 'SEDE'], ['compras', 'STORE_MANAGER', 'ARM'],
     ['stock-arm', 'STORE_MANAGER', 'ARM'], ['limitado', 'ATTENDANT', 'RET1'],
   ];
   for (let i = 1; i <= 12; i++) roles.push([`caixa${i}`, 'CASHIER', pick(['SUP1', 'SUP2', 'SUP3', 'RET1', 'RET2', 'SEDE'], i - 1)]);

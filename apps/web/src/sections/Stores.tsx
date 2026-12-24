@@ -1,7 +1,7 @@
 import { confirmDialog, toast } from '../components/feedback';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../api/client';
-import type { CreateStoreInput, DeviceRow, ManagerStore } from '../api/types';
+import type { CreateStoreInput, DeviceRow, ManagerStaff, ManagerStore } from '../api/types';
 import { RegisterForm } from './Registers';
 import { Modal, Switch } from '../components/ui';
 
@@ -11,6 +11,7 @@ import { Modal, Switch } from '../components/ui';
 export function Stores() {
   const [items, setItems] = useState<ManagerStore[]>([]);
   const [devices, setDevices] = useState<DeviceRow[]>([]);
+  const [team, setTeam] = useState<ManagerStaff[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<ManagerStore | null>(null);
@@ -22,8 +23,8 @@ export function Stores() {
   const load = useCallback(async () => {
     setLoading(true); setError(null);
     try {
-      const [s, d] = await Promise.all([api.staff.listStores(), api.devices.list().catch(() => [] as DeviceRow[])]);
-      setItems(s); setDevices(d);
+      const [s, d, u] = await Promise.all([api.staff.listStores(), api.devices.list().catch(() => [] as DeviceRow[]), api.staff.listUsers().catch(() => [] as ManagerStaff[])]);
+      setItems(s); setDevices(d); setTeam(u.filter((x) => x.is_active));
     } catch (e) { setError(e instanceof ApiError ? e.message : 'Falha ao carregar lojas.'); }
     finally { setLoading(false); }
   }, []);
@@ -44,7 +45,7 @@ export function Stores() {
   const remove = async (s: ManagerStore) => {
     setMenu(null);
     if (s.is_default) { toast.error('A loja principal não pode ser eliminada.'); return; }
-    if (!(await confirmDialog({ message: `Eliminar a loja "${s.name}"? Com vendas, stock ou equipa fica apenas desativada.`, danger: true }))) return;
+    if (!(await confirmDialog({ message: `Eliminar a loja "${s.name}"? Com vendas ou stock fica apenas desativada.`, danger: true }))) return;
     try { const r = await api.staff.deleteStore(s.id); toast.success(r.deleted ? 'Loja eliminada.' : 'Loja com histórico: ficou desativada.'); await load(); }
     catch (e) { toast.error(e instanceof ApiError ? e.message : 'Não foi possível eliminar a loja.'); }
   };
@@ -52,6 +53,10 @@ export function Stores() {
 
   // Modelo do backoffice de referência: um cartão por loja (nome + Opções) com a
   // tabela das suas caixas; "Adicionar Loja" no topo.
+  const teamOf = (id: string) => {
+    const names = team.filter((u) => u.store_id === id).map((u) => u.name);
+    return names.length ? names.slice(0, 6).join(', ') + (names.length > 6 ? ` e mais ${names.length - 6}` : '') : 'ainda sem funcionários';
+  };
   const orphan = devices.filter((d) => !d.store_id || !items.some((s) => s.id === d.store_id));
   return (
     <div className="vd-page">
@@ -82,6 +87,7 @@ export function Stores() {
                   </div>
                 </div>
                 {s.address ? <p className="st-sub">{s.code} · {s.address}</p> : <p className="st-sub">{s.code}</p>}
+                {items.length > 1 ? <p className="st-sub">Equipa: {teamOf(s.id)}</p> : null}
                 <table className="vd-table st-regs">
                   <thead><tr><th>Caixa</th><th>Série</th><th>Última atividade</th><th>Estado</th><th aria-label="Opções" /></tr></thead>
                   <tbody>

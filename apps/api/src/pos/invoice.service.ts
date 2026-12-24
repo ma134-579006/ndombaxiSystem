@@ -1,4 +1,5 @@
 import { sellWithoutStock } from '../common/stock-policy';
+import { excludesStore } from './store-catalog';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
@@ -92,6 +93,11 @@ export interface EmitInvoiceInput {
    * recusada por inteiro em vez de ficar fora de qualquer fecho.
    */
   requireOpenSession?: boolean;
+  /**
+   * Venda ao balcão: recusa um produto que a direção pôs só noutras lojas (a caixa já
+   * não o mostra; isto trava um carrinho antigo ou um aparelho por atualizar).
+   */
+  onlyOwnStore?: boolean;
   /** PAGAMENTO MISTO: parcelas por meio (ex.: parte numerário + parte TPA). Soma = total; sem crédito. */
   payments?: { type: 'CASH' | 'CARD' | 'TRANSFER' | 'REFERENCE' | 'EXPRESS'; amount: number }[] | null;
   /** Farmácia: nº da receita médica apresentada (obrigatório para medicamentos sujeitos a receita). */
@@ -170,6 +176,8 @@ interface ProductForEmission {
   /** Stock global do produto — decide a REGRA DA PRATELEIRA nos pratos com
    *  receita (fornada produzida → vende do stock; 0 → sob encomenda). */
   stock_qty?: string | null;
+  /** Lojas escolhidas (JSON); ver `store-catalog.ts`. */
+  store_ids?: unknown;
 }
 
 /**
@@ -322,7 +330,8 @@ export class InvoiceService {
             // Produto desativado depois de vendido sem rede ou servido à mesa: a venda ficava presa para sempre.
             Prisma.sql`SELECT id, code, name, description, iva_code, unit_price, cost_price,
                               exemption_reason, exemption_code, shared_stock, stock_qty, is_active,
-                              COALESCE((to_jsonb(products) ->> 'track_stock')::boolean, TRUE) AS track_stock
+                              COALESCE((to_jsonb(products) ->> 'track_stock')::boolean, TRUE) AS track_stock,
+                              to_jsonb(products) -> 'store_ids' AS store_ids
                        FROM products
                        WHERE code IN (${Prisma.join(codes)}) AND (is_active = TRUE OR ${jaSaiu})
                        ORDER BY id
@@ -332,6 +341,13 @@ export class InvoiceService {
       const byCode = new Map<string, ProductForEmission & { code: string; name: string }>();
       // O mesmo código pode existir num produto antigo desativado: manda o ativo.
       for (const p of productRows) if (p.is_active || !byCode.has(p.code)) byCode.set(p.code, p);
+
+      if (input.onlyOwnStore && !jaSaiu && productRows.some((p) => Array.isArray(p.store_ids) && p.store_ids.length)) {
+        const here = input.storeId || (await StockService.resolveDefaultWarehouse(tx));
+        const active = new Set((await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id::text AS id FROM stores WHERE is_active = TRUE`)).map((s) => s.id));
+        const deOutra = here ? [...byCode.values()].filter((p) => excludesStore(p.store_ids, here, active)) : [];
+        if (deOutra.length) throw new BadRequestException(`Não se vende nesta loja: ${deOutra.map((p) => p.name).join(', ')}. Retire do carrinho.`);
+      }
 
       // GRUPO DE PREÇO do cliente (Vendus): preço próprio por produto. Decide o
       // SERVIDOR (o caixa não envia preços). Tenant sem as tabelas → preço normal.

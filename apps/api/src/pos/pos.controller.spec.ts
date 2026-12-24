@@ -197,3 +197,54 @@ describe('PosController — venda com rede exige turno aberto', () => {
     expect(emit).not.toHaveBeenCalled();
   });
 });
+
+describe('PosController — produtos por loja', () => {
+  const LOJA = '11111111-1111-4111-8111-111111111111';
+  const OUTRA = '22222222-2222-4222-8222-222222222222';
+  const gerente = { ...USER, role: 'STORE_MANAGER', storeId: LOJA } as JwtPayload;
+  const admin = { ...USER, role: 'COMPANY_ADMIN', storeId: undefined } as JwtPayload;
+  const make = () => {
+    const repo = {
+      listProducts: jest.fn(() => Promise.resolve([])),
+      createProduct: jest.fn(() => Promise.resolve({})),
+      updateProduct: jest.fn(() => Promise.resolve({})),
+      setProductStores: jest.fn(() => Promise.resolve({ updated: 1 })),
+    };
+    const c = new PosController(repo as never, {} as never, {} as never, {} as never, { requireTenantSchema: () => 't' } as never,
+      { assertCanCreate: () => Promise.resolve() } as never, {} as never, {} as never, {} as never);
+    return { c, repo };
+  };
+
+  it('a caixa pede só o que se vende na sua loja; o painel continua a receber tudo', async () => {
+    const { c, repo } = make();
+    await c.listProducts(gerente, undefined, '300', undefined, '1');
+    expect(repo.listProducts).toHaveBeenLastCalledWith('t', LOJA, false, { q: '', limit: 300, offset: 0, forSale: true });
+    await c.listProducts(gerente, undefined, '300');
+    expect(repo.listProducts).toHaveBeenLastCalledWith('t', LOJA, false, { q: '', limit: 300, offset: 0 });
+  });
+
+  it('procura por id: ignora o que não é um id', async () => {
+    const { c, repo } = make();
+    await c.productsByIds(gerente, `${LOJA},x';--,${LOJA}`);
+    expect(repo.listProducts).toHaveBeenLastCalledWith('t', LOJA, false, { ids: [LOJA], forSale: true });
+    await expect(c.productsByIds(gerente, '')).resolves.toEqual([]);
+  });
+
+  it('o gerente de uma loja cria na dele e não decide pelas outras', async () => {
+    const { c, repo } = make();
+    const novo = { code: 'P', name: 'Produto', ivaCode: 'NOR', unitPrice: 1 };
+    await c.createProduct({ ...novo, storeIds: [OUTRA] } as never, gerente);
+    expect(repo.createProduct).toHaveBeenLastCalledWith('t', expect.objectContaining({ storeIds: [LOJA] }));
+    await expect(c.updateProduct('id', { storeIds: [] } as never, gerente)).rejects.toThrow('direção');
+    expect(() => c.setProductStores({ ids: [LOJA], storeIds: [] } as never, gerente)).toThrow('direção');
+    await c.updateProduct('id', { unitPrice: 2 } as never, gerente);
+    expect(repo.updateProduct).toHaveBeenCalledTimes(1);
+  });
+
+  it('a direção escolhe; sem produtos indicados é recusado', async () => {
+    const { c, repo } = make();
+    await c.setProductStores({ unassigned: true, storeIds: [OUTRA] } as never, admin);
+    expect(repo.setProductStores).toHaveBeenCalledWith('t', { unassigned: true, storeIds: [OUTRA] });
+    expect(() => c.setProductStores({ storeIds: [OUTRA] } as never, admin)).toThrow('Escolha os produtos');
+  });
+});

@@ -18,6 +18,8 @@ const ACTION_LABEL: Record<string, string> = {
   CASH_IN: 'Reforço de caixa',
   CASH_OUT: 'Sangria de caixa',
   STOCK_IN: 'Entrada de stock',
+  PRODUCT_STORES: 'Lojas de um produto alteradas',
+  STAFF_STORE_CHANGED: 'Funcionário mudou de loja',
   STOCK_WRITE_OFF: 'Baixa de stock',
   INVENTORY_OPEN: 'Inventário iniciado',
   INVENTORY_CLOSE: 'Inventário fechado',

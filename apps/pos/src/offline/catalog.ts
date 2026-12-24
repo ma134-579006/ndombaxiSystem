@@ -15,6 +15,8 @@ type Row = Record<string, unknown> & { id: string; name?: string; code?: string;
 
 const STORE = 'products';
 const META = 'meta';
+/** `:loja` — o cursor antigo não trazia a marca `in_store`: a memória enche-se uma vez de novo. */
+const CURSOR = 'cursor:loja';
 
 let lojaAtual = '';
 /** Loja do funcionário com sessão (o AuthProvider mantém-na em dia). */
@@ -54,7 +56,7 @@ let syncing = false;
 /** Só os campos que as páginas usam (menos bytes por produto = memória mais rápida e leve). */
 const CAMPOS = ['id', 'code', 'barcode', 'name', 'description', 'category_id', 'brand', 'iva_code', 'exemption_reason', 'exemption_code',
   'unit_price', 'cost_price', 'stock_qty', 'image_url', 'show_online', 'shared_stock', 'is_ingredient', 'is_production', 'unit',
-  'is_active', 'has_recipe', 'reserved', 'portions_available', 'updated_cursor'];
+  'is_active', 'has_recipe', 'reserved', 'portions_available', 'updated_cursor', 'in_store', 'track_stock'];
 function compacto(it: Row): Row {
   const o: Record<string, unknown> = {};
   for (const k of CAMPOS) if (it[k] !== undefined && it[k] !== null) o[k] = it[k];
@@ -77,7 +79,7 @@ export async function syncCatalog(
   let total = 0;
   try {
     const db = await open(company);
-    let cur = (await metaGet<{ since: string; after: string }>(db, 'cursor')) ?? { since: '', after: '' };
+    let cur = (await metaGet<{ since: string; after: string }>(db, CURSOR)) ?? { since: '', after: '' };
     for (;;) {
       const page = await fetchPage(cur.since, cur.after);
       // `relaxed`: não força o disco a cada página (5–10× mais rápido a encher a
@@ -90,7 +92,7 @@ export async function syncCatalog(
       // sincronização pede só o que mudou depois dele.
       if (page.next) cur = page.next;
       else if (last?.updated_cursor) cur = { since: last.updated_cursor, after: last.id };
-      tx.objectStore(META).put(cur, 'cursor');
+      tx.objectStore(META).put(cur, CURSOR);
       await done(tx);
       total += page.items.length;
       onProgress?.(total);
@@ -116,16 +118,17 @@ export async function catalogCount(company: string): Promise<number> {
 /**
  * Página/pesquisa de produtos SEM REDE, com a mesma regra da API:
  * código/barras exatos primeiro, depois nomes a começar pelo termo, depois
- * nomes/marcas que o contenham. `includeInactive` = catálogo do gestor.
+ * nomes/marcas que o contenham. `includeInactive` = catálogo do gestor; `anyStore` =
+ * também o que só se vende noutras lojas da empresa.
  */
-export async function queryCatalog(company: string, o: { q?: string; limit?: number; offset?: number; includeInactive?: boolean }): Promise<Row[]> {
+export async function queryCatalog(company: string, o: { q?: string; limit?: number; offset?: number; includeInactive?: boolean; anyStore?: boolean }): Promise<Row[]> {
   if (typeof indexedDB === 'undefined') return [];
   const db = await open(company);
   const limit = Math.min(Math.max(1, o.limit ?? 200), 5000);
   const offset = Math.max(0, o.offset ?? 0);
   const q = (o.q ?? '').trim();
   const ql = q.toLowerCase();
-  const ok = (r: Row) => !r.is_ingredient && (o.includeInactive || r.is_active !== false);
+  const ok = (r: Row) => !r.is_ingredient && (o.includeInactive || r.is_active !== false) && (o.anyStore || r.in_store !== false);
   // Uma transação por passo: entre passos há `await`, e uma transação parada expira.
   const st = () => db.transaction(STORE).objectStore(STORE);
   const out: Row[] = [];

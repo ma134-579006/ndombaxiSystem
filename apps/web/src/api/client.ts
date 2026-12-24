@@ -616,12 +616,13 @@ async function sendQueuedWrite(op: OutboxOp, refreshed = false): Promise<SendRes
   return { ok: false, status: res.status, message: err.message, retry: res.status >= 500 || res.status === 429 || res.status === 408 || res.status === 401 };
 }
 
-export interface CatalogQuery { q?: string; limit?: number; offset?: number }
+export interface CatalogQuery { q?: string; limit?: number; offset?: number; /** Loja escolhida nos produtos, ou `NONE` = sem loja escolhida (só `listAll`). */ store?: string }
 function catalogQs(o: CatalogQuery): string {
   const p = new URLSearchParams();
   if (o.q) p.set('q', o.q);
   p.set('limit', String(o.limit ?? 200));
   if (o.offset) p.set('offset', String(o.offset));
+  if (o.store) p.set('loja', o.store);
   return `?${p.toString()}`;
 }
 
@@ -1194,6 +1195,9 @@ export const api = {
       request<ManagerProduct>('PATCH', `/pos/products/${id}`, dto),
     remove: (id: string) =>
       request<{ deleted: boolean; deactivated: boolean }>('DELETE', `/pos/products/${id}`),
+    /** Em que lojas se vendem estes produtos (`storeIds` vazio = todas), ou todos os que ainda não têm loja escolhida. */
+    setStores: (dto: { ids?: string[]; unassigned?: boolean; storeIds: string[] }) =>
+      request<{ updated: number }>('POST', '/pos/products/stores', dto, { timeoutMs: 120_000, queue: false }),
     /** Elimina vários de uma só vez (os com vendas são só desativados). */
     removeMany: (ids: string[]) =>
       // Operação pesada (até centenas de produtos e o que deles depende): tempo

@@ -79,10 +79,11 @@ export class CreateProductDto {
   @Min(0)
   stockQty?: number;
 
-  /** Lojas onde o produto existe (vazio = todas as lojas). */
+  /** Lojas onde o produto se vende (vazio = todas as lojas). */
   @IsOptional()
   @IsArray()
-  @IsString({ each: true })
+  @ArrayMaxSize(500)
+  @IsUUID(undefined, { each: true })
   storeIds?: string[];
 
   /** TRUE = stock central partilhado (vendível por qualquer loja do mesmo pool).
@@ -144,6 +145,13 @@ export class CreateProductDto {
 }
 
 export class UpdateProductDto {
+  /** Lojas onde se vende (vazio = todas; omisso = não mexe). */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(500)
+  @IsUUID(undefined, { each: true })
+  storeIds?: string[];
+
   @IsOptional()
   @IsString()
   @Length(1, 200)
@@ -243,6 +251,25 @@ export class UpdateProductDto {
   @IsString()
   @Length(0, 16)
   unit?: string;
+}
+
+export class ProductStoresDto {
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(2000)
+  @IsUUID(undefined, { each: true })
+  ids?: string[];
+
+  /** Em vez de `ids`: todos os produtos que ainda não têm loja escolhida. */
+  @IsOptional()
+  @IsBoolean()
+  unassigned?: boolean;
+
+  /** Vazio = todas as lojas. */
+  @IsArray()
+  @ArrayMaxSize(500)
+  @IsUUID(undefined, { each: true })
+  storeIds!: string[];
 }
 
 export class DeleteProductsDto {
