@@ -5,7 +5,7 @@ import { assertValidSchemaName, PrismaService } from '../prisma/prisma.service';
 import { KwanzaService } from './kwanza.service';
 import { MediaR2Service } from './media-r2';
 import { withMediaUrls } from './kwanza-media';
-import { fold, score, words } from './kwanza-search';
+import { fold, onlyInName, score, words } from './kwanza-search';
 
 const STORE_URL = (process.env.STORE_URL || 'https://loja.lpsvendas.com.de').replace(/\/+$/, '');
 const API_PUBLIC = (process.env.PUBLIC_API_URL || 'https://ndombaxi-api-bwwr.onrender.com').replace(/\/+$/, '');
@@ -67,7 +67,7 @@ export class KwanzaWaCatalog implements ShopCatalog, OnModuleInit {
       .map((p) => ({ p, s: score(p, ws) }))
       .filter((x) => x.s > 0)
       .sort((a, b) => b.s - a.s || Number(b.p.inStock) - Number(a.p.inStock) || Number(b.p.sold) - Number(a.p.sold));
-    return ranked.slice(0, limit).map((x) => this.item(x.p));
+    return ranked.slice(0, limit).map((x) => ({ ...this.item(x.p), other: onlyInName(x.p.name, ws) }));
   }
 
   async news(limit: number): Promise<ShopItem[]> {

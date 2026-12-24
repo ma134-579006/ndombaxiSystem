@@ -58,7 +58,7 @@ export type WaReplyHandler = (r: { text: string; link: WaReplyLink }) => Promise
 export interface PushAudience { audience: 'staff' | 'associate' | 'platform'; schema?: string | null; userId: string }
 export type PushSender = (to: PushAudience, kind: 'message' | 'notification', url: string) => void;
 /** Produto do catálogo do LPS Kwanza (o que o cliente vê no site). */
-export interface ShopItem { name: string; price: number; oldPrice: number | null; company: string; inStock: boolean; url: string; image: string | null; category: string | null }
+export interface ShopItem { name: string; price: number; oldPrice: number | null; company: string; inStock: boolean; url: string; image: string | null; category: string | null; /** Só tem a palavra procurada no nome: é outra coisa («Sabonete de chocolate»). */ other?: boolean }
 export interface ShopCompany { name: string; code: string; products: number; categories: string[]; url: string }
 export interface ShopOrder { number: string; company: string; status: string; total: number | null; at: Date; url: string }
 /** Catálogo registado pelo módulo do LPS Kwanza (evita dependências circulares entre módulos). */
