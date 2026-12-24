@@ -38,7 +38,7 @@ function head(): string {
     `<link rel="canonical" href="${URL}" />`,
     '<link rel="icon" type="image/svg+xml" href="/kwanza-icon.svg?v=6" />',
     '<link rel="icon" type="image/png" sizes="512x512" href="/kwanza-icon-512.png?v=6" />',
-    '<link rel="apple-touch-icon" href="/kwanza-icon-512.png?v=6" />',
+    '<link rel="apple-touch-icon" sizes="180x180" href="/kwanza-icon-180.png?v=6" />', // sem o tamanho, o Safari do Mac usa o ícone da raiz do site
     '<meta property="og:type" content="website" />',
     '<meta property="og:site_name" content="LPS Kwanza" />',
     '<meta property="og:locale" content="pt_AO" />',
