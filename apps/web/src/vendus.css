@@ -769,7 +769,6 @@
 .vd-home .pcard .pinfo { padding: 0; min-width: 0; }
 .vd-home .pcard .pname { font-size: 15px; font-weight: 700; }
 .vd-home .pcard .pcode { font-size: 12.5px; color: var(--muted); white-space: normal; }
-.vd-home .pcard .pfoot { display: none; }
 .vd-home .btn.ghost, .vd-home .btn.sm.ghost { background: var(--surface); border: 1px solid var(--border); color: var(--text); border-radius: 4px; }
 .vd-home .btn.ghost:hover { border-color: var(--primary); color: var(--primary-text, var(--primary)); }
 .vd-home .list-row { border-bottom: 1px solid var(--border); }

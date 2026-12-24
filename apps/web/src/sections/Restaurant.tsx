@@ -650,7 +650,7 @@ function ProductionTab({ products, onProduced, onGo }: { products: ManagerProduc
                   <div className="pinfo">
                     <div className="pname" style={{ fontSize: 13.5 }}>{p.name}</div>
                     <div className="pcode">{p.code}</div>
-                    <div className="pfoot"><span className="pill on">{Number(p.stock_qty) > 0 ? `${Number(p.stock_qty)} na prateleira` : 'Sob encomenda'}</span></div>
+                    <div className="pcode">{Number(p.stock_qty) > 0 ? `${Number(p.stock_qty)} na prateleira` : 'Sob encomenda'}</div>
                   </div>
                 </button>
               ))}

@@ -58,7 +58,7 @@ jobs:
         run: |
           mkdir pw && cd pw && npm init -y >/dev/null && npm i playwright-core@${{ matrix.pw }} --no-audit --no-fund
           if [ -n "${{ matrix.zip }}" ]; then
-            curl -sfL -o m.zip "https://cdn.playwright.dev/dbazure/download/playwright/${{ matrix.zip }}" && 7z x -y -omotor m.zip >/dev/null
+            curl -sfL --retry 5 --retry-all-errors -o m.zip "https://cdn.playwright.dev/dbazure/download/playwright/${{ matrix.zip }}" && 7z x -y -omotor m.zip >/dev/null
           else npx playwright-core install --with-deps ${{ matrix.motor }}; fi
       - name: Codecs do Windows (o WebKit precisa deles)
         if: matrix.motor == 'webkit' && matrix.zip
@@ -111,11 +111,11 @@ jobs:
         timeout-minutes: 8
         run: |
           mkdir pw && cd pw && npm init -y >/dev/null; [ -z "${{ matrix.pw }}" ] || npm i playwright-core@${{ matrix.pw }} --no-audit --no-fund
-          if [ -n "${{ matrix.zip }}" ]; then curl -sfL -o m.zip "https://cdn.playwright.dev/dbazure/download/playwright/${{ matrix.zip }}" && 7z x -y -omotor m.zip >/dev/null
+          if [ -n "${{ matrix.zip }}" ]; then curl -sfL --retry 5 --retry-all-errors -o m.zip "https://cdn.playwright.dev/dbazure/download/playwright/${{ matrix.zip }}" && 7z x -y -omotor m.zip >/dev/null
           elif [ -n "${{ matrix.pw }}" ]; then npx playwright-core install --with-deps ${{ matrix.modo }}
           elif [ -n "${{ matrix.rev }}" ]; then
             # Chromium oficial daquela altura (nem todas as revisões foram guardadas: serve a seguinte).
-            for i in $(seq 0 60); do for z in chrome-win32 chrome-win; do curl -sfL -o m.zip "https://commondatastorage.googleapis.com/chromium-browser-snapshots/Win_x64/$((${{ matrix.rev }} + i))/$z.zip" && break 2; done; done
+            for i in $(seq 0 60); do for z in chrome-win32 chrome-win; do curl -sfL --retry 5 --retry-all-errors -o m.zip "https://commondatastorage.googleapis.com/chromium-browser-snapshots/Win_x64/$((${{ matrix.rev }} + i))/$z.zip" && break 2; done; done
             7z x -y -omotor m.zip >/dev/null; fi
       - name: Codecs do Windows (o WebKit precisa deles)
         if: matrix.modo == 'webkit' && matrix.zip
