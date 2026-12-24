@@ -212,6 +212,16 @@ export class ClinicService {
     if (c[0]) throw new ConflictException(`${professional} já tem uma marcação às ${c[0].t}. Escolha outra hora.`);
   }
 
+  /** O mesmo paciente não está em duas consultas à mesma hora; e dois toques no botão não fazem duas marcações iguais. */
+  private async assertPatientFree(tx: Prisma.TransactionClient, p: { id: string | null; name: string; phone: string | null }, professional: string | null, at: Date, except?: string): Promise<void> {
+    await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtext(${`clinic_patient:${p.id ?? p.name.toLowerCase()}`} || current_schema()))`);
+    const same = (await tx.$queryRaw<{ professional: string | null }[]>(Prisma.sql`SELECT professional FROM clinic_appointments WHERE status = 'SCHEDULED' AND scheduled_at = ${at}::timestamptz AND id <> ${except ?? '00000000-0000-0000-0000-000000000000'}::uuid
+      AND CASE WHEN patient_id IS NOT NULL AND ${p.id}::uuid IS NOT NULL THEN patient_id = ${p.id}::uuid ELSE lower(patient_name) = lower(${p.name}) AND COALESCE(patient_phone, '') = COALESCE(${p.phone}, '') END LIMIT 1`))[0];
+    if (!same) return;
+    const other = same.professional && same.professional.toLowerCase() !== (professional ?? '').toLowerCase();
+    throw new ConflictException(other ? `${p.name} já tem uma marcação a essa hora com ${same.professional}. Escolha outra hora.` : 'Esta marcação já existe.');
+  }
+
   async createAppointment(schema: string, w: Worker, dto: { patientId?: string; patientName?: string; patientPhone?: string; professional?: string; scheduledAt: string; reason?: string; source?: string; overlap?: boolean }) {
     const online = dto.source === 'ONLINE', at = this.when(dto.scheduledAt, online), professional = dto.professional?.trim() || null;
     return this.prisma.runInTenant(schema, async (tx) => {
@@ -223,9 +233,7 @@ export class ClinicService {
       }
       if (!patientName) throw new BadRequestException('Indique o paciente.');
       if (!dto.overlap || online) await this.assertSlot(tx, professional, at);
-      // Dois toques no botão (ou o formulário enviado outra vez) não fazem duas marcações iguais.
-      const same = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM clinic_appointments WHERE status = 'SCHEDULED' AND scheduled_at = ${at}::timestamptz AND lower(patient_name) = lower(${patientName}) AND COALESCE(patient_phone, '') = COALESCE(${phone}, '') LIMIT 1`);
-      if (same[0]) throw new ConflictException('Esta marcação já existe.');
+      await this.assertPatientFree(tx, { id: dto.patientId ?? null, name: patientName, phone }, professional, at);
       const rows = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`
         INSERT INTO clinic_appointments (patient_id, patient_name, patient_phone, professional, scheduled_at, reason, source, store_id, confirmed_at)
         VALUES (${dto.patientId ?? null}::uuid, ${patientName}, ${phone}, ${professional}, ${at}::timestamptz, ${dto.reason?.trim() || null}, ${online ? 'ONLINE' : 'MANUAL'}, ${w.storeId}::uuid, ${online ? null : Prisma.sql`now()`})
@@ -247,7 +255,7 @@ export class ClinicService {
       const a = await this.lockAppointment(tx, id, w); if (a.status === status) return;
       if (!APPT_NEXT[a.status]?.includes(status)) throw new BadRequestException(a.status === 'DONE' ? 'Esta marcação já foi atendida.' : 'A marcação não pode passar a esse estado.');
       if (status === 'NO_SHOW' && new Date(a.scheduled_at).getTime() > Date.now()) throw new BadRequestException('Ainda não chegou a hora da marcação.');
-      if (status === 'SCHEDULED') { this.when(new Date(a.scheduled_at).toISOString(), false); await this.assertSlot(tx, a.professional, new Date(a.scheduled_at), id); }
+      if (status === 'SCHEDULED') { this.when(new Date(a.scheduled_at).toISOString(), false); await this.assertSlot(tx, a.professional, new Date(a.scheduled_at), id); await this.assertPatientFree(tx, { id: a.patient_id, name: a.patient_name ?? '', phone: a.patient_phone }, a.professional, new Date(a.scheduled_at), id); }
       await tx.$executeRaw(Prisma.sql`UPDATE clinic_appointments SET status = ${status}, updated_at = now() WHERE id = ${id}::uuid`);
     });
     return { ok: true };
@@ -260,6 +268,7 @@ export class ClinicService {
       if (!['SCHEDULED', 'NO_SHOW'].includes(a.status)) throw new BadRequestException('Só se altera uma marcação por atender.');
       const moved = dto.scheduledAt !== undefined || dto.professional !== undefined, at = dto.scheduledAt ? this.when(dto.scheduledAt, false) : new Date(a.scheduled_at), who = dto.professional === undefined ? a.professional : dto.professional.trim() || null;
       if (moved && !dto.overlap) await this.assertSlot(tx, who, at, id);
+      if (moved) await this.assertPatientFree(tx, { id: a.patient_id, name: a.patient_name ?? '', phone: a.patient_phone }, who, at, id);
       await tx.$executeRaw(Prisma.sql`UPDATE clinic_appointments SET scheduled_at = ${at}::timestamptz, professional = ${who}, reason = ${dto.reason === undefined ? Prisma.sql`reason` : Prisma.sql`${dto.reason.trim() || null}`},
         status = ${dto.scheduledAt ? 'SCHEDULED' : a.status}, confirmed_at = COALESCE(confirmed_at, now()), updated_at = now() WHERE id = ${id}::uuid`);
       return { ok: true };

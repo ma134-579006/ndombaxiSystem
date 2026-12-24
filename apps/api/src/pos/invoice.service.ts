@@ -1692,9 +1692,10 @@ export class InvoiceService {
         if (!it) throw new BadRequestException(`Artigo não está na factura: ${r.productCode}`);
         const sold = soldByCode.get(r.productCode) ?? 0;
         const already = alreadyByCode.get(r.productCode) ?? 0;
-        if (r.quantity <= 0 || r.quantity > sold - already) {
+        // A peso, 1,329 − 1,322 dava 0,00699… e recusava-se devolver os 0,007 kg que faltavam.
+        if (r.quantity <= 0 || r.quantity > round3(sold - already)) {
           throw new BadRequestException(
-            `Quantidade a devolver inválida para ${r.productCode} (vendidas ${sold}${already > 0 ? `, já devolvidas ${already}` : ''}).`,
+            `Quantidade a devolver inválida para ${r.productCode} (vendidas ${round3(sold)}${already > 0 ? `, já devolvidas ${round3(already)}` : ''}).`,
           );
         }
         // Consome o remanescente também DENTRO do mesmo pedido (código repetido).
