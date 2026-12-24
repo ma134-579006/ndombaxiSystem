@@ -14,7 +14,7 @@ html:has(.lock-screen) { overflow: hidden; } /* a página por trás também não
 .lock-logo { width: auto; height: 28px; max-width: 64px; object-fit: contain; }
 .lock-state { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; color: var(--lk-soft); white-space: nowrap; }
 .lock-clock { grid-row: 3; text-align: center; }
-.lock-time { font-size: 64px; font-size: clamp(64px, 11vw, 112px); font-weight: 300; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.lock-time { font-size: 64px; font-size: clamp(64px, 11vw, 112px); font-weight: 300; line-height: 1; letter-spacing: 0; font-variant-numeric: tabular-nums; }
 .lock-date { margin-top: 10px; font-size: 14px; font-size: clamp(14px, 2.4vw, 17px); font-weight: 500; color: var(--lk-soft); }
 .lock-date::first-letter { text-transform: uppercase; }
 .lock-card { grid-row: 5; width: min(360px, calc(100vw - 32px)); display: flex; flex-direction: column; align-items: center; padding: 26px 24px 18px;
