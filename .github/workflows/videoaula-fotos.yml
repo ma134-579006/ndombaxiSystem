@@ -73,7 +73,7 @@ jobs:
           rm -rf /tmp/lps-video; mkdir -p /tmp/lps-video; cd qa/iphone && xcodegen generate >/dev/null
           # Antes do iOS 16.4 o teste não sabe abrir endereços: escreve-o num ficheiro e abre-se daqui
           (while sleep 1; do [ -s /tmp/lps-video/abrir ] && { u=$(cat /tmp/lps-video/abrir); rm /tmp/lps-video/abrir; xcrun simctl openurl "$ID" "$u"; }; done) &
-          r=0; xcodebuild test -project Prova.xcodeproj -scheme Prova -destination "id=$ID" -only-testing:Testes/VideoTests > /tmp/lps-video/xcodebuild.log 2>&1 || r=$?
+          r=0; xcodebuild test -project Prova.xcodeproj -scheme Prova -destination "id=$ID" -only-testing:Testes/VideoTests${{ matrix.teste && format('/{0}', matrix.teste) || '' }} > /tmp/lps-video/xcodebuild.log 2>&1 || r=$?
           grep -E "^CENA|^BOTOES|error:|Test Case.*(passed|failed)" /tmp/lps-video/xcodebuild.log | cut -c1-900; find /tmp/lps-video -name '*.png' | sort; exit $r
       - uses: actions/upload-artifact@v4
         if: always()

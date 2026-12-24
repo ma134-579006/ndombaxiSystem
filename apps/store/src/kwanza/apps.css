@@ -133,6 +133,7 @@ dialog.kap-aula { width: min(860px, calc(100vw - 16px)); }
 .kap-aula.larga .kap-aula-v video { aspect-ratio: 16 / 10; }
 dialog.kap-aula.larga { width: min(1120px, calc(100vw - 32px)); }
 .kap-aula-e { position: absolute; left: 12px; right: 12px; bottom: 12px; margin: 0; padding: 10px 12px; border-radius: 10px; background: #fff; color: #b42318; font-size: .88rem; }
+.kap-aula-n { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: #f1f4fb; font-size: .88rem; line-height: 1.4; overflow-wrap: anywhere; }
 .kap-aula-l ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .kap-aula-l li button { width: 100%; display: flex; align-items: baseline; gap: 10px; min-height: 44px; padding: 10px 12px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; font-size: .92rem; line-height: 1.35; text-align: left; cursor: pointer; }
 .kap-aula-l li button:hover { background: #f1f4fb; }

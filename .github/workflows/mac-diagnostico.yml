@@ -9,13 +9,13 @@ jobs:
     name: Safari no ${{ matrix.mac }}
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 30
-    strategy: { fail-fast: false, matrix: { mac: [macos-15, macos-26, xcode-27] } }
+    strategy: { fail-fast: false, matrix: { mac: [macos-15, macos-26] } }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
       - run: |
           sw_vers; mkdir -p /tmp/sai; brew install xcodegen >/dev/null 2>&1; sudo safaridriver --enable || true
-          python3 qa/mac/pagina.py /tmp/sai 2>&1 | grep -E "PAGINA|rror" | cut -c1-2700; osascript -e 'quit app "Safari"' || true
+          python3 qa/mac/pagina.py /tmp/sai 2>&1 | grep -E "PAGINA|CORES|rror" | cut -c1-2700; osascript -e 'quit app "Safari"' || true
           python3 qa/mac/icones.py 8100 > /tmp/sai/pedidos.txt 2>&1 & sleep 2
           sudo automationmodetool enable-automationmode-without-authentication >/dev/null 2>&1 || true
           cd qa/iphone && xcodegen generate >/dev/null; r=0; xcodebuild test -project Prova.xcodeproj -scheme ProvaMac -destination 'platform=macOS' -only-testing:TestesMac/IconesMacTests -resultBundlePath /tmp/mac.xcresult > /tmp/mac.log 2>&1 || r=$?

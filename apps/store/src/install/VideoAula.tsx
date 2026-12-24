@@ -12,21 +12,28 @@ import AULAS from './aulas.json';
 interface Aula { seg: number; bytes: number; passos: { t: number; txt: string }[] }
 const LISTA = AULAS as Record<string, Aula>;
 
-/** A aula certa: a deste ecrã exato ou, se ainda não houver, a mais parecida (mesmo aparelho, versão mais próxima). */
-export function aulaPara(env: Env | null, app: WebApp): { id: string; aula: Aula; onde: string } | null {
-  if (!env || env.browser === 'inapp') return null;
-  const chrome = env.browser === 'chrome'; let ids: string[] = []; let onde = '';
-  if (env.os === 'ios') {
-    if (!chrome && env.browser !== 'safari') return null;
-    const v = env.ios >= 27 ? 27 : env.ios >= 26 ? 26 : 18; const ap = env.ipad ? 'ipad' : 'iphone';
-    const nav = chrome ? ['chrome', 'safari'] : ['safari'];
-    ids = nav.flatMap((n) => [`${ap}-${v}-${n}`, ...(env.ipad ? [27, 26, 18].map((x) => `ipad-${x}-${n}`) : [])]);
-    onde = `${env.ipad ? 'iPad' : 'iPhone'}${env.ios ? ` · ${env.ipad ? 'iPadOS' : 'iOS'} ${Math.floor(env.ios)}` : ''} · ${chrome ? 'Chrome' : 'Safari'}`;
-  } else if (env.os === 'mac' && env.browser === 'safari' && env.safari >= 17) {
-    const v = env.safari >= 27 ? 27 : env.safari >= 26 ? 26 : 15; ids = [v, 26, 15, 27].map((x) => `mac-${x}-safari`); onde = `Mac · Safari ${env.safari}`;
-  }
-  const id = ids.map((x) => `${app}-${x}`).find((x) => LISTA[x]);
-  return id ? { id, aula: LISTA[id], onde } : null;
+/** Versões com aula própria neste aparelho e navegador. Saem da lista: uma aula nova entra sozinha na escolha. */
+const versoes = (app: WebApp, ap: string, nav: string): number[] => Object.keys(LISTA).flatMap((k) => { const [a, b, v, n] = k.split('-'); return a === app && b === ap && n === nav ? [Number(v)] : []; });
+/** Versões com os botões nos mesmos sítios: até ao 18 o «Partilhar» está à vista; no iPhone o 26 e o 27 mudaram-no, cada um para seu lado. */
+const familia = (ap: string, v: number): number => (ap === 'mac' ? 0 : v < 26 ? 18 : ap === 'ipad' || v < 27 ? 26 : 27);
+
+export interface Escolha { id: string; aula: Aula; onde: string; nota: string | null }
+/**
+ * A aula deste aparelho: a da versão exata ou, se ainda não houver, a mais próxima com os botões nos mesmos sítios (e diz-se de
+ * que versão é, para ninguém procurar um botão que lá não está). Fora do Safari e do Chrome mostra-se a do Safari, que é onde
+ * a Apple deixa sempre instalar.
+ */
+export function aulaPara(env: Env | null, app: WebApp): Escolha | null {
+  if (!env || (env.os !== 'ios' && !(env.os === 'mac' && env.browser === 'safari' && env.safari >= 17))) return null;
+  const mac = env.os === 'mac', ap = mac ? 'mac' : env.ipad ? 'ipad' : 'iphone', so = mac ? 'Safari' : env.ipad ? 'iPadOS' : 'iOS', v = Math.floor(mac ? env.safari : env.ios) || 27;
+  // Antes do iOS 16.4 só o Safari põe apps no ecrã principal.
+  const chrome = env.browser === 'chrome' && !mac && (env.ios === 0 || env.ios >= 16.04);
+  const perto = (nav: string): number | undefined => { const l = versoes(app, ap, nav), d = (x: number) => Math.abs(x - v); return l.filter((x) => familia(ap, x) === familia(ap, v)).sort((x, y) => d(x) - d(y) || y - x)[0] ?? (ap === 'iphone' ? undefined : l.sort((x, y) => d(x) - d(y))[0]); };
+  const nav = chrome && perto('chrome') ? 'chrome' : 'safari', x = perto(nav); if (!x) return null;
+  const id = `${app}-${ap}-${x}-${nav}`, aparelho = mac ? 'Mac' : env.ipad ? 'iPad' : 'iPhone', seu = mac ? '' : ` · ${so} ${v}`;
+  const nota = !mac && nav === 'safari' && env.browser !== 'safari' ? 'A aula é no Safari: toque primeiro em «Abrir no Safari» e depois siga os passos.'
+    : !mac && x !== v ? `Gravada no ${so} ${x}. No seu ${so} ${v} os botões estão nos mesmos sítios.` : null;
+  return { id, aula: LISTA[id], onde: `${aparelho}${seu} · ${nav === 'chrome' ? 'Chrome' : mac ? `Safari ${v}` : 'Safari'}`, nota };
 }
 
 const Play = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6a1 1 0 0 0 1.5.86l11-6.8a1 1 0 0 0 0-1.72l-11-6.8A1 1 0 0 0 8 5.2" /></svg>;
@@ -64,6 +71,7 @@ export function VideoAula({ env, app, nome, className = 'kap-aula-b' }: { env: E
                 {falhou ? <p className="kap-aula-e" role="alert">O vídeo não abriu. Verifique a internet e toque outra vez em «Ver videoaula».</p> : null}
               </div>
               <div className="kap-aula-l">
+                {a.nota ? <p className="kap-aula-n">{a.nota}</p> : null}
                 <div className="kap-aula-a">
                   <button type="button" className="kap-btn ghost" onClick={cheio}><span><Cheio /> Ecrã inteiro</span></button>
                   <a className="kap-btn ghost" href={src} download={`Videoaula ${nome} - ${a.onde.replace(/ · /g, ' ')}.mp4`}><span><Baixar /> Baixar vídeo</span><small>{(a.aula.bytes / 1048576).toLocaleString('pt-PT', { maximumFractionDigits: 1 })} MB</small></a>

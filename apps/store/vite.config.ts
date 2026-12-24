@@ -3,12 +3,13 @@ import react from '@vitejs/plugin-react';
 import { dvhFallback } from '../../scripts/vite-dvh-fallback';
 import { navegadoresAntigos } from '../../scripts/vite-navegadores-antigos';
 import { kwanzaSeo } from './seo-kwanza';
+import { videoaulas } from './aulas';
 
 const antigos = navegadoresAntigos(); // iPhones com iOS 11 a 14
 
 // Montra pública LPS Vendas. VITE_API_URL define a API; VITE_STORE_CODE o código da loja.
 export default defineConfig({
-  plugins: [react(), kwanzaSeo(), antigos.vite],
+  plugins: [react(), kwanzaSeo(), antigos.vite, videoaulas(__dirname)],
   // Fallback em vh para motores sem dvh (QA-023).
   css: { postcss: { plugins: [dvhFallback(), antigos.postcss] } },
   server: {

@@ -23,9 +23,9 @@ import '../kwanza/apps.css';
 export type WebApp = 'kwanza' | 'loja';
 type Os = 'android' | 'ios' | 'windows' | 'mac';
 
-const APPS: Record<WebApp, { name: string; manifest: string; icon: string; theme: string; fundo: string; url: string }> = {
-  kwanza: { name: 'LPS Kwanza', manifest: '/kwanza.webmanifest', icon: '/kwanza-icon-192.png', theme: '#1a24c4', fundo: '#0a1445', url: 'https://loja.lpsvendas.com.de/kwanza' },
-  loja: { name: 'LPS Loja', manifest: '/loja.webmanifest', icon: '/loja-icon-192.png', theme: '#0f62fe', fundo: '#f8fbff', url: 'https://loja.lpsvendas.com.de/' },
+const APPS: Record<WebApp, { name: string; manifest: string; icon: string; /** Ícone para a Apple: 180 px, sem transparência. */ toque: string; theme: string; fundo: string; url: string }> = {
+  kwanza: { name: 'LPS Kwanza', manifest: '/kwanza.webmanifest', icon: '/kwanza-icon-192.png', toque: '/kwanza-icon-180.png?v=6', theme: '#1a24c4', fundo: '#0a1445', url: 'https://loja.lpsvendas.com.de/kwanza' },
+  loja: { name: 'LPS Loja', manifest: '/loja.webmanifest', icon: '/loja-icon-192.png', toque: '/apple-touch-icon.png?v=6', theme: '#0f62fe', fundo: '#f8fbff', url: 'https://loja.lpsvendas.com.de/' },
 };
 
 /**
@@ -170,7 +170,11 @@ export function useWebAppManifest(app: WebApp): void {
     };
     const meta = (name: string, content: string) => { const m = document.createElement('meta'); m.name = name; m.content = content; document.head.appendChild(m); els.push(m); };
     if (!certo) link('manifest', a.manifest);
-    link('apple-touch-icon', a.icon, { sizes: '192x192' });
+    // Um só ícone para a Apple, com o tamanho escrito. Sem «180x180» o Safari do Mac ignora-o e vai buscar o da raiz do
+    // site: na Dock o LPS Kwanza ficava com o saco da Loja (medido em qa/mac/icones.py).
+    const toque = document.querySelector('link[rel="apple-touch-icon"]'), toqueAntes = toque?.getAttribute('href');
+    if (!toque) link('apple-touch-icon', a.toque, { sizes: '180x180' });
+    else if (toqueAntes !== a.toque) { toque.setAttribute('sizes', '180x180'); toque.setAttribute('href', a.toque); }
     meta('apple-mobile-web-app-capable', 'yes');
     meta('mobile-web-app-capable', 'yes');
     meta('apple-mobile-web-app-title', a.name);
@@ -181,7 +185,7 @@ export function useWebAppManifest(app: WebApp): void {
     void navigator.serviceWorker?.register('/push-sw.js', { scope: '/' }).catch(() => undefined);
     // iPhone e iPad: ao abrir pelo ícone vê-se logo o logótipo, e não um ecrã branco.
     const semSplash = detectOs() === 'ios' && !RUNS_INSTALLED ? appleSplash(a.icon.replace('192', '512'), a.fundo, detectEnv().ipad) : undefined;
-    return () => { semSplash?.(); for (const e of els) e.remove(); };
+    return () => { semSplash?.(); for (const e of els) e.remove(); if (toque && toqueAntes) toque.setAttribute('href', toqueAntes); };
   }, [app]);
 }
 
@@ -415,7 +419,7 @@ function InstallDialog({ app }: { app: WebApp }) {
       <div className="kap-body">
         <p className="kap-lead">Instala-se direto do navegador: sem ficheiros, sem «app desconhecida» e sempre na versão mais nova.</p>
         {body}
-        {guide && !done ? <VideoAula env={env} app={app} nome={a.name} /> : null}
+        {!done && !can ? <VideoAula env={env} app={app} nome={a.name} /> : null}
       </div>
     </dialog>
     {spot ? (

@@ -1,0 +1,35 @@
+# Guarda as videoaulas montadas na Release «videoaulas», de onde a loja as vai buscar ao construir-se (apps/store/aulas.ts).
+# qa/videoaula/publicar.json diz de que corridas de «Videoaula — montar» vêm. Deixa o artefacto «lista» (aulas.json) para juntar ao código.
+name: Videoaula — publicar
+on:
+  push: { branches: ['ci/aulas/**'] }
+permissions: { contents: write, actions: read }
+concurrency: { group: videoaula-publicar }
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env: { GH_TOKEN: '${{ github.token }}' }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: |
+          python3 - <<'P'
+          import json,os,pathlib,shutil,subprocess
+          R=os.environ['GITHUB_REPOSITORY']; Q=json.load(open('qa/videoaula/publicar.json')); L={}; S=pathlib.Path('sai'); S.mkdir()
+          def junta(j,d):
+              for p in sorted(d.rglob('*.mp4')):
+                  id=p.stem; m=p.with_suffix('.json'); jpg=p.with_suffix('.jpg'); info=json.load(open(m)) if m.exists() else j.get(id)
+                  if not info or not jpg.exists() or p.stat().st_size!=info['bytes']: print('SALTA',id); continue
+                  L[id]=info; shutil.copy(p,S/f"{id}-{info['bytes']}.mp4"); shutil.copy(jpg,S/f"{id}-{info['bytes']}.jpg")
+          junta(json.load(open('apps/store/src/install/aulas.json')),pathlib.Path('apps/store/public/aulas'))
+          for r in Q['corridas']:
+              d=pathlib.Path(f'c/{r}'); subprocess.run(['gh','run','download',str(r),'-R',R,'-p','video-*','-D',str(d)],check=True)
+              so=Q.get('so'); [shutil.rmtree(x) for x in d.iterdir() if so and not any(s in x.name for s in so)]; junta({},d)
+          json.dump(dict(sorted(L.items())),open('aulas.json','w'),ensure_ascii=False,separators=(',',':')); print(len(L),'aulas',round(sum(x['bytes'] for x in L.values())/1048576,1),'MB')
+          if subprocess.run(['gh','release','view','videoaulas','-R',R],capture_output=True).returncode: subprocess.run(['gh','release','create','videoaulas','-R',R,'--title','Videoaulas da instalação','--notes','Vídeos usados pela loja online e pelo LPS Kwanza. Não é uma versão de nenhuma app.','--latest=false'],check=True)
+          tem=set(subprocess.run(['gh','api',f'repos/{R}/releases/tags/videoaulas','--jq','.assets[].name'],capture_output=True,text=True).stdout.split()); F=[str(f) for f in sorted(S.iterdir()) if f.name not in tem]; print(len(F),'ficheiros novos')
+          for i in range(0,len(F),10): subprocess.run(['gh','release','upload','videoaulas','-R',R,'--clobber',*F[i:i+10]],check=True)
+          P
+      - uses: actions/upload-artifact@v4
+        with: { name: lista, path: aulas.json, retention-days: 90 }

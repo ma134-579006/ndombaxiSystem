@@ -28,6 +28,12 @@ final class VideoMacTests: XCTestCase {
     var c: [String: Any] = ["nome": nome, "ecra": [Double(s.image.size.width), Double(s.image.size.height)]]; if let r = r { c["alvo"] = lista(r); c["texto"] = texto }
     cenas.append(c); print("CENA \(nome) \(c)")
   }
+  /// Quantas cores há no meio do ecrã: uma página por desenhar tem duas ou três.
+  func cores() -> Int {
+    guard let cg = XCUIScreen.main.screenshot().image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return 0 }; let w = 64, h = 40; var px = [UInt8](repeating: 0, count: w * h * 4)
+    guard let c = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return 0 }
+    c.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h)); var s = Set<Int>(); for y in 8..<32 { for x in 8..<40 { let i = (y * w + x) * 4; s.insert(Int(px[i] >> 3) << 10 | Int(px[i + 1] >> 3) << 5 | Int(px[i + 2] >> 3)) } }; return s.count
+  }
   func gravar(_ url: String, app: String, chave k: String) {
     continueAfterFailure = false; chave = k; cenas = []
     defer { if let d = try? JSONSerialization.data(withJSONObject: cenas) { junta(XCTAttachment(data: d, uniformTypeIdentifier: "public.json"), "cenas") } }
@@ -36,6 +42,7 @@ final class VideoMacTests: XCTestCase {
     let j = safari.windows.firstMatch; print("JANELA \(j.frame) ecra \(XCUIScreen.main.screenshot().image.size)")
     // A janela ocupa o ecrã sem tapar a barra dos menus nem o Dock (é assim que a maioria das pessoas o usa)
     j.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 5)).doubleClick(); pausa(4); print("JANELA depois \(j.frame)")
+    for v in 0..<4 { let n = cores(); print("CENA cores \(k) \(v): \(n) · textos \(safari.webViews.staticTexts.count)"); if n > 40 { break }; junta(XCTAttachment(data: XCUIScreen.main.screenshot().pngRepresentation, uniformTypeIdentifier: "public.png"), "0-branco-\(v)"); safari.typeKey("r", modifierFlags: .command); pausa(25) }
     let part = safari.toolbars.buttons.matching(NSPredicate(format: "identifier == 'ShareButton' OR label IN %@", ["Partilhar", "Share"])).firstMatch
     XCTAssertTrue(part.waitForExistence(timeout: 20), "sem Partilhar"); cena("1-site", part.frame, "Partilhar"); part.click(); pausa(5)
     var add = le(["ao dock", "a dock", "to dock"], 12)
