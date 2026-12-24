@@ -106,5 +106,5 @@ export async function dia(e) {
   const rel = await g.get('/restaurant/reports?days=1', 'ver o relatório do restaurante'); if (rel) e.exige('o relatório do restaurante tem números estragados', !/NaN|undefined/.test(JSON.stringify(rel)));
   await c.get('/restaurant/dashboard', 'ver o painel do restaurante'); await c.get('/restaurant/availability', 'ver o que há para vender');
   e.esperado = { 'Contas abertas': '0' };
-  void dono; void r3;
+  void dono; void r3; e.fora = [...Object.keys(RECEITAS), ...new Set(Object.values(RECEITAS).flat().map((x) => x[0]))]; // pratos e ingredientes têm as suas regras
 }

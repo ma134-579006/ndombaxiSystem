@@ -65,5 +65,5 @@ export async function dia(e, q) {
   await e.balcao([['PENSO', 3], ['PARA', 1]], 3);
   const [kpi, ver] = [await g.get('/pharmacy/metrics', 'ver os números da farmácia'), (await q(`SELECT (SELECT COUNT(*)::int FROM ${S}.product_batches WHERE quantity > 0 AND expiry_date < CURRENT_DATE) AS exp, (SELECT COUNT(*)::int FROM ${S}.product_batches WHERE quantity > 0 AND expiry_date BETWEEN CURRENT_DATE AND CURRENT_DATE + 30) AS soon`))[0]];
   if (kpi) { e.confere('os números da farmácia: expirados', ver.exp, kpi.expired); e.confere('os números da farmácia: a expirar', ver.soon, kpi.expiring); }
-  e.esperado = { 'Lotes expirados': '0', 'Exigem receita': '1' };
+  e.esperado = { 'Lotes expirados': '0', 'Exigem receita': '1' }; e.receita = true; e.outraLoja = Object.fromEntries(await Promise.all(Object.keys(e.produtos).map(async (x) => [x, await naLoja(x, l2)])));
 }

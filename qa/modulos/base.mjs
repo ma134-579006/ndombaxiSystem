@@ -14,6 +14,7 @@ import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { API, jwtPayload, round2, signup } from '../lib.mjs';
+import { cruzaRelatorios } from '../relatorios.mjs';
 
 const { IVA_RATE } = createRequire(path.resolve('apps/api/package.json'))('@nexus/agt-xml');
 export const uuid = randomUUID, r2 = round2, r3 = (n) => Math.round((n + Number.EPSILON) * 1000) / 1000;
@@ -104,7 +105,7 @@ export class Empresa {
   }
   achar(assunto, exemplo) {
     const a = achados.get(assunto) ?? { n: 0, empresas: new Set(), exemplos: [] }; a.n++; a.empresas.add(this.i);
-    if (a.exemplos.length < 4) a.exemplos.push(`${this.nome} (${this.feitio}): ${exemplo}`.slice(0, 420)); achados.set(assunto, a);
+    if (a.exemplos.length < 4) a.exemplos.push(`${this.nome} (${this.feitio}${this.passo ? `, ${this.passo}` : ''}): ${exemplo}`.slice(0, 420)); achados.set(assunto, a);
   }
   confere(assunto, certo, visto, folga = 0.011) {
     conta('contas conferidas'); const a = Number(certo), b = Number(visto);
@@ -172,7 +173,7 @@ export class Empresa {
   }
   /** Devolve-se por onde se pagou: primeiro pela maior parcela, nunca mais do que lá entrou. Da gaveta só sai a parte em dinheiro. */
   devolveu(v, valor) {
-    const n = Number(valor), sai = v.dinheiro >= v.outro ? Math.min(n, v.dinheiro) : Math.max(0, r2(n - v.outro));
+    const n = Number(valor), primeiro = (v.maior ??= v.dinheiro >= v.outro ? 'dinheiro' : 'outro'), sai = primeiro === 'dinheiro' ? Math.min(n, v.dinheiro) : Math.max(0, r2(n - v.outro));
     this.vendido = r2(this.vendido - n); this.gaveta = r2(this.gaveta - sai); v.dinheiro = r2(v.dinheiro - sai); v.outro = r2(v.outro - (n - sai));
   }
 }
@@ -198,6 +199,8 @@ export async function provas(e, q, outra) {
   const m = await e.dono.get('/vertical/metrics', 'ver o resumo do ramo'); e.resumo = m;
   if (m) { e.exige('o resumo do ramo tem números estragados', !/NaN|undefined|null|Infinity/.test(JSON.stringify(m.kpis)), JSON.stringify(m.kpis).slice(0, 200));
     const v = m.kpis.find((k) => /^Vendas/.test(k.label)); if (v) e.exige('o resumo do ramo mostra outras vendas', v.value.replace(/\D/g, '') === String(Math.round(liq)), `${v.label}: ${v.value} ≠ ${liq}`); }
+  // Todos os relatórios do painel e da contabilidade contam a mesma história.
+  await cruzaRelatorios({ get: (u, n) => e.dono.get(u, n), q, S, confere: (a, b, c, d) => e.confere(a, b, c, d), exige: (a, b, c) => e.exige(a, b, c) });
   // Outra empresa não se vê nem se mexe.
   if (outra?.ultima && e.feitio === 'desconfiado') for (const [met, url, corpo] of outra.ultima) await e.dono.nega(met, url, corpo, `mexer em dados de outra empresa (${met} ${molde(url)})`);
   const aud = await e.dono.get('/audit/verify', 'verificar a auditoria'); if (aud) e.exige('a cadeia da auditoria está partida', aud.valid === true, JSON.stringify(aud).slice(0, 160));

@@ -94,5 +94,5 @@ export async function dia(e, q) {
   }
   const pr = await g.get(`/clinic/patients/${joana}/record`, 'ver o prontuário'); if (pr) e.exige('o prontuário não tem tudo', pr.consultations?.length === 1 && pr.prescriptions?.length === 2 && pr.vitals?.length === 1 && pr.exams?.length === 1, JSON.stringify({ c: pr.consultations?.length, r: pr.prescriptions?.length, v: pr.vitals?.length, x: pr.exams?.length }));
   const pn = await c.get('/clinic/dashboard', 'ver o painel da clínica'); if (pn) e.exige('o painel da clínica tem números estragados', !/NaN|undefined/.test(JSON.stringify(pn)));
-  e.esperado = { Emergência: '0', Internados: '0', 'Receitas por dispensar': '1' };
+  e.receita = true; e.esperado = { Emergência: '0', Internados: '0', 'Receitas por dispensar': '1' };
 }
