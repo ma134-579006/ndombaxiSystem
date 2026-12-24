@@ -10,10 +10,11 @@ import fs from 'node:fs';
 import { db, pct } from './lib.mjs';
 import { achados, conta, contas, Empresa, FEITIOS, provas, tempos } from './modulos/base.mjs';
 import { tarde } from './modulos/acaso.mjs';
+import { FIM, RAMO_AO_ACASO } from './modulos/acaso-ramos.mjs';
 
 const RAMOS = { RESTAURANT: 'restaurante', HOSPITALITY: 'hotel', SERVICES: 'servicos', CLINIC: 'clinica', PHARMACY: 'farmacia', RETAIL: 'comercio' };
 const TITULO = { RESTAURANT: 'Restaurante', HOSPITALITY: 'Hotel', SERVICES: 'Serviços', CLINIC: 'Clínica', PHARMACY: 'Farmácia', RETAIL: 'Comércio' };
-const MODULO = process.env.MODULO ?? 'RESTAURANT', EMPRESAS = Number(process.env.EMPRESAS ?? 1000), PAR = Number(process.env.AO_MESMO_TEMPO ?? 24), PASSOS = Number(process.env.PASSOS ?? 28);
+const MODULO = process.env.MODULO ?? 'RESTAURANT', EMPRESAS = Number(process.env.EMPRESAS ?? 1000), PAR = Number(process.env.AO_MESMO_TEMPO ?? 24), PASSOS = Number(process.env.PASSOS ?? 45);
 if (!RAMOS[MODULO]) throw new Error(`Ramo desconhecido: ${MODULO}`);
 const ramo = await import(`./modulos/${RAMOS[MODULO]}.mjs`), OUT = process.env.OUT ?? 'qa/out'; fs.mkdirSync(OUT, { recursive: true });
 const t0 = Date.now(), seg = () => `${Math.round((Date.now() - t0) / 1000)} s`;
@@ -28,7 +29,7 @@ async function varios(itens, quantos, fn) { let k = 0; await Promise.all(Array.f
 /* Cada empresa nasce, trabalha e confere-se logo: assim há sempre umas a começar enquanto outras fecham a caixa. */
 await varios(lista, PAR, async (e) => {
   await e.nasce(); if (!e.vivo) return;
-  await ramo.dia(e, q); e.ultima = ramo.antes(e); if (PASSOS) await tarde(e, q, PASSOS);
+  await ramo.dia(e, q); e.ultima = ramo.antes(e); e.acoes = (s) => RAMO_AO_ACASO[MODULO]?.(e, s, q) ?? {}; e.aoFim = FIM[MODULO]; if (PASSOS) await tarde(e, q, PASSOS);
   // Experimenta mexer numa empresa que já acabou o dia (nunca nela própria).
   const outra = lista.slice(0, e.i).reverse().find((x) => x.ultima?.length);
   await provas(e, q, outra);
@@ -47,7 +48,7 @@ const certo = [
 ].every(Boolean);
 for (const [k, a] of ordem) { console.log(`\n■ ${k}\n   ${a.empresas.size} empresas, ${a.n} vezes`); for (const x of a.exemplos) console.log(`   · ${x}`); }
 
-conta('empresas', acabaram);
+conta('empresas', acabaram); console.log(`\n${Object.entries(contas).map(([k, n]) => `${k}: ${n}`).join(' · ')}`);
 const md = [`## ${TITULO[MODULO]}: ${acabaram} empresas fictícias (${seg()})`, '', `${contas.passos ?? 0} passos (${contas['passos ao acaso'] ?? 0} ao acaso) · ${contas.documentos ?? 0} documentos · ${contas.recusas ?? 0} tentativas proibidas · ${contas['duplos cliques'] ?? 0} duplos cliques · ${contas['contas conferidas'] ?? 0} contas conferidas`, '',
   `Feitios: ${FEITIOS.map((f) => `${f} ${lista.filter((e) => e.acabou && e.feitio === f).length}`).join(', ')}.`, '', achados.size ? `**${achados.size} assuntos por resolver**` : '**Sem erros.**', '',
   ...ordem.slice(0, 40).map(([k, a]) => `- **${k}** (${a.empresas.size} empresas)\n  - ${a.exemplos[0].replace(/\n/g, ' ')}`)].join('\n');

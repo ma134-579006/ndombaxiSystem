@@ -157,6 +157,10 @@ export class Empresa {
     // Misto: umas empresas pagam mais em dinheiro, outras mais no cartão.
     const a = r2(Math.floor(t * [0.5, 0.3, 0.7][this.i % 3])); return { corpo: { payments: [{ type: 'CASH', amount: a }, { type: 'CARD', amount: r2(t - a) }] }, dinheiro: a };
   }
+  /** Escreve no livro o que se cobrou num módulo. A fatura arredonda por linha: os cêntimos de diferença ficam na maior parcela. */
+  cobrou(total, valor, pg) {
+    const t = Number(total), [a, b] = pg.corpo.payments ?? []; this.vendeu(t, a ? r2(a.amount + (a.amount >= b.amount ? t - valor : 0)) : pg.dinheiro ? t : 0);
+  }
   /** Escreve no livro uma venda feita. */
   vendeu(total, dinheiro) { this.vendido = r2(this.vendido + Number(total)); this.gaveta = r2(this.gaveta + dinheiro); this.documentos++; conta('documentos'); }
 

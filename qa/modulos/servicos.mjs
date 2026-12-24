@@ -21,7 +21,7 @@ export async function dia(e) {
   const junta = (id, corpo) => c.faz('POST', `/service-orders/${id}/items`, corpo, 'juntar um item'), passa = (p, id, status, mais = {}) => p.faz('POST', `/service-orders/${id}/status`, { status, ...mais }, `pôr a ordem em ${status}`);
   const peca = (code, q) => r2(e.produtos[code].bruto * q);
   const fatura = async (id, valor, k, pecas, nomeAcao = 'faturar a ordem') => { const pg = e.paga(valor, k), j = await c.cobra(`/service-orders/${id}/invoice`, pg.corpo, nomeAcao); if (!j) return null;
-    e.confere('a fatura da ordem não é o que o cliente viu', valor, j.grossTotal, 0.05); e.vendeu(j.grossTotal, pg.dinheiro === valor ? Number(j.grossTotal) : pg.dinheiro); for (const [x, q] of pecas) e.gasta(x, q); return j; };
+    e.confere('a fatura da ordem não é o que o cliente viu', valor, j.grossTotal, 0.05); e.cobrou(j.grossTotal, valor, pg); for (const [x, q] of pecas) e.gasta(x, q); return j; };
 
   /* ── revisão completa, com orçamento aprovado ao balcão ── */
   const a = e.os = await abrir(); if (!a) return;

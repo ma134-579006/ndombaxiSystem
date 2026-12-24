@@ -101,6 +101,7 @@ export async function tarde(e, q, passos = 28) {
   };
   const saco = Object.entries(ACOES).flatMap(([k, [peso]]) => Array(peso).fill(k));
   for (let n = 0; n < passos; n++) { const k = s.de(saco); e.passo = `${n + 1}.º: ${k}`; await ACOES[k][1](); conta('passos ao acaso'); }
+  if (e.aoFim) { e.passo = e.aoFim; await ACOES[e.aoFim][1](); }
   e.passo = ''; for (const v of vendas.filter((x) => x.fiado && !x.anulada)) { const [r] = await q(`SELECT original_amount::float AS o, paid_amount::float AS p FROM ${S}.receivables WHERE invoice_id = $1`, [v.id]); if (r) { e.confere('ao acaso: o que o freguês deve está errado', v.fiado.deve, r.o, 0.011); e.confere('ao acaso: o que o freguês já pagou está errado', v.fiado.pago, r.p, 0.011); } }
   void dono;
 }

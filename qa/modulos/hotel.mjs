@@ -56,7 +56,7 @@ export async function dia(e) {
   await c.nega('POST', `/hotel/reservations/${a}/invoice`, { paymentType: 'CASH', nights: 40 }, 'cobrar noites que não houve', /Noites a cobrar/);
   if (f === 'desconfiado') await c.nega('POST', `/hotel/reservations/${a}/status`, { status: 'CANCELLED', reason: 'o hóspede saiu' }, 'o caixa apagar uma estadia com contas', /gerência/);
   const pg = e.paga(conta), fa = await c.cobra(`/hotel/reservations/${a}/invoice`, pg.corpo, 'fazer a saída');
-  if (fa) { e.confere('a fatura não é o que a conta mostrava', conta, fa.grossTotal, 0.06); e.vendeu(fa.grossTotal, pg.dinheiro === conta ? Number(fa.grossTotal) : pg.dinheiro); e.gasta('AGUA', 2); }
+  if (fa) { e.confere('a fatura não é o que a conta mostrava', conta, fa.grossTotal, 0.06); e.cobrou(fa.grossTotal, conta, pg); e.gasta('AGUA', 2); }
   e.exige('o quarto não foi para limpeza depois da saída', (await estado('102')) === 'CLEANING');
   await c.nega('POST', `/hotel/reservations/${a}/folio`, { description: 'Minibar', unitPrice: 100 }, 'lançar consumos depois da saída', /fechada/);
   if (f === 'teimoso') await c.nega('POST', `/hotel/reservations/${a}/status`, { status: 'CHECKED_IN' }, 'voltar atrás depois da fatura', /faturada/);
@@ -97,7 +97,7 @@ export async function dia(e) {
   /* ── saída antecipada: combinou 3 noites, fica 1 ── */
   const s = (await reservar('104', 0, 3))?.id;
   if (s) { await passa(s, 'CHECKED_IN'); const val = r2(diaria * 0.8), p2 = e.paga(val, 2), fs = await c.cobra(`/hotel/reservations/${s}/invoice`, { ...p2.corpo, nights: 1 }, 'sair mais cedo');
-    if (fs) { e.confere('a saída antecipada não cobra só a noite que ficou', val, fs.grossTotal, 0.03); e.vendeu(fs.grossTotal, p2.dinheiro === val ? Number(fs.grossTotal) : p2.dinheiro); } }
+    if (fs) { e.confere('a saída antecipada não cobra só a noite que ficou', val, fs.grossTotal, 0.03); e.cobrou(fs.grossTotal, val, p2); } }
 
   /* ── o hóspede desaparece no próprio dia: só a gerência apaga a estadia ── */
   const z = (await reservar('102', 0, 1))?.id;

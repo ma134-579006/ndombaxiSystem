@@ -11,7 +11,7 @@ export const antes = (e) => e.mesas ? [['GET', `/restaurant/orders/${e.comandaA}
 
 /** Receita de cada prato: ingrediente → quantidade e quebra (%). */
 const RECEITAS = { FRANGO: [['PEITO', 0.4, 10], ['ARROZ', 0.2, 0], ['OLEO', 0.03, 0]], FUNJE: [['FUBA', 0.25, 0], ['PEIXE', 0.3, 20], ['OLEO', 0.05, 0]], PAO: [['FARINHA', 0.12, 5]] };
-const gasto = (e, prato, q) => { for (const [ing, por, quebra] of RECEITAS[prato]) e.gasta(ing, por * (1 + quebra / 100) * q); };
+export const gasto = (e, prato, q) => { for (const [ing, por, quebra] of RECEITAS[prato]) e.gasta(ing, por * (1 + quebra / 100) * q); };
 
 export async function dia(e) {
   const { dono, gerente: g, caixa: c } = e, f = e.feitio;
@@ -56,7 +56,7 @@ export async function dia(e) {
   await c.faz('POST', `/restaurant/orders/${a}/transfer`, { tableId: e.mesas[2] }, 'mudar de mesa');
   await g.nega('DELETE', `/restaurant/tables/${e.mesas[2]}`, undefined, 'apagar uma mesa com a conta aberta', /aberta/);
   const pa = e.paga(total(A)), fa = await c.cobra(`/restaurant/orders/${a}/invoice`, pa.corpo, 'faturar a mesa');
-  if (fa) { e.confere('a fatura da mesa não é o total da comanda', total(A), fa.grossTotal, 0.03); e.vendeu(fa.grossTotal, pa.dinheiro); sai(A); }
+  if (fa) { e.confere('a fatura da mesa não é o total da comanda', total(A), fa.grossTotal, 0.03); e.cobrou(fa.grossTotal, total(A), pa); sai(A); }
   await c.nega('POST', `/restaurant/orders/${a}/items`, { productCode: 'CUCA', quantity: 1 }, 'lançar numa conta já faturada', /faturada|aberta/);
   const mapa = await c.get('/restaurant/table-map', 'ver o mapa das mesas'); if (mapa) e.exige('a mesa continua ocupada depois de paga', !mapa.find((t) => t.id === e.mesas[2])?.order_id);
 
@@ -68,10 +68,10 @@ export async function dia(e) {
     const parte = [['FUNJE', 1], ['CUCA', 1]], pg = e.paga(total(parte), 1);
     const s = await c.cobra(`/restaurant/orders/${b}/split-invoice`, { ...pg.corpo, items: [{ itemId: funje.id, quantity: 1 }, { itemId: cerveja.id, quantity: 1 }] }, 'dividir a conta');
     // Dois cliques a dividir são duas partes diferentes para o servidor: o 2.º tem de ser recusado porque o prato já saiu da mesa.
-    if (s) { e.confere('a parte paga não é a soma dos artigos escolhidos', total(parte), s.grossTotal, 0.03); e.vendeu(s.grossTotal, pg.dinheiro); sai(parte); }
+    if (s) { e.confere('a parte paga não é a soma dos artigos escolhidos', total(parte), s.grossTotal, 0.03); e.cobrou(s.grossTotal, total(parte), pg); sai(parte); }
     const resto = [['CUCA', 3], ['PAO', 2]]; v = await ver(b); if (v) e.confere('depois de dividir, a mesa não fica com o resto', total(resto), v.order.total);
     const pr = e.paga(total(resto), 2), fr = await c.cobra(`/restaurant/orders/${b}/invoice`, pr.corpo, 'faturar o resto da mesa');
-    if (fr) { e.confere('o resto da conta está errado', total(resto), fr.grossTotal, 0.03); e.vendeu(fr.grossTotal, pr.dinheiro); sai(resto); }
+    if (fr) { e.confere('o resto da conta está errado', total(resto), fr.grossTotal, 0.03); e.cobrou(fr.grossTotal, total(resto), pr); sai(resto); }
   }
 
   // Mesa 3: desistiram antes de comer. Só a gerência cancela, com motivo, e o stock não mexe.

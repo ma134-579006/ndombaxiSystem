@@ -33,7 +33,7 @@ export async function dia(e, q) {
   await c.nega('POST', '/clinic/vitals', { patientId: joana, systolic: 80, diastolic: 120 }, 'tensão trocada', /máxima/); await c.nega('POST', '/clinic/vitals', { patientId: joana, temperatureC: 370 }, 'temperatura impossível', /fora do possível/);
   await c.faz('POST', '/clinic/vitals', { patientId: joana, temperatureC: 38.4, systolic: 125, diastolic: 82, heartRate: 92, spo2: 98, weightKg: 64 }, 'medir os sinais vitais');
   const taxa = 12_000 + (e.i % 13) * 250, con = await c.faz('POST', '/clinic/consultations', { appointmentId: m1?.id, patientId: joana, professional: medico, symptoms: 'Garganta inflamada, febre', diagnosis: 'Amigdalite', fee: taxa }, 'registar a consulta');
-  const cobraAto = async (url, valor, k, nomeAcao) => { const pg = e.paga(valor, k), j = await c.cobra(url, pg.corpo, nomeAcao, (x) => x?.invoiceId ?? 'convénio'); if (j?.grossTotal != null) { e.confere(`${nomeAcao}: a fatura não é o preço combinado`, valor, j.grossTotal, 0.02); e.vendeu(j.grossTotal, pg.dinheiro === valor ? Number(j.grossTotal) : pg.dinheiro); } return j; };
+  const cobraAto = async (url, valor, k, nomeAcao) => { const pg = e.paga(valor, k), j = await c.cobra(url, pg.corpo, nomeAcao, (x) => x?.invoiceId ?? 'convénio'); if (j?.grossTotal != null) { e.confere(`${nomeAcao}: a fatura não é o preço combinado`, valor, j.grossTotal, 0.02); e.cobrou(j.grossTotal, valor, pg); } return j; };
   if (con) { await cobraAto(`/clinic/consultations/${con.id}/invoice`, taxa, 0, 'faturar a consulta'); await c.nega('PATCH', `/clinic/consultations/${con.id}`, { fee: 1 }, 'mudar o preço de uma consulta já faturada', /faturada/); const falta = await c.get('/clinic/consultations/unbilled', 'ver as consultas por faturar'); e.exige('a consulta paga continua por faturar', !(falta ?? []).some?.((x) => x.id === con.id)); }
 
   /* ── receita: alérgica à penicilina ── */
@@ -66,7 +66,7 @@ export async function dia(e, q) {
     await c.faz('POST', `/clinic/patients/${pedro}/insurer`, { insurerId: seg.id }, 'pôr o convénio no paciente');
     const t2 = 20_000, c2 = await c.faz('POST', '/clinic/consultations', { patientId: pedro, professional: medico, symptoms: 'Dores no joelho', diagnosis: 'Entorse', fee: t2 }, 'registar a consulta');
     if (c2) { const parte = r2(t2 * 0.2), pg = e.paga(parte, 3), j = await c.cobra(`/clinic/consultations/${c2.id}/invoice`, pg.corpo, 'faturar com convénio');
-      if (j) { e.confere('ao paciente do convénio não se cobrou só a parte dele', parte, j.grossTotal, 0.02); e.confere('a parte do convénio está errada', t2 * 0.8, j.covered); e.vendeu(j.grossTotal, pg.dinheiro === parte ? Number(j.grossTotal) : pg.dinheiro); coberto = r2(t2 * 0.8); } }
+      if (j) { e.confere('ao paciente do convénio não se cobrou só a parte dele', parte, j.grossTotal, 0.02); e.confere('a parte do convénio está errada', t2 * 0.8, j.covered); e.cobrou(j.grossTotal, parte, pg); coberto = r2(t2 * 0.8); } }
   }
 
   /* ── emergência → internamento → mudança de leito → alta ── */
