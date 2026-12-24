@@ -14,6 +14,13 @@ import { STORE_URL } from '../config';
 import { useAuth } from '../auth/AuthContext';
 
 const KZ = (n: string | number) => formatKz(Number(n) || 0);
+/** Quantidade a cobrar à parte. Guarda o texto tal como se escreve: a converter a cada tecla, «0,5» nunca passava de «0». */
+function SplitQty({ label, max, value, onChange }: { label: string; max: number; value: number; onChange(n: number): void }) {
+  const [t, setT] = useState(value ? String(value).replace('.', ',') : '');
+  const read = (v: string) => Math.min(max, Math.max(0, Number(v.replace(',', '.')) || 0));
+  useEffect(() => { if (read(t) !== value) setT(value ? String(value).replace('.', ',') : ''); }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <input className="vd-in" style={{ width: 84, textAlign: 'right' }} inputMode="decimal" autoComplete="off" aria-label={label} placeholder="0" value={t} onChange={(e) => { const v = e.target.value.replace(/[^\d.,]/g, ''); setT(v); onChange(read(v)); }} onBlur={() => setT(value ? String(value).replace('.', ',') : '')} />;
+}
 /** Mesa sem número no nome: as iniciais do que a distingue («Mesa da Família Neto» → FN). */
 const initials = (name: string): string => (name.split(/\s+/).filter((w) => w.length > 2 && !/^mesa$/i.test(w)).slice(0, 2).map((w) => w[0]).join('') || name.slice(0, 2)).toUpperCase();
 const KITCHEN_LABEL: Record<string, string> = { PENDING: 'Por preparar', PREPARING: 'Em preparação', READY: 'Pronto', SERVED: 'Servido' };
@@ -408,8 +415,7 @@ export function Restaurant({ onGo }: { onGo?: (section: string) => void }) {
                       <td>{it.description}<span className="sub">{KZ(it.unit_price)}</span></td>
                       <td className="num">{Number(it.quantity)}</td>
                       <td className="num">
-                        <input className="vd-in" style={{ width: 70, textAlign: 'right' }} inputMode="decimal" value={splitQty[it.id] ?? ''} placeholder="0"
-                          onChange={(e) => { const v = Math.min(Number(it.quantity), Math.max(0, Number(e.target.value.replace(',', '.')) || 0)); setSplitQty({ ...splitQty, [it.id]: v }); }} />
+                        <SplitQty label={`Quantidade de ${it.description} para esta conta`} max={Number(it.quantity)} value={splitQty[it.id] ?? 0} onChange={(v) => setSplitQty((s) => ({ ...s, [it.id]: v }))} />
                       </td>
                     </tr>
                   ))}

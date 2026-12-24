@@ -458,7 +458,7 @@
 .admin .content .btn.ghost { background: transparent !important; color: var(--primary-text, var(--primary)) !important; border-color: var(--primary) !important; }
 .admin .content .btn.ghost:hover { background: var(--primary-soft) !important; }
 .admin .content .btn.danger { background: var(--danger) !important; border-color: var(--danger) !important; color: #fff !important; }
-.admin .content .btn.success { background: var(--success) !important; border-color: var(--success) !important; color: #fff !important; }
+:is(.admin .content, .modal) .btn.success { background: var(--success) !important; border-color: var(--success) !important; color: #fff !important; }
 .admin .content .btn:hover:not(:disabled) { filter: brightness(1.07); }
 /* Campos: rótulo em cima em negrito pequeno; controlos 36px, raio 4px, foco com halo. */
 .admin .content .field > label { font-size: 13.5px; font-weight: 700; color: var(--text); margin-bottom: 6px; }

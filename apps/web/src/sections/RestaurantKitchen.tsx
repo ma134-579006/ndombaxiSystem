@@ -205,7 +205,7 @@ export function RestaurantKitchen({ onGo }: { onGo?: (section: string) => void }
                     {isNew ? (
                       <div className="row" style={{ gap: 8, alignItems: 'center' }}>
                         <input value={etaDraft[t.id] ?? ''} onChange={(e) => setEtaDraft((d) => ({ ...d, [t.id]: e.target.value.replace(/[^\d]/g, '') }))}
-                          inputMode="numeric" placeholder="min" aria-label="Tempo estimado em minutos" style={{ width: 70 }} />
+                          inputMode="numeric" placeholder="min" aria-label="Tempo estimado em minutos" className="kds-min" />
                         <button className="btn sm" onClick={() => void giveEta(t)}>Aceitar · dar tempo</button>
                       </div>
                     ) : (
@@ -252,7 +252,7 @@ export function RestaurantKitchen({ onGo }: { onGo?: (section: string) => void }
                   ) : (
                     <>
                       <input value={etaDraft[t.orderId] ?? ''} onChange={(e) => setEtaDraft((d) => ({ ...d, [t.orderId]: e.target.value.replace(/[^\d]/g, '') }))}
-                        inputMode="numeric" placeholder="min" aria-label={`Tempo estimado em minutos para ${t.table}`} style={{ width: 64 }} />
+                        inputMode="numeric" placeholder="min" aria-label={`Tempo estimado em minutos para ${t.table}`} className="kds-min" />
                       <button className="btn sm ghost" onClick={() => void giveTicketEta(t.orderId)}>Dar tempo</button>
                     </>
                   )}
