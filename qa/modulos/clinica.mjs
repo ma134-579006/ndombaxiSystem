@@ -4,7 +4,7 @@
  * Prova: cada ato cobra-se uma vez; o convénio paga a parte dele e o paciente a outra; nenhum leito fica preso;
  * o medicamento sai do lote certo; o aviso de alergia aparece sempre.
  */
-import { dia as D, hora, r2 } from './base.mjs';
+import { conta, dia as D, hora, r2 } from './base.mjs';
 
 const NOMES = ['Clínica Boa Esperança', 'Centro Médico Kilamba', 'Clínica Sagrada Saúde', 'Policlínica Talatona', 'Consultório Dra. Neusa', 'Centro de Saúde Viana'];
 export const nome = (i) => `${NOMES[i % NOMES.length]} ${i + 1}`;
@@ -89,8 +89,23 @@ export async function dia(e, q) {
   /* ── o convénio paga no fim do mês ── */
   if (coberto) {
     const sin = ((await c.get('/clinic/claims', 'ver as contas dos convénios')) ?? []).filter?.((x) => x.insurer_id === seg.id) ?? []; e.confere('a conta do convénio não é a soma do que cobriu', coberto, sin.reduce((s, x) => s + Number(x.covered), 0));
-    const j = await g.cobra(`/clinic/insurers/${seg.id}/invoice`, { dueDate: D(30) }, 'faturar ao convénio'); if (j?.grossTotal != null) { e.confere('a fatura ao convénio está errada', coberto, j.grossTotal, 0.02); e.vendeu(j.grossTotal, 0); }
+    let j = await g.cobra(`/clinic/insurers/${seg.id}/invoice`, { dueDate: D(30) }, 'faturar ao convénio'); if (j?.grossTotal != null) { e.confere('a fatura ao convénio está errada', coberto, j.grossTotal, 0.02); e.vendeu(j.grossTotal, 0); }
     await g.nega('POST', `/clinic/insurers/${seg.id}/invoice`, { dueDate: D(30) }, 'faturar o convénio duas vezes');
+    const doConvenio = async (st) => ((await c.get(`/clinic/claims?status=${st}`, 'ver as contas dos convénios')) ?? []).filter?.((x) => x.insurer_id === seg.id) ?? [], soma = (l) => r2(l.reduce((t, x) => t + Number(x.covered), 0));
+    if (j?.invoiceId && e.i % 2) {
+      // A seguradora devolveu a fatura: nota de crédito, os atos voltam a «por faturar» e fatura-se outra vez.
+      const vivo = (await doConvenio('SUBMITTED'))[0]; if (vivo) await g.nega('POST', `/clinic/claims/${vivo.id}/status`, { status: 'REJECTED' }, 'recusar um ato com a fatura do convénio de pé', /nota de crédito/);
+      const nc = await g.cobra(`/pos/invoices/${j.invoiceId}/cancel`, { reason: 'NIF errado' }, 'anular a fatura do convénio', (x) => x?.creditNoteNumber ?? 'nc'); if (nc) e.vendido = r2(e.vendido - Number(nc.grossTotal));
+      e.confere('anulada a fatura do convénio, os atos não voltaram a ficar por faturar', coberto, soma(await doConvenio('PENDING')));
+      j = await g.cobra(`/clinic/insurers/${seg.id}/invoice`, { dueDate: D(30) }, 'faturar outra vez ao convénio'); if (j?.grossTotal != null) { e.confere('a segunda fatura ao convénio está errada', coberto, j.grossTotal, 0.02); e.vendeu(j.grossTotal, 0); }
+    }
+    // O convénio paga um dos atos e duas pessoas carregam em «Recebido» ao mesmo tempo: um só recibo.
+    const um = j?.invoiceId ? (await doConvenio('SUBMITTED'))[0] : null;
+    if (um) {
+      await Promise.all([0, 1].map(() => g.pede('POST', `/clinic/claims/${um.id}/status`, { status: 'PAID', method: 'TRANSFER' }))); conta('duplos cliques');
+      const [p] = await q(`SELECT COALESCE(SUM(p.amount), 0)::float AS t FROM ${S}.receivable_payments p JOIN ${S}.receivables r ON r.id = p.receivable_id WHERE r.invoice_id = $1`, [j.invoiceId]);
+      e.confere('o que o convénio pagou não é o que ficou recebido', Number(um.covered), p.t, 0.011); e.confere('o ato pago pelo convénio não ficou como recebido', 1, (await doConvenio('PAID')).filter((x) => x.id === um.id).length);
+    }
   }
   const pr = await g.get(`/clinic/patients/${joana}/record`, 'ver o prontuário'); if (pr) e.exige('o prontuário não tem tudo', pr.consultations?.length === 1 && pr.prescriptions?.length === 2 && pr.vitals?.length === 1 && pr.exams?.length === 1, JSON.stringify({ c: pr.consultations?.length, r: pr.prescriptions?.length, v: pr.vitals?.length, x: pr.exams?.length }));
   const pn = await c.get('/clinic/dashboard', 'ver o painel da clínica'); if (pn) e.exige('o painel da clínica tem números estragados', !/NaN|undefined/.test(JSON.stringify(pn)));

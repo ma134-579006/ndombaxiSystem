@@ -333,8 +333,9 @@ export class HospitalService {
     const lines = items.filter((it) => Number(it.unit_price) > 0).map((it) => productLine(it.code, grossOf(it.unit_price!, it.iva_code ?? 'NOR'), it.iva_code ?? 'NOR', Number(it.dispensed_qty), true));
     if (lines.length === 0) throw new BadRequestException('A receita não tem medicamentos faturáveis (todos externos ou sem preço).');
     // Chave fixa por receita: dois cliques ao mesmo tempo emitiam duas faturas. O stock já saiu na dispensa.
-    const inv = await this.billing.bill(schema, { ...w, storeId: rx.store_id ?? w.storeId }, { source: 'PRESCRIPTION', id, already: 'Receita já faturada.' }, lines, await this.payer(schema, rx.patient_id, pay), { prescriptionDispensed: true });
-    await this.prisma.runInTenant(schema, (tx) => tx.$executeRaw(Prisma.sql`UPDATE clinic_prescriptions SET invoice_id = ${inv.id}::uuid WHERE id = ${id}::uuid AND invoice_id IS NULL`));
+    const inv = await this.billing.bill(schema, { ...w, storeId: rx.store_id ?? w.storeId }, { source: 'PRESCRIPTION', id, already: 'Receita já faturada.' }, lines, await this.payer(schema, rx.patient_id, pay), { prescriptionDispensed: true, onIssued: async (tx, inv) => {
+      if (!(await tx.$executeRaw(Prisma.sql`UPDATE clinic_prescriptions SET invoice_id = ${inv.id}::uuid WHERE id = ${id}::uuid AND invoice_id IS NULL`))) throw new BadRequestException('Receita já faturada.');
+    } });
     return { invoiceId: inv.id, invoiceNumber: inv.number, grossTotal: inv.grossTotal, fiscal: inv.fiscal };
   }
 
@@ -355,13 +356,16 @@ export class HospitalService {
     if (done[0]?.billed) throw new BadRequestException(act.already);
     const cov = await this.resolvePatientCoverage(schema, act.patientId);
     const covered = cov ? round2((act.gross * cov.coveragePct) / 100) : 0, copay = round2(act.gross - covered);
+    const claim = (invoiceId: string | null) => ({ source: act.source, sourceId: act.id, patientId: act.patientId, patientName: act.patientName, gross: act.gross, covered, copay, cov, invoiceId, by: w.id, storeId: act.storeId ?? w.storeId });
     let inv: { id: string; number: string; grossTotal: number; fiscal?: unknown } | null = null;
     if (copay > 0) {
+      // A fatura do paciente, a marca no ato e a parte do convénio gravam-se juntas: ou ficam as três ou nenhuma.
       inv = await this.billing.bill(schema, { ...w, storeId: act.storeId ?? w.storeId }, { source: act.source, id: act.id, already: act.already },
-        [await this.clinicalLine(schema, `${act.description}${cov ? ` (coparticipação · ${cov.name})` : ''}`, copay)], await this.payer(schema, act.patientId, pay));
-      await this.prisma.runInTenant(schema, (tx) => tx.$executeRaw(Prisma.sql`UPDATE ${ACT_TABLE[act.source]} SET invoice_id = ${inv!.id}::uuid WHERE id = ${act.id}::uuid AND invoice_id IS NULL`));
-    }
-    await this.recordInsurerClaim(schema, { source: act.source, sourceId: act.id, patientId: act.patientId, patientName: act.patientName, gross: act.gross, covered, copay, cov, invoiceId: inv?.id ?? null, by: w.id, storeId: act.storeId ?? w.storeId });
+        [await this.clinicalLine(schema, `${act.description}${cov ? ` (coparticipação · ${cov.name})` : ''}`, copay)], await this.payer(schema, act.patientId, pay), { onIssued: async (tx, issued) => {
+          if (!(await tx.$executeRaw(Prisma.sql`UPDATE ${ACT_TABLE[act.source]} SET invoice_id = ${issued.id}::uuid WHERE id = ${act.id}::uuid AND invoice_id IS NULL`))) throw new BadRequestException(act.already);
+          await this.writeClaim(tx, claim(issued.id));
+        } });
+    } else await this.prisma.runInTenant(schema, (tx) => this.writeClaim(tx, claim(null)));
     return { invoiceId: inv?.id ?? null, invoiceNumber: inv?.number ?? null, grossTotal: inv?.grossTotal, covered, copay, insurer: cov?.name ?? null, fiscal: inv?.fiscal };
   }
 
@@ -696,22 +700,19 @@ export class HospitalService {
   /**
    * Regista o sinistro do convénio (a parte coberta) de QUALQUER ato clínico
    * (exame/consulta/internação). Só grava se houver convénio e valor coberto.
-   * PÚBLICO — reutilizado pela faturação de consultas (ClinicService).
    */
-  async recordInsurerClaim(schema: string, d: {
+  private async writeClaim(tx: Prisma.TransactionClient, d: {
     source: string; sourceId: string; patientId: string | null; patientName: string | null;
     gross: number; covered: number; copay: number; cov: { insurerId: string; name: string } | null; invoiceId: string | null; by: string | null; storeId?: string | null;
   }) {
     if (!d.cov || !(d.covered > 0)) return;
     // Um ato = um sinistro: o lock por ato serializa pedidos em simultâneo e o
     // NOT EXISTS impede cobrar a seguradora duas vezes pelo mesmo ato.
-    const inserted = await this.prisma.runInTenant(schema, async (tx) => {
-      await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtext(${'claim:' + d.source + ':' + d.sourceId}))`);
-      return tx.$executeRaw(Prisma.sql`
+    await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtext(${'claim:' + d.source + ':' + d.sourceId}))`);
+    const inserted = await tx.$executeRaw(Prisma.sql`
         INSERT INTO clinic_insurer_claims (insurer_id, insurer_name, patient_id, patient_name, source_type, source_id, invoice_id, gross_total, covered, copay, created_by, store_id)
         SELECT ${d.cov!.insurerId}::uuid, ${d.cov!.name}, ${d.patientId}::uuid, ${d.patientName}, ${d.source}, ${d.sourceId}::uuid, ${d.invoiceId}::uuid, ${d.gross}, ${d.covered}, ${d.copay}, ${d.by}::uuid, ${d.storeId ?? null}::uuid
         WHERE NOT EXISTS (SELECT 1 FROM clinic_insurer_claims WHERE source_type = ${d.source} AND source_id = ${d.sourceId}::uuid)`);
-    });
     if (inserted === 0 && !d.invoiceId) {
       const what = d.source === 'ADMISSION' ? 'Internação' : d.source === 'EXAM' ? 'Exame' : 'Consulta';
       throw new BadRequestException(`${what} já faturad${what.endsWith('a') ? 'a' : 'o'}.`);
@@ -758,10 +759,12 @@ export class HospitalService {
     });
   }
 
-  listClaims(schema: string, status?: string, storeId?: string | null) {
-    return this.prisma.runInTenant(schema, (tx) =>
-      tx.$queryRaw(Prisma.sql`SELECT k.*, i.number AS claim_invoice_number FROM clinic_insurer_claims k LEFT JOIN invoices i ON i.id = k.claim_invoice_id
-        WHERE ${inStore(Prisma.sql`k.store_id`, storeId)}${status ? Prisma.sql` AND k.status = ${status}` : Prisma.empty} ORDER BY k.created_at DESC LIMIT 200`));
+  /** Se a fatura do convénio foi anulada, o ato volta a «por faturar»: já não há documento nenhum em nome da seguradora. */
+  async listClaims(schema: string, status?: string, storeId?: string | null) {
+    const rows = await this.prisma.runInTenant(schema, (tx) =>
+      tx.$queryRaw<{ status: string; annulled: boolean; claim_invoice_id: string | null; claim_invoice_number: string | null }[]>(Prisma.sql`SELECT k.*, i.number AS claim_invoice_number, (k.status = 'SUBMITTED' AND COALESCE(i.status = 'A', FALSE)) AS annulled FROM clinic_insurer_claims k LEFT JOIN invoices i ON i.id = k.claim_invoice_id
+        WHERE ${inStore(Prisma.sql`k.store_id`, storeId)}${status ? Prisma.sql` AND (CASE WHEN k.status = 'SUBMITTED' AND i.status = 'A' THEN 'PENDING' ELSE k.status END) = ${status}` : Prisma.empty} ORDER BY k.created_at DESC LIMIT 200`));
+    return rows.map(({ annulled, ...k }) => (annulled ? { ...k, status: 'PENDING', claim_invoice_id: null, claim_invoice_number: null } : k));
   }
 
   /**
@@ -772,6 +775,7 @@ export class HospitalService {
     const { ins, claims } = await this.prisma.runInTenant(schema, async (tx) => {
       const ins = (await tx.$queryRaw<{ id: string; name: string; nif: string | null; customer_id: string | null }[]>(Prisma.sql`SELECT id, name, nif, customer_id FROM clinic_insurers WHERE id = ${insurerId}::uuid FOR UPDATE`))[0];
       if (!ins) throw new NotFoundException('Convénio não encontrado.');
+      await tx.$executeRaw(Prisma.sql`UPDATE clinic_insurer_claims k SET status = 'PENDING', claim_invoice_id = NULL, submitted_at = NULL FROM invoices i WHERE i.id = k.claim_invoice_id AND i.status = 'A' AND k.status = 'SUBMITTED' AND k.insurer_id = ${insurerId}::uuid`);
       const claims = await tx.$queryRaw<{ id: string; source_type: string; patient_name: string | null; covered: string; day: string }[]>(Prisma.sql`SELECT id, source_type, patient_name, covered, to_char(created_at, 'DD/MM/YYYY') AS day FROM clinic_insurer_claims
         WHERE insurer_id = ${insurerId}::uuid AND status = 'PENDING' AND claim_invoice_id IS NULL AND covered > 0 AND ${inStore(Prisma.sql`store_id`, w.storeId)}
         ${dto.claimIds?.length ? Prisma.sql`AND id IN (${Prisma.join(dto.claimIds.map((c) => Prisma.sql`${c}::uuid`))})` : Prisma.empty} ORDER BY created_at LIMIT 200 FOR UPDATE`);
@@ -787,8 +791,11 @@ export class HospitalService {
     });
     const lines = []; for (const c of claims) lines.push(await this.clinicalLine(schema, `${ACT_LABEL[c.source_type] ?? 'Ato clínico'} de ${c.patient_name ?? 'paciente'} (${c.day}) — parte do convénio`, Number(c.covered)));
     const ids = claims.map((c) => c.id).sort();
-    const inv = await this.billing.bill(schema, w, { source: 'INSURER', id: ids.join(','), already: 'Estes atos já foram faturados ao convénio.' }, lines, { paymentType: 'CREDIT', customerId: ins.customer_id!, dueDate: dto.dueDate });
-    await this.prisma.runInTenant(schema, (tx) => tx.$executeRaw(Prisma.sql`UPDATE clinic_insurer_claims SET status = 'SUBMITTED', claim_invoice_id = ${inv.id}::uuid, submitted_at = now() WHERE id IN (${Prisma.join(ids.map((i) => Prisma.sql`${i}::uuid`))})`));
+    const inv = await this.billing.bill(schema, w, { source: 'INSURER', id: ids.join(','), already: 'Estes atos já foram faturados ao convénio.' }, lines, { paymentType: 'CREDIT', customerId: ins.customer_id!, dueDate: dto.dueDate }, { onIssued: async (tx, inv) => {
+      // Se outro posto faturou ou recusou algum destes atos entretanto, a fatura não sai.
+      const n = await tx.$executeRaw(Prisma.sql`UPDATE clinic_insurer_claims SET status = 'SUBMITTED', claim_invoice_id = ${inv.id}::uuid, submitted_at = now() WHERE id IN (${Prisma.join(ids.map((i) => Prisma.sql`${i}::uuid`))}) AND status = 'PENDING' AND claim_invoice_id IS NULL`);
+      if (n !== ids.length) throw new ConflictException('A conta deste convénio mudou agora mesmo noutro posto. Atualize e volte a faturar.');
+    } });
     return { invoiceId: inv.id, invoiceNumber: inv.number, grossTotal: inv.grossTotal, claims: ids.length, fiscal: inv.fiscal };
   }
 
@@ -806,11 +813,15 @@ export class HospitalService {
       // Antigos: submetidos antes de haver fatura ao convénio. Marcam-se sem recibo.
       if (!c.claim_invoice_id && c.status !== 'SUBMITTED') throw new BadRequestException('Fature primeiro ao convénio.');
       if (c.annulled) throw new BadRequestException('A fatura do convénio foi anulada: fature de novo.');
-      const due = Math.min(Number(c.covered), Number(c.left ?? 0));
-      if (c.receivable_id && due > 0) await this.receivables.recordPayment(schema, c.receivable_id, { amount: round2(due), method }, { id: w.id, name: w.name });
-    }
-    if (status === 'REJECTED' && c.claim_invoice_id && !c.annulled) throw new BadRequestException('Já há fatura em nome do convénio. Emita primeiro a nota de crédito dessa fatura e depois marque como recusado.');
-    await this.prisma.runInTenant(schema, (tx) => tx.$executeRaw(Prisma.sql`UPDATE clinic_insurer_claims SET status = ${status}, paid_at = ${status === 'PAID' ? Prisma.sql`now()` : Prisma.sql`NULL`}, claim_invoice_id = ${status === 'PAID' ? Prisma.sql`claim_invoice_id` : Prisma.sql`NULL`} WHERE id = ${id}::uuid`));
+    } else if (c.claim_invoice_id && !c.annulled) throw new BadRequestException(`Já há fatura em nome do convénio. Emita primeiro a nota de crédito dessa fatura${status === 'REJECTED' ? ' e depois marque como recusado' : ''}.`);
+    const mark = async (tx: Prisma.TransactionClient) => {
+      const n = await tx.$executeRaw(Prisma.sql`UPDATE clinic_insurer_claims SET status = ${status}, paid_at = ${status === 'PAID' ? Prisma.sql`now()` : Prisma.sql`NULL`}, claim_invoice_id = ${status === 'PAID' ? Prisma.sql`claim_invoice_id` : Prisma.sql`NULL`} WHERE id = ${id}::uuid AND status = ${c.status}`);
+      if (!n) throw new ConflictException('Este valor acabou de ser alterado noutro posto. Atualize e confirme.');
+    };
+    // O recibo e a marca de recebido gravam-se juntos: dois cliques não dão dois recibos.
+    const due = status === 'PAID' ? Math.min(Number(c.covered), Number(c.left ?? 0)) : 0;
+    if (c.receivable_id && due > 0) await this.receivables.recordPayment(schema, c.receivable_id, { amount: round2(due), method }, { id: w.id, name: w.name }, mark);
+    else await this.prisma.runInTenant(schema, mark);
     return { ok: true as const };
   }
 
@@ -820,8 +831,9 @@ export class HospitalService {
     if (!c) throw new NotFoundException('Sinistro não encontrado.');
     assertInStore(c.store_id, w, 'Este sinistro');
     if (c.status !== 'REJECTED') throw new BadRequestException('Só se cobra ao paciente o que o convénio recusou.');
-    const inv = await this.billing.bill(schema, { ...w, storeId: c.store_id ?? w.storeId }, { source: 'CLAIM', id, already: 'Já cobrado ao paciente.' }, [await this.clinicalLine(schema, `${ACT_LABEL[c.source_type] ?? 'Ato clínico'} — parte recusada por ${c.insurer_name ?? 'convénio'}`, Number(c.covered))], await this.payer(schema, c.patient_id, pay));
-    await this.prisma.runInTenant(schema, (tx) => tx.$executeRaw(Prisma.sql`UPDATE clinic_insurer_claims SET status = 'PATIENT', claim_invoice_id = ${inv.id}::uuid, paid_at = now() WHERE id = ${id}::uuid`));
+    const inv = await this.billing.bill(schema, { ...w, storeId: c.store_id ?? w.storeId }, { source: 'CLAIM', id, already: 'Já cobrado ao paciente.' }, [await this.clinicalLine(schema, `${ACT_LABEL[c.source_type] ?? 'Ato clínico'} — parte recusada por ${c.insurer_name ?? 'convénio'}`, Number(c.covered))], await this.payer(schema, c.patient_id, pay), { onIssued: async (tx, inv) => {
+      if (!(await tx.$executeRaw(Prisma.sql`UPDATE clinic_insurer_claims SET status = 'PATIENT', claim_invoice_id = ${inv.id}::uuid, paid_at = now() WHERE id = ${id}::uuid AND status = 'REJECTED'`))) throw new BadRequestException('Já cobrado ao paciente.');
+    } });
     return { invoiceId: inv.id, invoiceNumber: inv.number, grossTotal: inv.grossTotal, fiscal: inv.fiscal };
   }
 

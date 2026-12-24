@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { TenantAuditService } from '../cashbox/tenant-audit.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { VerticalPayDto } from '../pos/dto/vertical-pay.dto';
-import { grossOf, IVA_RATE, productLine, serviceLine, VerticalBillingService } from '../pos/vertical-billing.service';
+import { assertSameItems, grossOf, IVA_RATE, productLine, serviceLine, VerticalBillingService } from '../pos/vertical-billing.service';
 import { luandaInstant, luandaYear } from '../common/luanda-date';
 import { NET_SALES } from '../common/net-sales';
 import { assertInStore, inStore, type Worker } from '../common/vertical-scope';
@@ -226,12 +226,15 @@ export class ServiceOrdersService {
     });
     const lines = items.map((it) => (it.product_code && it.p_iva ? productLine(it.product_code, Number(it.unit_price), it.p_iva, Number(it.quantity)) : serviceLine(it.description, Number(it.unit_price), Number(it.quantity), it.iva_code ?? 'NOR')));
     // Duas pessoas a faturar ao mesmo tempo emitiam duas faturas (e baixavam as peças a dobrar): chave fixa por OS.
-    const inv = await this.billing.bill(schema, { ...w, storeId: o.store_id ?? w.storeId }, { source: 'SERVICE_ORDER', id: orderId, already: 'Esta ordem de serviço já foi faturada.' }, lines, { ...pay, customerId: pay.customerId ?? o.customer_id ?? undefined });
-    await this.prisma.runInTenant(schema, (tx) => tx.$executeRaw(Prisma.sql`
+    const inv = await this.billing.bill(schema, { ...w, storeId: o.store_id ?? w.storeId }, { source: 'SERVICE_ORDER', id: orderId, already: 'Esta ordem de serviço já foi faturada.' }, lines, { ...pay, customerId: pay.customerId ?? o.customer_id ?? undefined }, { onIssued: async (tx, inv) => {
+      const n = await tx.$executeRaw(Prisma.sql`
       UPDATE service_orders SET invoice_id = ${inv.id}::uuid, status = 'DELIVERED', delivered_at = COALESCE(delivered_at, now()), waived_reason = NULL, updated_at = now(),
         customer_id = COALESCE(${pay.customerId ?? null}::uuid, customer_id),
         warranty_until = CASE WHEN warranty_days > 0 THEN (COALESCE(delivered_at, now())::date + warranty_days) ELSE warranty_until END
-      WHERE id = ${orderId}::uuid AND invoice_id IS NULL`));
+      WHERE id = ${orderId}::uuid AND invoice_id IS NULL`);
+      if (!n) throw new BadRequestException('Esta ordem de serviço já foi faturada.');
+      await assertSameItems(tx, Prisma.sql`service_order_items WHERE order_id = ${orderId}::uuid`, items);
+    } });
     return { invoiceId: inv.id, invoiceNumber: inv.number, grossTotal: inv.grossTotal, fiscal: inv.fiscal };
   }
 

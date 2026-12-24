@@ -125,6 +125,11 @@ export interface EmitInvoiceInput {
   /** Conta de mesa ou pedido de balcão que esta venda paga: fecha-se na mesma transação e não se cobra duas vezes. */
   restaurantOrderId?: string | null;
   /**
+   * Marca o ato (reserva, ordem de serviço, consulta, convénio) como faturado na MESMA transação da fatura. Se recusar, a fatura
+   * não sai; se o servidor cair a meio, não fica nem uma nem outra. Pode correr outra vez se a base mandar repetir.
+   */
+  onIssued?: (tx: Prisma.TransactionClient, invoice: { id: string; number: string }) => Promise<void>;
+  /**
    * Linhas do documento. Dois tipos:
    *  • PRODUTO — `{ productCode, quantity }`: preço/IVA do produto, baixa stock.
    *  • LIVRE — `{ description, unitPrice (LÍQUIDO), ivaCode, quantity }`: para
@@ -922,6 +927,8 @@ export class InvoiceService {
           details: { invoiceNumber: number, customer: customerName, amount: totals.grossTotal, dueDate: due },
         });
       }
+
+      await input.onIssued?.(tx, { id: invoiceId, number });
 
       // Auditoria do tenant (venda emitida) — na MESMA transacção.
       await this.audit.recordInTx(tx, {

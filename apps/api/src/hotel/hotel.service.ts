@@ -4,7 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { TenantAuditService } from '../cashbox/tenant-audit.service';
 import type { EmitLineInput } from '../pos/invoice.service';
 import type { VerticalPayDto } from '../pos/dto/vertical-pay.dto';
-import { grossOf, IVA_RATE, productLine, serviceLine, VerticalBillingService } from '../pos/vertical-billing.service';
+import { assertSameItems, grossOf, IVA_RATE, productLine, serviceLine, VerticalBillingService } from '../pos/vertical-billing.service';
 import { luandaDate, luandaYear } from '../common/luanda-date';
 import { NET_SALES } from '../common/net-sales';
 import { assertInStore, inStore, type Worker } from '../common/vertical-scope';
@@ -289,7 +289,7 @@ export class HotelService {
    */
   async invoice(schema: string, id: string, w: Worker, dto: VerticalPayDto & { nights?: number }) {
     const today = luandaDate();
-    const { r, nights, lines } = await this.prisma.runInTenant(schema, async (tx) => {
+    const { r, nights, lines, folio } = await this.prisma.runInTenant(schema, async (tx) => {
       const r = await this.lock(tx, id, w);
       if (r.invoice_id) throw new BadRequestException('Esta reserva já foi faturada.');
       if (r.status !== 'CHECKED_IN') throw new BadRequestException(r.status === 'BOOKED' ? 'O hóspede ainda não deu entrada: faça primeiro o check-in.' : 'Reserva cancelada — não se fatura.');
@@ -300,17 +300,17 @@ export class HotelService {
       const lines: EmitLineInput[] = Number(r.rate) > 0 ? [serviceLine(`Estadia (${nights} noite${nights === 1 ? '' : 's'}) - ${r.room_name ?? 'Quarto'}`, Number(r.rate), nights, r.iva_code)] : [];
       for (const it of folio) lines.push(it.product_code && it.p_iva ? productLine(it.product_code, Number(it.unit_price), it.p_iva, Number(it.quantity), it.stock_done) : serviceLine(it.description, Number(it.unit_price), Number(it.quantity), it.iva_code ?? 'NOR'));
       if (!lines.length) throw new BadRequestException('A reserva não tem valores para faturar.');
-      return { r, nights, lines };
+      return { r, nights, lines, folio };
     });
-    const inv = await this.billing.bill(schema, { ...w, storeId: r.store_id ?? w.storeId }, { source: 'HOTEL', id, already: 'Esta reserva já foi faturada.' }, lines, { ...dto, customerId: dto.customerId ?? r.customer_id ?? undefined });
-    await this.prisma.runInTenant(schema, async (tx) => {
+    const inv = await this.billing.bill(schema, { ...w, storeId: r.store_id ?? w.storeId }, { source: 'HOTEL', id, already: 'Esta reserva já foi faturada.' }, lines, { ...dto, customerId: dto.customerId ?? r.customer_id ?? undefined }, { onIssued: async (tx, inv) => {
       const n = await tx.$executeRaw(Prisma.sql`UPDATE hotel_reservations SET invoice_id = ${inv.id}::uuid, status = 'CHECKED_OUT', nights = ${nights}, checked_out_at = now(),
         check_out = GREATEST(check_in + 1, CURRENT_DATE), customer_id = COALESCE(${dto.customerId ?? null}::uuid, customer_id), updated_at = now() WHERE id = ${id}::uuid AND invoice_id IS NULL`);
-      if (!n) return;
+      if (!n) throw new BadRequestException('Esta reserva já foi faturada.');
+      await assertSameItems(tx, Prisma.sql`hotel_folio_items WHERE reservation_id = ${id}::uuid`, folio);
       await this.recompute(tx, id);
       await this.toCleaning(tx, r.room_id, r.room_name);
       if (nights !== r.nights) await this.audit.recordInTx(tx, { actorId: w.id, actorName: w.name, action: 'HOTEL_NIGHTS_CHANGED', entity: 'hotel_reservation', entityId: id, details: { number: r.number, booked: r.nights, charged: nights, invoice: inv.number } });
-    });
+    } });
     return { invoiceId: inv.id, invoiceNumber: inv.number, grossTotal: inv.grossTotal, fiscal: inv.fiscal };
   }
 
