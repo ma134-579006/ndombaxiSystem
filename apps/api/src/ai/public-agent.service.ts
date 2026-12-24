@@ -51,7 +51,7 @@ export class PublicAgentService {
   }
   static card(p: ShopItem): AgentCard { const promo = !!p.oldPrice && p.oldPrice > p.price; return { title: p.name, subtitle: p.company, price: kz(p.price), oldPrice: promo ? kz(p.oldPrice!) : undefined, image: p.image, url: p.url, badge: !p.inStock ? 'Esgotado' : promo ? `−${Math.round((1 - p.price / p.oldPrice!) * 100)} %` : undefined }; }
   private items(l: ShopItem[], vazio: string): ToolOutcome {
-    return l.length ? { result: l.map((p) => `${p.name} · ${kz(p.price)}${p.oldPrice && p.oldPrice > p.price ? ` (antes ${kz(p.oldPrice)})` : ''} · ${p.company} · ${p.inStock ? 'há stock' : 'ESGOTADO'}`).join('\n') + '\n(já aparecem em cartões à pessoa)', cards: l.slice(0, 8).map((p) => PublicAgentService.card(p)) } : { result: vazio };
+    return l.length ? { result: l.map((p) => `${p.name} · ${kz(p.price)}${p.oldPrice && p.oldPrice > p.price ? ` (antes ${kz(p.oldPrice)})` : ''} · ${p.company} · ${p.inStock ? 'há stock' : 'ESGOTADO'}`).join('\n') + '\n(A pessoa JÁ VÊ estes cartões com nome, preço e loja: não voltes a listá-los. Diz em 1 ou 2 frases qual serve melhor o pedido e porquê. A procura é pelo nome: se algum só tem a palavra no nome e é outra coisa, por exemplo um desodorizante «de chocolate» para quem quer chocolate, avisa.)', cards: l.slice(0, 8).map((p) => PublicAgentService.card(p)) } : { result: vazio };
   }
 
   private async catalog(name: string, a: Record<string, unknown>): Promise<ToolOutcome | null> {

@@ -85,11 +85,11 @@ const ALL_READS = [
   '/hr/employees', '/hr/payroll/runs', '/hr/salary-advance/pending', '/hr/salary-advance/pending/count', '/hr/self-consumption',
   '/inventory/abc', '/inventory/audit', '/inventory/audit/filters', '/inventory/batches/expiring?days=30', '/inventory/counts',
   '/inventory/fraud-signals', '/inventory/locations', '/inventory/replenishment', '/inventory/transfers', '/inventory/valuation',
-  '/landing/plans', '/leave', '/leave/employees', '/leave/summary',
+  '/leave', '/leave/employees', '/leave/summary',
   '/onboarding/my-plan', '/onboarding/setup-status',
   '/payables', '/payables/summary', '/payments/methods', '/payments/proofs',
   '/pos/customers?limit=500', '/pos/products/ingredients', // produtos: base indexada própria (syncCatalog)
-  '/profit/abc', '/profit/by-product', '/profit/series', '/profit/summary', '/promotions', '/public/landing',
+  '/profit/abc', '/profit/by-product', '/profit/series', '/profit/summary', '/promotions', '/public/landing', '/public/plans',
   '/receivables', '/receivables/summary', '/reconciliation', '/reconciliation/summary',
   '/reports/cash-sessions', '/reports/documents', '/reports/payment-methods', '/reports/sales-by-brand', '/reports/sales-by-category',
   '/reports/sales-by-customer', '/reports/sales-by-store', '/reports/sales-by-user', '/reports/tax-map',

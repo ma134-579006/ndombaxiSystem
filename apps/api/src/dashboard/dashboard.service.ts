@@ -23,6 +23,8 @@ export interface TopProduct {
   description: string;
   quantity: number;
   grossTotal: number;
+  /** Valor exato sem IVA (cada artigo tem a sua taxa). */
+  netTotal: number;
 }
 
 /** Intervalos suportados pelos gráficos do dashboard em tempo real. */
@@ -290,16 +292,16 @@ export class DashboardService {
     const when = (a: string) => (period === 'today' ? Prisma.sql` AND ${Prisma.raw(a)}.invoice_date = CURRENT_DATE` : Prisma.empty);
     return this.prisma.runInTenant(schema, async (tx) => {
       const rows = await tx.$queryRaw<
-        { product_code: string; description: string; qty: string; gross: string }[]
+        { product_code: string; description: string; qty: string; gross: string; net: string }[]
       >(
         // Vendido − devolvido (devoluções parciais), como nos Relatórios.
-        Prisma.sql`SELECT product_code, MAX(description) AS description, SUM(qty) AS qty, SUM(gross) AS gross
+        Prisma.sql`SELECT product_code, MAX(description) AS description, SUM(qty) AS qty, SUM(gross) AS gross, SUM(net) AS net
                    FROM (
-                     SELECT ii.product_code, ii.description, ii.quantity AS qty, ii.gross_amount AS gross
+                     SELECT ii.product_code, ii.description, ii.quantity AS qty, ii.gross_amount AS gross, ii.net_amount AS net
                        FROM invoice_items ii
                        JOIN invoices i ON i.id = ii.invoice_id AND i.status = 'N' AND i.doc_type IN ('FT','FS')${store('i')}${when('i')}
                      UNION ALL
-                     SELECT nii.product_code, NULL, -nii.quantity, -nii.gross_amount
+                     SELECT nii.product_code, NULL, -nii.quantity, -nii.gross_amount, -nii.net_amount
                        FROM invoice_items nii
                        JOIN invoices nc ON nc.id = nii.invoice_id AND nc.doc_type = 'NC' AND nc.status = 'N'${store('nc')}${when('nc')}
                        JOIN invoices src ON src.id = nc.source_invoice_id AND src.status <> 'A'
@@ -314,6 +316,7 @@ export class DashboardService {
         description: r.description,
         quantity: Number(r.qty),
         grossTotal: Number(r.gross),
+        netTotal: Number(r.net),
       }));
     });
   }

@@ -608,6 +608,8 @@ export interface ReportDocRow {
   customer_tax_id: string | null; store_name: string | null; cashier_name: string | null;
   /** Caixa (aparelho/turno) onde a venda foi feita. */
   register_name?: string | null;
+  /** Nota de crédito de uma venda anulada por inteiro: a venda já não conta, por isso esta também não. */
+  of_annulled?: boolean;
 }
 export interface ReportCashSession {
   opened_at: string; closed_at: string; opened_by_name: string | null; closed_by_name: string | null;
@@ -712,7 +714,7 @@ export interface DashSalesSeries {
   range: SalesRange; granularity: 'hour' | 'day' | 'week' | 'month';
   points: DashSalesPoint[]; summary: DashSalesSummary;
 }
-export interface DashTopProduct { productCode: string; description: string; quantity: number; grossTotal: number }
+export interface DashTopProduct { productCode: string; description: string; quantity: number; grossTotal: number; netTotal?: number }
 export interface DashLowStock {
   productCode: string; productName: string; warehouseCode: string; quantity: number; minQty: number;
 }

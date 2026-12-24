@@ -206,10 +206,10 @@ export function Overview() {
   }, [load, loadStores]);
 
   const val = (s: ProfitSummary | null | undefined) => (s ? (withVat ? s.salesGross : s.salesNet) : 0);
-  // Séries vêm c/ IVA; s/ IVA aplica a proporção líquida/bruta do mês.
-  const k = withVat ? 1 : (sums?.month && sums.month.salesGross > 0 ? sums.month.salesNet / sums.month.salesGross : 1);
-  const chart30: VdPoint[] = (series30?.points ?? []).map((pt) => ({ label: bucketLabel(pt.bucket, series30!.granularity), value: pt.grossTotal * k }));
-  const chart6: VdPoint[] = (series6?.points ?? []).map((pt) => ({ label: bucketLabel(pt.bucket, series6!.granularity), value: pt.grossTotal * k }));
+  // Sem IVA: o valor exato de cada dia e de cada artigo (há artigos isentos), nunca uma proporção do mês.
+  const semIva = (pt: { grossTotal: number; ivaTotal: number }) => (withVat ? pt.grossTotal : pt.grossTotal - pt.ivaTotal);
+  const chart30: VdPoint[] = (series30?.points ?? []).map((pt) => ({ label: bucketLabel(pt.bucket, series30!.granularity), value: semIva(pt) }));
+  const chart6: VdPoint[] = (series6?.points ?? []).map((pt) => ({ label: bucketLabel(pt.bucket, series6!.granularity), value: semIva(pt) }));
   const visibleAlerts = alerts.filter((a) => !dismissed.has(alertKey(a)));
   const catData: VdPoint[] = byCat.filter((c) => c.gross > 0).slice(0, 8).map((c) => ({ label: c.name || 'Não definido', value: withVat ? c.gross : c.net }));
   const brandData: VdPoint[] = byBrand.filter((c) => c.gross > 0).slice(0, 8).map((c) => ({ label: c.name || 'Não definido', value: withVat ? c.gross : c.net }));
@@ -258,7 +258,7 @@ export function Overview() {
                   <span className="pos">{i + 1}</span>
                   <span className="nm" title={p.description}>{p.description}</span>
                   <span className="qt">{p.quantity.toLocaleString('pt-PT')} un.</span>
-                  <span className="vl">{formatKz(p.grossTotal * k)}</span>
+                  <span className="vl">{formatKz(withVat ? p.grossTotal : p.netTotal ?? p.grossTotal)}</span>
                 </li>
               ))}
             </ol>

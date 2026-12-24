@@ -58,18 +58,20 @@ export function checkConfig(env: NodeJS.ProcessEnv): ExamItem[] {
  * corrigir. Só lê: não altera dados, não experimenta palavras-passe de pessoas e não contacta sistemas de terceiros
  * (exceto a lista pública de falhas conhecidas, onde só pergunta por nomes e versões de bibliotecas).
  */
-/** `from`: a partir desta versão já está corrigida (a lista pública não sabe). Sem `from`: não toca no que usamos (o teste confirma-o). */
-export const REVIEWED: Record<string, { from?: string; why: string }> = {
-  'GHSA-4r6h-8v6p-xvw6': { from: '0.19.3', why: 'já corrigida na versão instalada' },
-  'GHSA-5pgg-2g8v-p4x9': { from: '0.20.2', why: 'já corrigida na versão instalada' },
-  'GHSA-mrhx-c7xc-m3w5': { why: 'só lê as definições do servidor, nunca dados de fora' },
-  'GHSA-36xv-jgw5-4q75': { why: 'só atinge uma função que não usamos' },
+/** Só vale para a biblioteca `lib`. `from`: a partir desta versão já está corrigida (a lista pública não sabe). Sem `from`: não toca no que usamos (o teste confirma-o). */
+export const REVIEWED: Record<string, { lib: string; from?: string; why: string }> = {
+  'GHSA-4r6h-8v6p-xvw6': { lib: 'xlsx', from: '0.19.3', why: 'já corrigida na versão instalada' },
+  'GHSA-5pgg-2g8v-p4x9': { lib: 'xlsx', from: '0.20.2', why: 'já corrigida na versão instalada' },
+  'GHSA-mrhx-c7xc-m3w5': { lib: 'zod', why: 'só lê as definições do servidor, nunca dados de fora' },
+  'GHSA-36xv-jgw5-4q75': { lib: '@nestjs/core', why: 'só atinge uma função que não usamos' },
 };
-const atLeast = (v: string, min: string) => { const a = v.split('.').map(Number), b = min.split('.').map(Number); for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i]; return true; };
+/** Versão de ensaio ou que não se lê (1.2.3-beta, 1.2) conta como «não corrigida»: mais vale avisar a mais. */
+const nums = (v: string) => /^(\d+)\.(\d+)\.(\d+)$/.exec(v)?.slice(1).map(Number);
+const atLeast = (v: string, min: string) => { const a = nums(v), b = nums(min); if (!a || !b) return false; const i = a.findIndex((x, k) => x !== b[k]); return i < 0 || a[i] > b[i]; };
 
 /** Junta o que a lista pública disse com o que já foi visto: só pede ação para o que nos atinge, mas mostra tudo. */
 export function librariesItem(total: number, hits: { name: string; version: string; ids: string[] }[]): ExamItem {
-  const seen = (h: { version: string }, id: string) => { const r = REVIEWED[id]; return r && (!r.from || atLeast(h.version, r.from)) ? r : null; };
+  const seen = (h: { name: string; version: string }, id: string) => { const r = REVIEWED[id]; return r && r.lib === h.name && (!r.from || atLeast(h.version, r.from)) ? r : null; };
   const bad = hits.map((h) => ({ ...h, ids: h.ids.filter((id) => !seen(h, id)) })).filter((h) => h.ids.length);
   const fine = hits.filter((h) => h.ids.some((id) => seen(h, id))).map((h) => `${h.name} ${h.version} (${seen(h, h.ids.find((id) => seen(h, id))!)!.why})`);
   const known = fine.length ? ` Vistas e sem risco para nós: ${fine.join('; ')}.` : '';

@@ -72,8 +72,8 @@ export function Documents({ onGo }: { onGo?: (section: string) => void } = {}) {
     });
   }, [rows, applied, q]);
   const registers = useMemo(() => [...new Set(rows.map((d) => d.register_name).filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b, 'pt')), [rows]);
-  // Total líquido: vendas válidas menos notas de crédito (as NC estornam).
-  const total = list.filter((d) => d.status !== 'A').reduce((t, d) => t + (d.doc_type === 'NC' ? -1 : 1) * num(d.gross_total), 0);
+  // Total líquido: vendas válidas menos devoluções. A nota de crédito de uma venda anulada não desconta outra vez (só ao ver as NC sozinhas).
+  const total = list.filter((d) => d.status !== 'A' && !(d.of_annulled && applied.docType !== 'NC')).reduce((t, d) => t + (d.doc_type === 'NC' ? -1 : 1) * num(d.gross_total), 0);
 
   const openDoc = async (row: ReportDocRow) => {
     setOpen({ row, detail: null });

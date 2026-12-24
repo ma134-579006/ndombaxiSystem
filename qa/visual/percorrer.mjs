@@ -111,7 +111,7 @@ async function percorrer(w) {
       await ev(`scrollTo(0,0); window.dispatchEvent(new CustomEvent('nx:go',{detail:${JSON.stringify(secao)}}))`);
       for (const t of toques) { let foi = false; for (let k = 0; k < 20 && !foi; k++) { await sleep(300); foi = await ev(carregar(t)); } if (!foi) pag.falhou = `não há «${t}»`; }
     }
-    await pag.s('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5 + (n++ % 20), y: 5 }); // sem isto o painel bloqueia por inatividade
+    await pag.s('Input.dispatchMouseEvent', { type: 'mouseMoved', x: Math.round(w * 0.45) + (n++ % 20), y: 5 }); // sem isto o painel bloqueia por inatividade; longe do menu, que ao abrir empurra a página
     const ms = await assentar(); const r = (await ev(REGRAS)) ?? { erro: 'a página não respondeu' };
     if (pag.falhou) r.erro = pag.falhou;
     r.titulo = await ev(`(document.querySelector('main h1, main h2, .pg-title, h1')?.innerText||'').slice(0,60)`);
