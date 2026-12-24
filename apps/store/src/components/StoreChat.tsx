@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import './storechat.css';
 import { api } from '../api/client';
-import type { StoreChatMessage } from '../api/types';
+import type { CatalogProduct, StoreChatMessage } from '../api/types';
+import { formatKz } from '../format';
 import { useCustomer } from '../store/customer';
 import { useStore } from '../state/StoreContext';
 
@@ -21,6 +22,20 @@ const Ico = {
   sendFill: <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="M3.4 20.4 21 12 3.4 3.6l.1 6.5L15 12 3.5 13.9z" /></svg>,
   up: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" /></svg>,
 };
+
+/** A loja (qualquer dos dois desenhos dela) ouve este aviso e abre o produto. */
+export const OPEN_PRODUCT = 'lps:produto';
+
+/** Produto de que o assistente falou: foto, nome e o preço de agora (vem do catálogo aberto, não da mensagem). */
+function ProductRow({ p, onOpen }: { p: CatalogProduct; onOpen: () => void }) {
+  return (
+    <button type="button" className="hd-prod" onClick={onOpen}>
+      {p.imageUrl ? <img src={p.imageUrl} alt="" width={48} height={48} loading="lazy" decoding="async" /> : <span className="hd-prod-no" aria-hidden="true">{p.name.slice(0, 1).toUpperCase()}</span>}
+      <span className="hd-prod-t"><b>{p.name}</b><small>{formatKz(p.grossPrice)}{p.inStock || p.madeToOrder || p.canProduce ? '' : ' · esgotado'}</small></span>
+      <i className="hd-chev">{Ico.chev}</i>
+    </button>
+  );
+}
 
 /** Perguntas rápidas: só abrem a conversa com a pergunta já escrita (a loja responde). */
 const QUICK = ['Onde está a minha encomenda?', 'Quais são as formas de pagamento?', 'Este produto está disponível?', 'Fazem entregas na minha zona?'];
@@ -78,6 +93,7 @@ export function StoreChat({ code }: { code: string }) {
     setBusy(true);
     try { await api.chatSend(code, token, body); setText(''); await load(); } catch { /* */ } finally { setBusy(false); }
   };
+  const openProduct = (p: CatalogProduct) => { window.dispatchEvent(new CustomEvent(OPEN_PRODUCT, { detail: p.code })); if (window.innerWidth < 700) close(); };
   const openChat = (q?: string) => { setView('chat'); if (q) setText(q); };
   const ql = query.trim().toLowerCase();
   const questions = ql ? QUICK.filter((x) => x.toLowerCase().includes(ql)) : QUICK;
@@ -170,10 +186,12 @@ export function StoreChat({ code }: { code: string }) {
               <div className="hd-body" ref={scroller}>
                 {msgs.length === 0 ? <div className="sc-msg bot">Olá! Escreva a sua mensagem — a loja responde aqui.</div> : msgs.map((m) => {
                   const mine = m.sender_type === 'CUSTOMER';
+                  const prods = (m.product_codes ?? []).map((c) => data?.products.find((p) => p.code === c)).filter((p): p is CatalogProduct => !!p);
                   return (
-                    <div key={m.id} className={`sc-msg ${mine ? 'me' : 'adm'}`}>
+                    <div key={m.id} className={`sc-msg ${mine ? 'me' : 'adm'}${prods.length ? ' wide' : ''}`}>
                       {!mine ? <span className="sc-who">{m.sender_name}</span> : null}
                       <span className="sc-txt">{m.body}</span>
+                      {prods.length ? <div className="hd-prods">{prods.map((p) => <ProductRow key={p.code} p={p} onOpen={() => openProduct(p)} />)}</div> : null}
                       <small className="sc-time">{time(m.created_at)}</small>
                     </div>
                   );

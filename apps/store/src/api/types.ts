@@ -192,6 +192,8 @@ export interface ExpressPayInput {
 export interface CustomerInfo { email: string; name: string }
 export interface StoreChatMessage {
   id: string; customer_id: string; sender_type: 'CUSTOMER' | 'STAFF' | 'ASSISTANT'; sender_id: string | null; sender_name: string; body: string; created_at: string;
+  /** Produtos de que o assistente fala na resposta. */
+  product_codes?: string[] | null;
 }
 export interface CustomerSession { token: string; customer: CustomerInfo }
 export interface CustomerProfile {

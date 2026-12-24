@@ -1053,3 +1053,5 @@ ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_insurer_claims" ADD COLUMN IF NOT EXI
 ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_insurer_claims" ADD COLUMN IF NOT EXISTS paid_at TIMESTAMPTZ;
 -- Notas de credito de cada fatura (devolucoes, relatorios e SAF-T).
 CREATE INDEX IF NOT EXISTS invoices_source_idx ON "{{SCHEMA}}"."invoices"(source_invoice_id) WHERE source_invoice_id IS NOT NULL;
+-- Chat da loja: produtos de que o assistente fala (aparecem com foto e preco).
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."customer_messages" ADD COLUMN IF NOT EXISTS product_codes TEXT[];
