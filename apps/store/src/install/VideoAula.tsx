@@ -61,7 +61,7 @@ export function VideoAula({ env, app, nome, className = 'kap-aula-b' }: { env: E
         <dialog ref={dlg} className={`kap kap-aula${env?.os === 'mac' ? ' larga' : ''}`} aria-labelledby="kap-aula-t" {...({ closedby: 'any' } as Record<string, string>)} onClick={(e) => { if (e.target === e.currentTarget) dlg.current?.close(); }}>
           <div className="kap-aula-in">
             <div className="kap-aula-h">
-              <div><h1 id="kap-aula-t">Videoaula: instalar o {nome}</h1><p>Feita para o seu aparelho: {a.onde}</p>{a.nota ? <p className="kap-aula-n">{a.nota}</p> : null}</div>
+              <div><h1 id="kap-aula-t">Videoaula: instalar o {nome}</h1><p>Feita para o seu aparelho: {a.onde}</p></div>
               <form method="dialog"><button className="kap-x" aria-label="Fechar">×</button></form>
             </div>
             <div className="kap-aula-c">
@@ -71,6 +71,7 @@ export function VideoAula({ env, app, nome, className = 'kap-aula-b' }: { env: E
                 {falhou ? <p className="kap-aula-e" role="alert">O vídeo não abriu. Verifique a internet e toque outra vez em «Ver videoaula».</p> : null}
               </div>
               <div className="kap-aula-l">
+                {a.nota ? <p className="kap-aula-n">{a.nota}</p> : null}
                 <div className="kap-aula-a">
                   <button type="button" className="kap-btn ghost" onClick={cheio}><span><Cheio /> Ecrã inteiro</span></button>
                   <a className="kap-btn ghost" href={src} download={`Videoaula ${nome} - ${a.onde.replace(/ · /g, ' ')}.mp4`}><span><Baixar /> Baixar vídeo</span><small>{(a.aula.bytes / 1048576).toLocaleString('pt-PT', { maximumFractionDigits: 1 })} MB</small></a>
