@@ -41,10 +41,12 @@ final class VideoTests: XCTestCase {
   /// A folha de partilha lida pela imagem: desliza, «Adicionar ao ecrã principal» e «Adicionar».
   func folhaPelaImagem(_ chave: String) {
     guard textos().contains(where: { $0.0.contains("copiar") }) else { cena("x-folha"); return XCTFail("\(chave): a folha não abriu") }
-    cena("3-folha"); var linha: CGRect?
-    for _ in 0..<6 { arrasta(0.82, 0.42); pausa(2.5); if let t = textos().first(where: { $0.0.contains("ao ecra principal") || $0.0.contains("ecra principal") }), t.1.maxY < ecra.height - 50 { linha = t.1; break } }
+    var linha: CGRect?
+    // No iPad a linha já está à vista, e deslizar fora da folha fechava-a.
+    let ipad = ecra.width > 700; if !ipad { cena("3-folha") }
+    for _ in 0..<6 { if !ipad { arrasta(0.82, 0.42) }; pausa(2.5); if let t = textos().first(where: { $0.0.contains("ecra principal") }), t.1.maxY < ecra.height - 50 { linha = t.1; break } }
     guard let l = linha else { cena("x-lista"); return XCTFail("\(chave): não achei a linha. \(textos().map { $0.0 })") }
-    let margem = ecra.width * 0.041, fila = CGRect(x: margem, y: l.midY - 22, width: ecra.width - margem * 2, height: 44) // a linha inteira, não só o texto
+    let margem = ecra.width * 0.041, fila = ipad ? CGRect(x: l.minX - 14, y: l.midY - 22, width: 344, height: 44) : CGRect(x: margem, y: l.midY - 22, width: ecra.width - margem * 2, height: 44) // a linha inteira, não só o texto
     cena("4-lista", r: fila, texto: "Adicionar ao ecrã principal"); toca(fila); pausa(9)
     guard let ok = textos().filter({ $0.0.hasPrefix("adicionar") && !$0.0.contains("ecra") && $0.1.minY < ecra.height * 0.3 }).max(by: { $0.1.minX < $1.1.minX })?.1 else { cena("x-nome"); return XCTFail("\(chave): sem Adicionar. \(textos().map { $0.0 })") }
     let bt = ok.insetBy(dx: -8, dy: -10); cena("5-nome", r: bt, texto: "Adicionar"); toca(bt); pausa(6)
