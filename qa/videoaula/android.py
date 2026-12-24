@@ -1,11 +1,14 @@
 """FOTOGRAFIAS DA INSTALAÇÃO NO ANDROID: instala de verdade, no Chrome do emulador da Google e em português, e guarda cada passo com o
-sítio do toque (cenas.json, o mesmo formato do iPhone). Uso: python qa/videoaula/android.py <pasta de saída> [kwanza,loja]
+sítio do toque (cenas.json, o mesmo formato do iPhone). Uso: python qa/videoaula/android.py <pasta de saída> [kwanza,loja] [prova]
+Com «prova» não fotografa a aula: abre a loja construída nesta corrida (porta 5175) e prova que tocar em «Instalar» instala, sem menus
+nem passos (um toque; nos Chrome antigos, mais o de «Continuar»).
 Precisa de um emulador ligado (videoaula-android.yml) e de `pip install websocket-client`."""
 import json, pathlib, re, subprocess, sys, time, urllib.request, xml.etree.ElementTree as ET
 import websocket
 OUT = pathlib.Path(sys.argv[1]); QUAIS = (sys.argv[2] if len(sys.argv) > 2 else "kwanza,loja").split(",")
 APPS = {"kwanza": ("https://loja.lpsvendas.com.de/kwanza", "LPS Kwanza"), "loja": ("https://loja.lpsvendas.com.de/", "LPS Loja")}
-CH = "com.android.chrome"
+CH = "com.android.chrome"; PROVA = "prova" in sys.argv; ONDE = "localhost:5175" if PROVA else "lpsvendas"
+if PROVA: APPS = {"kwanza": ("http://localhost:5175/kwanza", "LPS Kwanza"), "loja": ("http://localhost:5175/", "LPS Loja")}
 def adb(*a, bin=False, t=90):
     try: r = subprocess.run(["adb", *a], capture_output=True, timeout=t)
     except subprocess.TimeoutExpired: print("AVISO demorou:", a); return b"" if bin else ""
@@ -23,13 +26,13 @@ def arvore():
             return R
         time.sleep(2)
     return []
-def acha(nomes, espera=20, parte=False, so=None):
+def acha(nomes, espera=20, parte=False, so=None, classe=None):
     fim = time.time() + espera; N = [n.lower() for n in nomes]
     while True:
         T = arvore()
         for n in N:
             for t in T:
-                if so and not re.search(so, t[2]): continue
+                if (so and not re.search(so, t[2])) or (classe and not t[3].endswith(classe)): continue
                 if any((n in v.lower()) if parte else v.lower().strip() == n for v in t[:2]) and t[4][2] > 0 and t[4][3] > 0: return t
         if time.time() > fim: return None
         time.sleep(1.5)
@@ -55,6 +58,16 @@ class Pagina:
             except Exception as e: s.erro = e
             time.sleep(2)
         print("AVISO sem ligação ao Chrome:", getattr(s, "erro", "")); return False
+    def alguma(s, parte, js):
+        """A resposta de cada página aberta: o separador e a app instalada são páginas diferentes."""
+        R = []
+        try:
+            for x in json.load(urllib.request.urlopen("http://127.0.0.1:9333/json", timeout=5)):
+                if x.get("type") == "page" and parte in x.get("url", ""):
+                    try: s.w = websocket.create_connection(x["webSocketDebuggerUrl"], timeout=10, suppress_origin=True); R.append(s.ev(js))
+                    except Exception as e: R.append(repr(e)[:60])
+        except Exception as e: R.append(repr(e)[:80])
+        return R
     def ev(s, js):
         s.n += 1; s.w.send(json.dumps({"id": s.n, "method": "Runtime.evaluate", "params": {"expression": js, "returnByValue": True, "awaitPromise": True}}))
         while True:
@@ -74,13 +87,13 @@ def abrir(url):
         print("PERGUNTA", t[0]); toca(t[4])
 def pagina(url, app):
     abrir(url); p = Pagina()
-    if not p.liga("lpsvendas"): dizer(); return None
+    if not p.liga(ONDE): dizer(); return None
     cheia = "document.querySelector('.kk-head')&&[...document.images].filter(i=>i.complete&&i.naturalWidth).length>3" if app == "kwanza" else "document.querySelector('#root button')"
     for _ in range(60):
         if p.ev(f"!!({cheia})"): break
         time.sleep(2)
     else: print("AVISO a página não acabou de chegar"); dizer()
-    time.sleep(12); return p
+    time.sleep(1 if PROVA else 12); return p
 def botao(p):
     """O «Instalar» da página, em pontos do ecrã do telemóvel."""
     r = p.ev("""(()=>{const b=[...document.querySelectorAll('button,a')].filter(b=>/^Instalar/i.test((b.getAttribute('aria-label')||b.textContent).trim())).map(b=>b.getBoundingClientRect()).filter(r=>r.width>8&&r.top>=0&&r.bottom<innerHeight)[0];return b&&[b.x,b.y,b.width,b.height,devicePixelRatio*(window.visualViewport?visualViewport.scale:1)]})()""")
@@ -112,11 +125,23 @@ def gravar(app):
     # Caminho 1: o botão «Instalar» do site abre a janela do Chrome
     p = pagina(url, app); b = botao(p); print("PEDIR", p.ev("'onbeforeinstallprompt' in window"), "| BOTÃO", b)
     if not b: c.foto("erro-site"); return False
-    c.foto("1-site", b, "Instalar"); toca(b); time.sleep(4); j = acha(INST, 15); dizer(); c.foto("2-janela", j and j[4], j[0] if j else "")
+    c.foto("1-site", b, "Instalar"); j, toques = pedir(p, b, nome, c); dizer(); c.foto("2-janela", j and j[4], j[0] if j else "")
     if not j: return False
     toca(j[4]); time.sleep(6); dizer()
-    k = acha(["Adicionar automaticamente", "Add automatically", "Adicionar ao ecrã principal", "Adicionar", "Add"], 6, so="button|add|positive") # o ecrã principal pede confirmação quando é um atalho
+    k = confirmar()
     if k: c.foto("3-confirmar", k[4], k[0]); toca(k[4]); time.sleep(3)
+    ic = icone(nome)
+    if not ic: dizer(); c.foto("erro-ecra"); return False
+    time.sleep(2); c.foto("4-ecra", ic[4], nome); toca(ic[4]); time.sleep(25); c.foto("5-app"); sh("input keyevent 3"); return True
+def confirmar():
+    """Telefones sem a Play Store ligada: o ecrã principal pergunta se pode guardar o ícone. O botão é o que está mais abaixo (o título diz o mesmo)."""
+    fim = time.time() + (25 if API >= 34 else 9); N = ["adicionar automaticamente", "add automatically", "adicionar ao ecrã principal", "adicionar", "add", "add to home screen"]
+    while time.time() < fim:
+        for n in N:
+            L = [t for t in arvore() if (t[0] or t[1]).lower().strip() == n and t[4][3] > 0]
+            if L: return max(L, key=lambda t: t[4][1])
+        time.sleep(1)
+def icone(nome):
     ic = None
     for v in range(20):
         sh("input keyevent 3"); time.sleep(4); ic = acha([nome], 0) or acha([nome], 0, parte=True)
@@ -125,8 +150,35 @@ def gravar(app):
                 sh(f"input swipe {W * 4 // 5} {H // 2} {W // 5} {H // 2} 250"); time.sleep(1.5); ic = acha([nome], 0)
                 if ic: break
         if ic: break
-    if not ic: dizer(); c.foto("erro-ecra"); return False
-    time.sleep(2); c.foto("4-ecra", ic[4], nome); toca(ic[4]); time.sleep(25); c.foto("5-app"); sh("input keyevent 3"); return True
+    return ic
+NATIVO = "positive_button|button1$|button_primary|button_install" # botões da janela do PRÓPRIO Chrome (os da página não têm nome interno)
+def pedir(p, b, nome, c):
+    """Toca em «Instalar» e segue só o que a NOSSA janela pede (nunca o menu do navegador), até o Chrome abrir a dele. Devolve (botão, toques)."""
+    toca(b); toques = 1; j = acha(INST, 9, so=NATIVO); fim = time.time() + 60
+    while not j and time.time() < fim and toques < 4:
+        t = p.ev("(function(){var b=document.querySelector('dialog[open] .kap-body button.kap-btn');return b?b.textContent:''})()") or ""
+        if re.match("Continuar|Instalar", t):
+            k = acha([t[:9]], 6, parte=True, classe="Button") or acha([t[:9]], 2, parte=True)
+            if k: c.foto(f"1b-{t[:9].lower()}", k[4], t[:9]); toca(k[4]); toques += 1; print("TOQUE", toques, t); j = acha(INST, 9, so=NATIVO); continue
+        elif p.ev("!!document.querySelector('dialog[open] ol.kap-steps')"): print("PASSOS: o navegador não autorizou"); break
+        time.sleep(1.5); j = acha(INST, 0, so=NATIVO)
+    return j, toques
+def provar(app):
+    """Um toque em «Instalar» tem de abrir a janela de instalação do Chrome; depois o ícone aparece e a app abre sem barra do navegador."""
+    url, nome = APPS[app]; c = Cenas(app); adb("reverse", "tcp:5175", "tcp:5175"); p = pagina(url, app)
+    if not p: print("PROVA", app, "FALHOU: a página não abriu"); c.foto("erro-pagina"); return False
+    b = botao(p); guardado = p.ev("!!window.__lpsInstalar")
+    if not b: print("PROVA", app, "FALHOU: sem botão Instalar"); c.foto("erro-site"); return False
+    c.foto("1-site", b); t0 = time.time(); j, toques = pedir(p, b, nome, c)
+    if not j: print("DEPOIS DO TOQUE:", p.ev("(document.querySelector('dialog[open]')||document.body).innerText.replace(/\\s+/g,' ').slice(0,400)"), "| SW", p.ev("navigator.serviceWorker?navigator.serviceWorker.getRegistration().then(function(r){return r?(r.active?'ativo':'a chegar'):'nenhum'}):'não há'"))
+    c.foto("2-janela", j and j[4])
+    if not j: dizer(); print("PROVA", app, "FALHOU: o Chrome não abriu a instalação"); return False
+    s = round(time.time() - t0); toca(j[4]); k = confirmar()
+    if k: toca(k[4]); time.sleep(3)
+    ic = icone(nome); c.foto("3-ecra", ic and ic[4]); print("PROVA", app, "OK" if ic else "FALHOU", f": {toques} toque(s), janela do Chrome em ~{s} s, pronta antes do toque={guardado}, pergunta do ecrã principal={'sim' if k else 'não'}, ícone={'sim' if ic else 'NÃO'}")
+    if not ic: dizer(); return False
+    toca(ic[4]); time.sleep(12); c.foto("4-app"); modo = Pagina().alguma(ONDE, "matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches"); print("APP aberta sem barra do navegador:", modo); return True in modo
+if PROVA: gravar = provar
 preparar(); r = []
 for a in QUAIS:
     try: r.append(gravar(a))

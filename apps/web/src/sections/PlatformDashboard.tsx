@@ -55,9 +55,9 @@ export function PlatformDashboard() {
       {/* KPIs */}
       <div className="kpi-grid">
         <KpiCard icon={<IconBuilding size={20} />} label="Empresas" value={kpis ? String(kpis.companies.total) : '—'}
-          sub={kpis ? `${kpis.companies.active} activas · ${kpis.companies.pending} pendentes` : ''} tone="primary" />
+          sub={kpis ? `${kpis.companies.active} com acesso${kpis.companies.expired ? ` · ${kpis.companies.expired} com o plano expirado` : ''} · ${kpis.companies.pending} por aprovar` : ''} tone="primary" />
         <KpiCard icon={<IconStar size={20} />} label="Receita mensal activa" value={kpis ? kz(kpis.revenue.activeMonthlyKz) : '—'}
-          sub={kpis ? `${kpis.subscriptions.active} subscrições activas` : ''} tone="success" />
+          sub={kpis ? `${kpis.subscriptions.active} ${kpis.subscriptions.active === 1 ? 'subscrição' : 'subscrições'} em vigor` : ''} tone="success" />
         <KpiCard icon={<IconCard size={20} />} label="A aguardar pagamento" value={kpis ? kz(kpis.revenue.pendingKz) : '—'}
           sub={kpis ? `${kpis.subscriptions.inReview} p/ rever · ${kpis.subscriptions.pendingPayment} por pagar` : ''} tone="warning" />
         <KpiCard icon={<IconBuilding size={20} />} label="Novas (7 dias)" value={kpis ? String(kpis.companies.new7d) : '—'}

@@ -136,6 +136,14 @@ const api = {
 
 contextBridge.exposeInMainWorld('ndombaxi', api);
 
+// Imprimir na caixa com a publicidade ligada: a janela da impressora abre com os dois ecrãs iguais (o toque responde
+// nela) e, no fim, a publicidade volta. O aviso sai ANTES de a janela abrir, para os ecrãs mudarem logo.
+if (window.location.host === 'caixa' && !/#\/ecra-cliente\b/.test(window.location.hash)) {
+  const print = (what: 'print' | 'printed') => () => { void ipcRenderer.invoke('ndombaxi:customer-display', what).catch(() => undefined); };
+  window.addEventListener('beforeprint', print('print'));
+  window.addEventListener('afterprint', print('printed'));
+}
+
 /**
  * Seta de VOLTAR ao lançador — injetada pelo shell APENAS nos módulos (Gestão e
  * Caixa), nunca no próprio lançador. Serve para TROCAR de módulo ANTES de entrar,

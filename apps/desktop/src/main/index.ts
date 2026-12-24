@@ -22,11 +22,11 @@ import { openDatabase, closeDatabase, query, exec, batch, backupTo } from './dat
 import { deviceSecret } from './secure-store';
 import { readSettings, writeSettings, type ModuleId } from './settings';
 import {
-  checkForUpdates, installUpdate, lastDecision, openDownloadPage, quitAfterUpdatePrompt, scheduleOldCopyCleanup, scheduleUpdateCheck,
+  checkForUpdates, installUpdate, lastDecision, noteUpdateResult, openDownloadPage, quitAfterUpdatePrompt, scheduleOldCopyCleanup, scheduleUpdateCheck,
 } from './updater';
 import { signInWithGoogle } from './google-auth';
 import { buildMenu } from './menu';
-import { closeCustomerDisplay, closeForQuit, customerDisplayActive, initCustomerDisplay, keepCashierPrimary, openCustomerDisplay, openTouchSetup, resumeCustomerDisplay, suspendCustomerDisplay, swapDisplays } from './customer-display';
+import { closeCustomerDisplay, closeForQuit, customerDisplayActive, hostPrinting, initCustomerDisplay, keepCashierPrimary, openCustomerDisplay, openTouchSetup, resumeCustomerDisplay, suspendCustomerDisplay, swapDisplays, watchHost } from './customer-display';
 import { getWindowsPosition, openWindows7LocationSettings, stopWindowsPosition } from './geolocation';
 
 registerScheme(); // obrigatoriamente antes de `whenReady`
@@ -561,6 +561,7 @@ function createWindow(): BrowserWindow {
   // cada módulo, a seta de voltar (injetada pelo preload) regressa aqui.
   void win.loadURL(`${SCHEME}://launcher/index.html`);
 
+  noteUpdateResult();
   scheduleUpdateCheck(win);
   scheduleOldCopyCleanup(win);
   // Fechar a caixa com a publicidade ligada: a janela só fecha depois de os ecrãs voltarem a
@@ -573,9 +574,8 @@ function createWindow(): BrowserWindow {
     void closeForQuit().finally(() => { screensBack = true; if (!win.isDestroyed()) win.close(); });
   });
   win.on('closed', () => closeCustomerDisplay(true));
-  // Minimizar a caixa para usar outro programa: os ecrãs voltam ao normal até ela reabrir.
-  win.on('minimize', () => suspendCustomerDisplay('minimize'));
-  win.on('restore', () => resumeCustomerDisplay('minimize'));
+  // Sair da caixa (imprimir, outro programa, minimizar, Gestão): os ecrãs voltam ao normal até se voltar a ela.
+  watchHost(win, (url) => url.startsWith(`${SCHEME}://caixa`));
   return win;
 }
 
@@ -709,6 +709,8 @@ function registerIpc(): void {
     // Caixa bloqueada por inatividade: os ecrãs voltam ao normal; ao desbloquear, a publicidade volta.
     if (action === 'lock') { suspendCustomerDisplay('lock'); return { ok: true }; }
     if (action === 'unlock') { resumeCustomerDisplay('lock'); return { ok: true }; }
+    // A caixa abriu a janela de imprimir / acabou: imprime-se com os ecrãs iguais e depois volta a publicidade.
+    if (action === 'print' || action === 'printed') { hostPrinting(action === 'print'); return { ok: true }; }
     if (action === 'swap') return swapDisplays();
     if (action === 'touch') return openTouchSetup();
     return openCustomerDisplay(action === 'auto');

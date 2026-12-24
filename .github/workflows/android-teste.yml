@@ -52,6 +52,8 @@ jobs:
             ~/.gradle/wrapper
           key: gradle-${{ matrix.shell }}-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: gradle-${{ matrix.shell }}-
+      - name: Descarga da atualização com a internet a cair
+        run: node scripts/android-descarga.test.mjs
       - run: pnpm install --frozen-lockfile
       - name: Preparar (Vendas)
         if: matrix.app == 'vendas'

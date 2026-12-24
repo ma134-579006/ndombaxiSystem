@@ -39,6 +39,8 @@ export interface TurnoLocal {
   openedAt: string;
   openingFloat: number;
   operatorName: string | null;
+  /** Dono do turno: abre e fecha em nome dele, seja quem for que esteja ligado quando a rede voltar. */
+  operatorId?: string | null;
   registerCode: string | null;
   /** `open` enquanto se vende; `closed` depois de contado. */
   status: 'open' | 'closed';
@@ -124,7 +126,7 @@ export async function opDeTurnoEnviada(opId: string, company?: string): Promise<
  * imediato — o operador vende já — e fica uma operação por subir.
  */
 export async function abrirTurnoOffline(input: {
-  openingFloat: number; operatorName?: string | null; registerCode?: string | null;
+  openingFloat: number; operatorName?: string | null; operatorId?: string | null; registerCode?: string | null;
 }): Promise<TurnoLocal> {
   const aberto = await turnoAbertoLocal();
   // Dois turnos abertos ao mesmo tempo neste posto seria dinheiro sem dono.
@@ -135,6 +137,7 @@ export async function abrirTurnoOffline(input: {
     openedAt: new Date().toISOString(),
     openingFloat: Number(input.openingFloat) || 0,
     operatorName: input.operatorName ?? null,
+    operatorId: input.operatorId ?? null,
     registerCode: input.registerCode ?? null,
     status: 'open',
   };
@@ -149,6 +152,7 @@ export async function abrirTurnoOffline(input: {
     payload: {
       openingFloat: turno.openingFloat,
       ...(turno.registerCode ? { registerCode: turno.registerCode } : {}),
+      ...(turno.operatorId ? { operatorId: turno.operatorId } : {}),
     },
   }]);
   return turno;
@@ -184,6 +188,7 @@ export async function fecharTurnoOffline(input: {
     createdAt: fechado.closedAt,
     payload: {
       countedCash: fechado.countedCash,
+      ...(t.operatorId ? { operatorId: t.operatorId } : {}),
       ...(fechado.notes ? { notes: fechado.notes } : {}),
     },
   }]);
@@ -211,7 +216,7 @@ export async function limparTurnoLocalSeVazio(company?: string): Promise<void> {
  */
 export async function espelharTurnoServidor(s: {
   id: string; status?: string; opened_at?: string; opening_float?: string | number;
-  opened_by_name?: string | null; register_code?: string | null;
+  opened_by?: string | null; opened_by_name?: string | null; register_code?: string | null;
 } | null): Promise<void> {
   if ((await ops()).length > 0) return;
   if (s && (s.status ?? 'OPEN') === 'OPEN') {
@@ -220,6 +225,7 @@ export async function espelharTurnoServidor(s: {
       openedAt: s.opened_at ?? new Date().toISOString(),
       openingFloat: Number(s.opening_float) || 0,
       operatorName: s.opened_by_name ?? null,
+      operatorId: s.opened_by ?? null,
       registerCode: s.register_code ?? null,
       status: 'open',
     } satisfies TurnoLocal);

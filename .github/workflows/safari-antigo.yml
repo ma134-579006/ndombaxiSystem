@@ -5,7 +5,7 @@ name: iPhone antigo — Safari do iOS 11 a 17
 on:
   workflow_dispatch:
   pull_request:
-    paths: ['apps/store/**', 'packages/tokens/**', 'scripts/vite-*.ts', 'qa/safari-antigo/**', '.github/workflows/safari-antigo.yml']
+    paths: ['apps/store/**', 'packages/tokens/**', 'scripts/vite-*.ts', 'qa/safari-antigo/**', 'qa/atualizar-web.mjs', '.github/workflows/safari-antigo.yml']
 
 permissions:
   contents: read
@@ -18,7 +18,7 @@ jobs:
   safari:
     name: Safari · ${{ matrix.rotulo }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -49,7 +49,7 @@ jobs:
           for SEM in '' woff2 'mp4|webm' 'webp|jpg'; do
             docker rm -f motor-antigo >/dev/null 2>&1 || true
             docker run -d --name motor-antigo --net=host --shm-size=1g --security-opt seccomp=unconfined motor bash -c "xvfb-run -a -s '-screen 0 1200x1000x24' WebKitWebDriver --port=4455 --host=127.0.0.1 2>&1 || xvfb-run -a -s '-screen 0 1200x1000x24' WebKitWebDriver --port=4455" >/dev/null
-            r=0; SEM="$SEM" timeout 300 node qa/safari-antigo/provar.mjs /tmp/site "${{ matrix.rotulo }}" ${{ matrix.ios }} ${{ matrix.safari }} | tee /tmp/prova.txt; r=${PIPESTATUS[0]}
+            r=0; SEM="$SEM" timeout 720 node qa/safari-antigo/provar.mjs /tmp/site "${{ matrix.rotulo }}" ${{ matrix.ios }} ${{ matrix.safari }} | tee /tmp/prova.txt; r=${PIPESTATUS[0]}
             [ $r = 9 ] || break # 9: rebentou o motor de Linux, não a página; tenta sem um tipo de ficheiro
             docker logs motor-antigo 2>&1 | grep -v WARNING | tail -5
           done

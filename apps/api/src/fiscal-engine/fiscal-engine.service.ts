@@ -871,7 +871,8 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
         ncLines.push({ row: idx + 1, vendusItemId: items[idx].id, reference: l.productCode, quantity: l.quantity });
       }
     }
-    const nc: CreditNoteSnapshot = { sourceVendusNumber: s0.number, reason, lines: ncLines };
+    const by = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ name: string | null }[]>`SELECT u.name FROM invoices i JOIN users u ON u.id = i.cashier_id WHERE i.id = ${ncInvoiceId}::uuid`);
+    const nc: CreditNoteSnapshot = { sourceVendusNumber: s0.number, reason, operator: by[0]?.name ?? null, lines: ncLines };
     const txId = `lps-${ncInvoiceId}-NC`;
     const ext = `LPS-${ncInvoiceId}`;
     const rows = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ id: string }[]>`
@@ -895,8 +896,8 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
   private async saleSnapshot(schema: string, invoiceId: string, extra: { paymentType: string; payments?: { method: string; amount: number }[] | null }): Promise<SaleSnapshot> {
     return this.prisma.runInTenant(schema, async (tx) => {
       const inv = await tx.$queryRaw<any[]>`
-        SELECT i.id, i.number, i.doc_type, i.gross_total, i.customer_id, i.customer_tax_id, COALESCE(i.customer_name, c.name) AS customer_name, c.address, c.email, c.phone
-        FROM invoices i LEFT JOIN customers c ON c.id = i.customer_id WHERE i.id = ${invoiceId}::uuid`;
+        SELECT i.id, i.number, i.doc_type, i.gross_total, i.customer_id, i.customer_tax_id, COALESCE(i.customer_name, c.name) AS customer_name, c.address, c.email, c.phone, u.name AS operator
+        FROM invoices i LEFT JOIN customers c ON c.id = i.customer_id LEFT JOIN users u ON u.id = i.cashier_id WHERE i.id = ${invoiceId}::uuid`;
       if (!inv[0]) throw new NotFoundException('Venda não encontrada');
       const items = await tx.$queryRaw<any[]>`
         SELECT product_code, description, quantity, unit_price, iva_code, iva_rate, discount_rate, gross_amount, exemption_code
@@ -909,6 +910,7 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
         paymentType: extra.paymentType,
         payments: extra.payments ?? null,
         grossTotal: Number(i.gross_total),
+        operator: i.operator ?? null,
         customer: i.customer_id || i.customer_tax_id ? { id: i.customer_id, taxId: i.customer_tax_id, name: i.customer_name, address: i.address, email: i.email, phone: i.phone } : null,
         lines: items.map((l) => ({ productCode: l.product_code, description: l.description, quantity: Number(l.quantity), unitPrice: Number(l.unit_price), ivaCode: l.iva_code, ivaRate: Number(l.iva_rate), discountRate: Number(l.discount_rate), grossAmount: Number(l.gross_amount), exemptionCode: l.exemption_code })),
       };
@@ -1306,6 +1308,47 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
     const data = printableOutput((r.data ?? {}) as Record<string, unknown>, o.format);
     if (!data) throw new ServiceUnavailableException('O Cegid Vendus não devolveu o talão');
     return { format: o.format, data, number: d.number };
+  }
+
+  // ── Operador no talão ────────────────────────────────────────────────────
+  private async linked(schema: string): Promise<VendusClient> {
+    const l = await this.link((await this.companyBySchema(schema)).id);
+    if (!l?.apiKeyEnc) throw new ConflictException('Ligação Vendus inexistente');
+    return this.client(l);
+  }
+
+  /**
+   * O Vendus escreve no talão, como operador, o dono da chave da API (o gestor), e a API não deixa indicar outro. Quem atendeu vai
+   * nas observações («Atendido por»); aqui vê-se e desliga-se a linha do Vendus, que está em cada modelo de talão da conta.
+   */
+  async receiptOperator(schema: string, api?: VendusClient): Promise<{ shown: boolean; models: { id: string; title: string; shown: boolean }[] }> {
+    const v = api ?? await this.linked(schema);
+    const list = await v.receipts();
+    if (!list.ok) throw new ServiceUnavailableException(`Cegid Vendus: ${list.error?.message ?? 'modelos de talão indisponíveis'}`);
+    const models: { id: string; title: string; shown: boolean }[] = [], all = (Array.isArray(list.data) ? list.data : []).slice(0, 30);
+    // Cinco de cada vez: uma conta com muitos modelos não deixa o cartão à espera.
+    for (let i = 0; i < all.length; i += 5) {
+      const got = await Promise.all(all.slice(i, i + 5).map((r) => v.receipt(String(r.id))));
+      got.forEach((d, k) => {
+        const r = all[i + k], x = (d.data ?? {}) as Record<string, any>;
+        // Conta com a API 1.2: a opção vem dentro de «show».
+        if (d.ok) models.push({ id: String(r.id), title: String(x.title ?? r.title ?? 'Modelo'), shown: String(x.show_operator ?? x.show?.operator ?? 'yes') !== 'no' });
+      });
+    }
+    return { shown: models.some((m) => m.shown), models };
+  }
+
+  async setReceiptOperator(schema: string, show: boolean, actor: Actor) {
+    const api = await this.linked(schema), before = await this.receiptOperator(schema, api);
+    for (const m of before.models.filter((x) => x.shown !== show)) {
+      const r = await api.setReceiptOperator(m.id, show);
+      if (!r.ok) throw new ServiceUnavailableException(`O Cegid Vendus não aceitou a alteração no modelo «${m.title}»: ${r.error?.message ?? 'sem resposta'}`);
+    }
+    // Confirma no Vendus: um pedido aceite mas ignorado ficava a parecer que tinha mudado.
+    const after = await this.receiptOperator(schema, api), stuck = after.models.filter((m) => m.shown !== show);
+    await this.audit.record({ actorType: 'TENANT', actorId: actor.id ?? null, action: 'FISCAL_ENGINE_RECEIPT_OPERATOR', entity: 'fiscal_engine_company', entityId: (await this.companyBySchema(schema)).id, after: { show, models: before.models.length, unchanged: stuck.length } });
+    if (stuck.length) throw new ServiceUnavailableException(`O Cegid Vendus não mudou o modelo «${stuck[0].title}». Mude-o na sua conta do Cegid Vendus.`);
+    return after;
   }
 
   // ── Sincronização de clientes e produtos ─────────────────────────────────

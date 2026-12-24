@@ -3,6 +3,7 @@ import { api, ApiError } from '../api/client';
 import type { FiscalEngineDocRow, FiscalEngineSaft, FiscalEngineTenantStatus } from '../api/types';
 import { runDownload, toast } from '../components/feedback';
 import { PdfDialog } from '../components/PdfDialog';
+import { Switch } from '../components/ui';
 import { INDICATOR } from './FiscalEngineAdmin';
 
 const STATE: Record<string, { t: string; c: 'ok' | 'off' | 'bad' }> = {
@@ -34,6 +35,8 @@ export function FiscalEngineCompanyCard({ admin }: { admin: boolean }) {
   const [saft, setSaft] = useState<FiscalEngineSaft[]>([]);
   const [busy, setBusy] = useState(false);
   const [aberto, setAberto] = useState<FiscalEngineDocRow | null>(null);
+  /** O talão do Vendus escreve o operador da conta (o gestor)? `undefined` enquanto não se sabe. */
+  const [oper, setOper] = useState<boolean | undefined>();
   const now = new Date();
   const [ym, setYm] = useState(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`);
 
@@ -44,6 +47,7 @@ export function FiscalEngineCompanyCard({ admin }: { admin: boolean }) {
       if (s.engine !== 'LPS' || s.account) {
         setDocs(await api.fiscalEngine.documents(f || undefined));
         if (admin) setSaft(await api.fiscalEngine.saftHistory().catch(() => []));
+        if (admin && s.account) void api.fiscalEngine.receiptOperator().then((r) => setOper(r.models.length ? r.shown : undefined)).catch(() => undefined);
       }
     } catch {
       setSt(null);
@@ -124,6 +128,13 @@ export function FiscalEngineCompanyCard({ admin }: { admin: boolean }) {
             <button className="btn ghost" disabled={busy || !st.account} onClick={() => void guard(async () => { const r = await api.fiscalEngine.syncClients(); toast.success(`Clientes: ${r.created} criados, ${r.linked} ligados, ${r.updated} actualizados${r.errors.length ? `, ${r.errors.length} erros` : ''}`); })}>Sincronizar clientes</button>
             <button className="btn ghost" disabled={busy || !st.account} onClick={() => void guard(async () => { const r = await api.fiscalEngine.syncProducts(); toast.success(`Produtos: ${r.created} criados, ${r.linked} ligados, ${r.updated} actualizados${r.errors.length ? `, ${r.errors.length} erros` : ''}`); })}>Sincronizar produtos</button>
           </div>
+          {oper === undefined ? null : (
+            <div style={{ marginTop: 18 }}>
+              <div className="switch-row"><b>Escrever no talão o operador da conta Vendus</b>
+                <Switch label="Escrever no talão o operador da conta Vendus" checked={oper} disabled={busy} onChange={(v) => void guard(async () => { setOper((await api.fiscalEngine.setReceiptOperator(v)).shown); }, v ? 'O talão volta a mostrar o operador da conta.' : 'O talão deixa de mostrar o operador da conta.')} /></div>
+              <div className="fx-note">O Vendus põe sempre o nome do dono da conta, não o de quem está na caixa. Quem atendeu sai em «Atendido por», nas observações: desligue esta opção para ficar só esse nome.</div>
+            </div>
+          )}
           <div className="fx-card-h" style={{ marginTop: 18 }}><h3>SAF-T (AO) do Cegid Vendus</h3></div>
           <div className="fx-grid" style={{ alignItems: 'end' }}>
             <div className="field"><label>Período</label><input type="month" value={ym} onChange={(e) => setYm(e.target.value)} /></div>

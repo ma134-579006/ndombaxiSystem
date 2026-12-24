@@ -119,6 +119,9 @@ export interface EmitInvoiceInput {
   prescriptionRef?: string;
   /** Restaurante: pedido da cozinha ou mesa que esta venda paga (o servidor fecha-o com a fatura). */
   restaurantOrderId?: string;
+  /** Só nas vendas sem rede: quem vendeu e de quem era o turno. */
+  operatorId?: string;
+  shiftOperatorId?: string;
   /** Desconto manual: PIN do supervisor/gerente que o aprovou. */
   approvalPin?: string;
   /** Prova assinada da aprovação (servidor); a fila offline envia-a no lugar do PIN. */

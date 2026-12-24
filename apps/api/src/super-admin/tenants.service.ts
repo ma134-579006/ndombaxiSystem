@@ -8,6 +8,7 @@ import { randomBytes } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantProvisioningService } from '../tenancy/tenant-provisioning.service';
+import { currentTrialDays, DAY_MS, planValidity, SUB_VALIDITY, type SubValidity } from '../common/plan-validity';
 import { AuditService } from '../audit/audit.service';
 import { MailService } from '../common/mail/mail.service';
 import { PasswordService } from '../auth/password.service';
@@ -48,55 +49,36 @@ export class TenantsService {
     }
     const companies = await this.prisma.company.findMany({
       where,
-      include: { plan: true, subscriptions: { where: { status: 'ACTIVE' }, select: { expiresAt: true, startsAt: true, isTrial: true } } },
+      include: { plan: true, subscriptions: { select: SUB_VALIDITY } },
       orderBy: { createdAt: 'desc' },
     });
-    const trialDays = await this.trialDays();
+    const trialDays = await currentTrialDays(this.prisma);
     return companies.map((c) => this.decorate(c, trialDays));
   }
 
   async get(id: string) {
     const company = await this.prisma.company.findUnique({
       where: { id },
-      include: { plan: true, subscriptions: { where: { status: 'ACTIVE' }, select: { expiresAt: true, startsAt: true, isTrial: true } } },
+      include: { plan: true, subscriptions: { select: SUB_VALIDITY } },
     });
     if (!company) throw new NotFoundException('Empresa não encontrada');
-    return this.decorate(company, await this.trialDays());
-  }
-
-  /** Dias de teste grátis actuais (editável pelo Super Admin; usado no trial dinâmico). */
-  private async trialDays(): Promise<number> {
-    const cfg = await this.prisma.landingConfig.findFirst({ select: { trialDays: true } });
-    return Math.max(1, cfg?.trialDays ?? 14);
-  }
-
-  /** Validade efectiva de uma subscrição (trial = dinâmico; pago = expiresAt fixo). */
-  private effExpiry(s: { expiresAt: Date | null; startsAt: Date | null; isTrial: boolean }, trialDays: number): Date | null {
-    if (s.isTrial && s.startsAt) return new Date(s.startsAt.getTime() + trialDays * 86400000);
-    return s.expiresAt;
+    return this.decorate(company, await currentTrialDays(this.prisma));
   }
 
   /** Acrescenta a uma empresa o ESTADO REAL do plano: validade, dias restantes e
    *  se está expirado (mesmo com company.status ACTIVE). */
-  private decorate<T extends { status: string; subscriptions: { expiresAt: Date | null; startsAt: Date | null; isTrial: boolean }[] }>(
+  private decorate<T extends { status: string; subscriptions: SubValidity[] }>(
     c: T,
     trialDays: number,
   ): T & { planExpired: boolean; planExpiresAt: string | null; planDaysLeft: number | null; planState: string } {
-    const now = Date.now();
-    const expiries = c.subscriptions
-      .map((s) => this.effExpiry(s, trialDays))
-      .filter((d): d is Date => !!d)
-      .sort((a, b) => b.getTime() - a.getTime());
-    const top = expiries[0] ?? null;
-    const hasValidity = expiries.length > 0;
-    const planExpired = hasValidity && top!.getTime() <= now;
-    const planDaysLeft = top ? Math.ceil((top.getTime() - now) / 86400000) : null;
+    const { expired: planExpired, endsAt } = planValidity(c.subscriptions, trialDays);
+    const planDaysLeft = endsAt ? Math.ceil((endsAt.getTime() - Date.now()) / DAY_MS) : null;
     const planState = c.status === 'PENDING' ? 'PENDING'
       : c.status === 'SUSPENDED' ? 'SUSPENDED'
         : c.status === 'CANCELLED' ? 'CANCELLED'
           : planExpired ? 'EXPIRED' : 'ACTIVE';
     const { subscriptions: _omit, ...rest } = c as T & { subscriptions: unknown };
-    return { ...(rest as T), planExpired, planExpiresAt: top ? top.toISOString() : null, planDaysLeft, planState };
+    return { ...(rest as T), planExpired, planExpiresAt: endsAt ? endsAt.toISOString() : null, planDaysLeft, planState };
   }
 
   async approve(id: string, ctx: ActorCtx) {
@@ -222,16 +204,12 @@ export class TenantsService {
     }
     const company = await this.prisma.company.findUnique({
       where: { id },
-      include: { subscriptions: { where: { status: 'ACTIVE' }, select: { expiresAt: true, startsAt: true, isTrial: true } } },
+      include: { subscriptions: { where: { status: 'ACTIVE' }, select: SUB_VALIDITY } },
     });
     if (!company) throw new NotFoundException('Empresa não encontrada');
 
-    const trialDays = await this.trialDays();
     const now = new Date();
-    const current = company.subscriptions
-      .map((s) => this.effExpiry(s, trialDays))
-      .filter((d): d is Date => !!d)
-      .sort((a, b) => b.getTime() - a.getTime())[0];
+    const current = planValidity(company.subscriptions, await currentTrialDays(this.prisma)).endsAt;
     const base = current && current.getTime() > now.getTime() ? current : now;
     const expiresAt = new Date(base);
     if (months) expiresAt.setMonth(expiresAt.getMonth() + months);

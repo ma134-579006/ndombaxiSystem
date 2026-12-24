@@ -1,0 +1,56 @@
+# UM TOQUE INSTALA: em cada Android verdadeiro (emulador da Google, em português), com o Chrome que ele traz, um só toque em
+# «Instalar» tem de abrir a janela do próprio Chrome, deixar o ícone no ecrã principal e abrir a app sem a barra do navegador.
+name: Instalar no Android com um toque
+on:
+  workflow_dispatch:
+  push: { branches: ['ci/instalar-android/**'] }
+permissions: { contents: read }
+concurrency: { group: 'instalar-android-${{ github.ref }}', cancel-in-progress: true }
+jobs:
+  lista:
+    runs-on: ubuntu-latest
+    outputs: { androids: '${{ steps.l.outputs.androids }}' }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      # O ramo pode dizer só alguns: ci/…/7+9+10
+      - id: l
+        run: node -e "const so=(process.env.GITHUB_REF_NAME.split('/')[2]||'').split('+').filter(Boolean);const a=require('./qa/videoaula/androids.json').filter(x=>!so.length||so.includes(x.v));require('fs').appendFileSync(process.env.GITHUB_OUTPUT,'androids='+JSON.stringify(a)+'\n');console.log(a.map(x=>x.v).join(' '))"
+  construir:
+    name: Construir a loja
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile --filter "@nexus/store..." --ignore-scripts
+      - run: cd apps/store && VITE_API_URL=http://127.0.0.1:3901 pnpm exec vite build --outDir "$RUNNER_TEMP/site" --emptyOutDir
+      - uses: actions/upload-artifact@v4
+        with: { name: loja, path: '${{ runner.temp }}/site', retention-days: 1 }
+  toque:
+    name: Um toque · Android ${{ matrix.a.v }}
+    needs: [lista, construir]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: { a: '${{ fromJSON(needs.lista.outputs.androids) }}' }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with: { name: loja, path: site }
+      - name: Ligar o Android em português
+        timeout-minutes: 13
+        run: bash qa/videoaula/ligar-android.sh ${{ matrix.a.api }} ${{ matrix.a.img }} ${{ matrix.a.abi }}
+      - name: Um toque instala
+        run: |
+          pip install -q websocket-client; mkdir -p sai; node qa/visual/serve.mjs site 5175 & sleep 3
+          r=0; timeout 780 python -u qa/videoaula/android.py sai kwanza,loja prova | tee sai/registo.txt; r=${PIPESTATUS[0]}
+          grep -E '^(PROVA|APP|DEPOIS)' sai/registo.txt >> "$GITHUB_STEP_SUMMARY" || true; [ $r = 0 ] || timeout 20 adb exec-out screencap -p > sai/fim.png; exit $r
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'toque-Android ${{ matrix.a.v }}', path: sai, retention-days: 14 }

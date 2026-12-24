@@ -607,6 +607,13 @@ function Gate() {
     }
   }, [status]);
 
+  // Barra «Modo shadow» à vista: o painel encolhe a altura dela (theme.css).
+  const comBarra = status === 'authed' && !!shadow;
+  React.useLayoutEffect(() => {
+    document.documentElement.classList.toggle('shadow-on', comBarra);
+    return () => document.documentElement.classList.remove('shadow-on');
+  }, [comBarra]);
+
   if (status === 'loading') {
     return (
       <div className="vproc-bg vproc-boot"><div className="vproc"><div className="vproc-ring"><img src={LOGO_ROUND} alt="" /><i /><b /></div><span>A carregar…</span></div></div>
