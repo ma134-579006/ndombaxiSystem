@@ -44,7 +44,7 @@ await devolve(fiada, a, 1); await anula(await vende([[a, 1]], { paymentType: 'CR
 
 const fecho = await ok('POST', '/cashbox/session/close', { token: caixa, body: { countedCash: gaveta } });
 R.check('RL-TURNO-1', 'a caixa fecha certa com vendas mistas anuladas', Math.abs(Number(fecho.difference ?? 0)) < 0.01, `contado ${gaveta}, diferença ${fecho.difference}`);
-const lista = fecho.products ?? fecho.productsSold ?? [], qt = (x) => Number(lista.find((l) => (l.product_code ?? l.productCode ?? l.code) === x)?.qty ?? NaN);
+const lista = fecho.products ?? [], qt = (x) => Number(lista.find((l) => l.productCode === x)?.quantity ?? NaN);
 R.check('RL-TURNO-2', 'o fecho não conta os artigos da venda mista a dobrar', qt(a) === vendidos[a] && qt(b) === vendidos[b], `vendidos ${JSON.stringify(vendidos)}, no fecho ${qt(a)} e ${qt(b)}`);
 
 let n = 0; const q = async (sql) => (await c.query(sql)).rows;
