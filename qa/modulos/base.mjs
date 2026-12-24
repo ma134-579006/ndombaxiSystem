@@ -153,7 +153,8 @@ export class Empresa {
     if (v === 1) return { corpo: { paymentType: 'CASH', tendered: Math.ceil(t / 1000) * 1000 }, dinheiro: t };
     if (v === 2) return { corpo: { paymentType: 'CARD' }, dinheiro: 0 };
     if (v === 3) return { corpo: { paymentType: 'TRANSFER' }, dinheiro: 0 };
-    const a = r2(Math.floor(t / 2)); return { corpo: { payments: [{ type: 'CASH', amount: a }, { type: 'CARD', amount: r2(t - a) }] }, dinheiro: a };
+    // Misto: umas empresas pagam mais em dinheiro, outras mais no cartão.
+    const a = r2(Math.floor(t * [0.5, 0.3, 0.7][this.i % 3])); return { corpo: { payments: [{ type: 'CASH', amount: a }, { type: 'CARD', amount: r2(t - a) }] }, dinheiro: a };
   }
   /** Escreve no livro uma venda feita. */
   vendeu(total, dinheiro) { this.vendido = r2(this.vendido + Number(total)); this.gaveta = r2(this.gaveta + dinheiro); this.documentos++; conta('documentos'); }
@@ -166,7 +167,13 @@ export class Empresa {
     this.confere('o total da fatura não é a soma dos preços mostrados', total, j.grossTotal, 0.02 * linhas.length + 0.001);
     for (const [c, q] of sai ?? linhas) this.gasta(c, q);
     // O dinheiro que entra na gaveta é o do documento.
-    this.vendeu(j.grossTotal, pg.corpo.payments ? pg.dinheiro : pg.dinheiro ? Number(j.grossTotal) : 0); return { ...j, total: Number(j.grossTotal), sóDinheiro: !pg.corpo.payments && pg.dinheiro > 0, linhas };
+    const total2 = Number(j.grossTotal), dinheiro = pg.corpo.payments ? pg.dinheiro : pg.dinheiro ? total2 : 0;
+    this.vendeu(total2, dinheiro); return { ...j, total: total2, dinheiro, outro: r2(total2 - dinheiro), linhas };
+  }
+  /** Devolve-se por onde se pagou: primeiro pela maior parcela, nunca mais do que lá entrou. Da gaveta só sai a parte em dinheiro. */
+  devolveu(v, valor) {
+    const n = Number(valor), sai = v.dinheiro >= v.outro ? Math.min(n, v.dinheiro) : Math.max(0, r2(n - v.outro));
+    this.vendido = r2(this.vendido - n); this.gaveta = r2(this.gaveta - sai); v.dinheiro = r2(v.dinheiro - sai); v.outro = r2(v.outro - (n - sai));
   }
 }
 

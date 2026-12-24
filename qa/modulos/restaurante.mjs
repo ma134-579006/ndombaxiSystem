@@ -101,7 +101,7 @@ export async function dia(e) {
   if (x) {
     if (f === 'desconfiado') await c.nega('POST', `/pos/invoices/${x.id}/cancel`, { reason: 'engano' }, 'o caixa anular uma fatura');
     const n = await g.faz('POST', `/pos/invoices/${x.id}/return`, { items: [{ productCode: 'CUCA', quantity: 2 }], reason: 'Garrafas partidas', clientOpId: uuid() }, 'devolver parte de uma venda');
-    if (n) { const v2 = r2(bruto(e.produtos.CUCA.preco) * 2); e.gasta('CUCA', -2); e.vendido = r2(e.vendido - v2); if (x.sóDinheiro) e.gaveta = r2(e.gaveta - v2); }
+    if (n) { const v2 = r2(bruto(e.produtos.CUCA.preco) * 2); e.gasta('CUCA', -2); e.devolveu(x, v2); }
   }
   const rel = await g.get('/restaurant/reports?days=1', 'ver o relatório do restaurante'); if (rel) e.exige('o relatório do restaurante tem números estragados', !/NaN|undefined/.test(JSON.stringify(rel)));
   await c.get('/restaurant/dashboard', 'ver o painel do restaurante'); await c.get('/restaurant/availability', 'ver o que há para vender');

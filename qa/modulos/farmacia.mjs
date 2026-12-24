@@ -31,7 +31,7 @@ export async function dia(e, q) {
   const rx = await q(`SELECT details->>'prescriptionRef' AS n FROM ${S}.tenant_audit_log WHERE action = 'SALE_EMITTED' AND details ? 'prescriptionRef'`); e.exige('o número da receita não ficou na auditoria', rx.length === 1 && rx[0].n === `RX-${1000 + e.i}/2026`, JSON.stringify(rx));
 
   /* ── loja online: vê-se, mas não se compra ── */
-  const loja = `/store/${e.code}`, cat = await cliente.get(`${loja}/products`, 'ver a loja online'), lst = cat?.items ?? cat?.products ?? cat ?? [], am = lst.find?.((x) => x.code === 'AMOX');
+  const loja = `/store/${e.code}`, cat = await cliente.get(`${loja}/catalog`, 'ver a loja online'), lst = cat?.items ?? cat?.products ?? cat ?? [], am = lst.find?.((x) => x.code === 'AMOX');
   if (am) e.exige('a loja online não avisa que o medicamento precisa de receita', am.needsPrescription === true, JSON.stringify(am).slice(0, 160));
   await cliente.nega('POST', `${loja}/checkout`, { lines: [{ productCode: 'AMOX', quantity: 1 }], customerName: 'Cliente Online', customerPhone: '923000222', deliveryMethod: 'PICKUP', paymentMethod: 'BANK_TRANSFER', geoLat: -8.8383, geoLng: 13.2344, geoAccuracy: 15, geoSource: 'GPS', geoConsent: true }, 'comprar na internet um medicamento com receita', /receita/i);
 
@@ -60,7 +60,7 @@ export async function dia(e, q) {
     if (await g.cobra(`/inventory/counts/${ct.id}/close`, {}, 'fechar a contagem', () => 'x')) { e.gasta('PARA', 3); const s = Object.values(await lotes('PARA', l1)).reduce((a, b) => a + b, 0); e.confere('depois de contar, os lotes não batem com a prateleira', await naLoja('PARA', l1), s); }
   }
   if (v1) { const n = await g.faz('POST', `/pos/invoices/${v1.id}/return`, { items: [{ productCode: 'PARA', quantity: 2 }], reason: 'Troca de medicamento', clientOpId: uuid() }, 'devolver parte de uma venda');
-    if (n) { const val = r2(e.produtos.PARA.bruto * 2); e.gasta('PARA', -2); e.vendido = r2(e.vendido - val); if (v1.sóDinheiro) e.gaveta = r2(e.gaveta - val); await g.nega('POST', `/pos/invoices/${v1.id}/return`, { items: [{ productCode: 'PARA', quantity: 11 }], reason: 'Outra vez', clientOpId: uuid() }, 'devolver mais do que se comprou'); } }
+    if (n) { const val = r2(e.produtos.PARA.bruto * 2); e.gasta('PARA', -2); e.devolveu(v1, val); await g.nega('POST', `/pos/invoices/${v1.id}/return`, { items: [{ productCode: 'PARA', quantity: 11 }], reason: 'Outra vez', clientOpId: uuid() }, 'devolver mais do que se comprou'); } }
   if (await g.faz('POST', '/erp/stock/entry', { productId: id('AMOX'), warehouseId: l1, quantity: 20, unitCost: 700, batchCode: 'A2', expiryDate: D(400) }, 'entrada de stock com lote')) { e.gasta('AMOX', -20); e.exige('a entrada com lote não criou o lote', (await lotes('AMOX', l1)).A2 === 20, JSON.stringify(await lotes('AMOX', l1))); }
   await e.balcao([['PENSO', 3], ['PARA', 1]], 3);
   const [kpi, ver] = [await g.get('/pharmacy/metrics', 'ver os números da farmácia'), (await q(`SELECT (SELECT COUNT(*)::int FROM ${S}.product_batches WHERE quantity > 0 AND expiry_date < CURRENT_DATE) AS exp, (SELECT COUNT(*)::int FROM ${S}.product_batches WHERE quantity > 0 AND expiry_date BETWEEN CURRENT_DATE AND CURRENT_DATE + 30) AS soon`))[0]];
