@@ -115,7 +115,7 @@ jobs:
           elif [ -n "${{ matrix.pw }}" ]; then npx playwright-core install --with-deps ${{ matrix.modo }}
           elif [ -n "${{ matrix.rev }}" ]; then
             # Chromium oficial daquela altura (nem todas as revisões foram guardadas: serve a seguinte).
-            for i in $(seq 0 60); do for z in chrome-win32 chrome-win; do curl -sfL --retry 5 --retry-all-errors -o m.zip "https://commondatastorage.googleapis.com/chromium-browser-snapshots/Win_x64/$((${{ matrix.rev }} + i))/$z.zip" && break 2; done; done
+            for i in $(seq 0 60); do for z in chrome-win32 chrome-win; do curl -sfL -o m.zip "https://commondatastorage.googleapis.com/chromium-browser-snapshots/Win_x64/$((${{ matrix.rev }} + i))/$z.zip" && break 2; done; done
             7z x -y -omotor m.zip >/dev/null; fi
       - name: Codecs do Windows (o WebKit precisa deles)
         if: matrix.modo == 'webkit' && matrix.zip
