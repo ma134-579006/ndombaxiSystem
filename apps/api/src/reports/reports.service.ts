@@ -164,6 +164,7 @@ export class ReportsService {
       return tx.$queryRaw(Prisma.sql`
         SELECT i.id::text AS id, i.number, i.doc_type, i.system_entry_date, i.gross_total, i.net_total, i.iva_total,
                i.status, i.customer_tax_id, w.name AS store_name, u.name AS cashier_name,
+               (i.doc_type = 'NC' AND EXISTS (SELECT 1 FROM invoices src WHERE src.id = i.source_invoice_id AND src.status = 'A')) AS of_annulled,
                ${register} AS register_name,
                c.name AS customer_name
         FROM invoices i

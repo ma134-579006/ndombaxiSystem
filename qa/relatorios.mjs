@@ -29,6 +29,11 @@ export async function cruzaRelatorios({ get, q, S, confere, exige, de = '2020-01
   await ver('do fluxo de caixa', `/cashflow/summary?${p}`, (r) => confere('fluxo de caixa: vendas erradas', t.bruto, r.salesTotal, folga));
   await ver('dos clientes', '/pos/customers/stats', (r) => confere('clientes: total comprado errado', t.clientes, r.totalSpent, folga));
 
+  // Página Documentos: a nota de crédito de uma venda anulada não desconta outra vez (a lista traz no máximo 1000).
+  await ver('Documentos', `/reports/documents?${p}`, (l) => { if (l.length < 1000) confere('documentos: o total não é o que se vendeu', t.bruto, soma(l.filter((x) => x.status !== 'A' && !x.of_annulled), (x) => (x.doc_type === 'NC' ? -1 : 1) * Number(x.gross_total)), folga); });
+  // Mais Vendidos: com e sem IVA, artigo a artigo (há artigos isentos; nada de proporções).
+  await ver('Mais Vendidos', '/dashboard/top-products?limit=100', (l) => { if (l.length < 100) { confere('mais vendidos: total com IVA errado', t.bruto, soma(l, (x) => x.grossTotal), folga); confere('mais vendidos: total sem IVA errado', t.liquido, soma(l, (x) => x.netTotal), folga); } });
+
   // Contabilidade: conta documentos (a fatura anulada e a nota de crédito dela dão zero juntas).
   const c = '/reports/accounting';
   await ver('Mapa de Impostos (contabilidade)', `${c}/tax-map?${p}`, (r) => { confere('contabilidade, mapa de impostos: IVA errado', t.iva, soma(r.rows, (x) => x.iva), folga); confere('contabilidade, mapa de impostos: base errada', t.liquido, soma(r.rows, (x) => x.base), folga); });
