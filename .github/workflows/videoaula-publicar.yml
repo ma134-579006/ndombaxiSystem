@@ -15,7 +15,7 @@ jobs:
         with: { persist-credentials: false }
       - run: |
           python3 - <<'P'
-          import json,os,pathlib,shutil,subprocess
+          import hashlib,json,os,pathlib,shutil,subprocess
           R=os.environ['GITHUB_REPOSITORY']; Q=json.load(open('qa/videoaula/publicar.json')); L={}; S=pathlib.Path('sai'); S.mkdir()
           def junta(j,d):
               for p in sorted(d.rglob('*.mp4')):
@@ -27,9 +27,11 @@ jobs:
               d=pathlib.Path(f'c/{r}'); subprocess.run(['gh','run','download',str(r),'-R',R,'-p','video-*','-D',str(d)],check=True)
               so=Q.get('so'); [shutil.rmtree(x) for x in d.iterdir() if so and not any(s in x.name for s in so)]; junta({},d)
           json.dump(dict(sorted(L.items())),open('aulas.json','w'),ensure_ascii=False,separators=(',',':')); print(len(L),'aulas',round(sum(x['bytes'] for x in L.values())/1048576,1),'MB')
+          # A impressão digital de cada ficheiro vai para o código: é com ela que a loja confirma o que descarrega
+          json.dump({f.name:hashlib.sha256(f.read_bytes()).hexdigest() for f in sorted(S.iterdir())},open('aulas.sha256.json','w'),indent=1)
           if subprocess.run(['gh','release','view','videoaulas','-R',R],capture_output=True).returncode: subprocess.run(['gh','release','create','videoaulas','-R',R,'--title','Videoaulas da instalação','--notes','Vídeos usados pela loja online e pelo LPS Kwanza. Não é uma versão de nenhuma app.','--latest=false'],check=True)
           tem=set(subprocess.run(['gh','api',f'repos/{R}/releases/tags/videoaulas','--jq','.assets[].name'],capture_output=True,text=True).stdout.split()); F=[str(f) for f in sorted(S.iterdir()) if f.name not in tem]; print(len(F),'ficheiros novos')
-          for i in range(0,len(F),10): subprocess.run(['gh','release','upload','videoaulas','-R',R,'--clobber',*F[i:i+10]],check=True)
+          for i in range(0,len(F),10): subprocess.run(['gh','release','upload','videoaulas','-R',R,*F[i:i+10]],check=True)
           P
       - uses: actions/upload-artifact@v4
-        with: { name: lista, path: aulas.json, retention-days: 90 }
+        with: { name: lista, path: 'aulas*.json', retention-days: 90 }
