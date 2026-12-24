@@ -51,7 +51,7 @@ export function startVendusMock({ port = 3997, apiKey }) {
       const send = (status, body, type = 'application/json') => { res.writeHead(status, { 'content-type': type, 'Rate-Limit-Remaining': '99', 'Rate-Limit-Reset': '20' }); res.end(Buffer.isBuffer(body) ? body : typeof body === 'string' ? body : JSON.stringify(body)); };
       const u = new URL(req.url ?? '/', 'http://x');
       if (u.pathname.startsWith('/__control')) {
-        if (req.method === 'GET') return send(200, { log: st.log, docs: [...st.docs.values()].map((d) => ({ id: d.id, number: d.number, type: d.type, mode: d.mode, tx_id: d.tx_id, external_reference: d.external_reference, register_id: d.register_id, payments: d.payments ?? null })), clients: st.clients.size, products: st.products.size, urlKeyLeak: st.urlKeyLeak });
+        if (req.method === 'GET') return send(200, { log: st.log, docs: [...st.docs.values()].map((d) => ({ id: d.id, number: d.number, type: d.type, mode: d.mode, tx_id: d.tx_id, external_reference: d.external_reference, register_id: d.register_id, payments: d.payments ?? null, items: d.items.map((i) => ({ reference: i.reference, qty: i.qty })) })), clients: st.clients.size, products: st.products.size, urlKeyLeak: st.urlKeyLeak });
         const c = JSON.parse(raw || '{}');
         if (c.mode) { st.mode = c.mode; st.times = c.times ?? 1; }
         if (c.delayMs) st.delayMs = c.delayMs;

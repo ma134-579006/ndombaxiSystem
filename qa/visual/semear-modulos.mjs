@@ -36,7 +36,7 @@ const AMEIO = {
     }
   },
   CLINIC: async ({ gerente: g, caixa: x, i }) => {
-    const p = await x.faz('POST', '/clinic/patients', { name: COMPRIDO, phone: '923444555' }, 'criar uma ficha'), b = await g.faz('POST', '/clinic/beds', { code: 'MAT-07', ward: 'MATERNIDADE', dailyRate: 18000 }, 'criar um leito'); if (!p) return;
+    const p = await x.faz('POST', '/clinic/patients', { name: COMPRIDO, phone: '923444555' }, 'criar uma ficha'), b = await g.faz('POST', '/clinic/beds', { code: 'QUA-07', ward: 'QUARTO', room: 'Ala nascente, piso 2', dailyRate: 18000 }, 'criar um leito'); if (!p) return;
     if (b) await x.faz('POST', '/clinic/admissions', { patientId: p.id, bedId: b.id, reason: 'Vigilância depois do parto' }, 'internar');
     await g.faz('POST', '/clinic/professionals', { name: `Dra. ${COMPRIDO} ${i}`, category: 'MEDICO' }, 'criar uma médica');
     await x.faz('POST', '/clinic/appointments', { patientId: p.id, professional: `Dra. ${COMPRIDO} ${i}`, scheduledAt: hora(30), reason: 'Consulta de rotina' }, 'marcar');

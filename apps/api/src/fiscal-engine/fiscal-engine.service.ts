@@ -29,7 +29,8 @@ import {
   agtDocumentNumber,
   DOC_STATES,
 } from './fiscal-engine.policy';
-import { buildCreditNote, buildSaleDocument, totalsDivergence, type CompanyMaps, type CreditNoteSnapshot, type SaleSnapshot } from './vendus-payload';
+import { webPaymentType } from '../common/web-payment-type';
+import { buildCreditNote, buildSaleDocument, creditNoteLines, totalsDivergence, type CompanyMaps, type CreditNoteSnapshot, type SaleSnapshot } from './vendus-payload';
 import { VENDUS_VERSIONS, VendusClient, type VendusResult } from './vendus.client';
 import { withSchedulerLease } from '../common/scheduler-lease';
 
@@ -143,6 +144,7 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
         if (!co?.schemaName) continue;
         try {
           if (health && l.engine === 'VENDUS') await this.monitor(l, co);
+          if (l.engine === 'VENDUS') await this.queueLost(co.schemaName).catch((e) => this.log.warn(`fila fiscal ${co.name}: ${msg(e)}`));
           await this.processQueue(co.schemaName, co, 20);
           if (l.engine === 'VENDUS') await this.refreshAgtNumbers(co.schemaName, co, 10);
         } catch (e) {
@@ -799,6 +801,8 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
     const l = await this.link(companyId);
     if (!l?.apiKeyEnc) throw new ConflictException('API KEY por inserir');
     await this.monitor(l, co);
+    // «Verificar agora» também apanha o que ficou por entrar na fila, sem esperar pela passagem seguinte.
+    if (l.engine === 'VENDUS' && co.schemaName) await this.queueLost(co.schemaName);
     return this.companyDetail(companyId);
   }
 
@@ -861,16 +865,11 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
     const s0 = src[0];
     if (!s0?.number) throw new ConflictException('O documento fiscal Vendus de origem ainda não existe');
     const items: any[] = Array.isArray(s0.details?.items) ? s0.details.items : [];
-    const ncLines: CreditNoteSnapshot['lines'] = [];
-    if (lines === 'ALL') {
-      items.forEach((it, i) => ncLines.push({ row: i + 1, vendusItemId: it.id, reference: String(it.reference ?? ''), quantity: Number(it.qty) }));
-    } else {
-      for (const l of lines) {
-        const idx = items.findIndex((it) => String(it.reference) === l.productCode);
-        if (idx < 0) throw new ConflictException(`Linha ${l.productCode} não encontrada no documento Vendus ${s0.number}`);
-        ncLines.push({ row: idx + 1, vendusItemId: items[idx].id, reference: l.productCode, quantity: l.quantity });
-      }
-    }
+    // O que as notas de crédito anteriores desta venda já creditaram (anular depois de devolver só credita o resto).
+    const before = (await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ lines: { row: number; quantity: number }[] | null }[]>`
+      SELECT request -> 'nc' -> 'lines' AS lines FROM fiscal_engine_documents WHERE source_doc_id = ${s0.id}::uuid AND kind = 'NC' AND invoice_id <> ${ncInvoiceId}::uuid`)).flatMap((r) => r.lines ?? []);
+    let ncLines: CreditNoteSnapshot['lines'];
+    try { ncLines = creditNoteLines(items, lines, before); } catch (e) { throw new ConflictException(`${msg(e)} no documento Vendus ${s0.number}`); }
     const by = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ name: string | null }[]>`SELECT u.name FROM invoices i JOIN users u ON u.id = i.cashier_id WHERE i.id = ${ncInvoiceId}::uuid`);
     const nc: CreditNoteSnapshot = { sourceVendusNumber: s0.number, reason, operator: by[0]?.name ?? null, lines: ncLines };
     const txId = `lps-${ncInvoiceId}-NC`;
@@ -1211,6 +1210,30 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
       SELECT id, state, number, pdf IS NOT NULL AS pdf, last_error, agt FROM fiscal_engine_documents WHERE id = ${id}::uuid`);
     const x = r[0];
     return { id, state: x?.state ?? 'ESTADO_DESCONHECIDO', number: x?.number ?? null, agt: agtDocumentNumber(x?.agt), pdf: !!x?.pdf, error: x?.last_error ?? null };
+  }
+
+  /**
+   * Vendas e notas de crédito que ficaram gravadas mas nunca entraram na fila (o servidor reiniciou nesse instante): sem isto não
+   * chegavam à AGT e ninguém sabia. Só as das últimas 24 h e com mais de 3 minutos, para nunca se cruzar com a caixa.
+   */
+  private async queueLost(schema: string): Promise<void> {
+    const lost = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ id: string; number: string; doc_type: string; source_invoice_id: string | null; paid_by: string | null; web: string | null; pays: { method: string; amount: number }[] | null; reason: string | null; lines: { productCode: string; quantity: number }[] | null }[]>`
+      SELECT i.id, i.number, i.doc_type, i.source_invoice_id,
+        (SELECT a.details ->> 'paymentType' FROM tenant_audit_log a WHERE a.entity_id = i.id::text AND a.action = 'SALE_EMITTED' LIMIT 1) AS paid_by,
+        (SELECT COALESCE(o.payment_method, '') FROM web_orders o WHERE o.invoice_id = i.id LIMIT 1) AS web,
+        (SELECT json_agg(json_build_object('method', COALESCE(m.payment_type, 'CASH'), 'amount', m.amount::float8)) FROM cash_movements m WHERE m.reference_id = i.id AND m.type = 'SALE') AS pays,
+        (SELECT a.details ->> 'reason' FROM tenant_audit_log a WHERE a.details ->> 'creditNote' = i.number LIMIT 1) AS reason,
+        (SELECT json_agg(json_build_object('productCode', l.product_code, 'quantity', l.quantity::float8) ORDER BY l.line_number) FROM invoice_items l WHERE l.invoice_id = i.id) AS lines
+      FROM invoices i
+      WHERE i.fiscal_engine = 'VENDUS' AND i.doc_type IN ('FT', 'FS', 'NC') AND i.system_entry_date BETWEEN now() - interval '24 hours' AND now() - interval '3 minutes'
+        AND NOT EXISTS (SELECT 1 FROM fiscal_engine_documents d WHERE d.invoice_id = i.id)
+      ORDER BY i.doc_type = 'NC', i.system_entry_date LIMIT 10`);
+    for (const l of lost) {
+      const done = l.doc_type === 'NC'
+        ? this.enqueueCreditNote(schema, l.source_invoice_id!, l.id, l.reason ?? 'Anulação', l.lines ?? [])
+        : this.enqueueSale(schema, l.id, { paymentType: l.web !== null ? webPaymentType(l.web) : l.paid_by ?? 'CASH', payments: (l.pays?.length ?? 0) > 1 ? l.pays : null });
+      await done.then(() => this.log.warn(`${l.number}: não tinha entrado na fila fiscal; entrou agora`)).catch((e) => this.log.warn(`${l.number}: ${msg(e)}`));
+    }
   }
 
   async processQueue(schema: string, co: CompanyRef, limit = 20): Promise<void> {
