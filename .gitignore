@@ -51,6 +51,7 @@ pdf_text.txt
 # Builds do Electron (gerados)
 **/win-unpacked/
 qa/.state.json
+qa/.modulos.json
 qa/out/
 
 # Videoaulas: vêm da Release «videoaulas» ao construir a loja (apps/store/aulas.ts)

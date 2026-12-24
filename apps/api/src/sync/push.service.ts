@@ -17,7 +17,7 @@
  * saltos, o mesmo encadeamento de hash e a mesma baixa de stock. Este módulo é
  * uma porta de entrada, não uma segunda versão do sistema.
  */
-import { BadRequestException, HttpException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, HttpException, Injectable, Logger, Optional } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
 import { EmitInvoiceDto } from '../pos/dto/emit-invoice.dto';
@@ -30,6 +30,7 @@ import { InvoiceService } from '../pos/invoice.service';
 import { PosRepository } from '../pos/pos.repository';
 import { DiscountGuardService } from '../pos/discount-guard.service';
 import { DevicesService } from '../devices/devices.service';
+import { FiscalEngineService } from '../fiscal-engine/fiscal-engine.service';
 import { localSeries } from '../common/device-series';
 import type { PullChangeDto } from './sync.service';
 
@@ -122,6 +123,7 @@ export class PushService {
     private readonly cashbox: CashboxService,
     private readonly discounts: DiscountGuardService,
     private readonly devices: DevicesService,
+    @Optional() private readonly fiscal?: FiscalEngineService,
   ) {}
 
   /**
@@ -198,9 +200,12 @@ export class PushService {
         });
       }
       const deviceSeries = await this.devices.seriesFor(schema, typeof p.deviceKey === 'string' ? p.deviceKey : null);
+      // O motor fiscal da empresa, como na caixa: com o Vendus ligado, uma venda da fila saía numa série própria que não chega à AGT.
+      const external = !!this.fiscal && !localSeries() && (await this.fiscal.assertCanEmit(schema)) === 'VENDUS';
       const invoice = await this.invoices.emit(schema, {
+        fiscalEngine: external ? 'VENDUS' : 'LPS',
         docType: p.docType === DocumentType.FS ? DocumentType.FS : DocumentType.FT,
-        series: localSeries() ?? deviceSeries ?? (typeof p.series === 'string' && /^[A-Z0-9]{1,5}$/.test(p.series) && !/^L[A-Z0-9]{3}$/.test(p.series) && p.series !== 'WEB' ? p.series : 'A'),
+        series: external ? 'VND' : localSeries() ?? deviceSeries ?? (typeof p.series === 'string' && /^[A-Z0-9]{1,5}$/.test(p.series) && !/^L[A-Z0-9]{3}$/.test(p.series) && p.series !== 'WEB' ? p.series : 'A'),
         customerId: (p.customerId as string) ?? null,
         ...who,
         paymentType: (p.paymentType as 'CASH') ?? 'CASH',
@@ -219,6 +224,11 @@ export class PushService {
         payments: (p.payments as never) ?? null,
         lines: p.lines,
       });
+      if (external) {
+        const payments = p.payments as { type: string; amount: number }[] | undefined;
+        await this.fiscal!.enqueueSale(schema, invoice.id, { paymentType: (p.paymentType as string) ?? 'CASH', payments: payments?.map((x) => ({ method: x.type, amount: x.amount })) ?? null })
+          .catch((e: unknown) => this.logger.warn(`${invoice.number}: documento fiscal em fila (${(e as Error).message})`));
+      }
 
       const result: PushResultDto = {
         opId: op.opId,

@@ -23,11 +23,13 @@
   const dentro = (a, b, ea, eb) => { const [p, g, ep] = a.width * a.height < b.width * b.height ? [a, b, ea] : [b, a, eb]; return p.width * p.height < g.width * g.height * .4 && p.left >= g.left - 1 && p.right <= g.right + 1 && p.top >= g.top - 1 && p.bottom <= g.bottom + 1 && ep.parentElement.contains(ep === ea ? eb : ea); };
   // Elementos flutuantes (cabeçalho fixo, botão de mensagens…) passam por cima do conteúdo ao rolar: não contam.
   const floating = (el) => { for (let p = el; p && p !== document.body; p = p.parentElement) { const s = getComputedStyle(p).position; if (s === 'fixed' || s === 'sticky') return true; } return false; };
+  // Cartão todo clicável: um botão vazio cobre-o e os outros botões ficam por cima. Só passa se o de cima receber mesmo o toque.
+  const manto = (g, p, ep) => { if (g.tagName !== 'BUTTON' || g.childElementCount || g.textContent.trim() || getComputedStyle(g).position !== 'absolute' || !g.parentElement.contains(ep)) return false; const t = document.elementFromPoint(p.left + p.width / 2, p.top + p.height / 2); return !t || ep.contains(t) || t.contains(ep); };
   const over = [];
   for (let i = 0; i < inter.length && over.length < 8; i++) for (let j = i + 1; j < inter.length && over.length < 8; j++) {
     const a = rects[i], b = rects[j];
     if (inter[i].contains(inter[j]) || inter[j].contains(inter[i])) continue;
-    if (floating(inter[i]) !== floating(inter[j]) || camada(inter[i]) !== camada(inter[j]) || dentro(a, b, inter[i], inter[j])) continue;
+    if (floating(inter[i]) !== floating(inter[j]) || camada(inter[i]) !== camada(inter[j]) || dentro(a, b, inter[i], inter[j]) || manto(inter[i], b, inter[j]) || manto(inter[j], a, inter[i])) continue;
     const ix = Math.min(a.right, b.right) - Math.max(a.left, b.left), iy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
     if (ix > 6 && iy > 6) {
       // só conta se o de cima tapa mesmo o outro no ponto central da interseção
@@ -56,6 +58,12 @@
   out.unlabeled = [...document.querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]),select,textarea')].filter((el) => vis(el) && !el.labels?.length && !el.getAttribute('aria-label') && !el.getAttribute('aria-labelledby') && !el.getAttribute('title')).slice(0, 6).map(name);
   // 8. Botões sem texto nem nome
   out.unnamedBtn = [...document.querySelectorAll('button,[role=button],a[href]')].filter((el) => vis(el) && !(el.textContent || '').trim() && !el.getAttribute('aria-label') && !el.getAttribute('title') && !el.querySelector('img[alt]:not([alt=""]),svg title')).slice(0, 6).map(name);
+  // 8b. Campos com a moldura cinzenta crua do navegador (esquecidos dos nossos estilos) ou onde não cabe um número
+  const campos = [...document.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]),select,textarea')].filter(vis);
+  out.crus = campos.filter((el) => { const s = getComputedStyle(el); return s.borderTopStyle !== 'none' && parseFloat(s.borderTopWidth) > 0 && s.borderTopColor === 'rgb(118, 118, 118)'; }).slice(0, 6).map(name);
+  out.estreitos = campos.filter((el) => { const s = getComputedStyle(el), r = el.getBoundingClientRect(); return r.right > 0 && r.left < W && el.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) < 26; }).slice(0, 6).map((el) => `${name(el)} ${el.clientWidth}px`);
+  // 8c. Botões e campos cortados pelo cartão onde estão (o cartão esconde o que sai e a página não desliza: ninguém dava por isso)
+  out.cortados = inter.filter((el) => { const r = el.getBoundingClientRect(); for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { const s = getComputedStyle(p); if (/(auto|scroll)/.test(s.overflowX)) return false; if (/(hidden|clip)/.test(s.overflowX)) return r.right > p.getBoundingClientRect().right + 3 && r.left < p.getBoundingClientRect().right; } return false; }).slice(0, 6).map(name);
   // 9. Texto (palavras) para procurar erros de português / placeholders
   const txt = document.body.innerText || '';
   out.suspeitos = [...new Set([...(txt.match(/\b(undefined|null|NaN|lorem ipsum|Invalid Date)\b/gi) || []), ...(txt.match(/\bTODO\b|\[object Object\]/g) || [])])];

@@ -29,6 +29,13 @@ export function luandaDateTime(at: Date | number = Date.now()): string {
   return `${new Date(t + LUANDA_OFFSET_MS).toISOString().slice(0, 19)}+01:00`;
 }
 
+/** Instante de uma data-hora escrita por uma pessoa: sem fuso é a hora de Luanda, não a do servidor nem a do aparelho. Inválida → null. */
+export function luandaInstant(v: string | null | undefined): Date | null {
+  const t = (v ?? '').trim(); if (!/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}|$)/.test(t)) return null;
+  const at = new Date(t.length === 10 ? `${t}T09:00:00+01:00` : /(Z|[+-]\d{2}:?\d{2})$/.test(t) ? t : `${t}${/T\d{2}:\d{2}$/.test(t) ? ':00' : ''}+01:00`);
+  return Number.isNaN(at.getTime()) ? null : at;
+}
+
 /**
  * SystemEntryDate exactamente como foi ASSINADO (2.º campo da string assinada).
  * Documentos antigos foram assinados com a hora UTC; os novos com a de Luanda —

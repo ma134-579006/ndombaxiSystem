@@ -104,12 +104,12 @@ export function ClinicHome({ onGo }: { onGo(section: string): void }) {
           <div className="empty" style={{ padding: 18 }}><p className="muted" style={{ fontSize: 13 }}>{d ? 'Sem marcações por atender hoje.' : 'a carregar…'}</p></div>
         ) : d.today.agenda.slice(0, 8).map((a) => (
           <div key={a.id} className="list-row" style={{ padding: '9px 14px', display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span style={{ fontWeight: 800, fontSize: 14, minWidth: 44, color: a.overdue ? 'var(--warning)' : 'var(--primary)' }}>{a.time}</span>
+            <span style={{ fontWeight: 800, fontSize: 14, minWidth: 44, color: a.overdue ? 'var(--warning)' : 'var(--primary-text, var(--primary))' }}>{a.time}</span>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontSize: 13.5, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{a.patient}</div>
               <div className="muted" style={{ fontSize: 12 }}>{a.professional}{a.reason ? ` · ${a.reason}` : ''}</div>
             </div>
-            {a.overdue ? <span className="pill" style={{ background: 'var(--warning)', color: '#111' }}>em atraso</span> : null}
+            {a.overdue ? <span className="pill pill-warn">em atraso</span> : null}
           </div>
         ))}
       </div>
@@ -167,7 +167,7 @@ function ActionCard({ icon, title, desc, onClick, badge }: { icon: string; title
         <div className="pcode">{desc}</div>
         <div className="pfoot"><span className="pill on">Abrir</span></div>
       </div>
-      {badge ? <span className="pill" style={{ position: 'absolute', top: 10, right: 10, background: 'var(--warning)', color: '#111' }}>{badge}</span> : null}
+      {badge ? <span className="pill pcard-n">{badge}</span> : null}
     </button>
   );
 }

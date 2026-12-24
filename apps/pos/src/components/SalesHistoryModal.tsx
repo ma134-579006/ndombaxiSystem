@@ -256,7 +256,7 @@ function CancelItemsModal({ sale, onClose, onDone }: { sale: SaleRow; onClose():
   // REMANESCENTE por linha: vendido − já devolvido em NCs anteriores. É esse o
   // máximo cancelável (o servidor também valida — dupla proteção fiscal).
   const remainingOf = (l: { quantity: number; returnedQuantity?: number }) =>
-    Math.max(0, l.quantity - (l.returnedQuantity ?? 0));
+    Math.max(0, Math.round((l.quantity - (l.returnedQuantity ?? 0)) * 1000) / 1000); // a peso: 1,329 − 1,322 não é 0,00699…
   const setLineQty = (code: string, max: number, v: number) =>
     // Arredonda a 3 casas (produtos a peso vendem 0,5 kg — Math.floor impedia).
     setQty((s) => ({ ...s, [code]: Math.max(0, Math.min(max, Math.round((v || 0) * 1000) / 1000)) }));

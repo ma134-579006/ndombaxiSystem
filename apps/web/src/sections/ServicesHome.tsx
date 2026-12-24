@@ -80,6 +80,11 @@ export function ServicesHome({ onGo }: { onGo(section: string): void }) {
           <strong>{d.onlinePending} pedido(s) de serviço da loja online</strong> por aceitar — toca para abrir.
         </div>
       ) : null}
+      {d?.deliveredUnpaid?.count ? (
+        <div className="banner warning" style={{ marginBottom: 12, cursor: 'pointer' }} role="button" tabIndex={0} onClick={() => goOrders('UNPAID')} onKeyDown={(e) => { if (e.key === 'Enter') goOrders('UNPAID'); }}>
+          <span><strong>{d.deliveredUnpaid.count} OS entregue{d.deliveredUnpaid.count === 1 ? '' : 's'} por cobrar</strong>: {KZ(d.deliveredUnpaid.value)}.</span>
+        </div>
+      ) : null}
       {late ? (
         <div className="banner danger" style={{ marginBottom: 12, cursor: 'pointer' }} onClick={() => goOrders('IN_PROGRESS')}>
           A OS <strong>{d?.oldestInProgress?.number}</strong> está em curso há <strong>{d?.oldestInProgress?.days} dia(s)</strong> — verifica o atraso.

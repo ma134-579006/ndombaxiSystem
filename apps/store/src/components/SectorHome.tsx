@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api/client';
 import type { CatalogProduct, StoreRoom } from '../api/types';
-import { formatKz } from '../format';
+import { formatKz, outLabel } from '../format';
 import { AppointmentModal, ReservationModal, ServiceRequestModal } from './VerticalRequest';
 import { IconBed, IconCalendar, IconImage, IconPill, IconPlus, IconStethoscope, IconUser, IconWrench, IconClock, IconBike, IconReceipt } from './Icons';
 
@@ -70,7 +70,7 @@ function MenuBoard({ products, onAdd, onOpen }: { products: CatalogProduct[]; on
                     </div>
                     <div className="sx-dish-img">{p.imageUrl ? <img src={p.imageUrl} alt="" loading="lazy" /> : <IconImage size={22} />}</div>
                   </button>
-                  <button className="sx-add" onClick={() => onAdd(p)} disabled={off} aria-label={`Adicionar ${p.name}`}>{off ? 'Esgotado' : <IconPlus size={18} />}</button>
+                  <button className="sx-add" onClick={() => onAdd(p)} disabled={off} aria-label={`Adicionar ${p.name}`}>{off ? outLabel(p) : <IconPlus size={18} />}</button>
                 </div>
               );
             })}

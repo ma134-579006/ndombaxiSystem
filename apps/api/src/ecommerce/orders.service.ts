@@ -10,6 +10,7 @@ import { InvoiceService } from '../pos/invoice.service';
 import { CompanyIdentityService } from '../fiscal/company-identity.service';
 import { FiscalEngineService } from '../fiscal-engine/fiscal-engine.service';
 import { NotifyFanoutService } from '../common/notify/notify-fanout.service';
+import { webPaymentType } from '../common/web-payment-type';
 
 interface OrderRow {
   id: string;
@@ -20,22 +21,7 @@ interface OrderRow {
   payment_method?: string | null;
 }
 
-/**
- * Meio de pagamento da encomenda online → chave do mapa de pagamentos do motor
- * Vendus (CASH/CARD/TRANSFER/REFERENCE/EXPRESS, configurado no Super Admin).
- * Sem meio conhecido → transferência (pagamento à loja, confirmado pelo gestor).
- */
-export function webPaymentType(method: string | null | undefined): string {
-  switch (String(method ?? '').toUpperCase()) {
-    case 'CASH': return 'CASH';
-    case 'MULTICAIXA_EXPRESS':
-    case 'EXPRESS': return 'EXPRESS';
-    case 'REFERENCE': return 'REFERENCE';
-    case 'CARD':
-    case 'TPA': return 'CARD';
-    default: return 'TRANSFER';
-  }
-}
+export { webPaymentType };
 
 @Injectable()
 export class OrdersService {
@@ -330,22 +316,21 @@ export class OrdersService {
           const rate = base > 0 ? Math.round((1 - Number(l.net_amount) / base) * 1e6) / 1e6 : 0;
           return { productCode: l.product_code, quantity: Number(l.quantity), unitPrice: Number(l.unit_price), ...(rate > 0.000001 ? { discountRate: Math.min(1, rate) } : {}) };
         }),
+        // 3. Liga a factura e marca PAID na MESMA transacção: em duas, se o servidor caísse entre elas a factura existia e a
+        // encomenda continuava por pagar; passados 2 minutos podia pagar-se outra vez e saía uma segunda factura.
+        onIssued: async (tx, issued) => {
+          const updated = await tx.$executeRaw(
+            Prisma.sql`UPDATE web_orders
+                       SET status = 'PAID', invoice_id = ${issued.id}::uuid, updated_at = now()
+                       WHERE id = ${orderId}::uuid AND status = 'PENDING'`,
+          );
+          if (updated === 0) throw new BadRequestException('Esta encomenda já foi paga ou cancelada.');
+        },
       });
 
-      // 3. Liga a factura e marca PAID (liberta a reserva).
-      const updated = await this.prisma.runInTenant(schema, (tx) =>
-        tx.$executeRaw(
-          Prisma.sql`UPDATE web_orders
-                     SET status = 'PAID', invoice_id = ${invoice.id}::uuid, updated_at = now()
-                     WHERE id = ${orderId}::uuid AND status = 'PENDING'`,
-        ),
-      );
-      if (updated === 0) {
-        throw new BadRequestException('Encomenda já não estava PENDING ao confirmar');
-      }
       // A taxa do associado (LPS Kwanza) fica DISPONÍVEL no momento em que a encomenda é paga
       // (o saldo deriva do estado da encomenda); aqui avisa-se cada associado — sem esperar.
-      // O UPDATE acima corre no seu próprio runInTenant, já confirmado (commit) neste ponto.
+      // A emissão já está confirmada (commit) neste ponto.
       void this.notifyCommissionReleased(orderId, order.order_number);
       void this.smsBuyer(schema, orderId, 'PAID').catch(() => undefined);
 

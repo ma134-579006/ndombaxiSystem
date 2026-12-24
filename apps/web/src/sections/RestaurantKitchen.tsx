@@ -101,8 +101,8 @@ export function RestaurantKitchen({ onGo }: { onGo?: (section: string) => void }
     });
     if (!ok) return;
     setOnline((prev) => prev.filter((x) => x.id !== t.id)); // otimista
-    await api.restaurant.advanceOnline(t.id, 'READY').catch(() => undefined);
-    toast.success(`${t.orderNumber} marcada pronta — responsável notificado.`);
+    try { await api.restaurant.advanceOnline(t.id, 'READY'); toast.success(`${t.orderNumber} pronta: o cliente e o responsável já a veem assim.`); }
+    catch (e) { toast.error(e instanceof Error && e.message ? e.message : 'Falha ao marcar pronta.'); }
     await load();
   };
 
@@ -149,16 +149,16 @@ export function RestaurantKitchen({ onGo }: { onGo?: (section: string) => void }
     setItems((prev) => next === 'PREPARING'
       ? prev.map((x) => (x.id === it.id ? { ...x, kitchen_status: next } : x))
       : prev.filter((x) => x.id !== it.id));
-    await api.restaurant.itemKitchen(it.id, next).catch(() => undefined);
+    try { await api.restaurant.itemKitchen(it.id, next); } catch (e) { toast.error(e instanceof Error && e.message ? e.message : 'Falha ao mudar o estado.'); }
     await load();
   };
 
   // Agrupar por comanda (order_id) → bilhetes.
   const tickets = useMemo(() => {
     void tick; // dependência para recalcular tempos
-    const byOrder = new Map<string, { table: string; orderId: string; items: RestaurantKitchenItem[]; oldest: number; eta: number | null; isCounter: boolean; priority: number }>();
+    const byOrder = new Map<string, { table: string; orderId: string; items: RestaurantKitchenItem[]; oldest: number; eta: number | null; isCounter: boolean; paid: boolean; priority: number }>();
     for (const it of items) {
-      const g = byOrder.get(it.order_id) ?? { table: it.table_name ?? 'Mesa', orderId: it.order_id, items: [], oldest: 0, eta: it.prep_eta_min ?? null, isCounter: !!it.is_counter, priority: Number(it.priority) || 0 };
+      const g = byOrder.get(it.order_id) ?? { table: it.table_name ?? 'Mesa', orderId: it.order_id, items: [], oldest: 0, eta: it.prep_eta_min ?? null, isCounter: !!it.is_counter, paid: !!it.paid, priority: Number(it.priority) || 0 };
       g.items.push(it);
       g.oldest = Math.max(g.oldest, minutesSince(it.created_at));
       g.priority = Math.max(g.priority, Number(it.priority) || 0);
@@ -191,7 +191,7 @@ export function RestaurantKitchen({ onGo }: { onGo?: (section: string) => void }
                 <div key={t.id} className="card" style={{ padding: 0, overflow: 'hidden', borderTop: `4px solid ${tone}` }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', borderBottom: '1px solid var(--border, #0002)' }}>
                     <strong style={{ fontSize: 14 }}>{t.customerName || 'Cliente'}</strong>
-                    <span className="pill on" style={{ fontSize: 10 }}>ONLINE</span>
+                    <span className="pill on" style={{ fontSize: 11 }}>ONLINE</span>
                     <span className="spacer" style={{ flex: 1 }} />
                     <span style={{ fontSize: 12.5, fontWeight: 700, color: tone }}>{fmtWait(t.waitMin)}</span>
                   </div>
@@ -205,7 +205,7 @@ export function RestaurantKitchen({ onGo }: { onGo?: (section: string) => void }
                     {isNew ? (
                       <div className="row" style={{ gap: 8, alignItems: 'center' }}>
                         <input value={etaDraft[t.id] ?? ''} onChange={(e) => setEtaDraft((d) => ({ ...d, [t.id]: e.target.value.replace(/[^\d]/g, '') }))}
-                          inputMode="numeric" placeholder="min" style={{ width: 70 }} />
+                          inputMode="numeric" placeholder="min" aria-label="Tempo estimado em minutos" className="kds-min" />
                         <button className="btn sm" onClick={() => void giveEta(t)}>Aceitar · dar tempo</button>
                       </div>
                     ) : (
@@ -236,10 +236,11 @@ export function RestaurantKitchen({ onGo }: { onGo?: (section: string) => void }
             const tone = urgent ? 'var(--danger, #e5484d)' : t.oldest >= 15 ? 'var(--danger, #e5484d)' : t.oldest >= 8 ? 'var(--warning)' : 'var(--success, #30a46c)';
             return (
               <div key={t.orderId} className="card" style={{ padding: 0, overflow: 'hidden', borderTop: `4px solid ${tone}`, boxShadow: urgent ? '0 0 0 2px var(--danger, #e5484d)' : undefined }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', borderBottom: '1px solid var(--border, #0002)' }}>
+                <div className="kds-h" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px 8px', padding: '10px 14px', borderBottom: '1px solid var(--border, #0002)' }}>
                   <strong style={{ fontSize: 15 }}><UiIcon e={t.isCounter ? 'bag' : 'chair'} size={16} /> {t.table}</strong>
-                  {t.isCounter ? <span className="pill on" style={{ fontSize: 10 }}>BALCÃO</span> : null}
-                  {urgent ? <span className="pill" style={{ fontSize: 10, background: 'var(--danger, #e5484d)', color: '#fff' }}>URGENTE</span> : null}
+                  {t.isCounter ? <span className="pill on" style={{ fontSize: 11 }}>BALCÃO</span> : null}
+                  {t.paid ? <span className="pill on" style={{ fontSize: 11 }}>JÁ PAGO</span> : null}
+                  {urgent ? <span className="pill" style={{ fontSize: 11, background: 'var(--danger, #e5484d)', color: '#fff' }}>URGENTE</span> : null}
                   <span className="spacer" style={{ flex: 1 }} />
                   <button className="btn sm ghost" title={urgent ? 'Remover urgência' : 'Marcar urgente'} onClick={() => void toggleUrgent(t.orderId, urgent ? 0 : 1)}>{urgent ? 'Normal' : 'Urgente'}</button>
                   <span style={{ fontSize: 13, fontWeight: 700, color: tone }}>{fmtWait(t.oldest)}</span>
@@ -251,7 +252,7 @@ export function RestaurantKitchen({ onGo }: { onGo?: (section: string) => void }
                   ) : (
                     <>
                       <input value={etaDraft[t.orderId] ?? ''} onChange={(e) => setEtaDraft((d) => ({ ...d, [t.orderId]: e.target.value.replace(/[^\d]/g, '') }))}
-                        inputMode="numeric" placeholder="min" style={{ width: 64 }} />
+                        inputMode="numeric" placeholder="min" aria-label={`Tempo estimado em minutos para ${t.table}`} className="kds-min" />
                       <button className="btn sm ghost" onClick={() => void giveTicketEta(t.orderId)}>Dar tempo</button>
                     </>
                   )}

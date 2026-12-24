@@ -6,6 +6,7 @@ import { TenantAuditService } from './tenant-audit.service';
 import { allocateDocumentNumber, formatCounterNumber } from '../common/document-counter';
 import type { CountItemDto, CreateCountDto, StockWriteOffDto } from './dto/cashbox.dto';
 import { luandaYear } from '../common/luanda-date';
+import { fitLots, moveLots } from '../common/stock-lots';
 
 interface Actor { id?: string | null; name?: string | null }
 
@@ -33,19 +34,29 @@ export class InventoryService {
   /** Baixa de stock (quebra/perda/avaria) — movimento OUT auditado. */
   async writeOff(schema: string, dto: StockWriteOffDto, actor: Actor): Promise<{ balanceAfter: number }> {
     return this.prisma.runInTenant(schema, async (tx) => {
-      const balanceAfter = await StockService.applyMovement(tx, {
+      // Um lote certo: confirma-se que é deste produto e desta loja, e que ainda lá está tudo o que se quer tirar.
+      const lot = dto.batchId ? (await tx.$queryRaw<{ batch_code: string | null; quantity: number }[]>(Prisma.sql`SELECT batch_code, quantity::float AS quantity FROM product_batches
+        WHERE id = ${dto.batchId}::uuid AND product_id = ${dto.productId}::uuid AND warehouse_id = ${dto.warehouseId}::uuid FOR UPDATE`))[0] : null;
+      if (dto.batchId && !lot) throw new BadRequestException('Este lote já não existe nesta loja. Atualize a lista.');
+      if (lot && Math.abs(dto.quantity) > lot.quantity + 1e-6) throw new BadRequestException(`O lote ${lot.batch_code ?? 'sem código'} só tem ${lot.quantity} nesta loja.`);
+      // Lotes antigos podem somar mais do que há na loja (vendas e trocas de antes de os lotes acompanharem o stock):
+      // o lote sai todo, do stock só sai o que lá está.
+      const has = lot ? Number((await tx.$queryRaw<{ q: string }[]>(Prisma.sql`SELECT COALESCE(SUM(quantity), 0) AS q FROM stock_items WHERE product_id = ${dto.productId}::uuid AND warehouse_id = ${dto.warehouseId}::uuid`))[0]?.q ?? 0) : null;
+      const out = has === null ? Math.abs(dto.quantity) : Math.min(Math.abs(dto.quantity), Math.max(0, has));
+      const balanceAfter = out <= 0 ? has ?? 0 : await StockService.applyMovement(tx, {
         productId: dto.productId,
         warehouseId: dto.warehouseId,
         type: 'ADJUST',
-        quantity: -Math.abs(dto.quantity),
-        reference: `Baixa: ${dto.reason}`,
+        quantity: -out,
+        reference: `Baixa: ${dto.reason}${lot?.batch_code ? ` (lote ${lot.batch_code})` : ''}`.slice(0, 200),
         createdBy: actor.id ?? null,
         allowNegative: false,
       });
       // Coordena com os LOTES: abate primeiro os de validade mais próxima (FEFO),
       // para o lote caducado SAIR da lista de validades após a baixa.
       let remaining = Math.abs(dto.quantity);
-      const lots = await tx.$queryRaw<{ id: string; quantity: number }[]>(Prisma.sql`
+      if (lot) { await tx.$executeRaw(Prisma.sql`UPDATE product_batches SET quantity = quantity - ${remaining} WHERE id = ${dto.batchId}::uuid`); remaining = 0; }
+      const lots = remaining <= 0 ? [] : await tx.$queryRaw<{ id: string; quantity: number }[]>(Prisma.sql`
         SELECT id, quantity::float AS quantity FROM product_batches
         WHERE product_id = ${dto.productId}::uuid AND warehouse_id = ${dto.warehouseId}::uuid AND quantity > 0
         ORDER BY expiry_date ASC NULLS LAST`);
@@ -58,7 +69,7 @@ export class InventoryService {
       await this.audit.recordInTx(tx, {
         actorId: actor.id, actorName: actor.name, action: 'STOCK_WRITE_OFF',
         entity: 'product', entityId: dto.productId,
-        details: { warehouseId: dto.warehouseId, quantity: dto.quantity, reason: dto.reason, balanceAfter },
+        details: { warehouseId: dto.warehouseId, quantity: dto.quantity, reason: dto.reason, ...(lot ? { batchId: dto.batchId, batchCode: lot.batch_code } : {}), balanceAfter },
       });
       return { balanceAfter };
     });
@@ -239,6 +250,7 @@ export class InventoryService {
         quantity: Math.abs(dto.quantity), reference: `${reference} (entrada)`, createdBy: actor.id ?? null,
         allowNegative: true,
       });
+      await moveLots(tx, dto.productId, dto.fromWarehouseId, dto.toWarehouseId, dto.quantity);
       await this.audit.recordInTx(tx, {
         actorId: actor.id, actorName: actor.name, action: 'STOCK_TRANSFER',
         entity: 'product', entityId: dto.productId,
@@ -313,6 +325,7 @@ export class InventoryService {
           createdBy: actor.id ?? null,
           allowNegative: true,
         });
+        if (delta < 0) await fitLots(tx, it.product_id, head[0].warehouse_id);
         adjusted += 1;
       }
 

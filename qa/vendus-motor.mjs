@@ -358,6 +358,40 @@ try {
   const pend = await call('POST', `/pos/invoices/${rej.body.id}/cancel`, { token: A, body: { reason: 'Anular documento recusado' } });
   R.check('V-NC3', 'anular venda cujo documento Vendus não existe → recusado (sem NC local)', pend.status === 409, `${pend.status} ${j(pend.body)}`);
 
+  // Anular depois de devolver uma parte: ao Vendus só se pede o que falta creditar (antes pedia-se a venda toda outra vez).
+  const ncResto = await call('POST', `/pos/invoices/${a1.body.id}/cancel`, { token: A, body: { reason: 'Anular o que resta' } });
+  ms = await mstate();
+  const doResto = ms.docs.find((d) => d.number === ncResto.body.fiscal?.number);
+  R.check('V-NC4', 'anular uma venda já devolvida em parte → a NC do Vendus só credita o que falta', ncResto.status < 300 && doResto?.items?.length === 1 && Number(doResto.items[0].qty) === 1, `${ncResto.status} ${j(doResto?.items)}`);
+
+  // ── O servidor cai depois de gravar a venda e antes de a pôr na fila ───────
+  const S = `"${company.schemaName}"`;
+  /** Como se o servidor tivesse caído nesse instante: a venda (ou a NC) existe, a fila não a conhece, e já passaram alguns minutos. */
+  const cai = async (id, minutos) => {
+    await pub.query(`DELETE FROM ${S}.fiscal_engine_events WHERE document_id IN (SELECT id FROM ${S}.fiscal_engine_documents WHERE invoice_id = $1)`, [id]); await pub.query(`DELETE FROM ${S}.fiscal_engine_documents WHERE invoice_id = $1`, [id]);
+    await pub.query('SET session_replication_role = replica'); await pub.query(`UPDATE ${S}.invoices SET system_entry_date = now() - make_interval(mins => $2::int) WHERE id = $1`, [id, minutos]); await pub.query('SET session_replication_role = origin');
+  };
+  const noVendus = async (id) => (await mstate()).docs.filter((d) => d.external_reference === `LPS-${id}`);
+  const verificar = async () => { await ok('POST', `/super-admin/fiscal-engine/company/${cid}/health`, { token: SA }); await new Promise((res) => setTimeout(res, 1500)); };
+  await ctl({ mode: 'http500', times: 999 });
+  const perdida = await sell({ paymentType: 'CARD' }), recente = await sell(); await cai(perdida.body.id, 5); await cai(recente.body.id, 0);
+  await ctl({ mode: 'ok' }); await verificar();
+  const achada = await noVendus(perdida.body.id);
+  R.check('V-FILA1', 'venda gravada que nunca entrou na fila → entra sozinha e é comunicada uma só vez, com o pagamento certo', achada.length === 1 && String(achada[0].payments?.[0]?.id) === '4', j(achada));
+  R.check('V-FILA2', 'uma venda acabada de fazer não se cruza com a caixa (espera 3 minutos)', (await noVendus(recente.body.id)).length === 0, '');
+  await cai(recente.body.id, 5); await verificar(); await verificar();
+  R.check('V-FILA3', 'verificar duas vezes não emite dois documentos', (await noVendus(recente.body.id)).length === 1, '');
+  await ctl({ mode: 'http500', times: 999 });
+  const ncCai = await call('POST', `/pos/invoices/${recente.body.id}/cancel`, { token: A, body: { reason: 'Engano no artigo' } }), ncId = ncCai.body.creditNoteId; if (ncId) await cai(ncId, 5);
+  await ctl({ mode: 'ok' }); await verificar();
+  const ncAchada = ncId ? await noVendus(ncId) : [];
+  R.check('V-FILA4', 'nota de crédito gravada que nunca entrou na fila → também é comunicada', ncAchada.length === 1 && ncAchada[0].type === 'NC', `${ncCai.status} ${j(ncAchada)}`);
+
+  // ── Envio em lote de vendas feitas sem rede: o mesmo motor da caixa ────────
+  const lote = await call('POST', '/sync/push', { token: A, body: { ops: [{ opId: uuid(), localId: `venda-${tag}`, seq: 1, entity: 'sale', op: 'create', createdAt: new Date().toISOString(), payload: { paymentType: 'CASH', lines: [{ productCode: code, quantity: 1 }] } }] } });
+  const doLote = (lote.body.results ?? lote.body)?.[0]?.serverId, linhaLote = doLote ? (await pub.query(`SELECT series, fiscal_engine FROM ${S}.invoices WHERE id = $1`, [doLote])).rows[0] : null;
+  R.check('V-LOTE', 'venda sem rede enviada em lote também sai pelo Vendus', linhaLote?.fiscal_engine === 'VENDUS' && linhaLote.series === 'VND' && (await noVendus(doLote)).length === 1, `${lote.status} ${j(linhaLote)} ${j(lote.body)}`);
+
   // ── SAF-T (AO) do Vendus ───────────────────────────────────────────────────
   const now = new Date();
   const sf = await ok('POST', '/fiscal-engine/saft', { token: A, body: { year: now.getUTCFullYear(), month: now.getUTCMonth() + 1 } });

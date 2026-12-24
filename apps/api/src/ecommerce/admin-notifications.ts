@@ -19,7 +19,7 @@ export interface AdminNotificationInput { kind: string; title: string; body?: st
  * O resto (saques, banimentos, avisos financeiros) fica para a gerência e o administrador,
  * que recebem TODOS os avisos.
  */
-export const SUPERVISOR_KINDS = ['ORDER', 'KWANZA_MESSAGE', 'KWANZA_REQUEST', 'KWANZA_REVIEW', 'KWANZA_COMPLAINT'] as const;
+export const SUPERVISOR_KINDS = ['ORDER', 'BOOKING', 'SERVICE_REQUEST', 'APPOINTMENT', 'KWANZA_MESSAGE', 'KWANZA_REQUEST', 'KWANZA_REVIEW', 'KWANZA_COMPLAINT'] as const;
 const forSupervisor = (kind: string) => (SUPERVISOR_KINDS as readonly string[]).includes(kind);
 
 /**

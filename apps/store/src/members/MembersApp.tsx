@@ -8,7 +8,7 @@ import { cartCount } from '../store/cart';
 import { Checkout } from '../views/Checkout';
 import { Confirmation } from '../views/Confirmation';
 import { Track } from '../views/Track';
-import { StoreChat } from '../components/StoreChat';
+import { OPEN_PRODUCT, StoreChat } from '../components/StoreChat';
 import { BRAND, Card, I, Mark, P } from './parts';
 import { Home, type Banner } from './Home';
 import { Search, type SearchState } from './Search';
@@ -140,6 +140,7 @@ export function MembersApp() {
   const count = cartCount(cart);
 
   const openProduct = useCallback((c: string) => go({ name: 'product', code: c }), [go]);
+  useEffect(() => { const f = (e: Event) => openProduct(String((e as CustomEvent).detail)); window.addEventListener(OPEN_PRODUCT, f); return () => window.removeEventListener(OPEN_PRODUCT, f); }, [openProduct]);
   const openSearch = useCallback((qq: string, o?: { cat?: string; promo?: boolean }) => go({ name: 'search', s: { q: qq, cat: o?.cat, promo: o?.promo } }), [go]);
   const openLink = useCallback((link: string | null) => {
     const l = (link ?? '').trim();

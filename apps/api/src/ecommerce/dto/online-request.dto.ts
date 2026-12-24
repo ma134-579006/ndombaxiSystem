@@ -1,4 +1,4 @@
-import { IsEmail, IsInt, IsOptional, IsString, Length, Matches, Min } from 'class-validator';
+import { IsBoolean, IsEmail, IsInt, IsNumber, IsOptional, IsString, Length, Matches, Min } from 'class-validator';
 import { Transform } from 'class-transformer';
 
 /** Campo opcional de texto: converte "" (ou só espaços) em `undefined` para o
@@ -36,4 +36,10 @@ export class OnlineServiceRequestDto {
   @EmptyToUndef() @IsOptional() @IsString() @Length(1, 120) equipmentLabel?: string;
   @EmptyToUndef() @IsOptional() @IsString() @Length(1, 60) equipmentRef?: string;
   @IsString() @Length(3, 1000) problem!: string;        // descrição do que precisa
+}
+
+/** Resposta do cliente ao orçamento, na página de acompanhamento. `total`: o valor que ele está a ver. */
+export class QuoteAnswerDto {
+  @IsBoolean() approve!: boolean;
+  @IsNumber() @Min(0) total!: number;
 }

@@ -57,6 +57,24 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 const servedBy = (name?: string | null): string => { const n = String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, 60); return n ? `Atendido por: ${n}` : ''; };
 
 /** Tipo Vendus: venda a crédito → FT (Factura); paga no acto → FR (Factura-Recibo). FS não existe na FE AGT. */
+/**
+ * As linhas a creditar no documento do Vendus. `before`: o que as notas de crédito anteriores desta venda já creditaram, para anular
+ * uma venda já devolvida em parte só creditar o resto, e o mesmo artigo em duas linhas se repartir pelas duas.
+ */
+export function creditNoteLines(items: { id?: number | string | null; reference?: unknown; qty?: unknown }[], wanted: { productCode: string; quantity: number }[] | 'ALL', before: { row: number; quantity: number }[] = []): CreditNoteSnapshot['lines'] {
+  const r3 = (n: number) => Math.round(n * 1000) / 1000, left = items.map((it) => Number(it.qty)), out: CreditNoteSnapshot['lines'] = [];
+  for (const b of before) if (left[b.row - 1] !== undefined) left[b.row - 1] = r3(left[b.row - 1] - Number(b.quantity));
+  const add = (i: number, quantity: number) => { out.push({ row: i + 1, vendusItemId: items[i].id, reference: String(items[i].reference ?? ''), quantity }); left[i] = r3(left[i] - quantity); };
+  if (wanted === 'ALL') { items.forEach((_, i) => { if (left[i] > 0) add(i, left[i]); }); return out; }
+  for (const w of wanted) {
+    const rows = items.flatMap((it, i) => (String(it.reference) === w.productCode ? [i] : [])); let q = w.quantity;
+    if (!rows.length) throw new Error(`Linha ${w.productCode} não encontrada`);
+    for (const i of rows) { const k = Math.min(q, Math.max(0, left[i])); if (k > 0) { add(i, k); q = r3(q - k); } }
+    if (q > 0) add(rows[0], q); // mais do que resta: segue assim e o Vendus recusa, com o motivo à vista na fila
+  }
+  return out;
+}
+
 export function vendusTypeFor(sale: Pick<SaleSnapshot, 'paymentType'>): 'FT' | 'FR' {
   return sale.paymentType === 'CREDIT' ? 'FT' : 'FR';
 }

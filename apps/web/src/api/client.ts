@@ -1,3 +1,4 @@
+import type { PayInput } from '../components/PayForm';
 import { API_URL, isNativeApp } from '../config';
 import type { ResetDelivery } from '../components/ResetDeliveryNote';
 import { checkCloudNow, cloudReady } from '../cloudApi';
@@ -6,6 +7,9 @@ import { usingLocalServer } from '../offline/localServer';
 import { syncAuth, setSyncRefresh } from '../offline/syncIdentity';
 import { isOfflineToken } from '../offline/credentials';
 import { canQueue, enqueueWrite, newOpId, replayOutbox, withSnake, type OutboxOp, type SendResult } from '../offline/outbox';
+import { RetryGuard } from '@nexus/offline-core';
+
+const repetidas = new RetryGuard(newOpId);
 import { anotarFalhaDaLoja, anotarSucessoDaLoja, baseParaPedido } from '../offline/shopLink';
 import { companyScope, readCacheGet, readCacheSet } from '../offline/company';
 import { decodeJwt } from '../auth/jwt';
@@ -188,7 +192,7 @@ import type {
   FiscalEngineOverview, FiscalEngineCompanyDetail, FiscalEngineCatalog, FiscalEngineDocSummary, FiscalEngineDocRow, FiscalEngineDocDetail, FiscalEngineTenantStatus, FiscalEngineBadge, FiscalEngineSyncResult, FiscalEngineSaft,
   ChatContact,
   ChatMessage,
-  ClinicAdmission,
+  ClinicActBill, ClinicConsultationRow, ClinicAdmission,
   ClinicAppointment,
   ClinicBed,
   ClinicClaim,
@@ -443,8 +447,11 @@ async function requestInner<T>(
   // ESCRITA em apps instaladas: UUID de idempotência desde a 1.ª tentativa. Se a resposta se perder,
   // o reenvio (da fila) leva o MESMO id e o servidor devolve a resposta guardada — sem duplicar.
   const queueable = isNativeApp() && !isGet && opts.queue !== false && canQueue(method, path);
+  // No navegador não há fila, mas a resposta também se perde: ao carregar outra vez, a mesma escrita leva o mesmo número (RetryGuard).
+  const segunda = queueable || !auth ? null : repetidas.begin(method, path, body);
   const opId = queueable ? newOpId() : undefined;
-  if (opId) headers['X-Client-Op-Id'] = opId;
+  const numero = opId ?? segunda?.id;
+  if (numero) headers['X-Client-Op-Id'] = numero;
   if (isNativeApp() && semRede) {
     sondarServidor();
     if (isGet) {
@@ -496,6 +503,7 @@ async function requestInner<T>(
     if (eraDaLoja) anotarSucessoDaLoja();
     if (isNativeApp()) marcarComRede();
   } catch (e) {
+    repetidas.doubt(segunda);
     // Servidor da nuvem sem resposta (ex.: suspenso): verifica já e repete UMA vez no outro.
     // Sem resposta: verifica a nuvem já. Leitura → repete no servidor que responde; escrita/tempo
     // esgotado → não repete (pode ter chegado), mas os pedidos seguintes já vão para o servidor bom.
@@ -521,6 +529,7 @@ async function requestInner<T>(
       ? 'O servidor demorou demasiado a responder. Tente novamente.'
       : 'Sem ligação ao servidor.');
   } finally { clearTimeout(timer); }
+  if (res.status >= 500 || res.status === 408) repetidas.doubt(segunda); else repetidas.settle(segunda);
   // 502/503/504 (servidor em baixo/suspenso): troca de servidor e repete UMA vez.
   if (canFailover && (isGet || isPlatformDown(res)) && (res.status === 502 || res.status === 503 || res.status === 504) && await switched(startBase)) return again();
   if (res.status === 401 && auth && retry && hooks) {
@@ -1424,7 +1433,7 @@ export const api = {
     removeItem: (itemId: string) => request<{ ok: boolean }>('DELETE', `/restaurant/items/${itemId}`),
     itemKitchen: (itemId: string, status: string) => request<{ ok: boolean }>('POST', `/restaurant/items/${itemId}/kitchen`, { status }),
     /** Fatura a comanda (FT ligada à comanda) e fecha-a. */
-    invoiceOrder: (id: string, dto: { paymentType: string; tendered?: number }) =>
+    invoiceOrder: (id: string, dto: PayInput) =>
       request<{ invoiceId: string; invoiceNumber: string; grossTotal: number }>('POST', `/restaurant/orders/${id}/invoice`, dto),
     /** Zonas de preparação (cozinha/bar) por categoria. */
     zones: () => request<Array<{ id: string; name: string; prep_zone: string | null; effective: 'KITCHEN' | 'BAR' }>>('GET', '/restaurant/zones'),
@@ -1432,9 +1441,12 @@ export const api = {
     /** Transfere a comanda para outra mesa livre. */
     transferOrder: (id: string, tableId: string) => request<{ ok: boolean; tableName: string }>('POST', `/restaurant/orders/${id}/transfer`, { tableId }),
     /** Divide a conta: fatura só os artigos escolhidos; o resto fica na mesa. */
-    splitInvoice: (id: string, dto: { paymentType: string; items: { itemId: string; quantity: number }[] }) =>
+    splitInvoice: (id: string, dto: PayInput & { items: { itemId: string; quantity: number }[] }) =>
       request<{ invoiceId: string; invoiceNumber: string; grossTotal: number }>('POST', `/restaurant/orders/${id}/split-invoice`, dto),
-    closeOrder: (id: string, chargeToReservationId?: string) => request<{ ok: boolean; chargedToFolio?: boolean }>('POST', `/restaurant/orders/${id}/close`, chargeToReservationId ? { chargeToReservationId } : {}),
+    /** Manda a conta para a caixa (a mesa fica livre) ou, com a reserva, para a conta do quarto. */
+    closeOrder: (id: string, chargeToReservationId?: string) => request<{ ok: boolean; chargedToFolio?: boolean; sentToTill?: boolean }>('POST', `/restaurant/orders/${id}/close`, chargeToReservationId ? { chargeToReservationId } : {}),
+    /** Contas à espera de pagamento na caixa: mesas que pediram para pagar lá e pedidos de balcão. */
+    openBills: () => request<{ id: string; label: string; total: string; waitMin: number; ready: boolean; fromTable?: boolean }[]>('GET', '/restaurant/counter-orders/ready'),
     kitchen: () => request<RestaurantKitchenItem[]>('GET', '/restaurant/kitchen'),
     dashboard: () => request<RestaurantDashboard>('GET', '/restaurant/dashboard'),
     onlineQueue: () => request<RestaurantOnlineTicket[]>('GET', '/restaurant/online-queue'),
@@ -1454,16 +1466,22 @@ export const api = {
     dashboard: () => request<HotelDashboard>('GET', '/hotel/dashboard'),
     roomMap: () => request<HotelRoomMapRow[]>('GET', '/hotel/room-map'),
     createRoom: (dto: Record<string, unknown>) => request<unknown>('POST', '/hotel/rooms', dto),
+    updateRoom: (id: string, dto: Record<string, unknown>) => request<{ ok: boolean }>('PATCH', `/hotel/rooms/${id}`, dto),
     removeRoom: (id: string) => request<{ ok: boolean }>('DELETE', `/hotel/rooms/${id}`),
+    /** Quartos livres entre as duas datas; `except`: a reserva que se está a mudar de quarto não conta. */
+    available: (checkIn: string, checkOut: string, except?: string) => request<HotelRoomMapRow[]>('GET', `/hotel/available?checkIn=${checkIn}&checkOut=${checkOut}${except ? `&except=${except}` : ''}`),
     reservations: (status?: string) => request<HotelReservationRow[]>('GET', `/hotel/reservations${status ? `?status=${status}` : ''}`),
     createReservation: (dto: Record<string, unknown>) => request<{ id: string }>('POST', '/hotel/reservations', dto),
     reservation: (id: string) => request<HotelReservationDetail>('GET', `/hotel/reservations/${id}`),
     addFolio: (id: string, dto: Record<string, unknown>) => request<{ ok: boolean }>('POST', `/hotel/reservations/${id}/folio`, dto),
     removeFolio: (itemId: string) => request<{ ok: boolean }>('DELETE', `/hotel/folio/${itemId}`),
-    status: (id: string, status: string) => request<{ ok: boolean }>('POST', `/hotel/reservations/${id}/status`, { status }),
+    update: (id: string, dto: Record<string, unknown>) => request<{ ok: boolean; nights: number; total: number }>('PATCH', `/hotel/reservations/${id}`, dto),
+    confirm: (id: string) => request<{ ok: boolean }>('POST', `/hotel/reservations/${id}/confirm`),
+    changeRoom: (id: string, roomId: string, useRate: boolean) => request<{ ok: boolean; roomName: string }>('POST', `/hotel/reservations/${id}/room`, { roomId, useRate }),
+    status: (id: string, status: string, reason?: string) => request<{ ok: boolean }>('POST', `/hotel/reservations/${id}/status`, { status, reason }),
     extend: (id: string, checkOut: string) => request<{ ok: boolean; nights: number; checkOut: string; total: number }>('POST', `/hotel/reservations/${id}/extend`, { checkOut }),
     pendingOnline: () => request<{ count: number }>('GET', '/hotel/pending-online'),
-    invoice: (id: string) => request<{ invoiceId: string; invoiceNumber: string }>('POST', `/hotel/reservations/${id}/invoice`),
+    invoice: (id: string, pay: PayInput & { nights?: number }) => request<{ invoiceId: string; invoiceNumber: string; grossTotal: number }>('POST', `/hotel/reservations/${id}/invoice`, pay),
     roomStatus: (id: string, status: string) => request<{ ok: boolean }>('POST', `/hotel/rooms/${id}/status`, { status }),
     housekeeping: (status?: string) => request<HotelHousekeepingRow[]>('GET', `/hotel/housekeeping${status ? `?status=${status}` : ''}`),
     createHousekeeping: (dto: Record<string, unknown>) => request<{ id: string }>('POST', '/hotel/housekeeping', dto),
@@ -1473,7 +1491,8 @@ export const api = {
     maintenanceStatus: (id: string, status: string) => request<{ ok: boolean }>('POST', `/hotel/maintenance/${id}/status`, { status }),
   },
   clinic: {
-    metrics: () => request<{ todayAppointments: number; todayConsultations: number; patients: number; revenue30: number }>('GET', '/clinic/metrics'),
+    metrics: () => request<{ todayAppointments: number; todayConsultations: number; patients: number; revenue30: number; unbilled?: number }>('GET', '/clinic/metrics'),
+    coverage: (patientId: string) => request<{ insurer: string | null; coveragePct?: number }>('GET', `/clinic/patients/${patientId}/coverage`),
     dashboard: () => request<ClinicDashboard>('GET', '/clinic/dashboard'),
     patients: (search?: string) => request<ClinicPatient[]>('GET', `/clinic/patients${search ? `?search=${encodeURIComponent(search)}` : ''}`),
     createPatient: (dto: Record<string, unknown>) => request<{ id: string }>('POST', '/clinic/patients', dto),
@@ -1481,9 +1500,12 @@ export const api = {
     updatePatient: (id: string, dto: Record<string, unknown>) => request<{ ok: boolean }>('PATCH', `/clinic/patients/${id}`, dto),
     appointments: (day?: string) => request<ClinicAppointment[]>('GET', `/clinic/appointments${day ? `?day=${day}` : ''}`),
     createAppointment: (dto: Record<string, unknown>) => request<{ id: string }>('POST', '/clinic/appointments', dto),
+    updateAppointment: (id: string, dto: Record<string, unknown>) => request<{ ok: boolean }>('PATCH', `/clinic/appointments/${id}`, dto),
     appointmentStatus: (id: string, status: string) => request<{ ok: boolean }>('POST', `/clinic/appointments/${id}/status`, { status }),
-    createConsultation: (dto: Record<string, unknown>) => request<{ id: string }>('POST', '/clinic/consultations', dto),
-    invoiceConsultation: (id: string) => request<{ invoiceId: string | null; invoiceNumber: string | null; covered?: number; copay?: number; insurer?: string | null }>('POST', `/clinic/consultations/${id}/invoice`),
+    createConsultation: (dto: Record<string, unknown>) => request<{ id: string; patientId: string }>('POST', '/clinic/consultations', dto),
+    updateConsultation: (id: string, dto: Record<string, unknown>) => request<{ ok: boolean }>('PATCH', `/clinic/consultations/${id}`, dto),
+    unbilledConsultations: () => request<ClinicConsultationRow[]>('GET', '/clinic/consultations/unbilled'),
+    invoiceConsultation: (id: string, pay: PayInput | Record<string, never>) => request<ClinicActBill>('POST', `/clinic/consultations/${id}/invoice`, pay),
     // ── HOSPITAL (HIS) ──
     patientRecord: (id: string) => request<ClinicPatientRecord>('GET', `/clinic/patients/${id}/record`),
     professionals: (category?: string) => request<ClinicProfessional[]>('GET', `/clinic/professionals${category ? `?category=${category}` : ''}`),
@@ -1495,27 +1517,32 @@ export const api = {
     prescription: (id: string) => request<ClinicPrescriptionDetail>('GET', `/clinic/prescriptions/${id}`),
     dispense: (id: string) => request<{ ok: boolean; number: string }>('POST', `/clinic/prescriptions/${id}/dispense`, {}),
     cancelPrescription: (id: string) => request<{ ok: boolean }>('POST', `/clinic/prescriptions/${id}/cancel`, {}),
-    invoicePrescription: (id: string) => request<{ invoiceId: string; invoiceNumber: string }>('POST', `/clinic/prescriptions/${id}/invoice`),
+    invoicePrescription: (id: string, pay: PayInput | Record<string, never>) => request<ClinicActBill>('POST', `/clinic/prescriptions/${id}/invoice`, pay),
     addVitals: (dto: Record<string, unknown>) => request<{ id: string }>('POST', '/clinic/vitals', dto),
     beds: () => request<ClinicBed[]>('GET', '/clinic/beds'),
     createBed: (dto: Record<string, unknown>) => request<{ id: string }>('POST', '/clinic/beds', dto),
+    updateBed: (id: string, dto: Record<string, unknown>) => request<{ ok: boolean }>('PATCH', `/clinic/beds/${id}`, dto),
+    transferBed: (admissionId: string, bedId: string) => request<{ ok: boolean; bedLabel: string }>('POST', `/clinic/admissions/${admissionId}/transfer`, { bedId }),
     bedStatus: (id: string, status: string) => request<{ ok: boolean }>('POST', `/clinic/beds/${id}/status`, { status }),
     admissions: (status?: string) => request<ClinicAdmission[]>('GET', `/clinic/admissions${status ? `?status=${status}` : ''}`),
     admit: (dto: Record<string, unknown>) => request<{ id: string; number: string }>('POST', '/clinic/admissions', dto),
     discharge: (id: string, outcome?: string) => request<{ ok: boolean; days: number; total: number }>('POST', `/clinic/admissions/${id}/discharge`, { outcome }),
-    invoiceAdmission: (id: string) => request<{ invoiceId: string | null; invoiceNumber: string | null; covered?: number; copay?: number; insurer?: string | null }>('POST', `/clinic/admissions/${id}/invoice`),
+    invoiceAdmission: (id: string, pay: PayInput | Record<string, never>) => request<ClinicActBill>('POST', `/clinic/admissions/${id}/invoice`, pay),
     emergency: () => request<ClinicTriageRow[]>('GET', '/clinic/emergency'),
     triage: (dto: Record<string, unknown>) => request<{ id: string }>('POST', '/clinic/emergency', dto),
-    triageStatus: (id: string, status: string) => request<{ ok: boolean }>('POST', `/clinic/emergency/${id}/status`, { status }),
+    triageStatus: (id: string, status: string, risk?: string) => request<{ ok: boolean }>('POST', `/clinic/emergency/${id}/status`, { status, risk }),
     exams: (status?: string) => request<ClinicExamRow[]>('GET', `/clinic/exams${status ? `?status=${status}` : ''}`),
     requestExam: (dto: Record<string, unknown>) => request<{ id: string }>('POST', '/clinic/exams', dto),
-    examStatus: (id: string, status: string, resultText?: string) => request<{ ok: boolean }>('POST', `/clinic/exams/${id}/status`, { status, resultText }),
-    invoiceExam: (id: string) => request<{ invoiceId: string | null; invoiceNumber: string | null; covered?: number; copay?: number; insurer?: string | null }>('POST', `/clinic/exams/${id}/invoice`),
+    updateExam: (id: string, dto: { status?: string; resultText?: string; fee?: number }) => request<{ ok: boolean }>('POST', `/clinic/exams/${id}/status`, dto),
+    invoiceExam: (id: string, pay: PayInput | Record<string, never>) => request<ClinicActBill>('POST', `/clinic/exams/${id}/invoice`, pay),
     insurers: () => request<ClinicInsurer[]>('GET', '/clinic/insurers'),
     createInsurer: (dto: Record<string, unknown>) => request<{ id: string }>('POST', '/clinic/insurers', dto),
+    updateInsurer: (id: string, dto: Record<string, unknown>) => request<{ ok: boolean }>('PATCH', `/clinic/insurers/${id}`, dto),
+    invoiceInsurer: (id: string, dueDate?: string) => request<{ invoiceId: string; invoiceNumber: string; grossTotal: number; claims: number }>('POST', `/clinic/insurers/${id}/invoice`, { dueDate }),
     assignInsurer: (patientId: string, insurerId: string | null) => request<{ ok: boolean }>('POST', `/clinic/patients/${patientId}/insurer`, { insurerId }),
     claims: (status?: string) => request<ClinicClaim[]>('GET', `/clinic/claims${status ? `?status=${status}` : ''}`),
-    claimStatus: (id: string, status: string) => request<{ ok: boolean }>('POST', `/clinic/claims/${id}/status`, { status }),
+    claimStatus: (id: string, status: string, method?: string) => request<{ ok: boolean }>('POST', `/clinic/claims/${id}/status`, { status, method }),
+    invoiceClaim: (id: string, pay: PayInput | Record<string, never>) => request<ClinicActBill>('POST', `/clinic/claims/${id}/invoice-patient`, pay),
   },
   pharmacy: {
     metrics: () => request<{ expiring: number; expired: number; prescription: number; lowStock: number }>('GET', '/pharmacy/metrics'),
@@ -1523,15 +1550,16 @@ export const api = {
   },
   serviceOrders: {
     dashboard: () => request<ServicesDashboard>('GET', '/service-orders/dashboard'),
-    list: (status?: string) => request<ServiceOrderRow[]>('GET', `/service-orders${status ? `?status=${status}` : ''}`),
+    list: (status?: string, q?: string) => { const p = new URLSearchParams(); if (status) p.set('status', status); if (q) p.set('q', q); return request<ServiceOrderRow[]>('GET', `/service-orders${p.toString() ? `?${p.toString()}` : ''}`); },
     create: (dto: Record<string, unknown>) => request<{ id: string }>('POST', '/service-orders', dto),
     get: (id: string) => request<ServiceOrderDetail>('GET', `/service-orders/${id}`),
     update: (id: string, dto: Record<string, unknown>) => request<{ ok: boolean }>('PATCH', `/service-orders/${id}`, dto),
     addItem: (id: string, dto: Record<string, unknown>) => request<{ ok: boolean; lowStock?: boolean; lowStockName?: string | null; inStock?: number }>('POST', `/service-orders/${id}/items`, dto),
+    updateItem: (itemId: string, dto: { quantity?: number; unitPrice?: number }) => request<{ ok: boolean }>('PATCH', `/service-orders/items/${itemId}`, dto),
     removeItem: (itemId: string) => request<{ ok: boolean }>('DELETE', `/service-orders/items/${itemId}`),
-    status: (id: string, status: string) => request<{ ok: boolean }>('POST', `/service-orders/${id}/status`, { status }),
+    status: (id: string, status: string, x: { reason?: string; unpaid?: boolean } = {}) => request<{ ok: boolean }>('POST', `/service-orders/${id}/status`, { status, ...x }),
     pendingOnline: () => request<{ count: number }>('GET', '/service-orders/pending-online'),
-    invoice: (id: string) => request<{ invoiceId: string; invoiceNumber: string }>('POST', `/service-orders/${id}/invoice`),
+    invoice: (id: string, pay: PayInput) => request<{ invoiceId: string; invoiceNumber: string; grossTotal: number }>('POST', `/service-orders/${id}/invoice`, pay),
     // Mecânica (oficina auto)
     receive: (id: string, dto: Record<string, unknown>) => request<{ ok: boolean }>('POST', `/service-orders/${id}/receive`, dto),
     approveQuote: (id: string, approvedBy?: string) => request<{ ok: boolean }>('POST', `/service-orders/${id}/approve-quote`, { approvedBy }),
@@ -1741,8 +1769,8 @@ export const api = {
     countItem: (id: string, productId: string, countedQty: number) =>
       request<void>('POST', `/inventory/counts/${id}/item`, { productId, countedQty }),
     closeCount: (id: string) => request<{ adjusted: number }>('POST', `/inventory/counts/${id}/close`),
-    writeOff: (productId: string, warehouseId: string, quantity: number, reason: string) =>
-      request<{ balanceAfter: number }>('POST', '/inventory/write-off', { productId, warehouseId, quantity, reason }),
+    writeOff: (productId: string, warehouseId: string, quantity: number, reason: string, batchId?: string) =>
+      request<{ balanceAfter: number }>('POST', '/inventory/write-off', { productId, warehouseId, quantity, reason, ...(batchId ? { batchId } : {}) }),
     stockEntry: (dto: StockEntryInput) =>
       request<{ balanceAfter: number }>('POST', '/erp/stock/entry', dto),
     transfer: (dto: { productId: string; fromStoreId: string; toStoreId: string; quantity: number; note?: string }) =>

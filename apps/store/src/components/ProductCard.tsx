@@ -1,6 +1,6 @@
 import React from 'react';
 import type { CatalogProduct } from '../api/types';
-import { formatKz } from '../format';
+import { formatKz, outLabel } from '../format';
 import { IconCart, IconHeart, IconTruck } from './Icons';
 import { useStore } from '../state/StoreContext';
 import { toggleFavorite, usePrefs } from '../store/prefs';
@@ -47,7 +47,7 @@ export function ProductCard({ product, onOpen, onAdd }: {
     <div className="ax-card" onClick={() => onOpen(product)}>
       <div className={`ax-card-img${product.imageUrl ? '' : ' mono'}`} style={product.imageUrl ? undefined : { ['--mono' as string]: monoColor(product.name) }}>
         {product.imageUrl ? <img src={product.imageUrl} alt={product.name} loading="lazy" /> : <span className="ax-mono" aria-hidden="true">{monoOf(product.name)}</span>}
-        {showOut ? <span className="ax-out">Esgotado</span> : null}
+        {showOut ? <span className="ax-out">{outLabel(product)}</span> : null}
         {product.isProduction && product.availability === 'BUSY' ? <span className="ax-out" style={{ background: '#f5a623' }}>Em produção</span> : null}
         {product.isProduction && product.availability === 'OUT' ? <span className="ax-out" style={{ background: '#e5484d' }}>Esgotado</span> : null}
         {promo ? <span className="ax-off">-{promo.percent}%</span> : null}

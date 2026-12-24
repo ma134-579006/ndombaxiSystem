@@ -322,6 +322,7 @@ class SyncController {
         ...(sale.changeGiven != null ? { changeGiven: sale.changeGiven } : {}),
         ...(sale.payments?.length ? { payments: sale.payments as never } : {}),
         ...(sale.prescriptionRef ? { prescriptionRef: sale.prescriptionRef } : {}),
+        ...(sale.restaurantOrderId ? { restaurantOrderId: sale.restaurantOrderId } : {}),
         // Quem vendeu e de quem era o turno (não quem está ligado agora).
         ...(sale.operatorId ? { operatorId: sale.operatorId } : {}),
         ...(sale.shiftOperatorId ? { shiftOperatorId: sale.shiftOperatorId } : {}),

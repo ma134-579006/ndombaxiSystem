@@ -572,10 +572,9 @@ export const api = {
   fireToKitchen: (items: { productCode: string; quantity: number }[], customerName?: string) =>
     request<{ id: string; label: string }>('POST', '/restaurant/counter-orders', { items, customerName }),
   readyKitchenOrders: () =>
-    request<{ id: string; label: string; total: string; etaMin: number | null; waitMin: number; ready: boolean;
+    request<{ id: string; label: string; total: string; etaMin: number | null; waitMin: number; ready: boolean; fromTable?: boolean;
       items: { productCode: string; description: string; unitPrice: string; quantity: string; kitchenStatus: string }[] }[]>(
       'GET', '/restaurant/counter-orders/ready'),
-  markKitchenOrderServed: (id: string) => request<{ ok: boolean }>('POST', `/restaurant/orders/${id}/served`, {}),
   productionAvailability: () =>
     request<{ id: string; name: string; stock: number; inProduction: number; status: 'FREE' | 'BUSY' | 'OUT' }[]>('GET', '/restaurant/availability'),
 };

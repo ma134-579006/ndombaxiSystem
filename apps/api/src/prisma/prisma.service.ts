@@ -47,6 +47,8 @@ export class PrismaService
   implements OnModuleInit, OnModuleDestroy
 {
   private readonly logger = new Logger(PrismaService.name);
+  /** Alinha o esquema de uma empresa com a versão desta API; devolve true se mudou alguma coisa (posto pelo TenantProvisioningService). */
+  alignSchema: ((schema: string) => Promise<boolean>) | null = null;
 
   constructor() {
     super({ datasources: { db: { url: withPoolLimits(process.env.DATABASE_URL) } } });
@@ -84,6 +86,9 @@ export class PrismaService
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
         const deadConn = !state.started && /closed the connection|Connection terminated|terminating connection|\b57P0[123]\b|\bP1017\b/i.test(msg);
+        // COLUNA OU TABELA NOVA que ainda não chegou a esta empresa (são alinhadas em fundo, a seguir a cada publicação): alinha-se
+        // já e repete-se. A transação caiu inteira, por isso nada ficou a meio. Antes o ecrã dava erro até a vez dela chegar.
+        if (tentativa === 1 && this.alignSchema && /\b(42703|42P01)\b/.test(msg) && (await this.alignSchema(schema).catch(() => false))) continue;
         if (tentativa >= 3 || !(deadConn || /\b(40P01|40001)\b|deadlock detected|could not serialize/i.test(msg))) throw e;
         await new Promise((r) => setTimeout(r, 20 * tentativa + Math.floor(Math.random() * 30)));
       }

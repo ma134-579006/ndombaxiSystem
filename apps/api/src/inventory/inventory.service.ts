@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { luandaDate } from '../common/luanda-date';
+import { moveLots } from '../common/stock-lots';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantAuditService } from '../cashbox/tenant-audit.service';
 import { StockService } from '../erp/stock.service';
@@ -553,6 +554,7 @@ export class InventoryService {
         quantity: qty, reference: ref, referenceId: id, createdBy: input.actorId ?? null,
         allowNegative: true,
       });
+      await moveLots(tx, t.product_id, t.from_store_id, t.to_store_id, qty);
       await tx.$executeRaw(
         Prisma.sql`UPDATE stock_transfer_requests
                    SET status = 'RECEIVED', received_by = ${input.actorId ?? null}::uuid,

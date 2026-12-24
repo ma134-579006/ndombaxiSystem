@@ -1,3 +1,4 @@
+import { insist } from '../common/insist';
 import { KwanzaRankingService } from './kwanza-ranking';
 import { BadRequestException, Body, Controller, Get, Injectable, NotFoundException, Param, Post, Query } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -108,7 +109,7 @@ export class KwanzaCheckoutService {
       affiliateCode: assoc || undefined,
     } as unknown as CheckoutDto;
     const r = await this.storefront.checkout(c.schemaName, dto, null, markups);
-    if (assoc) await this.kwanza.attribute({ companyId: c.id, schema: c.schemaName }, c.code, r.id, assoc, null, markups).catch(() => undefined);
+    if (assoc) await insist(`comissão do associado na encomenda ${r.id}`, () => this.kwanza.attribute({ companyId: c.id, schema: c.schemaName }, c.code, r.id, assoc, null, markups));
     // Sinal de compra para a ordenação (registado aqui, no servidor — o aparelho não o pode falsificar).
     void this.ranking.recordPurchase(c.code, codes, phone.slice(-9));
     const token = randomBytes(18).toString('base64url');

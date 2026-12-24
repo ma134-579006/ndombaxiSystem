@@ -132,6 +132,9 @@ export const api = {
   /** Portal do cliente: estado do reparo (OS) por token público. */
   repairStatus: (code: string, token: string) =>
     request<RepairStatus>('GET', `/store/${enc(code)}/service-order/${enc(token)}`),
+  /** O cliente aprova ou recusa o orçamento que está a ver. */
+  answerQuote: (code: string, token: string, approve: boolean, total: number) =>
+    request<RepairStatus>('POST', `/store/${enc(code)}/service-order/${enc(token)}/quote`, { approve, total }),
   orderInvoice: (code: string, orderId: string) =>
     request<StoreInvoice>('GET', `/store/${enc(code)}/orders/${enc(orderId)}/invoice`),
   /** PDF ORIGINAL do Cegid Vendus da fatura da encomenda. */
@@ -223,7 +226,7 @@ export const api = {
     return request<{ businessType: string; rooms: StoreRoom[] }>('GET', `/store/${enc(code)}/rooms${q}`);
   },
   reservation: (code: string, input: { roomId: string; guestName?: string; guestPhone?: string; guestEmail?: string; checkIn: string; checkOut: string; guests?: number }) =>
-    request<{ ok: true; id: string }>('POST', `/store/${enc(code)}/reservation`, input),
+    request<{ ok: true; id: string; number?: string; roomName?: string; nights?: number; total?: number }>('POST', `/store/${enc(code)}/reservation`, input),
   serviceRequest: (code: string, input: { customerName?: string; customerPhone?: string; customerEmail?: string; equipmentType?: string; equipmentLabel?: string; equipmentRef?: string; problem: string }) =>
     request<{ ok: true; id: string; number?: string; trackToken?: string | null }>('POST', `/store/${enc(code)}/service-request`, input),
   appointment: (code: string, input: { patientName: string; patientPhone?: string; patientEmail?: string; professional?: string; scheduledAt: string; reason?: string }) =>

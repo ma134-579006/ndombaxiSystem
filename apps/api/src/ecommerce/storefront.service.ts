@@ -81,6 +81,7 @@ interface CatalogRow {
   reserved?: string | number;
   category_id?: string | null;
   sold?: string | number;
+  rx?: boolean;
 }
 
 export interface CatalogProduct {
@@ -101,6 +102,8 @@ export interface CatalogProduct {
   availability?: 'FREE' | 'BUSY' | 'OUT';
   /** Pode ser SOLICITADO à produção mesmo esgotado (encomenda p/ aprovação). */
   canProduce?: boolean;
+  /** Medicamento sujeito a receita: vê-se na montra, mas só se vende na farmácia. */
+  needsPrescription?: boolean;
   imageUrl: string | null;
   gallery: string[];
   category: string | null;
@@ -207,7 +210,7 @@ export class StorefrontService {
         Prisma.sql`SELECT p.id, p.code, p.name, p.description, p.iva_code, p.unit_price, ${onlineStockSql('p')} AS stock_qty,
                           p.image_url, p.gallery, pc.name AS category, p.category_id::text AS category_id, COALESCE(p.view_count, 0) AS view_count,
                           ${hasRecipeExpr} AS has_recipe, p.is_production, ${inProdExpr} AS in_production,
-                          ${reservedExpr} AS reserved
+                          ${reservedExpr} AS reserved, COALESCE((to_jsonb(p) ->> 'requires_prescription')::boolean, FALSE) AS rx
                    FROM products p
                    LEFT JOIN product_categories pc ON pc.id = p.category_id
                    WHERE p.is_active = TRUE AND p.show_online = TRUE AND p.is_ingredient = FALSE
@@ -255,12 +258,14 @@ export class StorefrontService {
         // (has_recipe sem is_production): sempre disponível. Comercial: stock>0.
         // "Permitir vender produtos sem stock": o comercial vende-se sempre e sem
         // limite de quantidade (o stock pode ficar negativo), por isso não se expõe.
-        inStock: isProduction ? availability === 'FREE' : madeToOrder || noStockOk ? true : stock > 0,
-        stockQty: !isProduction && noStockOk ? undefined : stock,
-        madeToOrder,
+        // Com receita: nunca se põe no carrinho (pagava-se e a fatura era recusada por falta do número da receita).
+        inStock: r.rx ? false : isProduction ? availability === 'FREE' : madeToOrder || noStockOk ? true : stock > 0,
+        stockQty: r.rx || (!isProduction && noStockOk) ? undefined : stock,
+        madeToOrder: madeToOrder && !r.rx,
         isProduction,
         availability,
-        canProduce: isProduction, // produção pode ser solicitada mesmo esgotado
+        canProduce: isProduction && !r.rx, // produção pode ser solicitada mesmo esgotado
+        ...(r.rx ? { needsPrescription: true } : {}),
         imageUrl: r.image_url,
         gallery: Array.isArray(r.gallery) ? (r.gallery as string[]) : [],
         category: r.category ?? null,
@@ -285,11 +290,14 @@ export class StorefrontService {
       // FOR UPDATE serializa checkouts simultâneos do MESMO produto: o 2.º espera
       // pelo 1.º, vê a reserva já criada e não promete a última unidade duas vezes.
       const products = await tx.$queryRaw<CatalogRow[]>(
-        Prisma.sql`SELECT id, code, name, description, iva_code, exemption_reason, exemption_code, unit_price, ${onlineStockSql('products')} AS stock_qty, is_production
+        Prisma.sql`SELECT id, code, name, description, iva_code, exemption_reason, exemption_code, unit_price, ${onlineStockSql('products')} AS stock_qty, is_production,
+                          COALESCE((to_jsonb(products) ->> 'requires_prescription')::boolean, FALSE) AS rx
                    FROM products WHERE code IN (${Prisma.join(codes)}) AND is_active = TRUE
                      AND show_online = TRUE AND COALESCE(is_ingredient, FALSE) = FALSE AND unit_price > 0
                    FOR UPDATE`,
       );
+      const rx = products.filter((p) => p.rx).map((p) => `«${p.name}»`);
+      if (rx.length) throw new BadRequestException(`${rx.join(', ')} só se vende${rx.length > 1 ? 'm' : ''} com receita médica, na farmácia. Tire do carrinho para continuar.`);
       const byCode = new Map(products.map((p) => [p.code, p]));
       // Promoções activas: o mesmo desconto que a montra mostra (nunca vem do cliente).
       const promos = await activeUnitPromos(tx).catch(() => [] as Promotion[]);

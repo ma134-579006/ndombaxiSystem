@@ -448,6 +448,11 @@ export class TenantProvisioningService implements OnApplicationBootstrap {
 
   /** No arranque, alinha os tenants em segundo plano (não bloqueia o boot). */
   onApplicationBootstrap(): void {
+    // Pedido que tropeça numa coluna nova antes de a vez da empresa chegar: alinha-se na hora (uma vez por empresa de cada vez).
+    const emCurso = new Map<string, Promise<boolean>>();
+    this.prisma.alignSchema = (schema) => {
+      const p = emCurso.get(schema) ?? this.ensureSchemaIfOutdated(schema).finally(() => emCurso.delete(schema)); emCurso.set(schema, p); return p;
+    };
     // O diretório vem DEPOIS da migração: a coluna `phone` tem de existir em todas as empresas.
     setTimeout(() => { void this.migrateAllTenants().then(() => this.syncUserDirectory()); void this.backfillTrialFlags(); }, 3_000);
   }

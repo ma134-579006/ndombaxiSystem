@@ -62,7 +62,9 @@ final class InstalarTests: XCTestCase {
   }
 
   func instalar(_ url: String, app: String, chave: String) {
-    let antes = icones("LPS").count
+    // Um iPhone cheio demora: fecha-se a app web da prova anterior e lê-se o ecrã principal até dar duas vezes o mesmo.
+    XCUIApplication(bundleIdentifier: "com.apple.webapp").terminate()
+    var antes = icones("LPS").count; for _ in 0..<5 { let outra = icones("LPS").count; if outra == antes { break }; antes = outra }
     // Simulador acabado de ligar: abre-se primeiro o Safari, senão o endereço perde-se no arranque dele.
     if safari.state != .runningForeground { safari.launch(); _ = safari.wait(for: .runningForeground, timeout: 90); Thread.sleep(forTimeInterval: 3) }
     abrir(url); Thread.sleep(forTimeInterval: 2); let t0 = Date(); var repetiu = false
@@ -112,7 +114,8 @@ final class InstalarTests: XCTestCase {
     let campo = safari.textFields.firstMatch; nota("\(chave): nome proposto pelo iPhone «\(campo.exists ? String(describing: campo.value ?? "") : "?")»")
     // O botão certo tem este nome exato e só fica ativo quando a Apple acaba de ler o nome e o ícone.
     let ok = safari.buttons.matching(NSPredicate(format: "label IN %@", ["Adicionar", "Add"])).firstMatch; _ = ok.waitForExistence(timeout: 20)
-    for _ in 0..<40 where !(ok.exists && ok.isEnabled) { Thread.sleep(forTimeInterval: 1) }
+    let pedido = Date(); while !(ok.exists && ok.isEnabled) && Date().timeIntervalSince(pedido) < 150 { Thread.sleep(forTimeInterval: 1) }
+    nota("\(chave): o botão Adicionar ficou pronto em \(Int(Date().timeIntervalSince(pedido))) s")
     if ok.exists && ok.isEnabled { ok.tap() } else { nota("\(chave): ERRO sem botão Adicionar") }
     Thread.sleep(forTimeInterval: 4); foto("\(chave)-depois")
 

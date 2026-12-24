@@ -66,7 +66,7 @@ const lista = Array.from({ length: EMPRESAS }, (_, i) => { const [ramo, tipo] = 
 let c0 = await db(); let quedas = 0;
 const ligar = (c) => { c.on('error', (e) => { quedas++; rel.motivos[`base caiu: ${e.message}`] = quedas; c0 = null; }); return c; }; ligar(c0);
 const q = async (sql, p) => { for (let i = 0; ; i++) { try { c0 ??= ligar(await db()); return (await c0.query(sql, p)).rows; } catch (e) { if (i >= 20 || !/terminat|ECONN|starting up|recovery|shutting|not queryable|closed/i.test(e.message)) throw e; c0 = null; await sleep(1500); } } };
-const pidApi = (() => { try { return fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d)).find((d) => { try { return fs.readFileSync(`/proc/${d}/cmdline`, 'utf8').includes('dist/main.js'); } catch { return false; } }) ?? null; } catch { return null; } })();
+const pidApi = (() => { try { return fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d)).find((d) => { try { return fs.readFileSync(`/proc/${d}/cmdline`, 'utf8').startsWith('node\0dist/main.js'); } catch { return false; } }) ?? null; } catch { return null; } })();
 const cpuTicks = () => { if (!pidApi) return 0; try { const s = fs.readFileSync(`/proc/${pidApi}/stat`, 'utf8').split(') ')[1].split(' '); return Number(s[11]) + Number(s[12]); } catch { return 0; } };
 const memApi = () => { try { return Number(/VmRSS:\s+(\d+)/.exec(fs.readFileSync(`/proc/${pidApi}/status`, 'utf8'))[1]) / 1024; } catch { return 0; } };
 function medidor() {

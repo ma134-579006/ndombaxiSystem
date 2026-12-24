@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { CashboxModule } from '../cashbox/cashbox.module';
 import { PosModule } from '../pos/pos.module';
+import { ReceivablesModule } from '../receivables/receivables.module';
 import { ClinicController } from './clinic.controller';
 import { ClinicService } from './clinic.service';
 import { HospitalService } from './hospital.service';
@@ -13,7 +14,7 @@ import { HospitalService } from './hospital.service';
  * InvoiceService via PosModule; TenantAuditService via CashboxModule.
  */
 @Module({
-  imports: [PosModule, CashboxModule],
+  imports: [PosModule, CashboxModule, ReceivablesModule],
   controllers: [ClinicController],
   providers: [ClinicService, HospitalService],
   exports: [ClinicService, HospitalService],

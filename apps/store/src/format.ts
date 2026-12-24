@@ -32,6 +32,9 @@ export function statusLabel(status: string): string {
   return STATUS_LABELS[status] ?? status;
 }
 
+/** Porque não se pode comprar: um medicamento com receita não está esgotado, só não se vende pela internet. */
+export const outLabel = (p: { needsPrescription?: boolean }): string => (p.needsPrescription ? 'Só com receita' : 'Esgotado');
+
 /** Nome legível do meio de pagamento: a API usa o código (BANK_TRANSFER…) quando o gestor não deu nome. */
 const METHOD_LABEL: Record<string, string> = {
   BANK_TRANSFER: 'Transferência bancária',

@@ -67,7 +67,7 @@ export function HotelHome({ onGo }: { onGo(section: string): void }) {
         <Tile label="Ocupação agora" value={d ? `${d.rooms.occupancyPct}%` : '—'} hint={d ? `${d.rooms.occupied}/${d.rooms.total} quartos ocupados` : 'a carregar…'} tone={d && d.rooms.occupancyPct >= 85 ? 'warn' : 'info'} />
         <Tile label="Hóspedes alojados" value={d ? String(d.inHouse.guests) : '—'} hint={d ? `${d.inHouse.reservations} estadia(s) em curso` : ''} />
         <Tile label="Conta em aberto (folio)" value={d ? KZ(d.inHouse.openFolioValue) : '—'} hint="estadias + extras por faturar" />
-        <Tile label="Quartos livres" value={d ? String(d.rooms.available) : '—'} hint={d ? `${d.rooms.cleaning} em limpeza · ${d.rooms.maintenance} manutenção` : ''} tone={d && d.rooms.available === 0 ? 'warn' : undefined} />
+        <Tile label="Quartos livres" value={d ? String(d.rooms.available) : '—'} hint={d ? `${d.rooms.reserved ?? 0} reservados hoje · ${d.rooms.cleaning} em limpeza` : ''} tone={d && d.rooms.available === 0 ? 'warn' : undefined} />
       </div>
 
       {/* ── Limpeza / manutenção pendentes ── */}
@@ -91,18 +91,18 @@ export function HotelHome({ onGo }: { onGo(section: string): void }) {
       {/* ── Movimentos de HOJE: chegadas e saídas ── */}
       <div className="grid-2" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 12, marginBottom: 14 }}>
         <MoveList
-          title="Chegadas de hoje"
+          title="Chegadas"
           empty="Sem chegadas previstas para hoje."
           count={d?.today.arrivals.length ?? 0}
-          rows={(d?.today.arrivals ?? []).map((a) => ({ id: a.id, left: a.guest, mid: `${a.room} · ${a.nights} noite(s)`, right: a.number }))}
+          rows={(d?.today.arrivals ?? []).map((a) => ({ id: a.id, left: a.guest, mid: `${a.room} · ${a.nights} noite${a.nights === 1 ? '' : 's'}`, right: a.number, late: a.late ? 'devia ter chegado antes' : undefined }))}
           onOpen={() => goHotel('reservations')}
-          badge={d && d.today.pendingOnline > 0 ? `${d.today.pendingOnline} online` : undefined}
+          badge={d && d.today.pendingOnline > 0 ? `${d.today.pendingOnline} por confirmar` : undefined}
         />
         <MoveList
-          title="Saídas de hoje"
+          title="Saídas"
           empty="Sem saídas previstas para hoje."
           count={d?.today.departures.length ?? 0}
-          rows={(d?.today.departures ?? []).map((x) => ({ id: x.id, left: x.guest, mid: x.room, right: KZ(x.total) }))}
+          rows={(d?.today.departures ?? []).map((x) => ({ id: x.id, left: x.guest, mid: x.room, right: KZ(x.total), late: x.late ? 'devia ter saído antes' : undefined }))}
           onOpen={() => goHotel('reservations')}
         />
       </div>
@@ -120,6 +120,7 @@ export function HotelHome({ onGo }: { onGo(section: string): void }) {
       <h3 className="vd-sec">Quartos</h3>
       <div className="kpi-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12, marginBottom: 14 }}>
         <Tile label="Livres" value={d ? String(d.rooms.available) : '—'} tone="info" />
+        <Tile label="Reservados hoje" value={d ? String(d.rooms.reserved ?? 0) : '—'} />
         <Tile label="Ocupados" value={d ? String(d.rooms.occupied) : '—'} />
         <Tile label="Em limpeza" value={d ? String(d.rooms.cleaning) : '—'} />
         <Tile label="Manutenção" value={d ? String(d.rooms.maintenance) : '—'} tone={d && d.rooms.maintenance > 0 ? 'warn' : undefined} />
@@ -140,7 +141,7 @@ export function HotelHome({ onGo }: { onGo(section: string): void }) {
 
 function MoveList({ title, empty, count, rows, onOpen, badge }: {
   title: string; empty: string; count: number;
-  rows: { id: string; left: string; mid: string; right: string }[];
+  rows: { id: string; left: string; mid: string; right: string; late?: string }[];
   onOpen(): void; badge?: string;
 }) {
   return (
@@ -148,7 +149,7 @@ function MoveList({ title, empty, count, rows, onOpen, badge }: {
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', borderBottom: '1px solid var(--border, #0002)' }}>
         <strong style={{ fontSize: 14 }}>{title}</strong>
         <span className="pill on">{count}</span>
-        {badge ? <span className="pill" style={{ background: 'var(--warning)', color: '#111' }}>{badge}</span> : null}
+        {badge ? <span className="pill pill-warn">{badge}</span> : null}
         <span className="spacer" style={{ flex: 1 }} />
         <button className="btn sm ghost" onClick={onOpen}>Abrir</button>
       </div>
@@ -158,7 +159,7 @@ function MoveList({ title, empty, count, rows, onOpen, badge }: {
         <div key={r.id} className="list-row" style={{ padding: '9px 14px', display: 'flex', alignItems: 'center', gap: 10 }}>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 13.5, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.left}</div>
-            <div className="muted" style={{ fontSize: 12 }}>{r.mid}</div>
+            <div className="muted" style={{ fontSize: 12 }}>{r.mid}{r.late ? <> · <b style={{ color: 'var(--danger)' }}>{r.late}</b></> : null}</div>
           </div>
           <span className="muted" style={{ fontSize: 12 }}>{r.right}</span>
         </div>
@@ -195,7 +196,7 @@ function ActionCard({ icon, title, desc, onClick, badge }: { icon: string; title
         <div className="pcode">{desc}</div>
         <div className="pfoot"><span className="pill on">Abrir</span></div>
       </div>
-      {badge ? <span className="pill" style={{ position: 'absolute', top: 10, right: 10, background: 'var(--warning)', color: '#111' }}>{badge}</span> : null}
+      {badge ? <span className="pill pcard-n">{badge}</span> : null}
     </button>
   );
 }
