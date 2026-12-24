@@ -181,7 +181,7 @@ export function BedsTab({ manager, ver, onPay }: TabProps) {
             const occupied = !!b.admission_id, ward = wardOf(b.ward);
             const tone = occupied ? 'var(--warning)' : b.status === 'FREE' ? 'var(--success, #30a46c)' : 'var(--muted, #888)';
             return (
-              <div key={b.id} className="pcard" style={{ textAlign: 'left' }}>
+              <div key={b.id} className="pcard bed" style={{ textAlign: 'left' }}>
                 <div className="thumb ui-thumb"><UiIcon e={ward[2]} size={24} /></div>
                 <div className="pinfo">
                   <div className="pname"><span className="fx-dot" style={{ background: tone }} />{b.code} <span className="muted" style={{ fontWeight: 400 }}>· {ward[1]}{b.room ? ` · ${b.room}` : ''}</span></div>
@@ -189,7 +189,7 @@ export function BedsTab({ manager, ver, onPay }: TabProps) {
                     <div style={{ fontSize: 13.5, fontWeight: 600, overflowWrap: 'anywhere' }}>{b.admitted_patient}</div>
                     <div className="pcode">desde {fmtDT(b.admitted_at)}{b.admitted_by ? ` · ${b.admitted_by}` : ''} · até agora {KZ(soFar(b))}</div>
                   </> : <div className="pcode">{BED_LABEL[b.status] ?? b.status} · diária {KZ(b.daily_rate)}</div>}
-                  <div className="pfoot" style={{ gap: 6, flexWrap: 'wrap', justifyContent: 'flex-start' }}>
+                  <div className="pfoot">
                     {occupied ? <>
                       <button className="btn sm" disabled={busy} onClick={() => void discharge(b, 'DISCHARGED')}>Alta</button>
                       <button className="btn sm ghost" disabled={busy} onClick={() => setMoving(b)}>Mudar de leito</button>

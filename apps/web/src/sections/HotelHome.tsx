@@ -194,7 +194,6 @@ function ActionCard({ icon, title, desc, onClick, badge }: { icon: string; title
       <div className="pinfo">
         <div className="pname">{title}</div>
         <div className="pcode">{desc}</div>
-        <div className="pfoot"><span className="pill on">Abrir</span></div>
       </div>
       {badge ? <span className="pill pcard-n">{badge}</span> : null}
     </button>

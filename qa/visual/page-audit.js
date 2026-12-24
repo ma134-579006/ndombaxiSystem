@@ -74,6 +74,8 @@
   // 8b4. Faixa vazia por cima do conteúdo do painel
   const pa = document.querySelector('.admin .content > .page-anim');
   if (pa && W > 760) { const t = pa.getBoundingClientRect().top, p = Math.min(...[...pa.querySelectorAll('*')].filter((el) => vis(el) && !el.closest('.print-only') && (textEls.includes(el) || el.matches('input,button,img,.card,.fx-card,[class*=stat]') || (el.offsetWidth > 200 && el.offsetHeight > 24 && !/, 0\)$|transparent/.test(getComputedStyle(el).backgroundColor)))).map((el) => el.getBoundingClientRect().top)); out.faixa = pa.parentElement.scrollTop < 4 && Number.isFinite(p) && p - t > 50 ? Math.round(p - t) : 0; }
+  // 8b5. Botões que existem na página mas que um estilo esconde (os leitos da clínica não tinham «Internar» nem «Alta» à vista)
+  out.escondidos = [...document.querySelectorAll('.admin .content button, .modal button, .admin .content a[href]')].filter((el) => (el.textContent || '').trim() && el.getBoundingClientRect().width === 0 && !el.closest('[hidden],details:not([open]),dialog:not([open]),.print-only,.flt-toggle,[aria-hidden=true],[inert]')).slice(0, 8).map(name);
   // 8c. Botões e campos cortados pelo cartão onde estão (o cartão esconde o que sai e a página não desliza: ninguém dava por isso)
   out.cortados = inter.filter((el) => { const r = el.getBoundingClientRect(); for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { const s = getComputedStyle(p); if (/(auto|scroll)/.test(s.overflowX)) return false; if (/(hidden|clip)/.test(s.overflowX)) return r.right > p.getBoundingClientRect().right + 3 && r.left < p.getBoundingClientRect().right; } return false; }).slice(0, 6).map(name);
   // 9. Texto (palavras) para procurar erros de português / placeholders

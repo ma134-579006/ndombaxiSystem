@@ -126,9 +126,7 @@ export function ServiceHub({ businessType, onGo }: { businessType: string; onGo(
             <div className="pinfo">
               <div className="pname">{m.title}</div>
               <div className="pcode">{m.desc}</div>
-              <div className="pfoot">
-                <span className={`pill ${m.soon ? 'off' : 'on'}`}>{m.soon ? 'Em breve' : 'Disponível'}</span>
-              </div>
+              {m.soon ? <div className="pfoot"><span className="pill off">Em breve</span></div> : null}
             </div>
           </button>
         ))}

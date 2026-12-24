@@ -735,7 +735,7 @@ function OSDetail({ detail, onClose, onChanged, onInvoiced }: { detail: ServiceO
         <form className="row" style={{ gap: 8, marginBottom: 12, alignItems: 'flex-end', flexWrap: 'wrap' }} onSubmit={(e) => void addLabor(e)}>
           <div className="field" style={{ flex: '1 1 160px', margin: 0 }}><label htmlFor="so-ld">Mão-de-obra / serviço</label><input id="so-ld" value={labor.description} maxLength={200} onChange={(e) => setLabor({ ...labor, description: e.target.value })} placeholder="ex.: Substituição de óleo" /></div>
           <div className="field" style={{ flex: '0 1 110px', margin: 0 }}><label htmlFor="so-lp">Preço</label><input id="so-lp" value={labor.price} onChange={(e) => setLabor({ ...labor, price: e.target.value.replace(/[^\d.,\s]/g, '') })} inputMode="decimal" placeholder="0" /></div>
-          <div className="field" style={{ flex: '0 1 150px', margin: 0 }}><label htmlFor="so-li">IVA</label><select id="so-li" value={labor.iva} onChange={(e) => setLabor({ ...labor, iva: e.target.value })}>{IVA.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
+          <div className="field" style={{ flex: '0 1 190px', margin: 0 }}><label htmlFor="so-li">IVA</label><select id="so-li" value={labor.iva} onChange={(e) => setLabor({ ...labor, iva: e.target.value })}>{IVA.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
           <button type="submit" className="btn" disabled={busy}>Adicionar</button>
         </form>
       </> : null}
