@@ -71,7 +71,7 @@ jobs:
           (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg tesseract-ocr tesseract-ocr-por) >/dev/null; pip install -q opencv-python-headless numpy
       - name: Montar
         run: |
-          e=0; for a in kwanza loja; do d=; rs='${{ needs.lista.outputs.fotos }}'; [ $a = loja ] && rs='${{ needs.lista.outputs.loja }} ${{ needs.lista.outputs.fotos }}'; for r in $rs; do u=$(find cenas/$r -path "*/$a/*-app.png" 2>/dev/null | head -1); [ -n "$u" ] && { d=$(dirname "$u"); echo "$a: fotografias da corrida $r"; break; }; done; [ -n "$d" ] || { echo "sem fotografias de $a"; e=1; continue; }
+          e=0; for a in kwanza loja; do d=; rs='${{ needs.lista.outputs.fotos }}'; [ $a = loja ] && rs='${{ needs.lista.outputs.loja }} ${{ needs.lista.outputs.fotos }}'; for r in $rs; do u=$(find cenas/$r -path "*/$a/*-app.png" 2>/dev/null | head -1); [ -n "$u" ] && { d=$(dirname "$u"); echo "$a: fotografias da corrida $r"; break; }; done; [ -n "$d" ] || { u=$(find cenas -path "*/$a/6-ecra.png" 2>/dev/null | head -1); [ -n "$u" ] && { d=$(dirname "$u"); echo "$a: sem a app aberta, acaba no ecrã principal ($d)"; }; }; find cenas -path "*/$a/*.png" | sort; [ -n "$d" ] || { echo "sem fotografias de $a"; e=1; continue; }
             python qa/videoaula/afinar.py "$d" ${{ matrix.v.id }}; python qa/videoaula/limpar.py "$d"; node qa/videoaula/gerar.mjs "$d" $a ${{ matrix.v.id }} fala saida || { e=1; continue; }
             node qa/videoaula/gerar.mjs "$d" $a ${{ matrix.v.id }} fala ver --ver auto; ffprobe -v error -show_entries stream=codec_name,profile,width,height,r_frame_rate -show_entries format=duration,size -of compact saida/$a-${{ matrix.v.id }}.mp4; done; ls -la saida; exit $e
       - uses: actions/upload-artifact@v4
