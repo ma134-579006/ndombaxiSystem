@@ -5,6 +5,7 @@
  *
  * Só dados fictícios e só em localhost (ver lib.mjs). Uso:
  *   MODULO=RESTAURANT|HOSPITALITY|SERVICES|CLINIC|PHARMACY|RETAIL EMPRESAS=1000 AO_MESMO_TEMPO=24 node qa/mundo-modulos.mjs
+ *   LOTE=2 LOTES=5: só a segunda quinta parte das empresas (cinco máquinas ao mesmo tempo em vez de uma durante mais de uma hora).
  */
 import fs from 'node:fs';
 import { db, pct } from './lib.mjs';
@@ -14,7 +15,7 @@ import { FIM, RAMO_AO_ACASO } from './modulos/acaso-ramos.mjs';
 
 const RAMOS = { RESTAURANT: 'restaurante', HOSPITALITY: 'hotel', SERVICES: 'servicos', CLINIC: 'clinica', PHARMACY: 'farmacia', RETAIL: 'comercio' };
 const TITULO = { RESTAURANT: 'Restaurante', HOSPITALITY: 'Hotel', SERVICES: 'Serviços', CLINIC: 'Clínica', PHARMACY: 'Farmácia', RETAIL: 'Comércio' };
-const MODULO = process.env.MODULO ?? 'RESTAURANT', EMPRESAS = Number(process.env.EMPRESAS ?? 1000), PAR = Number(process.env.AO_MESMO_TEMPO ?? 24), PASSOS = Number(process.env.PASSOS ?? 45);
+const MODULO = process.env.MODULO ?? 'RESTAURANT', LOTES = Number(process.env.LOTES || 1), LOTE = Number(process.env.LOTE || 1), EMPRESAS = Math.ceil(Number(process.env.EMPRESAS ?? 1000) / LOTES), DESDE = (LOTE - 1) * EMPRESAS, PAR = Number(process.env.AO_MESMO_TEMPO ?? 24), PASSOS = Number(process.env.PASSOS ?? 45);
 if (!RAMOS[MODULO]) throw new Error(`Ramo desconhecido: ${MODULO}`);
 const ramo = await import(`./modulos/${RAMOS[MODULO]}.mjs`), OUT = process.env.OUT ?? 'qa/out'; fs.mkdirSync(OUT, { recursive: true });
 const t0 = Date.now(), seg = () => `${Math.round((Date.now() - t0) / 1000)} s`;
@@ -23,7 +24,7 @@ const t0 = Date.now(), seg = () => `${Math.round((Date.now() - t0) / 1000)} s`;
 const base = await Promise.all([0, 1, 2].map(() => db())); let vez = 0;
 const q = async (sql, p) => (await base[vez++ % base.length].query(sql, p)).rows;
 
-const lista = Array.from({ length: EMPRESAS }, (_, i) => new Empresa(i, MODULO, ramo.nome(i))); let feitas = 0;
+const lista = Array.from({ length: EMPRESAS }, (_, i) => new Empresa(DESDE + i, MODULO, ramo.nome(DESDE + i))); let feitas = 0;
 async function varios(itens, quantos, fn) { let k = 0; await Promise.all(Array.from({ length: Math.min(quantos, itens.length) }, async () => { while (k < itens.length) { const x = itens[k++]; await fn(x).catch((e) => x.achar(`a simulação parou a meio: ${String(e.message).slice(0, 90)}`, String(e.stack).split('\n').slice(0, 3).join(' '))); } })); }
 
 /* Cada empresa nasce, trabalha e confere-se logo: assim há sempre umas a começar enquanto outras fecham a caixa. */
@@ -31,7 +32,7 @@ await varios(lista, PAR, async (e) => {
   await e.nasce(); if (!e.vivo) return;
   await ramo.dia(e, q); e.ultima = ramo.antes(e); e.acoes = (s) => RAMO_AO_ACASO[MODULO]?.(e, s, q) ?? {}; e.aoFim = FIM[MODULO]; if (PASSOS) await tarde(e, q, PASSOS);
   // Experimenta mexer numa empresa que já acabou o dia (nunca nela própria).
-  const outra = lista.slice(0, e.i).reverse().find((x) => x.ultima?.length);
+  const outra = lista.slice(0, e.i - DESDE).reverse().find((x) => x.ultima?.length);
   await provas(e, q, outra);
   for (const [label, valor] of Object.entries(e.esperado ?? {})) { const k = e.resumo?.kpis?.find((x) => x.label === label); e.exige(`o resumo do ramo está errado: ${label}`, k?.value === valor, `devia ser ${valor}, mostra ${k?.value}`); }
   e.acabou = true; if (++feitas % 50 === 0) console.log(`     ${feitas} empresas em ${seg()} · ${achados.size} assuntos por ver`);
