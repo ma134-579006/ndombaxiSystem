@@ -9,6 +9,7 @@ import {
 } from '../api/types';
 import { IconBadge, IconCheck, IconChevronDown, IconEdit, IconMail, IconImage, IconPlus, IconSearch, IconShield, IconUser, IconUsers, IconWallet } from '../components/Icons';
 import { Modal } from '../components/ui';
+import { CHOOSE_STORE, MoveStoreModal, StoreField, StoreName, storeMissing } from '../components/StaffStore';
 import { PassPanel } from '../pass/PassCardView';
 import { PassGlyph } from '../pass/PassScanDialog';
 import { formatDate, formatKz } from '../format';
@@ -65,6 +66,9 @@ export function Employees() {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  // Várias lojas: filtro da lista ('' = todas; 'NONE' = falta a loja) e mudança de loja.
+  const [fStore, setFStore] = useState('');
+  const [moving, setMoving] = useState<ManagerStaff[] | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
   const toggleSel = (id: string) => setSelected((prev) => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const bulkDeactivate = async () => {
@@ -177,6 +181,7 @@ export function Employees() {
     if (!editing) {
       if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) { setFormError('Indique o email do funcionário — é o login dele no sistema.'); return; }
       if (form.password.length < 8) { setFormError('Defina a senha do funcionário (mínimo 8 caracteres).'); return; }
+      if (storeMissing(form.role || roleFor(form.position), form.storeId, stores)) { setFormError(CHOOSE_STORE); return; }
       if (form.pin && !/^\d{6}$/.test(form.pin)) { setFormError('O PIN da caixa tem de ter 6 dígitos (ou deixe vazio).'); return; }
     }
     setSaving(true);
@@ -210,7 +215,14 @@ export function Employees() {
   };
 
   const q = search.trim().toLowerCase();
-  const filtered = q ? items.filter((e) => e.full_name.toLowerCase().includes(q) || e.employee_number.toLowerCase().includes(q)) : items;
+  // Conta ligada à ficha (user_id); fichas antigas: pelo nome.
+  const accountOf = (e: ManagerEmployee) => (e.user_id ? users.find((x) => x.id === e.user_id) : undefined) ?? accessOf(e);
+  const varias = stores.filter((s) => s.is_active).length > 1;
+  const semLoja = (e: ManagerEmployee) => { const u = accountOf(e); return !!u?.is_active && storeMissing(u.role, u.store_id, stores); };
+  const faltaLoja = varias ? items.filter(semLoja) : [];
+  const filtered = items.filter((e) => (!q || e.full_name.toLowerCase().includes(q) || e.employee_number.toLowerCase().includes(q))
+    && (!varias || !fStore || (fStore === 'NONE' ? semLoja(e) : accountOf(e)?.store_id === fStore)));
+  const contasDe = (ids: Set<string>) => items.filter((e) => ids.has(e.id)).map(accountOf).filter((u): u is ManagerStaff => !!u);
   const allSel = filtered.length > 0 && filtered.every((e) => selected.has(e.id));
   const toggleAll = () => setSelected(allSel ? new Set() : new Set(filtered.map((e) => e.id)));
 
@@ -241,6 +253,13 @@ export function Employees() {
             <IconSearch size={18} />
             <input style={{ flex: 1, background: 'transparent', border: 'none', outline: 'none', padding: '13px 0', color: 'var(--text)' }}
               value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Procurar por nome ou nº…" aria-label="Procurar funcionário por nome ou nº" />
+            {varias ? (
+              <select className="emp-store" value={fStore} onChange={(e) => setFStore(e.target.value)} aria-label="Loja">
+                <option value="">Todas as lojas</option>
+                {stores.filter((s) => s.is_active).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                {faltaLoja.length || fStore === 'NONE' ? <option value="NONE">Falta a loja ({faltaLoja.length})</option> : null}
+              </select>
+            ) : null}
             {filtered.length > 0 ? (
               <label className="row" style={{ gap: 6, fontSize: 12.5, whiteSpace: 'nowrap', cursor: 'pointer' }}>
                 <input type="checkbox" checked={allSel} onChange={toggleAll} aria-label="Selecionar todos" /> Todos
@@ -257,6 +276,7 @@ export function Employees() {
             <div className="card" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', padding: '10px 14px' }}>
               <strong>{selected.size} selecionado(s)</strong>
               <span className="spacer" />
+              {varias ? <button className="btn sm ghost" onClick={() => setMoving(contasDe(selected))} disabled={bulkBusy || contasDe(selected).length === 0}>Mudar de loja</button> : null}
               {allInactive
                 ? <button className="btn sm success" onClick={bulkActivate} disabled={bulkBusy}>Ativar</button>
                 : <button className="btn sm warn" onClick={bulkDeactivate} disabled={bulkBusy}>Desativar</button>}
@@ -266,6 +286,12 @@ export function Employees() {
         })() : null}
       </div>
 
+      {faltaLoja.length && !loading ? (
+        <div className="banner warn" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <span style={{ flex: '1 1 260px' }}>{faltaLoja.length === 1 ? `${faltaLoja[0].full_name} ainda não tem loja.` : `${faltaLoja.length} funcionários ainda não têm loja.`} Até escolher, a caixa mostra a loja principal.</span>
+          <button className="btn sm" onClick={() => { setFStore('NONE'); setSearch(''); setSelected(new Set(faltaLoja.map((e) => e.id))); setMoving(contasDe(new Set(faltaLoja.map((e) => e.id)))); }}>Escolher a loja</button>
+        </div>
+      ) : null}
       {info ? <div className="banner success">{info}</div> : null}
       {error ? <div className="banner danger">{error}</div> : null}
 
@@ -281,7 +307,7 @@ export function Employees() {
                     <th className="chk"><input type="checkbox" checked={allSel} onChange={toggleAll} aria-label="Selecionar todos" /></th>
                     <th>Nome</th>
                     <th>Email</th>
-                    <th>Perfil</th>
+                    <th>{varias ? 'Perfil e loja' : 'Perfil'}</th>
                     <th className="num">Salário base</th>
                     <th>Estado</th>
                     <th aria-label="Opções" />
@@ -289,8 +315,7 @@ export function Employees() {
                 </thead>
                 <tbody>
                   {filtered.map((e, i) => {
-                    // Conta ligada à ficha (user_id); fichas antigas: pelo nome.
-                    const u = (e.user_id ? users.find((x) => x.id === e.user_id) : undefined) ?? accessOf(e);
+                    const u = accountOf(e);
                     const email = e.user_email ?? u?.email ?? null;
                     const roleKey = e.user_role ?? u?.role ?? null;
                     const hasPin = e.user_has_pin ?? u?.has_pin ?? false;
@@ -309,7 +334,7 @@ export function Employees() {
                         </td>
                         <td>{email ? <a className="vd-link" href={`mailto:${email}`}>{email}</a> : <span className="sub">Sem acesso ao sistema</span>}
                           {u ? <button type="button" className="emp-pass-btn" onClick={() => setPassFor({ id: u.id, name: e.full_name })} title={`Pass de ${e.full_name}`}><PassGlyph /> Pass</button> : null}</td>
-                        <td>{roleKey ? <>{STAFF_ROLE_LABELS[roleKey as StaffRoleName] ?? roleKey}{hasPin ? <span className="sub">com PIN da Caixa</span> : null}</> : '—'}</td>
+                        <td>{roleKey ? <>{STAFF_ROLE_LABELS[roleKey as StaffRoleName] ?? roleKey}{u && varias ? <span className="sub"><StoreName role={u.role} storeId={u.store_id} stores={stores} /></span> : null}{hasPin ? <span className="sub">com PIN da Caixa</span> : null}</> : '—'}</td>
                         <td className="num">{formatKz(Number(e.base_salary))}</td>
                         <td><span className={`vd-tag ${active ? 'ok' : e.status === 'TERMINATED' ? 'bad' : 'warn'}`}>{active ? 'Ativo' : e.status === 'TERMINATED' ? 'Cessado' : 'Suspenso'}</span></td>
                         <td className="num">
@@ -321,6 +346,7 @@ export function Employees() {
                                 {u ? <button role="menuitem" onClick={() => { setRowMenu(null); setPassFor({ id: u.id, name: e.full_name }); }}><PassGlyph /> Pass (ver / PDF)</button> : null}
                                 {u ? <button role="menuitem" onClick={() => { setRowMenu(null); setManageFor({ user: u, name: e.full_name }); }}><IconShield size={15} /> Alterar PIN/Password</button>
                                   : active ? <button role="menuitem" onClick={() => { setRowMenu(null); setAccessFor(e); }}><IconShield size={15} /> Dar acesso ao sistema</button> : null}
+                                {u && varias ? <button role="menuitem" onClick={() => { setRowMenu(null); setMoving([u]); }}>Mudar de loja</button> : null}
                                 {active
                                   ? <button role="menuitem" onClick={() => { setRowMenu(null); void rowStatus(e.id, false); }} disabled={bulkBusy}>Desativar funcionário</button>
                                   : <button role="menuitem" onClick={() => { setRowMenu(null); void rowStatus(e.id, true); }} disabled={bulkBusy}>Ativar funcionário</button>}
@@ -397,11 +423,7 @@ export function Employees() {
                     <select value={form.role || roleFor(form.position)} onChange={(e) => setForm({ ...form, role: e.target.value as StaffRoleName })}>
                       {STAFF_ROLES.map((r) => <option key={r} value={r}>{STAFF_ROLE_LABELS[r]}</option>)}
                     </select></div>
-                  <div className="field"><label>Loja</label>
-                    <select value={form.storeId} onChange={(e) => setForm({ ...form, storeId: e.target.value })}>
-                      <option value="">(sem loja específica)</option>
-                      {stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                    </select></div>
+                  <StoreField id="emp-loja" role={form.role || roleFor(form.position)} stores={stores} value={form.storeId} onChange={(id) => setForm({ ...form, storeId: id })} />
                 </div>
                 <div className="field"><label>PIN da caixa <span className="muted">(opcional — 6 dígitos, para entrar na Caixa)</span></label>
                   <input value={form.pin} onChange={(e) => setForm({ ...form, pin: e.target.value.replace(/\D/g, '').slice(0, 6) })} inputMode="numeric" placeholder="ex.: 482915" /></div>
@@ -440,6 +462,10 @@ export function Employees() {
         />
       ) : null}
 
+      {moving ? (
+        <MoveStoreModal people={moving} stores={stores} onClose={() => setMoving(null)}
+          onDone={(m, falha) => { setMoving(null); setSelected(new Set()); setFStore(''); setInfo(m); void load().then(() => { if (falha) setError(falha); }); }} />
+      ) : null}
       {passFor ? (
         <Modal title={`Pass — ${passFor.name}`} onClose={() => setPassFor(null)}>
           <PassPanel load={() => api.passes.staff(passFor.id)} regenerate={() => api.passes.regenerateStaff(passFor.id)}
@@ -506,6 +532,7 @@ function ManageAccessModal({
   };
 
   const saveRole = async () => {
+    if (storeMissing(role, storeId, stores)) { setErr(CHOOSE_STORE); return; }
     setErr(null); setBusy('role');
     try { await api.staff.updateUser(user.id, { role, storeId: storeId || null }); onInfo(`Permissões de ${name} atualizadas.`); onChanged(); }
     catch (e) { setErr(e instanceof ApiError ? e.message : 'Falhou.'); }
@@ -542,11 +569,7 @@ function ManageAccessModal({
         <select value={role} onChange={(e) => setRole(e.target.value as StaffRoleName)}>
           {STAFF_ROLES.map((r) => <option key={r} value={r}>{STAFF_ROLE_LABELS[r]}</option>)}
         </select></div>
-      <div className="field"><label>Loja</label>
-        <select value={storeId} onChange={(e) => setStoreId(e.target.value)}>
-          <option value="">(sem loja específica)</option>
-          {stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </select></div>
+      <StoreField id="ger-loja" role={role} stores={stores} value={storeId} onChange={setStoreId} />
       <button className="btn ghost block" style={{ marginBottom: 16 }} onClick={saveRole} disabled={busy !== null}>
         {busy === 'role' ? 'A guardar…' : 'Guardar papel/loja'}
       </button>
@@ -591,6 +614,7 @@ function AccessModal({
     setErr(null);
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) { setErr('Indique um email válido.'); return; }
     if (!/^\d{6}$/.test(pin)) { setErr('Defina o PIN de 6 dígitos — é necessário para o funcionário aparecer e entrar na caixa.'); return; }
+    if (storeMissing(role, storeId, stores)) { setErr(CHOOSE_STORE); return; }
     if (password && password.length < 8) { setErr('A senha do painel tem de ter pelo menos 8 caracteres (ou deixa vazio para gerar automática).'); return; }
     setBusy(true);
     try {
@@ -620,11 +644,7 @@ function AccessModal({
           <select value={role} onChange={(e) => setRole(e.target.value as StaffRoleName)}>
             {STAFF_ROLES.map((r) => <option key={r} value={r}>{STAFF_ROLE_LABELS[r]}</option>)}
           </select></div>
-        <div className="field"><label>Loja</label>
-          <select value={storeId} onChange={(e) => setStoreId(e.target.value)}>
-            <option value="">(sem loja específica)</option>
-            {stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select></div>
+        <StoreField id="acc-loja" role={role} stores={stores} value={storeId} onChange={setStoreId} />
       </div>
       <div className="field"><label>PIN da caixa (6 dígitos — necessário para entrar na caixa)</label>
         <input value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" placeholder="ex.: 123456" /></div>

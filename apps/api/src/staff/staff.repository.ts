@@ -141,6 +141,20 @@ export class StaffRepository {
   }
 
   // ── Funcionários (users) ───────────────────────────────────
+  /** Funcionários ativos de uma loja. */
+  async activeStaffIn(schema: string, storeId: string): Promise<number> {
+    const r = await this.prisma.runInTenant(schema, (tx) =>
+      tx.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT COUNT(*)::int AS n FROM users WHERE store_id = ${storeId}::uuid AND is_active = TRUE`));
+    return r[0]?.n ?? 0;
+  }
+
+  /** Tem o turno de caixa aberto? */
+  async hasOpenShift(schema: string, userId: string): Promise<boolean> {
+    const r = await this.prisma.runInTenant(schema, (tx) =>
+      tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM cash_sessions WHERE status = 'OPEN' AND opened_by = ${userId}::uuid LIMIT 1`));
+    return !!r[0];
+  }
+
   listStaff(schema: string): Promise<StaffRow[]> {
     return this.prisma.runInTenant(schema, (tx) =>
       tx.$queryRaw<StaffRow[]>(Prisma.sql`SELECT ${SAFE_USER_COLS} FROM users ORDER BY name`),
@@ -218,12 +232,17 @@ export class StaffRepository {
     if (sets.length === 0) return this.getStaff(schema, id);
     sets.push(Prisma.sql`updated_at = now()`);
 
-    const rows = await this.prisma.runInTenant(schema, (tx) =>
-      tx.$queryRaw<StaffRow[]>(
+    const rows = await this.prisma.runInTenant(schema, async (tx) => {
+      const r = await tx.$queryRaw<StaffRow[]>(
         Prisma.sql`UPDATE users SET ${Prisma.join(sets, ', ')}
                    WHERE id = ${id}::uuid RETURNING ${SAFE_USER_COLS}`,
-      ),
-    );
+      );
+      // A ficha (folha salarial) acompanha a loja da conta.
+      if (input.storeId !== undefined) {
+        await tx.$executeRaw(Prisma.sql`UPDATE employees SET store_id = ${input.storeId}::uuid, updated_at = now() WHERE user_id = ${id}::uuid`);
+      }
+      return r;
+    });
     if (!rows[0]) throw new NotFoundException(`Funcionário não encontrado: ${id}`);
     return rows[0];
   }

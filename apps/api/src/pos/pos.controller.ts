@@ -4,7 +4,9 @@ import {
   ConflictException,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
+  HttpCode,
   Param,
   Patch,
   Post,
@@ -20,7 +22,7 @@ import type { JwtPayload } from '@nexus/types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../rbac/roles.enum';
-import { effectiveStoreId } from '../auth/store-scope';
+import { effectiveStoreId, storeScopeOf } from '../auth/store-scope';
 import { hideCostFor } from './product-visibility';
 import { localSeries } from '../common/device-series';
 import { TenantContext } from '../tenancy/tenant-context';
@@ -28,7 +30,7 @@ import { FiscalEngineService } from '../fiscal-engine/fiscal-engine.service';
 import { CreateCustomerDto, UpdateCustomerDto } from './dto/customer.dto';
 import { SaveCartDraftDto } from './dto/cart-draft.dto';
 import { CancelInvoiceDto, EmitInvoiceDto, ReturnItemsDto } from './dto/emit-invoice.dto';
-import { CreateProductDto, DeleteProductsDto, UpdateProductDto } from './dto/product.dto';
+import { CreateProductDto, DeleteProductsDto, ProductStoresDto, UpdateProductDto } from './dto/product.dto';
 import { FiscalSigningService } from './fiscal-signing.service';
 import { InvoiceService } from './invoice.service';
 import { PosRepository } from './pos.repository';
@@ -108,12 +110,23 @@ export class PosController {
   @ApiQuery({ name: 'q', required: false, description: 'Pesquisa: código/barras exatos, nome ou marca' })
   @ApiQuery({ name: 'limit', required: false, description: 'Página (máx. 5000). Sem limit devolve tudo (apps antigas).' })
   @ApiQuery({ name: 'offset', required: false })
+  @ApiQuery({ name: 'caixa', required: false, description: '1 = só o que se vende na loja do operador (empresas com várias lojas)' })
   async listProducts(
     @CurrentUser() user: JwtPayload,
-    @Query('q') q?: string, @Query('limit') limit?: string, @Query('offset') offset?: string,
+    @Query('q') q?: string, @Query('limit') limit?: string, @Query('offset') offset?: string, @Query('caixa') caixa?: string,
   ) {
     // O caixa vê o stock da SUA loja (stock por loja); gestor/admin sem loja vê o global.
-    return hideCostFor(user.role, await this.repo.listProducts(this.ctx.requireTenantSchema(), user.storeId ?? null, false, pageOpts(q, limit, offset)));
+    return hideCostFor(user.role, await this.repo.listProducts(this.ctx.requireTenantSchema(), user.storeId ?? null, false,
+      caixa === '1' ? { ...pageOpts(q, limit, offset), forSale: true } : pageOpts(q, limit, offset)));
+  }
+
+  @Get('products/by-ids')
+  @ApiOperation({ summary: 'Produtos por identificador que se vendem na loja do operador (carrinho com artigos fora da grelha)' })
+  @ApiQuery({ name: 'ids', description: 'Até 200, separados por vírgula' })
+  async productsByIds(@CurrentUser() user: JwtPayload, @Query('ids') ids?: string) {
+    const list = [...new Set(String(ids ?? '').split(','))].filter((x) => UUID_RE.test(x)).slice(0, 200);
+    if (!list.length) return [];
+    return hideCostFor(user.role, await this.repo.listProducts(this.ctx.requireTenantSchema(), user.storeId ?? null, false, { ids: list, forSale: true }));
   }
 
   @Get('products/changes')
@@ -138,11 +151,13 @@ export class PosController {
   @Roles(Role.STORE_MANAGER)
   @ApiOperation({ summary: 'Catálogo completo para o gestor: inclui produtos inativos' })
   @ApiQuery({ name: 'q', required: false }) @ApiQuery({ name: 'limit', required: false }) @ApiQuery({ name: 'offset', required: false })
+  @ApiQuery({ name: 'loja', required: false, description: 'Só os produtos escolhidos para esta loja; NONE = ainda sem loja escolhida' })
   listAllProducts(
     @CurrentUser() user: JwtPayload,
-    @Query('q') q?: string, @Query('limit') limit?: string, @Query('offset') offset?: string,
+    @Query('q') q?: string, @Query('limit') limit?: string, @Query('offset') offset?: string, @Query('loja') loja?: string,
   ) {
-    return this.repo.listProducts(this.ctx.requireTenantSchema(), user.storeId ?? null, true, pageOpts(q, limit, offset));
+    const soldIn = loja === 'NONE' || UUID_RE.test(loja ?? '') ? loja : undefined;
+    return this.repo.listProducts(this.ctx.requireTenantSchema(), user.storeId ?? null, true, soldIn ? { ...pageOpts(q, limit, offset), soldIn } : pageOpts(q, limit, offset));
   }
 
   @Get('products/stats')
@@ -175,6 +190,8 @@ export class PosController {
       ...exemptionFields(ivaCode, dto.exemptionCode),
       code,
       ivaCode,
+      // Gerente de uma loja: o produto novo é da loja dele (o stock partilhado é de todas).
+      storeIds: storeScopeOf(user) && !dto.sharedStock ? [storeScopeOf(user) as string] : dto.storeIds,
       initialStoreId: user.storeId ?? null,
       createdBy: user.sub ?? null,
     });
@@ -183,10 +200,21 @@ export class PosController {
   @Patch('products/:id')
   @Roles(Role.STORE_MANAGER)
   @ApiOperation({ summary: 'Actualiza um produto (imagens, preço, visibilidade online)' })
-  async updateProduct(@Param('id') id: string, @Body() dto: UpdateProductDto) {
+  async updateProduct(@Param('id') id: string, @Body() dto: UpdateProductDto, @CurrentUser() user?: JwtPayload) {
     const schema = this.ctx.requireTenantSchema();
+    if (dto.storeIds !== undefined) assertChoosesStores(user);
     const ivaCode = dto.ivaCode === 'AUTO' ? await this.repo.defaultIvaCode(schema) : dto.ivaCode;
     return this.repo.updateProduct(schema, id, { ...dto, ivaCode, ...exemptionFields(ivaCode, dto.exemptionCode) });
+  }
+
+  @Post('products/stores')
+  @HttpCode(200)
+  @Roles(Role.STORE_MANAGER)
+  @ApiOperation({ summary: 'Escolhe em que lojas se vendem vários produtos (vazio = todas)' })
+  setProductStores(@Body() dto: ProductStoresDto, @CurrentUser() user: JwtPayload) {
+    assertChoosesStores(user);
+    if (!dto.unassigned && !dto.ids?.length) throw new BadRequestException('Escolha os produtos.');
+    return this.repo.setProductStores(this.ctx.requireTenantSchema(), dto);
   }
 
   @Post('products/bulk-delete')
@@ -351,6 +379,7 @@ export class PosController {
         clientOpId: dto.clientOpId ?? null,
         offline: dto.offline === true,
         requireOpenSession: dto.offline !== true && !localSeries(),
+        onlyOwnStore: true,
         prescriptionRef: dto.prescriptionRef ?? null,
         payments: dto.payments ?? null,
         // O pedido já foi feito na cozinha: não se recusa agora por falta de ingredientes.
@@ -533,6 +562,13 @@ export class PosController {
 }
 
 /** Opções de página/pesquisa do catálogo (só com `limit` — sem ele, lista completa). */
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Quem gere UMA loja não decide o que as outras vendem: isso é da direção. */
+function assertChoosesStores(user: JwtPayload | undefined): void {
+  if (user && storeScopeOf(user)) throw new ForbiddenException('Só a direção da empresa escolhe em que lojas se vende um produto.');
+}
+
 function pageOpts(q?: string, limit?: string, offset?: string) {
   if (limit === undefined && !q) return undefined;
   return { q: q ?? '', limit: Number(limit) || 200, offset: Number(offset) || 0 };

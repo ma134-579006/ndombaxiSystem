@@ -1504,3 +1504,6 @@ CREATE TABLE IF NOT EXISTS "{{SCHEMA}}"."price_group_prices" (
   PRIMARY KEY (price_group_id, product_id)
 );
 ALTER TABLE IF EXISTS "{{SCHEMA}}"."customers" ADD COLUMN IF NOT EXISTS price_group_id UUID REFERENCES "{{SCHEMA}}"."price_groups"(id) ON DELETE SET NULL;
+
+-- Lojas onde o produto se vende (empresas com varias lojas). NULL/vazio = todas.
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."products" ADD COLUMN IF NOT EXISTS store_ids UUID[];

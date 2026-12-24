@@ -38,13 +38,13 @@ function fit(table: HTMLTableElement): void {
   const avail = box.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
   if (avail <= 0) return;
   if (!table.classList.contains('is-stacked')) {
-    const natural = table.scrollWidth;
-    table.dataset.nw = String(natural);
-    if (natural > avail + 1) table.classList.add('is-stacked');
-  } else {
-    const nw = Number(table.dataset.nw || 0);
-    // Só volta a tabela quando a largura natural (medida antes de empilhar) cabe.
-    if (nw > 0 && nw <= avail) table.classList.remove('is-stacked');
+    if (table.scrollWidth > avail + 1) { table.classList.add('is-stacked'); table.dataset.aw = String(avail); }
+  } else if (avail > Number(table.dataset.aw || 0)) {
+    // Há mais espaço do que da última vez que não coube: mede-se de novo como tabela (a
+    // largura natural de um ecrã pequeno não serve num grande, onde o texto parte noutros sítios).
+    table.classList.remove('is-stacked');
+    if (table.scrollWidth > avail + 1) table.classList.add('is-stacked');
+    table.dataset.aw = String(avail);
   }
 }
 

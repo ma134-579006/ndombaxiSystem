@@ -11,6 +11,24 @@ export const TENANT_ASSIGNABLE_ROLES: readonly Role[] = [
   Role.ATTENDANT,
 ];
 
+/**
+ * Papéis de UMA loja: com várias lojas, têm de ter a sua — é ela que limita os produtos,
+ * o stock e as vendas que veem. Sem loja, um operador de caixa via as de todas.
+ */
+export const STORE_ROLES: readonly Role[] = [Role.STORE_MANAGER, Role.SHIFT_SUPERVISOR, Role.CASHIER, Role.ATTENDANT];
+
+/** Loja com que um funcionário fica (null = todas), ou o erro a mostrar. `active` = lojas ativas. */
+export function resolveStaffStore(role: string, storeId: string | null | undefined, active: { id: string }[]): string | null {
+  if (storeId) {
+    if (!active.some((s) => s.id === storeId)) throw new BadRequestException('A loja escolhida não existe ou está desativada.');
+    return storeId;
+  }
+  if (active.length > 1 && (STORE_ROLES as readonly string[]).includes(role)) {
+    throw new BadRequestException('Escolha a loja onde este funcionário trabalha. Quem trabalha em todas é «Gerente regional».');
+  }
+  return null;
+}
+
 export function isAssignableTenantRole(role: string): role is Role {
   return (TENANT_ASSIGNABLE_ROLES as readonly string[]).includes(role);
 }

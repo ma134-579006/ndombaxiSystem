@@ -435,6 +435,11 @@ export function StockEntryModal({
     [products],
   );
   const product = useMemo(() => stockables.find((p) => p.id === productId), [stockables, productId]);
+  // Produto que só se vende em certas lojas: a entrada vai para uma delas, não para a principal.
+  useEffect(() => {
+    const only = (product?.store_ids ?? []).filter((id) => warehouses.some((w) => w.id === id));
+    if (only.length) setWarehouseId((w) => (w === 'ALL' || only.includes(w) ? w : only[0]));
+  }, [product, warehouses]);
   // Preenche o preço de venda com o atual do produto, se ainda vazio.
   useEffect(() => {
     if (product && salePrice === '') setSalePrice(product.unit_price || '');

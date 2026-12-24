@@ -19,7 +19,7 @@ R.check('D-1', 'todas as empresas estão no diretório', (await c.query(`SELECT 
 R.check('D-2', 'diretório igual às tabelas das empresas', (await igual()) === 0);
 
 const email = `dir-${tag}@grupo-kwanza.qa.test`; const phone = `93${tag}`;
-const u = await ok('POST', '/staff/users', { token: T, body: { name: 'QA Diretório', email, role: 'CASHIER', password: PASS, phone, mustResetPw: false } });
+const u = await ok('POST', '/staff/users', { token: T, body: { name: 'QA Diretório', email, role: 'CASHIER', storeId: S.stores?.SUP1, password: PASS, phone, mustResetPw: false } });
 const id = u.user?.id ?? u.id;
 R.check('D-3', 'funcionário novo entra só com o e-mail', (await entra(email)).status < 300);
 await c.query(`UPDATE "${schema}".users SET phone = $1 WHERE id = $2`, [phone, id]);

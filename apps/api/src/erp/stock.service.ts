@@ -107,7 +107,22 @@ export class StockService {
       Prisma.sql`UPDATE products SET stock_qty = stock_qty + ${m.quantity}, updated_at = now()
                  WHERE id = ${m.productId}::uuid`,
     );
+    if (m.quantity > 0) await StockService.sellWhereItArrives(tx, m.productId, m.warehouseId);
     return balanceAfter;
+  }
+
+  /**
+   * Chegaram unidades a uma loja que não estava nas escolhidas do produto (entrada,
+   * transferência, contagem): passa a vender-se lá também — senão ficavam na prateleira
+   * sem aparecer na caixa. Sem escolha (todas) ou stock partilhado, não há nada a fazer.
+   * `to_jsonb`: uma empresa ainda sem a coluna devolve null em vez de partir a venda.
+   */
+  private static async sellWhereItArrives(tx: Prisma.TransactionClient, productId: string, storeId: string): Promise<void> {
+    const r = await tx.$queryRaw<{ chosen: unknown; shared: boolean }[]>(
+      Prisma.sql`SELECT to_jsonb(p) -> 'store_ids' AS chosen, p.shared_stock AS shared FROM products p WHERE p.id = ${productId}::uuid`);
+    const chosen = r?.[0]?.chosen;
+    if (r?.[0]?.shared || !Array.isArray(chosen) || !chosen.length || chosen.includes(storeId)) return;
+    await tx.$executeRaw(Prisma.sql`UPDATE products SET store_ids = array_append(store_ids, ${storeId}::uuid) WHERE id = ${productId}::uuid`);
   }
 
   /** A loja tem de existir e estar ativa: um id inventado criava saldos fantasma (unidades a aparecer/desaparecer). */

@@ -1055,3 +1055,6 @@ ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_insurer_claims" ADD COLUMN IF NOT EXI
 CREATE INDEX IF NOT EXISTS invoices_source_idx ON "{{SCHEMA}}"."invoices"(source_invoice_id) WHERE source_invoice_id IS NOT NULL;
 -- Chat da loja: produtos de que o assistente fala (aparecem com foto e preco).
 ALTER TABLE IF EXISTS "{{SCHEMA}}"."customer_messages" ADD COLUMN IF NOT EXISTS product_codes TEXT[];
+
+-- Lojas onde o produto se vende (empresas com varias lojas). NULL/vazio = todas.
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."products" ADD COLUMN IF NOT EXISTS store_ids UUID[];

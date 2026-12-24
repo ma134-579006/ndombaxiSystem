@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { SubscriptionRing } from '../components/SubscriptionRing';
 import { VendusSeal } from '../components/VendusSeal';
 import { UserAvatar, displayName } from '../components/UserAvatar';
-import { api, ApiError } from '../api/client';
+import { api, ApiError, POS_GRID } from '../api/client';
 import type { CashSession, Customer, DocumentIdentity, EmittedInvoice, PaymentType, Product, ReceiptFiscalInfo } from '../api/types';
 import { IVA_RATE } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
@@ -67,7 +67,7 @@ import { isNativeApp } from '../config';
 import { adjustCatalogStock, syncCatalog } from '../offline/catalog';
 import { customersStore } from '../offline/indexedList';
 import { setSaleInProgress } from '../pos/saleActivity';
-import { decideHydration, describeReconcile, parseStoredCart, reconcileWithCatalog, type StoredCart } from '../pos/cartPersist';
+import { catalogForCart, decideHydration, describeReconcile, outsideGrid, parseStoredCart, reconcileWithCatalog, type StoredCart } from '../pos/cartPersist';
 import { discard as discardParked, park, parseParked, resume, type ParkedSale } from '../pos/parkedSales';
 import { linesFromOrder, parseRecalled, type RecalledOrder } from '../pos/kitchenOrder';
 
@@ -324,6 +324,13 @@ export function PosPage() {
   });
   const cartRef = useRef(cart);
   cartRef.current = cart;
+  // Pede nova conferência do carrinho com o catálogo (ex.: venda suspensa retomada).
+  const [recheck, setRecheck] = useState(0);
+  // Produtos guardados no aparelho: por LOJA. Com uma chave só, quem entrasse sem rede
+  // noutra loja via os produtos (e o stock) da anterior.
+  const cacheProducts = user?.storeId ? `${CACHE_PRODUCTS}:${user.storeId}` : CACHE_PRODUCTS;
+  const cacheProductsRef = useRef(cacheProducts);
+  cacheProductsRef.current = cacheProducts;
   // O cliente da venda guardada já foi reposto (ou a lista de clientes chegou)?
   const customerRestoredRef = useRef(false);
   const [cartStorageWarn, setCartStorageWarn] = useState(false);
@@ -537,10 +544,11 @@ export function PosPage() {
       try {
         const list = await api.listProducts();
         setProducts(list);
-        void kvSet(CACHE_PRODUCTS, list); // guarda p/ abrir offline da próxima vez
+        void kvSet(cacheProductsRef.current, list); // guarda p/ abrir offline da próxima vez
       } catch (e) {
         // Sem rede: tenta a cache local para a caixa abrir mesmo offline.
-        const cached = await kvGet<Product[]>(CACHE_PRODUCTS);
+        // (a chave sem loja é a das versões anteriores: serve até à primeira leitura com rede).
+        const cached = await kvGet<Product[]>(cacheProductsRef.current) ?? await kvGet<Product[]>(CACHE_PRODUCTS);
         if (cached && cached.length > 0) {
           setProducts(cached);
         } else {
@@ -586,7 +594,7 @@ export function PosPage() {
       if (sig !== productsSig.current) {
         productsSig.current = sig;
         setProducts(list);
-        void kvSet(CACHE_PRODUCTS, list);
+        void kvSet(cacheProductsRef.current, list);
       }
     } catch { /* offline: mantém a cache */ }
     // Disponibilidade dos produtos de PRODUÇÃO (🟢/🟡/🔴). Vertical não-restaurante
@@ -600,6 +608,14 @@ export function PosPage() {
       }
     } catch { /* sem restauração: ignora */ }
   }, []);
+
+  // A sessão passou para outra loja (o gestor mudou o funcionário): a grelha é a da loja nova.
+  const storeSeen = useRef(user?.storeId);
+  useEffect(() => {
+    if (storeSeen.current === user?.storeId) return;
+    storeSeen.current = user?.storeId;
+    void refreshProducts();
+  }, [user?.storeId, refreshProducts]);
 
   // Notificação de cozinha: sonda os pedidos PRONTOS e mantém o badge do botão
   // "Cozinha" atualizado sem recarregar. Beep curto (WebAudio) quando surge um novo.
@@ -711,6 +727,13 @@ export function PosPage() {
     if (local) return local;
     try { return (await api.listProducts({ q: code.trim(), limit: 5 })).find(isExact) ?? null; } catch { return null; }
   }, [products, searchHits]);
+  /** Nada com este código na loja: diz se é um artigo que só se vende noutra loja. */
+  const notFound = useCallback(async (code: string) => {
+    const c = code.trim().toLowerCase();
+    const other = await api.listProducts({ q: code.trim(), limit: 5, anyStore: true })
+      .then((l) => l.find((p) => (p.barcode ?? '').toLowerCase() === c || p.code.toLowerCase() === c)).catch(() => undefined);
+    flashError(other ? `"${other.name}" não se vende nesta loja.` : `Código não encontrado: ${code}`);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Memória interna do catálogo (app instalada): sincroniza as alterações em 2.º plano.
   useEffect(() => {
     if (!isNativeApp() || !companyCode) return;
@@ -951,7 +974,10 @@ export function PosPage() {
     if (!r.sale) return;
     setPaysOrder(r.sale.order ?? null);
     // Preços e stock reconfirmados com o catálogo atual — com aviso do que mudou.
-    const rec = products.length ? reconcileWithCatalog(r.sale.lines, products, { sellWithoutStock: sellNoStock }) : null;
+    // Os que a grelha não tem ficam como estavam e são conferidos já a seguir (`recheck`).
+    const known = [...products, ...outsideGrid(r.sale.lines, products, POS_GRID)];
+    const rec = products.length ? reconcileWithCatalog(r.sale.lines, known, { sellWithoutStock: sellNoStock }) : null;
+    if (known.length > products.length) setRecheck((n) => n + 1);
     setParked(r.list);
     setCart(rec ? rec.lines : r.sale.lines);
     setCartSel(new Set());
@@ -1008,13 +1034,25 @@ export function PosPage() {
   // ou ajustado é AVISADO ao funcionário — nunca desaparece em silêncio (B-02).
   useEffect(() => {
     if (products.length === 0 || cartRef.current.length === 0) return;
-    const r = reconcileWithCatalog(cartRef.current, products, { sellWithoutStock: sellNoStock });
-    if (!r.changed) return;
-    setCart(r.lines);
-    const msg = describeReconcile(r);
-    if (msg) { setEmitError(msg); setTimeout(() => setEmitError(null), 8000); }
+    const apply = (known: Product[]) => {
+      const r = reconcileWithCatalog(cartRef.current, known, { sellWithoutStock: sellNoStock });
+      if (!r.changed) return;
+      setCart(r.lines);
+      const msg = describeReconcile(r);
+      if (msg) { setEmitError(msg); setTimeout(() => setEmitError(null), 8000); }
+    };
+    const asked = outsideGrid(cartRef.current, products, POS_GRID);
+    if (!asked.length) { apply(products); return; }
+    let vivo = true;
+    void catalogForCart(cartRef.current, products, POS_GRID, api.productsByIds).then((known) => {
+      if (!vivo) return;
+      // Artigos lançados enquanto se perguntava: ainda não foram conferidos, ficam.
+      const seen = new Set([...known, ...asked].map((p) => p.id));
+      apply([...known, ...cartRef.current.map((l) => l.product).filter((p) => !seen.has(p.id))]);
+    });
+    return () => { vivo = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [products]);
+  }, [products, recheck]);
 
   // HIDRATAÇÃO CROSS-DEVICE: ao ligar (em QUALQUER dispositivo), recupera do
   // SERVIDOR o carrinho por finalizar deste operador. O catálogo é necessário
@@ -1049,8 +1087,15 @@ export function PosPage() {
         }
         if (draft && Array.isArray(draft.lines) && draft.lines.length) {
           const lines: CartLine[] = [];
+          // Catálogo maior do que a grelha: os artigos que ela não tem vêm por identificador.
+          const have = new Set(products.map((x) => x.id));
+          const outros = products.length >= POS_GRID ? draft.lines.map((d) => d.productId).filter((id) => !have.has(id)).slice(0, 200) : [];
+          const extra = outros.length ? await api.productsByIds(outros).catch(() => null) : [];
+          if (hydratedRef.current !== cartKey) return; // entretanto mudou de operador
+          if (!extra) { hydratedRef.current = null; return; } // sem resposta: tenta de novo, sem apagar o rascunho
+          const known = [...products, ...extra];
           for (const d of draft.lines) {
-            const p = products.find((x) => x.id === d.productId);
+            const p = known.find((x) => x.id === d.productId);
             if (!p) continue;
             // Sob encomenda (ficha técnica): stock próprio 0 por natureza — hidrata
             // na mesma (não descartar por stock<=0). Ver reconciliação acima.
@@ -1119,7 +1164,7 @@ export function PosPage() {
       scanPending.current.add(code);
       void lookupCode(code).then((p) => {
         if (p) { if (addToCart(p)) setSearch(''); else setSearch(code); }
-        else { setSearch(code); flashError(`Código não encontrado: ${code}`); }
+        else { setSearch(code); void notFound(code); }
       }).finally(() => { scanPending.current.delete(code); });
       return false;
     }
@@ -1145,7 +1190,7 @@ export function PosPage() {
     if (filtered.length === 1) { if (addToCart(filtered[0])) setSearch(''); return; }
     void lookupCode(q).then((p) => {
       if (p) { if (addToCart(p)) setSearch(''); return; }
-      flashError(filtered.length ? 'Vários resultados — toque no produto ou leia o código.' : `Código não encontrado: ${q}`);
+      if (filtered.length) flashError('Vários resultados — toque no produto ou leia o código.'); else void notFound(q);
     });
   };
 

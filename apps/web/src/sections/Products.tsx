@@ -6,6 +6,7 @@ import { IVA_RATE } from '../api/types';
 import { IconChevronDown, IconEdit, IconImage, IconPlus, IconSearch, IconTruck } from '../components/Icons';
 import { FilterToggle } from '../components/FilterToggle';
 import { takeQuickCreate } from '../components/TopStatus';
+import { useAuth } from '../auth/AuthContext';
 import { Modal, Switch } from '../components/ui';
 import { BarcodeScanner } from '../components/BarcodeScanner';
 import { StockEntryModal } from './Inventory';
@@ -36,8 +37,8 @@ interface FormState {
   stockQty: string;
   purchaseTotal: string;
   categoryId: string;
-  storeIds: string[];
-  allStores: boolean;
+  /** Lojas onde se vende (vazio = todas); sem valor = ainda não se mexeu na escolha. */
+  storeIds?: string[];
   sharedStock: boolean;
   trackStock: boolean;
   imageUrl: string;
@@ -62,8 +63,6 @@ const EMPTY: FormState = {
   stockQty: '0',
   purchaseTotal: '',
   categoryId: '',
-  storeIds: [],
-  allStores: true,
   sharedStock: false,
   trackStock: true,
   imageUrl: '',
@@ -102,10 +101,41 @@ function L({ children, hint }: { children: React.ReactNode; hint?: string }) {
   return <div className="vd-lbl">{children}{hint ? <span className="q" title={hint} aria-label={hint}>?</span> : null}</div>;
 }
 
+/**
+ * Lojas onde se vende. Vazio = todas, incluindo as que abrirem depois; por isso, com
+ * todas marcadas guarda-se vazio. Fica sempre pelo menos uma.
+ */
+function StoreChecks({ stores, value, onChange }: { stores: WarehouseRow[]; value: string[]; onChange(ids: string[]): void }) {
+  const on = (id: string) => !value.length || value.includes(id);
+  const marked = stores.filter((s) => on(s.id));
+  const toggle = (id: string) => {
+    const next = stores.filter((s) => (s.id === id ? !on(id) : on(s.id))).map((s) => s.id);
+    onChange(next.length === stores.length ? [] : next);
+  };
+  return (
+    <fieldset className="vd-stores">
+      <legend className="sr-only">Lojas onde se vende</legend>
+      {stores.map((s) => (
+        <label key={s.id} className="vd-check">
+          <input type="checkbox" checked={on(s.id)} disabled={marked.length === 1 && on(s.id)} onChange={() => toggle(s.id)} /> {s.name}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
 export function Products() {
+  const { user } = useAuth();
   const UNIT_OPTIONS = useUnits();
   const [products, setProducts] = useState<ManagerProduct[]>([]);
   const [stores, setStores] = useState<WarehouseRow[]>([]);
+  // Empresa com várias lojas: em quais se vende cada produto. Quem gere UMA loja não
+  // decide pelas outras (o servidor também o recusa).
+  const multi = stores.length > 1;
+  const choosesStores = multi && (user?.role !== 'STORE_MANAGER' || !user?.storeId);
+  const chosenStores = (p: ManagerProduct) => (p.store_ids ?? []).filter((id) => stores.some((s) => s.id === id));
+  const [storesFor, setStoresFor] = useState<{ ids: string[]; unassigned?: boolean } | null>(null);
+  const [storesPick, setStoresPick] = useState<string[]>([]);
   const [categories, setCategories] = useState<{ id: string; name: string }[]>([]);
   const [newCategory, setNewCategory] = useState('');
   // IVA padrão da empresa — para o PVP mostrar o preço final também em "Automático".
@@ -116,8 +146,10 @@ export function Products() {
   // interna, sem rede) — nunca o catálogo inteiro de uma vez.
   const PAGE = 100;
   const [pages, setPages] = useState(1);
-  const queryRef = useRef({ q: '', pages: 1 });
-  queryRef.current = { q: search.trim(), pages };
+  // Loja: '' = todos os produtos; 'NONE' = ainda sem loja escolhida.
+  const [fStore, setFStore] = useState('');
+  const queryRef = useRef({ q: '', pages: 1, store: '' });
+  queryRef.current = { q: search.trim(), pages, store: fStore };
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -244,11 +276,11 @@ export function Products() {
     try {
       // CATÁLOGO UNIFICADO: produtos vendíveis + ingredientes (matéria-prima) na
       // MESMA lista. Os ingredientes distinguem-se pela etiqueta 'matéria-prima'.
-      const { q: term, pages: n } = queryRef.current;
+      const { q: term, pages: n, store } = queryRef.current;
       api.products.stats().then(setStats).catch(() => setStats(null));
       const [prods, ings] = await Promise.all([
-        api.products.listAll({ q: term, limit: PAGE * n }),
-        term ? Promise.resolve([] as ManagerProduct[]) : api.products.ingredients().catch(() => [] as ManagerProduct[]),
+        api.products.listAll({ q: term, limit: PAGE * n, ...(store ? { store } : {}) }),
+        term || store ? Promise.resolve([] as ManagerProduct[]) : api.products.ingredients().catch(() => [] as ManagerProduct[]),
       ]);
       setHasMore(prods.length >= PAGE * n);
       const seen = new Set(prods.map((p) => p.id));
@@ -323,8 +355,6 @@ export function Products() {
       stockQty: p.stock_qty,
       purchaseTotal: '',
       categoryId: p.category_id ?? '',
-      storeIds: [],
-      allStores: true,
       sharedStock: p.shared_stock,
       trackStock: p.track_stock !== false,
       imageUrl: p.image_url ?? '',
@@ -381,6 +411,7 @@ export function Products() {
           imageUrl: form.imageUrl || undefined,
           showOnline: form.showOnline,
           sharedStock: form.sharedStock,
+          ...(choosesStores && form.storeIds ? { storeIds: form.storeIds } : {}),
           trackStock: form.trackStock,
           isActive: form.isActive,
           isIngredient: form.isIngredient,
@@ -408,6 +439,7 @@ export function Products() {
           costPrice: unitCost,
           stockQty: qInit,
           sharedStock: form.sharedStock,
+          ...(choosesStores && form.storeIds?.length ? { storeIds: form.storeIds } : {}),
           trackStock: form.trackStock,
           imageUrl: form.imageUrl || undefined,
           showOnline: form.showOnline,
@@ -419,7 +451,7 @@ export function Products() {
         await api.products.create(payload);
         if (keepAdding) {
           toast.success(`«${payload.name}» adicionado.`);
-          setForm({ ...EMPTY, categoryId: form.categoryId, brand: form.brand, ivaCode: form.ivaCode, unit: form.unit });
+          setForm({ ...EMPTY, categoryId: form.categoryId, storeIds: form.storeIds, brand: form.brand, ivaCode: form.ivaCode, unit: form.unit });
           setGrossInput('');
           void load({ silent: true });
           return;
@@ -436,15 +468,17 @@ export function Products() {
 
   const q = search.trim().toLowerCase();
   // A pesquisa já é feita no servidor/memória (nome, código, código de barras, marca).
-  const filtered = products;
+  // A loja também, mas a memória (sem rede) não a filtra: confere-se aqui.
+  const filtered = !fStore ? products
+    : products.filter((p) => (fStore === 'NONE' ? chosenStores(p).length === 0 : chosenStores(p).includes(fStore)));
   // Nova pesquisa → volta à 1.ª página (com uma pequena espera enquanto se escreve).
   const firstSearch = useRef(true);
   useEffect(() => {
     if (firstSearch.current) { firstSearch.current = false; return; }
-    const t = window.setTimeout(() => { setPages(1); queryRef.current = { q: search.trim(), pages: 1 }; void load(); }, 300);
+    const t = window.setTimeout(() => { setPages(1); queryRef.current = { q: search.trim(), pages: 1, store: fStore }; void load(); }, 300);
     return () => window.clearTimeout(t);
-  }, [search, load]);
-  const loadMore = () => { const n = pages + 1; setPages(n); queryRef.current = { q: search.trim(), pages: n }; void load({ silent: true }); };
+  }, [search, fStore, load]);
+  const loadMore = () => { const n = pages + 1; setPages(n); queryRef.current = { q: search.trim(), pages: n, store: fStore }; void load({ silent: true }); };
   const allSel = filtered.length > 0 && filtered.every((p) => selected.has(p.id));
   const toggleAll = () => setSelected(allSel ? new Set() : new Set(filtered.map((p) => p.id)));
 
@@ -528,10 +562,10 @@ export function Products() {
     return n;
   });
   const clearFilters = () => {
-    setSearch(''); setPfilter('ALL'); setFCat(''); setFBrand(''); setFType('ALL'); setFOnline('ALL');
+    setSearch(''); setPfilter('ALL'); setFCat(''); setFBrand(''); setFType('ALL'); setFOnline('ALL'); setFStore('');
     setFPvpMin(''); setFPvpMax(''); setFCostMin(''); setFCostMax('');
   };
-  const searchNow = () => { setPages(1); queryRef.current = { q: search.trim(), pages: 1 }; void load(); };
+  const searchNow = () => { setPages(1); queryRef.current = { q: search.trim(), pages: 1, store: fStore }; void load(); };
   const sortBy = (key: SortKey) => setSort((s) => (s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }));
   // Função (não componente): não remonta os cabeçalhos a cada atualização (10 s).
   const th = ({ k, children, className }: { k: SortKey; children: React.ReactNode; className?: string }) => (
@@ -710,6 +744,10 @@ export function Products() {
             <p className="vd-sect">Opções</p>
             <div className="vd-row"><L hint={form.trackStock ? 'A venda valida e abate o stock.' : 'Serviço/artigo sem controlo: vende sempre, sem mexer no stock.'}>Controlar Stock</L>
               <div className="vd-ctl"><div className="vd-check"><Switch checked={form.trackStock} onChange={(v) => setForm({ ...form, trackStock: v })} /> {form.trackStock ? 'Sim' : 'Não'}</div></div></div>
+            {choosesStores ? (
+              <div className="vd-row"><L hint="A caixa de cada loja só mostra os produtos que lá se vendem.">Vende-se em</L>
+                <div className="vd-ctl"><StoreChecks stores={stores} value={form.storeIds ?? (editing ? chosenStores(editing) : [])} onChange={(ids) => setForm({ ...form, storeIds: ids })} /></div></div>
+            ) : null}
             {stores.length > 1 ? (
               <div className="vd-row"><L hint={form.sharedStock ? 'Stock único partilhado por todas as lojas.' : 'Cada loja gere o seu próprio stock.'}>Stock partilhado</L>
                 <div className="vd-ctl"><div className="vd-check"><Switch checked={form.sharedStock} onChange={(v) => setForm({ ...form, sharedStock: v })} /> {form.sharedStock ? 'Sim' : 'Não'}</div></div></div>
@@ -744,7 +782,7 @@ export function Products() {
   const duplicate = (p: ManagerProduct) => {
     openEdit(p);
     setEditing(null);
-    setForm((f) => ({ ...f, code: '', barcode: '', name: `${p.name} (cópia)`, stockQty: '0' }));
+    setForm((f) => ({ ...f, code: '', barcode: '', name: `${p.name} (cópia)`, stockQty: '0', storeIds: chosenStores(p) }));
     setCreating(true);
   };
   /** Suspender / Ativar (o produto suspenso deixa de aparecer no caixa e na loja). */
@@ -766,6 +804,26 @@ export function Products() {
       setSelected(new Set());
       await load({ silent: true });
     } catch (e) { setError(e instanceof ApiError ? e.message : 'Não foi possível atualizar a loja online.'); }
+    finally { setBusy(false); }
+  };
+  /** Abre a escolha de lojas para vários produtos (parte do que já têm, se for igual em todos). */
+  const askStores = (what: { ids: string[]; unassigned?: boolean }) => {
+    const now = products.filter((p) => what.ids.includes(p.id)).map((p) => chosenStores(p).join());
+    setStoresPick(!what.unassigned && now.length && now.every((x) => x === now[0]) && now[0] ? now[0].split(',') : []);
+    setStoresFor(what);
+  };
+  const saveStores = async () => {
+    if (!storesFor) return;
+    setBusy(true); setError(null);
+    try {
+      let n = 0;
+      if (storesFor.unassigned) n = (await api.products.setStores({ unassigned: true, storeIds: storesPick })).updated;
+      else for (let i = 0; i < storesFor.ids.length; i += 1000) n += (await api.products.setStores({ ids: storesFor.ids.slice(i, i + 1000), storeIds: storesPick })).updated;
+      const where = storesPick.length ? stores.filter((s) => storesPick.includes(s.id)).map((s) => s.name).join(', ') : 'todas as lojas';
+      toast.success(`${n} produto(s) passam a vender-se em: ${where}.`);
+      setStoresFor(null); setSelected(new Set());
+      await load({ silent: true });
+    } catch (e) { setStoresFor(null); setError(e instanceof ApiError ? e.message : 'Não foi possível guardar as lojas.'); }
     finally { setBusy(false); }
   };
   /** Exportar produtos (CSV com os filtros aplicados). */
@@ -805,6 +863,8 @@ export function Products() {
               <hr />
               <button role="menuitem" onClick={() => { setHeadMenu(null); void bulkOnline(true); }} disabled={selected.size === 0 || busy}>Loja online — mostrar selecionados</button>
               <button role="menuitem" onClick={() => { setHeadMenu(null); void bulkOnline(false); }} disabled={selected.size === 0 || busy}>Loja online — ocultar selecionados</button>
+              {choosesStores ? <button role="menuitem" onClick={() => { setHeadMenu(null); askStores({ ids: [...selected] }); }} disabled={selected.size === 0 || busy}>Lojas onde se vendem os selecionados</button> : null}
+              {choosesStores ? <button role="menuitem" onClick={() => { setHeadMenu(null); askStores({ ids: [], unassigned: true }); }} disabled={busy}>Dar loja a todos os que não têm</button> : null}
               <button role="menuitem" onClick={() => { setHeadMenu(null); exportCsv(); }} disabled={sorted.length === 0}>Exportar produtos (CSV)</button>
               <hr />
               <button role="menuitem" className="danger" onClick={() => { setHeadMenu(null); void bulkDelete(); }} disabled={selected.size === 0 || busy}>Eliminar selecionados ({selected.size})</button>
@@ -828,6 +888,13 @@ export function Products() {
           <label className="vd-f"><select value={fOnline} onChange={(e) => setFOnline(e.target.value as typeof fOnline)} aria-label="Loja online">
             <option value="ALL">Loja online</option><option value="ON">Visível online</option><option value="OFF">Oculto online</option>
           </select></label>
+          {multi ? (
+            <label className="vd-f"><select value={fStore} onChange={(e) => setFStore(e.target.value)} aria-label="Loja onde se vende">
+              <option value="">Lojas</option>
+              {stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              <option value="NONE">Sem loja escolhida</option>
+            </select></label>
+          ) : null}
         </div>
         <div className="vd-frow">
           <div className="vd-f"><span>PVP</span><div className="vd-range">
@@ -884,6 +951,7 @@ export function Products() {
             <strong>{selected.size} selecionado(s)</strong>
             <span className="spacer" />
             <button className="vd-btn plain sm" onClick={() => setSelected(new Set())} disabled={busy}>Limpar</button>
+            {choosesStores ? <button className="vd-btn outline sm" onClick={() => askStores({ ids: [...selected] })} disabled={busy}>Lojas</button> : null}
             <button className="vd-btn danger sm" onClick={() => void bulkDelete()} disabled={busy}>Eliminar</button>
           </div>
         ) : null}
@@ -926,6 +994,7 @@ export function Products() {
                               {p.is_production ? <span className="vd-tag info">Produção</span> : null}
                               {p.is_production ? availBadge(p.id) : null}
                               {!p.is_active ? <span className="vd-tag bad">Inativo</span> : tracked && p.show_online ? <span className="vd-tag ok">Online</span> : null}
+                              {multi ? stores.filter((s) => chosenStores(p).includes(s.id)).map((s) => <span key={s.id} className="vd-tag">{s.name}</span>) : null}
                             </div>
                           </div>
                         </div>
@@ -980,6 +1049,16 @@ export function Products() {
           </div>
         ) : null}
       </div>
+
+      {storesFor ? (
+        <Modal title="Lojas onde se vende" onClose={() => setStoresFor(null)}>
+          <p>{storesFor.unassigned
+            ? 'Aplica-se a todos os produtos que ainda não têm loja escolhida, incluindo os que não estão nesta página.'
+            : `Aplica-se a ${storesFor.ids.length} produto(s) selecionado(s).`} A caixa de cada loja só mostra os que lá se vendem.</p>
+          <StoreChecks stores={stores} value={storesPick} onChange={setStoresPick} />
+          <button className="btn block" onClick={() => void saveStores()} disabled={busy}>{busy ? 'A guardar…' : 'Guardar'}</button>
+        </Modal>
+      ) : null}
 
       {entering ? (
         <StockEntryModal

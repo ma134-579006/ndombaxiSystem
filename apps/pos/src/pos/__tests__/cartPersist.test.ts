@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  catalogForCart,
   decideHydration,
   describeReconcile,
   hasUnsyncedChanges,
@@ -103,4 +104,35 @@ test('carrinho guardado: fica até 10 dias e limpa-se sozinho depois', () => {
   assert.equal(parseStoredCart<CatalogProduct>(raw(10.1), agora), null);
   assert.equal(isCartExpired({ updatedAt: agora - 11 * dia }, agora), true);
   assert.equal(isCartExpired({ updatedAt: 1 }, agora), false); // formato antigo sem data
+});
+
+// ── Catálogo maior do que a grelha ──
+const grelha = (n: number) => Array.from({ length: n }, (_, i) => prod(`g${i}`, 10));
+const linha = (id: string, quantity = 1) => ({ product: prod(id, 10), quantity });
+
+test('artigo fora da grelha não sai do carrinho: pergunta-se por ele', async () => {
+  const pedidos: string[][] = [];
+  const known = await catalogForCart([linha('g1'), linha('longe')], grelha(3), 3, async (ids) => { pedidos.push(ids); return [prod('longe', 4)]; });
+  assert.deepEqual(pedidos, [['longe']]);
+  const r = reconcileWithCatalog([linha('g1'), linha('longe', 6)], known);
+  assert.deepEqual(r.removed, []);
+  assert.equal(r.lines[1].quantity, 4);
+});
+
+test('artigo que o servidor diz não se vender aqui sai, com aviso', async () => {
+  const known = await catalogForCart([linha('outra-loja')], grelha(3), 3, async () => []);
+  const r = reconcileWithCatalog([linha('outra-loja')], known);
+  assert.equal(r.lines.length, 0);
+  assert.match(describeReconcile(r) ?? '', /nesta loja/);
+});
+
+test('sem resposta do servidor o carrinho fica como está', async () => {
+  const known = await catalogForCart([linha('longe')], grelha(3), 3, async () => { throw new Error('sem rede'); });
+  assert.equal(reconcileWithCatalog([linha('longe')], known).lines.length, 1);
+});
+
+test('grelha com o catálogo todo não pergunta nada', async () => {
+  const lista = grelha(2);
+  const known = await catalogForCart([linha('apagado')], lista, 3, async () => { throw new Error('não devia perguntar'); });
+  assert.equal(known, lista);
 });

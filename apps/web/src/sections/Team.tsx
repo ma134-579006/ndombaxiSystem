@@ -8,6 +8,7 @@ import {
 import { IconPlus } from '../components/Icons';
 import { PermissionsTable, type PermArea } from '../components/PermissionsTable';
 import { Modal } from '../components/ui';
+import { CHOOSE_STORE, StoreField, StoreName, storeMissing } from '../components/StaffStore';
 import { PassPanel } from '../pass/PassCardView';
 
 /** Configuração › Utilizadores (como no Vendus): contas de acesso com Nome, Email,
@@ -74,8 +75,9 @@ export function Team() {
   };
 
   const term = q.trim().toLowerCase();
-  const list = users.filter((u) => !term || `${u.name} ${u.email} ${STAFF_ROLE_LABELS[u.role] ?? u.role}`.toLowerCase().includes(term))
+  const list = users.filter((u) => !term || `${u.name} ${u.email} ${STAFF_ROLE_LABELS[u.role] ?? u.role} ${stores.find((s) => s.id === u.store_id)?.name ?? ''}`.toLowerCase().includes(term))
     .sort((a, b) => Number(b.is_active) - Number(a.is_active) || a.name.localeCompare(b.name));
+  const varias = stores.filter((s) => s.is_active).length > 1;
   const locked = (u: ManagerStaff) => !!u.locked_until && Date.parse(u.locked_until) > Date.now();
 
   return (
@@ -90,7 +92,7 @@ export function Team() {
       {error ? <div className="vd-err" role="alert">{error}</div> : null}
 
       <div className="vd-card vd-filters">
-        <label className="vd-f grow"><input className="vd-in" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Pesquisa por nome, email ou perfil" aria-label="Pesquisar utilizadores" /></label>
+        <label className="vd-f grow"><input className="vd-in" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Pesquisa por nome, email, perfil ou loja" aria-label="Pesquisar utilizadores" /></label>
       </div>
 
       <div className="vd-card us-card">
@@ -103,7 +105,7 @@ export function Team() {
                 {list.map((u) => (
                   <tr key={u.id}>
                     <td className="wrap"><button type="button" className="us-name" onClick={() => setEditing(u)}>{u.name}</button>
-                      {u.store_id ? <span className="acc-sub">{stores.find((s) => s.id === u.store_id)?.name ?? ''}</span> : null}</td>
+                      {varias ? <span className="acc-sub"><StoreName role={u.role} storeId={u.store_id} stores={stores} /></span> : null}</td>
                     <td className="wrap">{u.email}</td>
                     <td>{STAFF_ROLE_LABELS[u.role] ?? u.role}{u.has_pin ? <span className="acc-sub">PIN da caixa definido</span> : null}</td>
                     <td className="nw"><span className={u.is_active ? 'us-on' : 'us-off'}>{u.is_active ? 'Ativo' : 'Inativo'}</span>{locked(u) ? <span className="acc-sub us-lock">Bloqueado</span> : null}</td>
@@ -178,6 +180,7 @@ function CreateModal({ stores, onClose, onCreated }: { stores: ManagerStore[]; o
     if (phone.trim() && phone.replace(/\D/g, '').length < 9) { setErr('Telemóvel inválido (ex.: 923 000 000).'); return; }
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) { setErr('Email inválido.'); return; }
     if (pin && !/^\d{6}$/.test(pin)) { setErr('O PIN deve ter 6 dígitos.'); return; }
+    if (storeMissing(role, storeId, stores)) { setErr(CHOOSE_STORE); return; }
     setBusy(true);
     try {
       const payload: CreateStaffInput = { name: name.trim(), email: email.trim().toLowerCase(), role, storeId: storeId || undefined, pin: pin || undefined, phone: phone.trim() || undefined };
@@ -198,11 +201,7 @@ function CreateModal({ stores, onClose, onCreated }: { stores: ManagerStore[]; o
           <select value={role} onChange={(e) => setRole(e.target.value as StaffRoleName)}>
             {STAFF_ROLES.map((r) => <option key={r} value={r}>{STAFF_ROLE_LABELS[r]}</option>)}
           </select></div>
-        <div className="field"><label>Loja</label>
-          <select value={storeId} onChange={(e) => setStoreId(e.target.value)}>
-            <option value="">(sem loja específica)</option>
-            {stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select></div>
+        <StoreField id="us-loja-nova" role={role} stores={stores} value={storeId} onChange={setStoreId} />
       </div>
       <div className="field"><label>PIN do POS (6 dígitos, opcional)</label>
         <input value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" placeholder="ex.: 123456" /></div>
@@ -221,6 +220,7 @@ function EditModal({ user, stores, onClose, onSaved }: { user: ManagerStaff; sto
   const [err, setErr] = useState<string | null>(null);
 
   const submit = async () => {
+    if (storeMissing(role, storeId, stores)) { setErr(CHOOSE_STORE); return; }
     if (phone.trim() && phone.replace(/\D/g, '').length < 9) { setErr('Telemóvel inválido (ex.: 923 000 000).'); return; }
     setBusy(true); setErr(null);
     try {
@@ -240,11 +240,7 @@ function EditModal({ user, stores, onClose, onSaved }: { user: ManagerStaff; sto
           <select value={role} onChange={(e) => setRole(e.target.value as StaffRoleName)}>
             {STAFF_ROLES.map((r) => <option key={r} value={r}>{STAFF_ROLE_LABELS[r]}</option>)}
           </select></div>
-        <div className="field"><label>Loja</label>
-          <select value={storeId} onChange={(e) => setStoreId(e.target.value)}>
-            <option value="">(sem loja específica)</option>
-            {stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select></div>
+        <StoreField id="us-loja" role={role} stores={stores} value={storeId} onChange={setStoreId} />
       </div>
       <button className="btn lg block" style={{ marginTop: 12 }} onClick={submit} disabled={busy}>{busy ? 'A guardar…' : 'Guardar'}</button>
     </Modal>

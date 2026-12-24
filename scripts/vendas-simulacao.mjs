@@ -136,7 +136,7 @@ try {
     if (!ok(!!l.tok, `Caixa ${i} entra (${msg(l.r)})`)) continue;
     caixas.push({ i, email, loja, tok: l.tok, deviceKey: `posto-sim-${i}-${randomUUID().slice(0, 8)}` });
   }
-  const g = await req('POST', '/staff/users', { name: 'Gerente', email: 'gerente@mercado.test', role: 'STORE_MANAGER', password: 'Gerente-Sim-2026', mustResetPw: false }, { token: T });
+  const g = await req('POST', '/staff/users', { name: 'Gerente', email: 'gerente@mercado.test', role: 'REGIONAL_MANAGER', password: 'Gerente-Sim-2026', mustResetPw: false }, { token: T });
   ok(g.s < 300, `gerente criado (${msg(g)})`);
   const gerente = (await login('gerente@mercado.test', 'Gerente-Sim-2026')).tok;
   ok(!!gerente, 'gerente entra');

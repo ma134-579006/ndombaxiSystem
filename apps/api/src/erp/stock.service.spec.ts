@@ -61,6 +61,25 @@ describe('StockService.applyMovement', () => {
     expect(execSql.some((s) => /UPDATE products SET stock_qty/.test(s))).toBe(true);
   });
 
+  // Lojas escolhidas para o produto (`store_ids`): chegar stock a outra põe-na na lista.
+  const entrada = async (chosen: unknown, shared = false, quantity = 5) => {
+    const tx = makeTx([[{ quantity: '0' }], [{ chosen, shared }]]);
+    await StockService.applyMovement(asTx(tx), { productId: 'p1', warehouseId: 'w2', type: 'IN', quantity });
+    return tx.calls.some((c) => /array_append\(store_ids/.test(c.sql));
+  };
+  it('entrada numa loja que não estava escolhida: o produto passa a vender-se lá', async () => {
+    expect(await entrada(['w1'])).toBe(true);
+  });
+  it('não mexe quando já lá se vende, sem escolha, com stock partilhado ou na saída', async () => {
+    expect(await entrada(['w1', 'w2'])).toBe(false);
+    expect(await entrada(null)).toBe(false);
+    expect(await entrada([])).toBe(false);
+    expect(await entrada(['w1'], true)).toBe(false);
+    const tx = makeTx([[{ quantity: '9' }]]);
+    await StockService.applyMovement(asTx(tx), { productId: 'p1', warehouseId: 'w2', type: 'OUT', quantity: -1 });
+    expect(tx.calls.filter((c) => c.kind === 'query')).toHaveLength(1);
+  });
+
   it('bloqueia saldo negativo por defeito', async () => {
     const tx = makeTx([[{ quantity: '2' }]]);
     await expect(

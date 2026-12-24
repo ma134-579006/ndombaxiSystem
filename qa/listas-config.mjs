@@ -49,7 +49,7 @@ try {
 
   // Operador de caixa: lê, não altera.
   const cashEmail = `qa-lc-cx-${tag}@qa.test`;
-  const cu = await call('POST', '/staff/users', { token: A, body: { name: 'Caixa QA', email: cashEmail, role: 'CASHIER', password: pass } });
+  const cu = await call('POST', '/staff/users', { token: A, body: { name: 'Caixa QA', email: cashEmail, role: 'CASHIER', storeId: (await ok('GET', '/staff/stores', { token: A }))[0].id, password: pass } });
   if (cu.status < 300) {
     const C = tok(await ok('POST', '/auth/login', { body: { email: cashEmail, password: cu.body?.temporaryPassword ?? pass } }));
     const cr = await call('GET', '/config-lists/nc-reasons', { token: C });
