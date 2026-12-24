@@ -464,11 +464,11 @@ export const api = {
   /** Motivos das Notas de Crédito definidos no painel (Configuração › Motivos - Notas Crédito). */
   ncReasons: () => request<{ id: string; label: string }[]>('GET', '/config-lists/nc-reasons'),
   cancelInvoice: (id: string, reason: string) =>
-    request<{ creditNoteNumber: string; grossTotal: number }>('POST', `/pos/invoices/${id}/cancel`, { reason }),
+    request<{ creditNoteNumber: string; grossTotal: number; refunds?: { type: string; amount: number }[] }>('POST', `/pos/invoices/${id}/cancel`, { reason }),
   /** `clientOpId`: chave estável entre tentativas — impede uma 2.ª nota de crédito
    *  quando a resposta se perde e o operador repete a MESMA devolução. */
   returnItems: (id: string, items: { productCode: string; quantity: number }[], reason: string, clientOpId?: string) =>
-    request<{ creditNoteNumber: string; refundTotal: number }>('POST', `/pos/invoices/${id}/return`, { items, reason, clientOpId }),
+    request<{ creditNoteNumber: string; refundTotal: number; refunds?: { type: string; amount: number }[] }>('POST', `/pos/invoices/${id}/return`, { items, reason, clientOpId }),
   listSales: (from?: string, to?: string) => {
     const p = new URLSearchParams();
     if (from) p.set('from', from);

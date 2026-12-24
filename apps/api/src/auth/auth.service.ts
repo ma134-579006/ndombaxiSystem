@@ -55,6 +55,10 @@ function maskEmail(e: string | null): string | null {
   return `${u.length > 3 ? u.slice(0, 2) : u.slice(0, 1)}***${u.length > 4 ? u.slice(-1) : ''}@${d}`;
 }
 
+/** Porque é que ninguém entra numa empresa que não está a funcionar. */
+const companyClosed = (status: string): string => (status === 'SUSPENDED' ? 'Esta empresa está suspensa. Fale com o apoio do LPS Vendas.'
+  : status === 'CANCELLED' ? 'Esta empresa foi cancelada.' : status === 'PENDING' ? 'Esta empresa ainda espera aprovação.' : 'Esta empresa não está ativa.');
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -100,7 +104,7 @@ export class AuthService {
     }
     const company = p.companyId ? await this.prisma.company.findUnique({ where: { id: p.companyId } }) : null;
     if (!company) throw new UnauthorizedException('Pass inválido.');
-    if (company.status === 'SUSPENDED' || company.status === 'CANCELLED') throw new ForbiddenException(`Empresa ${company.status.toLowerCase()}`);
+    if (company.status === 'SUSPENDED' || company.status === 'CANCELLED') throw new ForbiddenException(companyClosed(company.status));
     const user = await this.tenantUsers.findById(company.schemaName, p.userId);
     if (!user || !user.is_active) throw new UnauthorizedException('Pass inválido ou funcionário inativo.');
     if (user.locked_until && user.locked_until > new Date()) throw new ForbiddenException(lockMessage(user.locked_until));
@@ -799,7 +803,7 @@ export class AuthService {
     // PENDING é permitido entrar (vê o ecrã de "aguarda aprovação" + chat);
     // só SUSPENDED/CANCELLED é que bloqueiam totalmente.
     if (company.status === 'SUSPENDED' || company.status === 'CANCELLED') {
-      throw new ForbiddenException(`Company is ${company.status.toLowerCase()}`);
+      throw new ForbiddenException(companyClosed(company.status));
     }
 
     const user = await this.tenantUsers.findByEmail(
@@ -904,7 +908,7 @@ export class AuthService {
     const profile = { email };
     const dto = { companyCode };
     const company = await this.resolveCompany(dto.companyCode, profile.email);
-    if (company.status === 'SUSPENDED' || company.status === 'CANCELLED') throw new ForbiddenException(`Empresa ${company.status.toLowerCase()}`);
+    if (company.status === 'SUSPENDED' || company.status === 'CANCELLED') throw new ForbiddenException(companyClosed(company.status));
 
     const user = await this.tenantUsers.findByEmail(company.schemaName, profile.email);
     if (!user || !user.is_active) {
@@ -987,7 +991,7 @@ export class AuthService {
     const company = await this.prisma.company.findUnique({ where: { code: dto.companyCode } });
     if (!company) throw new UnauthorizedException('Credenciais inválidas');
     if (company.status !== 'ACTIVE') {
-      throw new ForbiddenException(`Empresa ${company.status.toLowerCase()}`);
+      throw new ForbiddenException(companyClosed(company.status));
     }
     // Plano expirado → bloqueia o caixa (acesso geral). O gestor renova no painel.
     if (await this.isPlanExpired(company.id)) {
@@ -1056,7 +1060,7 @@ export class AuthService {
     }
     if (!match) throw new UnauthorizedException('Funcionário não encontrado ou sem PIN definido. Fala com o gestor.');
     const { company, user } = match;
-    if (company.status !== 'ACTIVE') throw new ForbiddenException(`Empresa ${company.status.toLowerCase()}`);
+    if (company.status !== 'ACTIVE') throw new ForbiddenException(companyClosed(company.status));
     if (await this.isPlanExpired(company.id)) {
       throw new ForbiddenException('Plano expirado. O gestor deve renovar no painel de gestão.');
     }
@@ -1244,7 +1248,7 @@ export class AuthService {
       secret = tu?.two_fa_secret ?? null;
     }
     if (!secret || !this.twoFa.verify(token, secret)) {
-      throw new UnauthorizedException('Invalid 2FA token');
+      throw new UnauthorizedException('O tempo para escrever o código terminou. Entre outra vez.');
     }
     if (user.subjectType === 'PLATFORM') {
       await this.prisma.platformUser.update({
@@ -1336,7 +1340,7 @@ export class AuthService {
       });
     }
     if (!this.twoFa.verify(token, secret)) {
-      throw new UnauthorizedException('Invalid 2FA token');
+      throw new UnauthorizedException('O tempo para escrever o código terminou. Entre outra vez.');
     }
     return true;
   }
@@ -1348,7 +1352,7 @@ export class AuthService {
       where: { tokenHash },
     });
     if (!record || record.revokedAt || record.expiresAt < new Date()) {
-      throw new UnauthorizedException('Invalid or expired refresh token');
+      throw new UnauthorizedException('A sua sessão terminou. Entre outra vez.');
     }
 
     if (record.subjectType === 'PLATFORM') {
@@ -1369,7 +1373,7 @@ export class AuthService {
       where: { schemaName: record.tenantSchema! },
     });
     if (!company || company.status !== 'ACTIVE') {
-      throw new ForbiddenException('Company not active');
+      throw new ForbiddenException(companyClosed(''));
     }
     const u = await this.tenantUsers.findById(
       record.tenantSchema!,
