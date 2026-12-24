@@ -7,6 +7,11 @@ import { formatKz, localIso, luandaToday } from '../format';
 import { ReceiptModal } from './ReceiptModal';
 import { UiIcon } from './UiIcon';
 
+const REFUND_BY: Record<string, string> = { CASH: 'em dinheiro', CARD: 'no cartão (TPA)', TRANSFER: 'por transferência', REFERENCE: 'por referência', EXPRESS: 'por Multicaixa Express', CREDIT: 'abatidos na dívida' };
+/** Venda paga por mais de um meio: diz ao caixa quanto devolver por cada um (é o que a gaveta vai esperar no fecho). */
+const howToRefund = (parts?: { type: string; amount: number }[]): string =>
+  (parts && parts.length > 1 ? ` Devolva ${parts.map((p) => `${formatKz(p.amount)} ${REFUND_BY[p.type] ?? p.type}`).join(' e ')}.` : '');
+
 const todayISO = () => localIso();
 const fmtDateTime = (s: string) => { try { return new Date(s).toLocaleString('pt-PT'); } catch { return s; } };
 
@@ -269,16 +274,16 @@ function CancelItemsModal({ sale, onClose, onDone }: { sale: SaleRow; onClose():
       if (isFull) {
         // A anulação total é idempotente no servidor (a 2.ª tentativa é recusada
         // com "já foi anulada"), por isso não precisa de chave.
-        await api.cancelInvoice(sale.id, r);
-        onDone(`Venda ${sale.number} anulada. Stock e financeiro revertidos (nota de crédito).`);
+        const done = await api.cancelInvoice(sale.id, r);
+        onDone(`Venda ${sale.number} anulada. Stock e financeiro revertidos (nota de crédito).${howToRefund(done.refunds)}`);
       } else {
         // A devolução PARCIAL não é idempotente sozinha: se a resposta se perder
         // e o operador repetir, o remanescente ainda permite e nascia uma 2.ª
         // nota de crédito. A chave é criada uma vez e reutilizada nas tentativas
         // seguintes DESTA mesma devolução (é limpa se ele mudar as quantidades).
         if (!returnOpIdRef.current) returnOpIdRef.current = newUuid();
-        await api.returnItems(sale.id, selected.map((l) => ({ productCode: l.productCode, quantity: qty[l.productCode] })), r, returnOpIdRef.current);
-        onDone(`${selected.length} artigo(s) cancelado(s) na venda ${sale.number} (nota de crédito parcial).`);
+        const done = await api.returnItems(sale.id, selected.map((l) => ({ productCode: l.productCode, quantity: qty[l.productCode] })), r, returnOpIdRef.current);
+        onDone(`${selected.length} artigo(s) cancelado(s) na venda ${sale.number} (nota de crédito parcial).${howToRefund(done.refunds)}`);
       }
     } catch (e) {
       setErr(e instanceof ApiError ? e.message : 'Falha ao cancelar.');
