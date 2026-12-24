@@ -266,7 +266,7 @@ function EquipmentsTab() {
   return (
     <>
       <div className="card toolbar-sticky" style={{ display: 'flex', gap: 8, padding: '8px 10px', top: 52, alignItems: 'center' }}>
-        <div className="row" style={{ flex: 1 }}><IconSearch size={18} /><input style={{ flex: 1, background: 'transparent', border: 'none', outline: 'none', padding: '8px 0', color: 'var(--text)' }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Procurar equipamento/viatura…" /></div>
+        <div className="row" style={{ flex: 1 }}><IconSearch size={18} /><input style={{ flex: 1, background: 'transparent', border: 'none', outline: 'none', padding: '8px 0', color: 'var(--text)' }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Procurar equipamento/viatura…" aria-label="Procurar equipamento ou viatura" /></div>
         <button className="btn" onClick={() => setCreating(true)}><IconPlus size={16} /> Registar</button>
       </div>
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>

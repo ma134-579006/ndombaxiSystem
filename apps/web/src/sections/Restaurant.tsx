@@ -14,6 +14,8 @@ import { STORE_URL } from '../config';
 import { useAuth } from '../auth/AuthContext';
 
 const KZ = (n: string | number) => formatKz(Number(n) || 0);
+/** Mesa sem número no nome: as iniciais do que a distingue («Mesa da Família Neto» → FN). */
+const initials = (name: string): string => (name.split(/\s+/).filter((w) => w.length > 2 && !/^mesa$/i.test(w)).slice(0, 2).map((w) => w[0]).join('') || name.slice(0, 2)).toUpperCase();
 const KITCHEN_LABEL: Record<string, string> = { PENDING: 'Por preparar', PREPARING: 'Em preparação', READY: 'Pronto', SERVED: 'Servido' };
 const NEXT: Record<string, string> = { PENDING: 'PREPARING', PREPARING: 'READY', READY: 'SERVED' };
 
@@ -228,12 +230,12 @@ export function Restaurant({ onGo }: { onGo?: (section: string) => void }) {
           <div className="vd-card vd-filters">
             <div className="vd-frow" style={{ alignItems: 'center' }}>
               <div className="vd-seg" role="group" aria-label="Sala">
-                <button type="button" className={area === 'ALL' ? 'on' : ''} aria-selected={area === 'ALL'} onClick={() => setArea('ALL')}>Todas as salas</button>
-                {areas.map((a) => <button key={a} type="button" className={area === a ? 'on' : ''} aria-selected={area === a} onClick={() => setArea(a)}>{a}</button>)}
+                <button type="button" className={area === 'ALL' ? 'on' : ''} aria-pressed={area === 'ALL'} onClick={() => setArea('ALL')}>Todas as salas</button>
+                {areas.map((a) => <button key={a} type="button" className={area === a ? 'on' : ''} aria-pressed={area === a} onClick={() => setArea(a)}>{a}</button>)}
               </div>
               <div className="vd-seg" role="group" aria-label="Estado">
                 {([['ALL', 'Todas'], ['FREE', 'Livres'], ['BUSY', 'Ocupadas']] as const).map(([k, l]) => (
-                  <button key={k} type="button" className={tableState === k ? 'on' : ''} aria-selected={tableState === k} onClick={() => setTableState(k)}>{l}</button>
+                  <button key={k} type="button" className={tableState === k ? 'on' : ''} aria-pressed={tableState === k} onClick={() => setTableState(k)}>{l}</button>
                 ))}
               </div>
               <span className="spacer" />
@@ -263,7 +265,7 @@ export function Restaurant({ onGo }: { onGo?: (section: string) => void }) {
                     <button className={`rt-table${occupied ? ' busy' : ' free'}`} onClick={() => void openTable(t)} disabled={busy}
                       aria-label={`${t.name} — ${occupied ? 'ocupada' : 'livre'}`}>
                       <div className="rt-top">
-                        <span className="rt-num">{(t.code && t.code !== t.name ? t.code : t.name.replace(/\D+/g, '')) || t.name.slice(0, 3)}</span>
+                        <span className="rt-num">{(t.code && t.code !== t.name ? t.code : t.name.replace(/\D+/g, '')) || initials(t.name)}</span>
                         <span className="rt-state">{occupied ? 'Ocupada' : 'Livre'}</span>
                       </div>
                       <div className="rt-name">{t.name}</div>
@@ -319,7 +321,7 @@ export function Restaurant({ onGo }: { onGo?: (section: string) => void }) {
           <div className="card" style={{ padding: '2px 12px', marginBottom: 10 }}>
             <div className="row"><IconSearch size={18} />
               <input style={{ flex: 1, background: 'transparent', border: 'none', outline: 'none', padding: '11px 0', color: 'var(--text)' }}
-                value={q} onChange={(e) => setQ(e.target.value)} placeholder="Procurar prato/produto para lançar…" />
+                value={q} onChange={(e) => setQ(e.target.value)} placeholder="Procurar prato/produto para lançar…" aria-label="Procurar prato ou produto para lançar" />
             </div>
           </div>
           <div className="rt-next">
@@ -629,7 +631,7 @@ function ProductionTab({ products, onProduced, onGo }: { products: ManagerProduc
           <div className="card" style={{ padding: '2px 12px', marginBottom: 10 }}>
             <div className="row"><IconSearch size={18} />
               <input style={{ flex: 1, background: 'transparent', border: 'none', outline: 'none', padding: '11px 0', color: 'var(--text)' }}
-                value={q} onChange={(e) => setQ(e.target.value)} placeholder="Procurar produto a produzir (com ficha técnica)…" />
+                value={q} onChange={(e) => setQ(e.target.value)} placeholder="Procurar produto a produzir (com ficha técnica)…" aria-label="Procurar produto a produzir" />
             </div>
           </div>
           {producibles.length === 0 ? (

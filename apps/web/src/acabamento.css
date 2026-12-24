@@ -373,3 +373,27 @@
 .rt-txt + span { flex: none; }
 /* Separadores que não cabem: o escolhido vem para dentro do ecrã com um pouco do seguinte à mostra (ver App.tsx). */
 .vd-tabs, .fx-tabs, .sx-tabs { scroll-padding-inline: 36px; }
+/* Um botão sem cor própria escreve com a cor do sítio onde está. Sem isto o navegador escreve a preto, e no tema escuro os títulos
+   dos cartões que são botões não se liam. Peso zero: qualquer cor dada a um botão continua a mandar. */
+:where(.admin .content, .modal) :where(button) { color: inherit; }
+/* Estado com cor: a cor dele puxada para a do texto, que é escura no claro e clara no escuro. Lê-se nos quatro temas. */
+.admin .content .rc-row :is(.rc-state, .rc-time) { color: color-mix(in srgb, var(--sc) 58%, var(--text)); }
+.admin .content .rt-table .rt-state { color: color-mix(in srgb, var(--rc, #16a34a) 55%, var(--text)); }
+.admin .content .rt-table.busy .rt-state { color: color-mix(in srgb, #d97706 55%, var(--text)); }
+/* Verde e âmbar cheios: no escuro a cor é clara e a letra branca não se lia. */
+html:not([data-theme="claro"], [data-theme="profissional"]) .admin .content .btn.success { background: color-mix(in srgb, var(--success) 58%, #000) !important; border-color: transparent !important; }
+html:not([data-theme="claro"], [data-theme="profissional"]) .admin .content .vd-badge.warn { background: color-mix(in srgb, var(--warning) 62%, #000); color: #fff; }
+/* Atalho com ícone: a coluna acompanha o ícone, para o texto não encostar; o número de pendentes lê-se em qualquer tema. */
+.pcard:has(> .thumb.ui-thumb) { grid-template-columns: auto minmax(0, 1fr) 18px; }
+.pcard > .thumb.ui-thumb { min-width: 0; min-height: 0; }
+.admin .content :is(.pcard-n, .pill-warn) { border-color: transparent; background: color-mix(in srgb, var(--warning) 62%, #000); color: #fff; }
+.admin .content .pcard-n { position: absolute; top: 10px; right: 10px; }
+/* Quarto: o botão invisível cobre o cartão e o «Estado» fica por cima. */
+.hotel-room { position: relative; }
+.rt-hit { position: absolute; inset: 0; border: 0; background: none; border-radius: inherit; cursor: pointer; }
+.rt-hit:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.hotel-room .rt-foot .btn { position: relative; z-index: 1; }
+/* Comanda: quantidade e recado com o nome por cima (ao lado, «Quantidade» ficava cortada pelo campo). */
+.modal.vf .rt-next > .vd-f { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+.modal.vf .rt-next > .vd-f > span { text-align: left; }
+.modal.vf .rt-next > .vd-f > input { width: 100%; }

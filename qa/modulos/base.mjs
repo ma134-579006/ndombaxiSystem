@@ -208,7 +208,7 @@ export async function provas(e, q, outra) {
   const hoje = await e.dono.get('/dashboard/sales/today', 'ver as vendas de hoje'); if (hoje) e.confere('o painel mostra outro total de vendas', liq, hoje.grossTotal, 0.05);
   const m = await e.dono.get('/vertical/metrics', 'ver o resumo do ramo'); e.resumo = m;
   if (m) { e.exige('o resumo do ramo tem números estragados', !/NaN|undefined|null|Infinity/.test(JSON.stringify(m.kpis)), JSON.stringify(m.kpis).slice(0, 200));
-    const v = m.kpis.find((k) => /^Vendas/.test(k.label)); if (v) e.exige('o resumo do ramo mostra outras vendas', v.value.replace(/\D/g, '') === String(Math.round(liq)), `${v.label}: ${v.value} ≠ ${liq}`); }
+    const v = m.kpis.find((k) => /^Vendas/.test(k.label)); if (v) e.confere('o resumo do ramo mostra outras vendas', liq, Number(v.value.replace(/[^\d,-]/g, '').replace(',', '.')), 0.005); } // ao cêntimo, como nos outros ecrãs
   // Todos os relatórios do painel e da contabilidade contam a mesma história.
   await cruzaRelatorios({ get: (u, n) => e.dono.get(u, n), q, S, confere: (a, b, c, d) => e.confere(a, b, c, d), exige: (a, b, c) => e.exige(a, b, c) });
   // Outra empresa não se vê nem se mexe.

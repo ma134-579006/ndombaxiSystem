@@ -118,9 +118,8 @@ export function Hotel({ role }: { role?: string }) {
                 const occupied = !!r.reservation_id;
                 const st = ROOM_STATE[r.status] ?? ROOM_STATE.AVAILABLE;
                 return (
-                  <div key={r.id} role="button" tabIndex={0} className="rt-table hotel-room" style={{ ['--rc' as string]: st.color }}
-                    onClick={() => { if (occupied) void openRes(r.reservation_id!); else if (r.status === 'RESERVED' && r.next_id) void openRes(r.next_id); else if (r.status === 'AVAILABLE') setBooking({ room: r }); else setRoomMenu(r); }}
-                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}>
+                  <div key={r.id} className="rt-table hotel-room" style={{ ['--rc' as string]: st.color }}>
+                    <button type="button" className="rt-hit" aria-label={`Quarto ${r.code || r.name}: ${st.label}`} onClick={() => { if (occupied) void openRes(r.reservation_id!); else if (r.status === 'RESERVED' && r.next_id) void openRes(r.next_id); else if (r.status === 'AVAILABLE') setBooking({ room: r }); else setRoomMenu(r); }} />
                     <div className="rt-top">
                       <span className="rt-num">{r.code || r.name}</span>
                       <span className="rt-state">{st.label}</span>
@@ -131,7 +130,7 @@ export function Hotel({ role }: { role?: string }) {
                     {!occupied && r.next_id ? <div className="rt-meta rt-area"><UiIcon e="📅" size={14} /> <span className="rt-txt">{r.next_guest || 'Hóspede'}</span><span>· entrada {fd(r.next_check_in)}</span></div> : null}
                     <div className="rt-foot">
                       <span className="rt-total">{KZ(r.rate)}<small>/noite</small></span>
-                      <button className="btn sm ghost" onClick={(e) => { e.stopPropagation(); setRoomMenu(r); }}>Estado</button>
+                      <button className="btn sm ghost" onClick={() => setRoomMenu(r)}>Estado</button>
                     </div>
                   </div>
                 );

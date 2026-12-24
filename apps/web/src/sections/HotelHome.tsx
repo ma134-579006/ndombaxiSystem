@@ -149,7 +149,7 @@ function MoveList({ title, empty, count, rows, onOpen, badge }: {
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', borderBottom: '1px solid var(--border, #0002)' }}>
         <strong style={{ fontSize: 14 }}>{title}</strong>
         <span className="pill on">{count}</span>
-        {badge ? <span className="pill" style={{ background: 'var(--warning)', color: '#111' }}>{badge}</span> : null}
+        {badge ? <span className="pill pill-warn">{badge}</span> : null}
         <span className="spacer" style={{ flex: 1 }} />
         <button className="btn sm ghost" onClick={onOpen}>Abrir</button>
       </div>
@@ -196,7 +196,7 @@ function ActionCard({ icon, title, desc, onClick, badge }: { icon: string; title
         <div className="pcode">{desc}</div>
         <div className="pfoot"><span className="pill on">Abrir</span></div>
       </div>
-      {badge ? <span className="pill" style={{ position: 'absolute', top: 10, right: 10, background: 'var(--warning)', color: '#111' }}>{badge}</span> : null}
+      {badge ? <span className="pill pcard-n">{badge}</span> : null}
     </button>
   );
 }

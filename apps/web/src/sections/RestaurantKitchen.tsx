@@ -191,7 +191,7 @@ export function RestaurantKitchen({ onGo }: { onGo?: (section: string) => void }
                 <div key={t.id} className="card" style={{ padding: 0, overflow: 'hidden', borderTop: `4px solid ${tone}` }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', borderBottom: '1px solid var(--border, #0002)' }}>
                     <strong style={{ fontSize: 14 }}>{t.customerName || 'Cliente'}</strong>
-                    <span className="pill on" style={{ fontSize: 10 }}>ONLINE</span>
+                    <span className="pill on" style={{ fontSize: 11 }}>ONLINE</span>
                     <span className="spacer" style={{ flex: 1 }} />
                     <span style={{ fontSize: 12.5, fontWeight: 700, color: tone }}>{fmtWait(t.waitMin)}</span>
                   </div>
@@ -205,7 +205,7 @@ export function RestaurantKitchen({ onGo }: { onGo?: (section: string) => void }
                     {isNew ? (
                       <div className="row" style={{ gap: 8, alignItems: 'center' }}>
                         <input value={etaDraft[t.id] ?? ''} onChange={(e) => setEtaDraft((d) => ({ ...d, [t.id]: e.target.value.replace(/[^\d]/g, '') }))}
-                          inputMode="numeric" placeholder="min" style={{ width: 70 }} />
+                          inputMode="numeric" placeholder="min" aria-label="Tempo estimado em minutos" style={{ width: 70 }} />
                         <button className="btn sm" onClick={() => void giveEta(t)}>Aceitar · dar tempo</button>
                       </div>
                     ) : (
@@ -238,9 +238,9 @@ export function RestaurantKitchen({ onGo }: { onGo?: (section: string) => void }
               <div key={t.orderId} className="card" style={{ padding: 0, overflow: 'hidden', borderTop: `4px solid ${tone}`, boxShadow: urgent ? '0 0 0 2px var(--danger, #e5484d)' : undefined }}>
                 <div className="kds-h" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px 8px', padding: '10px 14px', borderBottom: '1px solid var(--border, #0002)' }}>
                   <strong style={{ fontSize: 15 }}><UiIcon e={t.isCounter ? 'bag' : 'chair'} size={16} /> {t.table}</strong>
-                  {t.isCounter ? <span className="pill on" style={{ fontSize: 10 }}>BALCÃO</span> : null}
-                  {t.paid ? <span className="pill on" style={{ fontSize: 10 }}>JÁ PAGO</span> : null}
-                  {urgent ? <span className="pill" style={{ fontSize: 10, background: 'var(--danger, #e5484d)', color: '#fff' }}>URGENTE</span> : null}
+                  {t.isCounter ? <span className="pill on" style={{ fontSize: 11 }}>BALCÃO</span> : null}
+                  {t.paid ? <span className="pill on" style={{ fontSize: 11 }}>JÁ PAGO</span> : null}
+                  {urgent ? <span className="pill" style={{ fontSize: 11, background: 'var(--danger, #e5484d)', color: '#fff' }}>URGENTE</span> : null}
                   <span className="spacer" style={{ flex: 1 }} />
                   <button className="btn sm ghost" title={urgent ? 'Remover urgência' : 'Marcar urgente'} onClick={() => void toggleUrgent(t.orderId, urgent ? 0 : 1)}>{urgent ? 'Normal' : 'Urgente'}</button>
                   <span style={{ fontSize: 13, fontWeight: 700, color: tone }}>{fmtWait(t.oldest)}</span>
@@ -252,7 +252,7 @@ export function RestaurantKitchen({ onGo }: { onGo?: (section: string) => void }
                   ) : (
                     <>
                       <input value={etaDraft[t.orderId] ?? ''} onChange={(e) => setEtaDraft((d) => ({ ...d, [t.orderId]: e.target.value.replace(/[^\d]/g, '') }))}
-                        inputMode="numeric" placeholder="min" style={{ width: 64 }} />
+                        inputMode="numeric" placeholder="min" aria-label={`Tempo estimado em minutos para ${t.table}`} style={{ width: 64 }} />
                       <button className="btn sm ghost" onClick={() => void giveTicketEta(t.orderId)}>Dar tempo</button>
                     </>
                   )}

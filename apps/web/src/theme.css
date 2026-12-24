@@ -2534,8 +2534,9 @@ html[data-theme]:not([data-theme="claro"]):not([data-theme="profissional"]) .btn
 .pill.on { color: #15803d; border-color: color-mix(in srgb, #16a34a 35%, transparent); background: color-mix(in srgb, #16a34a 10%, transparent); }
 .pill.off { color: #dc2626; border-color: color-mix(in srgb, #dc2626 35%, transparent); background: color-mix(in srgb, #dc2626 9%, transparent); }
 .pill.warn { color: #a16207; border-color: color-mix(in srgb, #ca8a04 40%, transparent); background: color-mix(in srgb, #ca8a04 10%, transparent); }
-html[data-theme]:not([data-theme="claro"]):not([data-theme="profissional"]) .pill.on { color: #4ade80; }
-html[data-theme]:not([data-theme="claro"]):not([data-theme="profissional"]) .pill.off { color: #f87171; }
+/* sem [data-theme]: o Meia-noite é o tema sem atributo e ficava com o texto escuro do claro */
+html:not([data-theme="claro"]):not([data-theme="profissional"]) .pill.on { color: #4ade80; }
+html:not([data-theme="claro"]):not([data-theme="profissional"]) .pill.off { color: #f87171; }
 html[data-theme]:not([data-theme="claro"]):not([data-theme="profissional"]) .pill.warn { color: #facc15; }
 .badge { padding: 4px 12px; font-weight: 650; }
 /* Listas e tabelas */
