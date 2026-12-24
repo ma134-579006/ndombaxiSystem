@@ -78,9 +78,9 @@ export function EmergencyTab() {
           : rows.map((r) => {
             const risk = riskOf(r.risk), late = r.status === 'WAITING' && r.wait_min > risk.max;
             return (
-              <div key={r.id} className="list-row" style={{ padding: '10px 14px', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', borderLeft: `5px solid ${risk.color}` }}>
+              <div key={r.id} className="list-row" style={{ padding: '10px 14px', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                 <div style={{ flex: '1 1 240px', minWidth: 0 }}>
-                  <strong style={{ fontSize: 14 }}>{r.patient_name}</strong>
+                  <strong style={{ fontSize: 14 }}><span className="fx-dot" style={{ background: risk.color, marginRight: 8 }} />{r.patient_name}</strong>
                   <div className="muted" style={{ fontSize: 12.5, overflowWrap: 'anywhere' }}>
                     {r.complaint || 'sem queixa registada'} · <span style={late ? { color: 'var(--danger)', fontWeight: 600 } : undefined}>{r.status === 'WAITING' ? 'espera há' : 'chegou há'} {mins(r.wait_min)}{late && risk.max ? ` (máximo ${mins(risk.max)})` : ''}</span>
                     {r.professional ? ` · ${r.professional}` : ''}{r.room ? ` · sala ${r.room}` : ''}

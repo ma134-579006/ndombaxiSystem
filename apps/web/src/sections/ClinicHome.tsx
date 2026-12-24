@@ -78,7 +78,7 @@ export function ClinicHome({ onGo }: { onGo(section: string): void }) {
 
       {/* ── Alerta de atrasos ── */}
       {d && d.today.overdue > 0 ? (
-        <div className="card" style={{ marginBottom: 14, borderLeft: '4px solid var(--warning)' }}>
+        <div className="card" style={{ marginBottom: 14 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
             <div className="ui-ic-lg"><UiIcon e="⏰" size={26} /></div>
             <div style={{ flex: 1, minWidth: 200 }}>

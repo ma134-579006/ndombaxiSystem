@@ -31,7 +31,7 @@ export function KitchenOrdersModal({ onClose, onRecall }: { onClose(): void; onR
               Sem pedidos por cobrar. Aparecem aqui os que manda para a cozinha e as mesas que vão pagar na caixa.
             </p>
           ) : orders.map((o) => (
-            <div key={o.id} className="card" style={{ padding: 12, borderLeft: `4px solid ${o.ready ? 'var(--success, #30a46c)' : 'var(--warning)'}` }}>
+            <div key={o.id} className="card" style={{ padding: 12 }}>
               <div className="row" style={{ alignItems: 'center', gap: 8 }}>
                 <strong>{o.label}</strong>
                 <span className="spacer" style={{ flex: 1 }} />

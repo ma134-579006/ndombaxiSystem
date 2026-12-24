@@ -178,7 +178,6 @@
 }
 /* Cartões lado a lado alinhados pelo topo (o 2.º herdava a margem de «cartão por baixo de cartão»). */
 .admin .content :is(.cols-2, .ge-layout) > :is(.card, .fx-card) { margin-top: 0 !important; }
-.admin .content .sec-kpi.main { margin-left: 0 !important; }
 .admin .content .content-head { justify-content: flex-end !important; }
 
 /* ── Filtros no telemóvel (components/FilterToggle.tsx) ── */

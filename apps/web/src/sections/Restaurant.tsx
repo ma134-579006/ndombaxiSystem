@@ -699,7 +699,7 @@ function ProductionTab({ products, onProduced, onGo }: { products: ManagerProduc
           <button className="btn lg block" onClick={() => void produce()} disabled={busy || !enough}>{busy ? 'A produzir…' : `Registar fornada de ${n || 0}`}</button>
 
           {last ? (
-            <div className="card" style={{ marginTop: 12, borderLeft: '4px solid var(--success)' }}>
+            <div className="card" style={{ marginTop: 12 }}>
               <strong>Última fornada</strong>
               <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>
                 {last.produced}× produzido(s) · custo unitário {KZ(last.unitCost)} · custo médio agora {KZ(last.costPrice)} · em stock {last.stockAfter}.

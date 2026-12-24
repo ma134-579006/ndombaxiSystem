@@ -53,7 +53,7 @@ export function PlansAdmin() {
 
       <div className="fx-stats">
         <div className="fx-stat"><span className="ic"><IconLedger size={20} /></span><div><div className="lb">Planos</div><div className="vl">{plans.length}</div><div className="sb">{visible} visível(is) na página inicial</div></div></div>
-        <div className="fx-stat"><span className="ic"><IconCalendar size={20} /></span><div><div className="lb">Teste grátis</div><div className="vl">{cfg?.trialDays ?? '—'}<small>&nbsp;dias</small></div><div className="sb">para cada nova empresa</div></div></div>
+        <div className="fx-stat"><span className="ic"><IconCalendar size={20} /></span><div><div className="lb">Teste grátis</div><div className="vl">{cfg?.trialDays ?? '—'} dias</div><div className="sb">para cada nova empresa</div></div></div>
         <div className="fx-stat"><span className="ic"><IconTag size={20} /></span><div><div className="lb">Marca</div><div className="vl" style={{ fontSize: 18 }}>{cfg?.brandName ?? '—'}</div><div className="sb">nome mostrado no site</div></div></div>
       </div>
 

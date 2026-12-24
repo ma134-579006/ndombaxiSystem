@@ -72,7 +72,7 @@ export function HotelHome({ onGo }: { onGo(section: string): void }) {
 
       {/* ── Limpeza / manutenção pendentes ── */}
       {d && opsPending > 0 ? (
-        <div className="card" style={{ marginBottom: 14, borderLeft: `4px solid ${d.ops.maintenanceOpen > 0 ? 'var(--warning)' : 'var(--primary)'}` }}>
+        <div className="card" style={{ marginBottom: 14 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
             <div className="ui-ic-lg"><UiIcon e="🧹" size={26} /></div>
             <div style={{ flex: 1, minWidth: 200 }}>

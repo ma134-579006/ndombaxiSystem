@@ -39,7 +39,7 @@ function TwoFaAdmin({ onGo }: { onGo?(section: string): void }) {
     <div>
       {err ? <div className="banner danger">{err}</div> : null}
       <div className="sec-kpis">
-        <div className="sec-kpi main"><span>Contas com 2FA</span><b>{s.total}</b></div>
+        <div className="sec-kpi"><span>Contas com 2FA</span><b>{s.total}</b></div>
         <div className="sec-kpi"><span>Super Admin</span><b>{s.platform}</b></div>
         <div className="sec-kpi"><span>Empresas</span><b>{s.tenant}</b></div>
         <div className="sec-kpi"><span>Associados</span><b>{s.kwanza}</b></div>
