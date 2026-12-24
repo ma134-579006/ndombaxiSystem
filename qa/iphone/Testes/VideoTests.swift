@@ -53,7 +53,12 @@ final class VideoTests: XCTestCase {
       cena("2-menu", part); part.tap()
     }
     // 2. A folha da Apple
-    XCTAssertNotNil(primeiro(safari.cells, ["Copiar"], ESPERA), "a folha não abriu"); pausa(5)
+    if primeiro(safari.cells, ["Copiar"], ESPERA) == nil { // no iOS 15 a folha às vezes não abre ao primeiro toque
+      cena("x-folha-1"); print("ARVORE \(safari.debugDescription.replacingOccurrences(of: "\n", with: " ¶ ").prefix(9000))")
+      if let outra = primeiro(safari.buttons, ["ShareButton", "Partilhar"], 5), outra.isHittable { outra.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap(); pausa(6) }
+      if primeiro(safari.cells, ["Copiar"], 60) == nil { cena("x-folha-2"); print("ARVORE2 \(safari.debugDescription.replacingOccurrences(of: "\n", with: " ¶ ").prefix(9000))"); return XCTFail("a folha não abriu") }
+    }
+    pausa(5)
     let nome = "Adicionar ao ecrã principal"; let add = safari.cells[nome].firstMatch
     let abre = safari.cells.matching(NSPredicate(format: "identifier == 'actionGroupCell' AND label IN %@", ["Ver mais", "Mais"])).firstMatch
     if !(add.exists && add.isHittable) && abre.exists { cena("3-folha", abre); abre.tap(); pausa(2) } else if !(add.exists && add.isHittable) { cena("3-folha") }
