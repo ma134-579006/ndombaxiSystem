@@ -1,4 +1,5 @@
 import XCTest
+import Vision
 
 /// Fotografias limpas de cada passo, com o sítio exato de cada toque, para montar a videoaula (qa/videoaula).
 /// Faz a instalação de verdade no Safari, em português, no site publicado. Não corre com os outros testes.
@@ -10,11 +11,11 @@ final class VideoTests: XCTestCase {
 
   func lista(_ r: CGRect) -> [Double] { [r.minX, r.minY, r.width, r.height].map { (Double($0) * 10).rounded() / 10 } }
   /// Guarda o ecrã como está e onde a pessoa toca a seguir.
-  func cena(_ nome: String, _ alvo: XCUIElement? = nil, extra: XCUIElement? = nil) {
-    let r = alvo.flatMap { try? $0.snapshot().frame }; let e = extra.flatMap { $0.exists ? (try? $0.snapshot().frame) : nil }
+  func cena(_ nome: String, _ alvo: XCUIElement? = nil, extra: XCUIElement? = nil, r visto: CGRect? = nil, texto: String = "") {
+    let r = visto ?? alvo.flatMap { try? $0.snapshot().frame }; let e = extra.flatMap { $0.exists ? (try? $0.snapshot().frame) : nil }
     let s = XCUIScreen.main.screenshot(); try? s.pngRepresentation.write(to: URL(fileURLWithPath: "\(pasta)/\(nome).png"))
     var c: [String: Any] = ["nome": nome, "ecra": [Double(ecra.width), Double(ecra.height)]]
-    if let r = r { c["alvo"] = lista(r); c["texto"] = alvo?.label ?? "" }; if let e = e { c["extra"] = lista(e) }
+    if let r = r { c["alvo"] = lista(r); c["texto"] = alvo?.label ?? texto }; if let e = e { c["extra"] = lista(e) }
     if nome == "6-ecra" { c["apagar"] = casa.icons.matching(NSPredicate(format: "label CONTAINS 'Testes' OR label CONTAINS 'Casca'")).allElementsBoundByIndex.compactMap { try? $0.snapshot().frame }.filter { ecra.intersects($0) }.map(lista) } // a app de testes não existe no telemóvel do cliente
     cenas.append(c); print("CENA \(nome) \(c)")
     if let d = try? JSONSerialization.data(withJSONObject: cenas, options: [.prettyPrinted, .sortedKeys]) { try? d.write(to: URL(fileURLWithPath: "\(pasta)/cenas.json")) }
@@ -29,6 +30,25 @@ final class VideoTests: XCTestCase {
     c.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h)); var s = Set<Int>(); for i in (w * 5)..<(w * h) { s.insert(Int(px[i * 4] >> 3) << 10 | Int(px[i * 4 + 1] >> 3) << 5 | Int(px[i * 4 + 2] >> 3)) }; return s.count
   }
   func pausa(_ s: TimeInterval) { Thread.sleep(forTimeInterval: s) }
+  /// Todos os textos do ecrã e onde estão, lidos da própria imagem.
+  func textos() -> [(String, CGRect)] {
+    guard let cg = XCUIScreen.main.screenshot().image.cgImage else { return [] }; let p = VNRecognizeTextRequest(); p.recognitionLevel = .accurate; p.recognitionLanguages = ["pt-BR", "en-US"]; p.usesLanguageCorrection = false; p.usesCPUOnly = true
+    try? VNImageRequestHandler(cgImage: cg).perform([p]); let W = ecra.width, H = ecra.height
+    return (p.results ?? []).compactMap { o in guard let t = o.topCandidates(1).first?.string else { return nil }; let b = o.boundingBox; return (t.lowercased().folding(options: .diacriticInsensitive, locale: nil), CGRect(x: b.minX * W, y: (1 - b.maxY) * H, width: b.width * W, height: b.height * H)) }
+  }
+  func toca(_ r: CGRect) { casa.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: r.midX, dy: r.midY)).tap() }
+  func arrasta(_ de: CGFloat, _ ate: CGFloat) { let o = casa.coordinate(withNormalizedOffset: .zero); o.withOffset(CGVector(dx: ecra.width / 2, dy: ecra.height * de)).press(forDuration: 0.05, thenDragTo: o.withOffset(CGVector(dx: ecra.width / 2, dy: ecra.height * ate))) }
+  /// A folha de partilha lida pela imagem: desliza, «Adicionar ao ecrã principal» e «Adicionar».
+  func folhaPelaImagem(_ chave: String) {
+    guard textos().contains(where: { $0.0.contains("copiar") }) else { cena("x-folha"); return XCTFail("\(chave): a folha não abriu") }
+    cena("3-folha"); var linha: CGRect?
+    for _ in 0..<6 { arrasta(0.82, 0.42); pausa(2.5); if let t = textos().first(where: { $0.0.contains("ao ecra principal") || $0.0.contains("ecra principal") }), t.1.maxY < ecra.height - 50 { linha = t.1; break } }
+    guard let l = linha else { cena("x-lista"); return XCTFail("\(chave): não achei a linha. \(textos().map { $0.0 })") }
+    let margem = ecra.width * 0.041, fila = CGRect(x: margem, y: l.midY - 22, width: ecra.width - margem * 2, height: 44) // a linha inteira, não só o texto
+    cena("4-lista", r: fila, texto: "Adicionar ao ecrã principal"); toca(fila); pausa(9)
+    guard let ok = textos().filter({ $0.0.hasPrefix("adicionar") && !$0.0.contains("ecra") && $0.1.minY < ecra.height * 0.3 }).max(by: { $0.1.minX < $1.1.minX })?.1 else { cena("x-nome"); return XCTFail("\(chave): sem Adicionar. \(textos().map { $0.0 })") }
+    let bt = ok.insetBy(dx: -8, dy: -10); cena("5-nome", r: bt, texto: "Adicionar"); toca(bt); pausa(6)
+  }
 
   func gravar(_ url: String, app: String, chave: String) {
     continueAfterFailure = false; pasta = "/tmp/lps-video/\(chave)"; cenas = []; try? FileManager.default.createDirectory(atPath: pasta, withIntermediateDirectories: true); ecra = casa.frame
@@ -53,11 +73,7 @@ final class VideoTests: XCTestCase {
       cena("2-menu", part); part.tap()
     }
     // 2. A folha da Apple
-    if primeiro(safari.cells, ["Copiar"], ESPERA) == nil { // no iOS 15 a folha às vezes não abre ao primeiro toque
-      cena("x-folha-1"); print("ARVORE \(safari.debugDescription.replacingOccurrences(of: "\n", with: " ¶ ").prefix(9000))")
-      if let outra = primeiro(safari.buttons, ["ShareButton", "Partilhar"], 5), outra.isHittable { outra.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap(); pausa(6) }
-      if primeiro(safari.cells, ["Copiar"], 60) == nil { cena("x-folha-2"); print("ARVORE2 \(safari.debugDescription.replacingOccurrences(of: "\n", with: " ¶ ").prefix(9000))"); return XCTFail("a folha não abriu") }
-    }
+    if primeiro(safari.cells, ["Copiar"], 30) == nil { folhaPelaImagem(chave); ícone(app, chave); return } // iOS 15: a folha vê-se mas não aparece na árvore
     pausa(5)
     let nome = "Adicionar ao ecrã principal"; let add = safari.cells[nome].firstMatch
     let abre = safari.cells.matching(NSPredicate(format: "identifier == 'actionGroupCell' AND label IN %@", ["Ver mais", "Mais"])).firstMatch
@@ -70,7 +86,10 @@ final class VideoTests: XCTestCase {
     for _ in 0..<60 where !(ok.exists && ok.isEnabled) { pausa(1) }
     for b in [safari.buttons["Continuar"].firstMatch, casa.buttons["Continuar"].firstMatch] where b.exists && b.isHittable { b.tap(); pausa(1) } // dica do teclado
     pausa(8); cena("5-nome", ok, extra: safari.switches.firstMatch); ok.tap(); pausa(5)
-    // 4. O ícone e a app
+    ícone(app, chave)
+  }
+  /// 4. O ícone e a app
+  func ícone(_ app: String, _ chave: String) {
     XCUIDevice.shared.press(.home); pausa(2); let ic = casa.icons.matching(NSPredicate(format: "label == %@", app)).firstMatch; XCTAssertTrue(ic.waitForExistence(timeout: 60), "sem ícone")
     for _ in 0..<6 where !ic.isHittable { casa.swipeLeft(); pausa(1.5) }
     pausa(2); cena("6-ecra", ic); ic.tap()
