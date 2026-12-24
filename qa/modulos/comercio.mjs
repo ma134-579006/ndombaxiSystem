@@ -12,7 +12,7 @@ export const antes = (e) => e.venda ? [['GET', `/pos/invoices/${e.venda}`], ['PO
 
 export async function dia(e, q) {
   const { dono, gerente: g, caixa: c, cliente } = e, f = e.feitio, S = `"${e.schema}"`;
-  for (const [code, n, preco, o] of [['ARROZ', 'Arroz 5 kg', 4385.96, { stock: 30 }], ['SABAO', 'Sabão azul', 307.02, { stock: 80 }], ['LEITE', 'Leite 1 L', 850, { stock: 60, ivaCode: 'RED' }], ['LIVRO', 'Caderno A4', 1200, { stock: 25, ivaCode: 'ISE', exemptionCode: 'M10' }]]) if (!await e.artigo(code, n, preco, o)) return;
+  for (const [code, n, preco, o] of [['ARROZ', 'Arroz 5 kg', 4385.96, { stock: 30 }], ['SABAO', 'Sabão azul', 307.02, { stock: 80 }], ['LEITE', 'Leite 1 L', 850, { stock: 60, ivaCode: 'RED' }], ['LIVRO', 'Caderno A4', 1200, { stock: 25, ivaCode: 'ISE', exemptionCode: 'M10' }], ['CARNE', 'Carne seca', 5263.16, { stock: 40, unit: 'KG' }]]) if (!await e.artigo(code, n, preco, o)) return;
   const id = (x) => e.produtos[x].id;
 
   /* ── compra ao fornecedor ── */

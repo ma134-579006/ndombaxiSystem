@@ -26,7 +26,7 @@ export async function tarde(e, q, passos = 28) {
 
   const vender = async (o = {}) => {
     const escolha = s.varios(artigos(), s.entre(1, 4)); if (!escolha.length) return null;
-    const ls = escolha.map((x) => ({ x, q: s.entre(1, Math.min(4, Math.floor(tem(x)))), desc: s.sorte(0.12) ? s.de([0.05, 0.1, 0.25, 0.333]) : 0, preco: e.produtos[x].preco, taxa: taxa(x) }));
+    const ls = escolha.map((x) => ({ x, q: e.produtos[x].kg ? s.entre(5, Math.min(3000, Math.floor(tem(x) * 1000))) / 1000 : s.entre(1, Math.min(4, Math.floor(tem(x)))), desc: s.sorte(0.12) ? s.de([0.05, 0.1, 0.25, 0.333]) : 0, preco: e.produtos[x].preco, taxa: taxa(x) }));
     const total = cent(ls.reduce((t, l) => t + linha(l.preco, l.q, l.desc, l.taxa).total, 0)), pg = o.fiado ? { corpo: { paymentType: 'CREDIT', customerId: o.fiado, dueDate: D(30) }, dinheiro: 0 } : e.paga(total, s.ate(5));
     const j = await c.cobra('/pos/invoices', { lines: ls.map((l) => ({ productCode: l.x, quantity: l.q, ...(l.desc ? { discountRate: l.desc } : {}) })), paymentType: 'CASH', ...pg.corpo, ...(ls.some((l) => l.desc) ? { approvalPin: pin } : {}), ...(e.receita ? { prescriptionRef: 'RX-ACASO' } : {}), deviceKey: e.posto, clientOpId: uuid() }, o.fiado ? 'vender fiado (ao acaso)' : 'vender ao balcão (ao acaso)');
     if (!j) return null;
@@ -46,11 +46,11 @@ export async function tarde(e, q, passos = 28) {
   const ACOES = {
     vender: [9, vender],
     devolver: [4, async () => {
-      const v = s.de(vivas()); if (!v) return; const ls = s.varios(v.ls.filter((l) => l.resta > 0), s.entre(1, 2)).map((l) => ({ l, q: s.entre(1, l.resta) }));
+      const v = s.de(vivas()); if (!v) return; const ls = s.varios(v.ls.filter((l) => l.resta > 0), s.entre(1, 2)).map((l) => ({ l, q: e.produtos[l.x].kg ? s.entre(1, Math.round(l.resta * 1000)) / 1000 : s.entre(1, l.resta) }));
       const n = await g.cobra(`/pos/invoices/${v.id}/return`, { items: ls.map(({ l, q: k }) => ({ productCode: l.x, quantity: k })), reason: 'Devolução', clientOpId: uuid() }, 'devolver artigos (ao acaso)', (j) => j?.creditNoteNumber); if (!n) return;
       const certo = cent(ls.reduce((t, { l, q: k }) => t + linha(l.preco, k, l.desc, l.taxa).total, 0)); e.confere('ao acaso: a devolução não é o preço que se pagou', certo, n.refundTotal, 0.011);
-      for (const { l, q: k } of ls) { l.resta -= k; e.gasta(l.x, -k); } volta(v, Number(n.refundTotal));
-      if (!v.ls.some((l) => l.resta > 0)) e.confere('ao acaso: devolver tudo aos bocados não dá o total da venda', v.total, v.voltou, 0.01 * (v.ls.length + 3));
+      for (const { l, q: k } of ls) { l.resta = r3(l.resta - k); e.gasta(l.x, -k); v.bocados = (v.bocados ?? 0) + 1; } volta(v, Number(n.refundTotal));
+      if (!v.ls.some((l) => l.resta > 0)) e.confere('ao acaso: devolver tudo aos bocados não dá o total da venda', v.total, v.voltou, 0.01 * (v.ls.length + v.bocados) + 0.001);
     }],
     'devolver demais': [1, async () => { const v = s.de(vendas); if (!v) return; const l = s.de(v.ls); await g.nega('POST', `/pos/invoices/${v.id}/return`, { items: [{ productCode: l.x, quantity: l.resta + 1 }], reason: 'x', clientOpId: uuid() }, 'devolver mais do que resta (ao acaso)'); }],
     anular: [2, async () => {

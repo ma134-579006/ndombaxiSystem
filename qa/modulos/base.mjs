@@ -147,7 +147,7 @@ export class Empresa {
     const corpo = { code, name, ivaCode: iva, unitPrice: preco, costPrice: r2(preco * 0.6), stockQty: stock, unit: 'UN', ...mais };
     if (this.feitio === 'distraído' && !this.enganou) { this.enganou = true; await this.dono.nega('POST', '/pos/products', { ...corpo, name: '' }, 'criar um artigo sem nome'); await this.dono.nega('POST', '/pos/products', { ...corpo, unitPrice: -5 }, 'criar um artigo com preço negativo'); }
     const r = await this.dono.faz('POST', '/pos/products', corpo, 'criar um artigo'); if (!r) return null;
-    this.produtos[code] = { id: r.id, code, name, preco, iva, bruto: bruto(preco, iva) }; this.stock[code] = stock; return this.produtos[code];
+    this.produtos[code] = { id: r.id, code, name, preco, iva, bruto: bruto(preco, iva), kg: o.unit === 'KG' }; this.stock[code] = stock; return this.produtos[code];
   }
   gasta(code, q) { this.stock[code] = r3((this.stock[code] ?? 0) - q); }
 
@@ -181,8 +181,10 @@ export class Empresa {
   }
   /** Devolve-se por onde se pagou: primeiro pela maior parcela, nunca mais do que lá entrou. Da gaveta só sai a parte em dinheiro. */
   devolveu(v, valor) {
-    const n = Number(valor), primeiro = (v.maior ??= v.dinheiro >= v.outro ? 'dinheiro' : 'outro'), sai = primeiro === 'dinheiro' ? Math.min(n, v.dinheiro) : Math.max(0, r2(n - v.outro));
-    this.vendido = r2(this.vendido - n); this.gaveta = r2(this.gaveta - sai); v.dinheiro = r2(v.dinheiro - sai); v.outro = r2(v.outro - (n - sai));
+    // Devolver artigo a artigo arredonda cada nota de crédito: a soma pode passar uns cêntimos o que se pagou (ficam na maior parcela).
+    const n = Number(valor), primeiro = (v.maior ??= v.dinheiro >= v.outro ? 'dinheiro' : 'outro'), sobra = Math.max(0, r2(n - v.dinheiro - v.outro));
+    const sai = r2(primeiro === 'dinheiro' ? Math.min(n, v.dinheiro) + sobra : Math.max(0, r2(n - v.outro)) - sobra);
+    this.vendido = r2(this.vendido - n); this.gaveta = r2(this.gaveta - sai); v.dinheiro = Math.max(0, r2(v.dinheiro - sai)); v.outro = Math.max(0, r2(v.outro - (n - sai)));
   }
 }
 

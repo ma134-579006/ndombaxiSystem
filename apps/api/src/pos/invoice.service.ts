@@ -39,6 +39,9 @@ import { luandaDate, luandaDateTime, luandaYear } from '../common/luanda-date';
 import { returnLots } from '../common/stock-lots';
 import { splitRefund, type MethodAmount } from './refund-split';
 
+/** Quantidades: três casas (artigos a peso). */
+const round3 = (n: number): number => Math.round((n + Number.EPSILON) * 1000) / 1000;
+
 /** Quem fez uma venda ou um movimento sem rede, visto pelo servidor (ver `offlineSeller`). */
 export interface OfflineSeller {
   cashierId: string; cashierName: string; storeId: string | null;
@@ -1482,7 +1485,7 @@ export class InvoiceService {
         const done = returnedByCode.get(it.product_code) ?? 0;
         const take = Math.min(qty, Math.max(0, done));
         returnedByCode.set(it.product_code, done - take);
-        return round2(qty - take);
+        return round3(qty - take); // a peso há três casas: 0,625 kg não é 0,63
       });
       if (hasPriorReturns && lineRemaining.every((q) => q <= 0)) {
         throw new BadRequestException(
@@ -1495,12 +1498,13 @@ export class InvoiceService {
           const rem = lineRemaining[idx];
           const ratio = qty > 0 ? rem / qty : 0;
           const scale = (v: string) => (hasPriorReturns ? round2(Number(v) * ratio) : Number(v));
+          const net = scale(it.net_amount), iva = scale(it.iva_amount);
           return {
             product_id: it.product_id, product_code: it.product_code, description: it.description,
             quantity: hasPriorReturns ? rem : qty,
             unit_price: Number(it.unit_price), iva_code: it.iva_code,
             iva_rate: Number(it.iva_rate), discount_rate: Number(it.discount_rate),
-            net_amount: scale(it.net_amount), iva_amount: scale(it.iva_amount), gross_amount: scale(it.gross_amount),
+            net_amount: net, iva_amount: iva, gross_amount: hasPriorReturns ? round2(net + iva) : Number(it.gross_amount),
             unit_cost: Number(it.unit_cost), exemption_reason: it.exemption_reason, exemption_code: it.exemption_code,
           };
         })
