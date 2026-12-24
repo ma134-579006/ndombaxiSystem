@@ -85,7 +85,7 @@ export class TokenService {
       existing.expiresAt < new Date() ||
       existing.subjectId !== payload.sub
     ) {
-      throw new UnauthorizedException('Invalid or expired refresh token');
+      throw new UnauthorizedException('A sua sessão terminou. Entre outra vez.');
     }
 
     const pair = await this.issuePair(payload, ctx);

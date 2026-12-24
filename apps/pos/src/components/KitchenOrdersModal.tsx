@@ -5,7 +5,7 @@ import { formatKz } from '../format';
 import { IconClose, IconReceipt } from './Icons';
 
 export type ReadyKitchenOrder = {
-  id: string; label: string; total: string; etaMin: number | null; waitMin: number; ready: boolean;
+  id: string; label: string; total: string; etaMin: number | null; waitMin: number; ready: boolean; fromTable?: boolean;
   items: { productCode: string; description: string; unitPrice: string; quantity: string; kitchenStatus: string }[];
 };
 
@@ -23,12 +23,12 @@ export function KitchenOrdersModal({ onClose, onRecall }: { onClose(): void; onR
   useEffect(() => { load(); const t = setInterval(load, 5000); return () => clearInterval(t); }, [load]);
 
   return (
-    <VWindow titleNode={<>Pedidos da cozinha{orders.length ? <span className="muted"> · {orders.length}</span> : null}</>} title="Pedidos da cozinha : null}" onClose={onClose}>
+    <VWindow titleNode={<>Pedidos por cobrar{orders.length ? <span className="muted"> · {orders.length}</span> : null}</>} title="Pedidos por cobrar" onClose={onClose}>
         
         <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12, overflow: 'auto' }}>
           {loaded && orders.length === 0 ? (
             <p className="muted" style={{ textAlign: 'center', padding: 20 }}>
-              Sem pedidos de balcão. Monta um pedido no caixa e toca em <strong>“Enviar para cozinha”</strong> — aparece aqui e podes chamá-lo quando estiver pronto.
+              Sem pedidos por cobrar. Aparecem aqui os que manda para a cozinha e as mesas que vão pagar na caixa.
             </p>
           ) : orders.map((o) => (
             <div key={o.id} className="card" style={{ padding: 12, borderLeft: `4px solid ${o.ready ? 'var(--success, #30a46c)' : 'var(--warning)'}` }}>
@@ -38,7 +38,7 @@ export function KitchenOrdersModal({ onClose, onRecall }: { onClose(): void; onR
                 <span style={{ fontWeight: 700 }}>{formatKz(Number(o.total))}</span>
               </div>
               <div className="muted" style={{ fontSize: 12.5, margin: '4px 0' }}>
-                {o.ready ? 'Pronto para vender' : `Em preparação${o.etaMin ? ` · ~${o.etaMin} min` : ''}`} · há {o.waitMin} min
+                {o.fromTable ? 'Mesa: vai pagar na caixa' : o.ready ? 'Pronto para vender' : `Em preparação${o.etaMin ? ` · ~${o.etaMin} min` : ''}`} · há {o.waitMin} min
               </div>
               {o.items.map((it, i) => <div key={i} style={{ fontSize: 13 }}>{Number(it.quantity)}× {it.description}</div>)}
               <button className="btn success block" style={{ marginTop: 10 }} disabled={!o.ready} onClick={() => onRecall(o)}>

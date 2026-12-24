@@ -2534,8 +2534,9 @@ html[data-theme]:not([data-theme="claro"]):not([data-theme="profissional"]) .btn
 .pill.on { color: #15803d; border-color: color-mix(in srgb, #16a34a 35%, transparent); background: color-mix(in srgb, #16a34a 10%, transparent); }
 .pill.off { color: #dc2626; border-color: color-mix(in srgb, #dc2626 35%, transparent); background: color-mix(in srgb, #dc2626 9%, transparent); }
 .pill.warn { color: #a16207; border-color: color-mix(in srgb, #ca8a04 40%, transparent); background: color-mix(in srgb, #ca8a04 10%, transparent); }
-html[data-theme]:not([data-theme="claro"]):not([data-theme="profissional"]) .pill.on { color: #4ade80; }
-html[data-theme]:not([data-theme="claro"]):not([data-theme="profissional"]) .pill.off { color: #f87171; }
+/* sem [data-theme]: o Meia-noite é o tema sem atributo e ficava com o texto escuro do claro */
+html:not([data-theme="claro"]):not([data-theme="profissional"]) .pill.on { color: #4ade80; }
+html:not([data-theme="claro"]):not([data-theme="profissional"]) .pill.off { color: #f87171; }
 html[data-theme]:not([data-theme="claro"]):not([data-theme="profissional"]) .pill.warn { color: #facc15; }
 .badge { padding: 4px 12px; font-weight: 650; }
 /* Listas e tabelas */
@@ -3234,14 +3235,22 @@ img.u-av { background: var(--surface-2); }
 .rc-row.st-READY { --sc: #16a34a; }
 .rc-row.st-DELIVERED, .rc-row.st-CHECKED_OUT { --sc: #15803d; }
 .rc-row.st-CANCELLED { --sc: #94a3b8; }
-@media (max-width: 640px) { .rc-row { grid-template-columns: auto minmax(0, 1fr) auto; } .rc-amt { display: none; } }
+/* No telemóvel o nome fica com a linha toda e o estado, o valor ou o botão passam para baixo: ao lado, um nome comprido partia-se em sete linhas. */
+@media (max-width: 640px) {
+  .rc-row { grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 12px; padding: 12px 14px; }
+  .rc-row > :first-child { grid-row: span 2; align-self: start; }
+  .rc-row > .rc-main { grid-column: 2 / -1; }
+  .rc-row > .rc-state { grid-area: 2 / 2; justify-self: start; }
+  .rc-row > :is(.rc-amt, .btn) { grid-area: 2 / 3; }
+}
 
 /* Clínica: agenda e pacientes em cartões */
 .rc-static { cursor: default; }
 .rc-static:hover { transform: none; }
 .rc-time { min-width: 56px; padding: 9px 10px; border-radius: 11px; text-align: center; font-weight: 800; font-size: 15px; font-variant-numeric: tabular-nums; color: var(--sc); background: color-mix(in srgb, var(--sc) 12%, transparent); }
 .rc-av { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 14px; color: #fff; background: linear-gradient(145deg, var(--sc), color-mix(in srgb, var(--sc) 55%, #7c3aed)); }
-.rc-btn { background: transparent; border: none; padding: 0; text-align: left; cursor: pointer; font: inherit; color: inherit; min-width: 0; }
+/* «rc-open», e não «rc-btn»: esse nome é do botão «Reenviar código» e punha-lhe a moldura e a cor dele. */
+.rc-open { background: transparent; border: none; padding: 0; text-align: left; cursor: pointer; font: inherit; color: inherit; min-width: 0; }
 
 /* Listas dentro de cartões (hospital, convénios, receitas, exames…): ritmo, hover e cantos coerentes */
 .card:has(> .list-row) { border-radius: 14px; padding: 6px !important; }

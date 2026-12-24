@@ -103,6 +103,7 @@ async function main() {
   }
 
   // V10 pagamento misto (numerário + TPA)
+  let misto = null;
   const mixLines = [{ productCode: prod(3).code, quantity: 1 }, { productCode: prod(4).code, quantity: 2 }];
   const quote = mixLines.reduce((s, l) => s, 0);
   const vMixProbe = await call('POST', '/pos/invoices', { token: cx.token, body: { lines: mixLines, paymentType: 'CARD' } });
@@ -112,7 +113,7 @@ async function main() {
     const cash = round2(g / 3);
     const vMix = await call('POST', '/pos/invoices', { token: cx.token, body: { lines: mixLines, paymentType: 'CASH', payments: [{ type: 'CASH', amount: cash }, { type: 'CARD', amount: round2(g - cash) }], tendered: cash } });
     R.check('V-11', 'pagamento misto numerário+TPA emitido', vMix.status < 300, vMix.status + ' ' + JSON.stringify(vMix.body).slice(0, 200));
-    if (vMix.status < 300) drawer += cash;
+    if (vMix.status < 300) { drawer += cash; misto = { id: vMix.body.id, cash, card: round2(g - cash) }; }
     const vBad = await call('POST', '/pos/invoices', { token: cx.token, body: { lines: mixLines, payments: [{ type: 'CASH', amount: 1 }, { type: 'CARD', amount: 1 }] } });
     R.check('V-12', 'pagamento misto que não soma o total é recusado', vBad.status === 400, vBad.status);
     void quote;
@@ -177,6 +178,16 @@ async function main() {
     const refund = (await c.query("SELECT cs.opened_by, cm.amount, cm.payment_type FROM cash_movements cm JOIN cash_sessions cs ON cs.id=cm.session_id WHERE cm.type='REFUND' AND cm.reference_id=$1", [v1.body.id])).rows;
     R.check('A-5', 'estorno em numerário da anulação sai do turno da venda original', refund.length === 1 && refund[0].opened_by === cx.jwt.sub && Math.abs(Number(refund[0].amount) - Number(v1.body.grossTotal)) < 0.01, JSON.stringify(refund));
     if (refund.length === 1 && refund[0].opened_by === cx.jwt.sub && refund[0].payment_type === 'CASH') drawer -= Number(refund[0].amount);
+  }
+  // Venda meia em dinheiro, meia em cartão: devolver um artigo e anular o resto tira da gaveta só a parte em dinheiro.
+  if (misto) {
+    const um = await call('POST', `/pos/invoices/${misto.id}/return`, { token: sup.token, body: { items: [{ productCode: prod(4).code, quantity: 1 }], reason: 'trocou (QA)', clientOpId: uuid() } });
+    const resto = await call('POST', `/pos/invoices/${misto.id}/cancel`, { token: ger.token, body: { reason: 'Cliente desistiu (QA)' } });
+    const meios = Object.fromEntries((await c.query("SELECT payment_type, sum(amount)::float AS s FROM cash_movements WHERE type='REFUND' AND reference_id=$1 GROUP BY 1", [misto.id])).rows.map((r) => [r.payment_type, round2(r.s)]));
+    R.check('A-6', 'venda mista anulada devolve por onde entrou (dinheiro e cartão)', um.status < 300 && resto.status < 300 && meios.CASH === misto.cash && meios.CARD === misto.card, `${um.status} ${resto.status} entrou ${JSON.stringify(misto)} saiu ${JSON.stringify(meios)}`);
+    drawer = round2(drawer - (meios.CASH ?? 0));
+    const semMotivo = await call('POST', `/pos/invoices/${misto.id}/cancel`, { token: ger.token, body: {} });
+    R.check('A-7', 'os avisos dizem o que falta em português', semMotivo.status === 400 && semMotivo.body?.message === 'Falta preencher «motivo».', JSON.stringify(semMotivo.body).slice(0, 200));
   }
   if (v6.status < 300) {
     const stB = await stockOf(c, prod(2).id, sup1);

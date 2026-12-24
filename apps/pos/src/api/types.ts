@@ -117,6 +117,8 @@ export interface EmitInvoiceInput {
   payments?: { type: Exclude<PaymentType, 'CREDIT'>; amount: number }[];
   /** Farmácia: nº da receita médica apresentada pelo cliente. */
   prescriptionRef?: string;
+  /** Restaurante: pedido da cozinha ou mesa que esta venda paga (o servidor fecha-o com a fatura). */
+  restaurantOrderId?: string;
   /** Só nas vendas sem rede: quem vendeu e de quem era o turno. */
   operatorId?: string;
   shiftOperatorId?: string;

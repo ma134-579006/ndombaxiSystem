@@ -4,6 +4,7 @@ import { Prisma } from '@prisma/client';
 import * as XLSX from 'xlsx';
 import PDFDocument from 'pdfkit';
 import { PrismaService } from '../prisma/prisma.service';
+import { fiscalDoc, NET_LINES, NET_SALES } from '../common/net-sales';
 import { AuditService } from '../audit/audit.service';
 import { IntegrationsService } from '../integrations/integrations.service';
 import { IvaCode } from '@nexus/agt-xml';
@@ -242,11 +243,11 @@ export class AgentToolsService {
 
   private async resumoVendas(schema: string, dias: number): Promise<ToolOutcome> {
     const tot = await this.q<{ n: number; total: number; iva: number }>(schema, Prisma.sql`
-      SELECT COUNT(*)::int AS n, COALESCE(SUM(gross_total),0)::float AS total, COALESCE(SUM(iva_total),0)::float AS iva
-      FROM invoices WHERE status = 'N' AND doc_type IN ('FT','FS','FR') AND system_entry_date > now() - (${dias} || ' days')::interval`);
+      SELECT COALESCE(SUM(sale),0)::int AS n, COALESCE(SUM(gross),0)::float AS total, COALESCE(SUM(iva),0)::float AS iva
+      FROM ${NET_SALES} s WHERE system_entry_date > now() - (${dias} || ' days')::interval`);
     const porDia = await this.q<{ dia: string; total: number; n: number }>(schema, Prisma.sql`
-      SELECT to_char(system_entry_date::date,'YYYY-MM-DD') AS dia, COALESCE(SUM(gross_total),0)::float AS total, COUNT(*)::int AS n
-      FROM invoices WHERE status = 'N' AND doc_type IN ('FT','FS','FR') AND system_entry_date > now() - (${dias} || ' days')::interval
+      SELECT to_char(system_entry_date::date,'YYYY-MM-DD') AS dia, COALESCE(SUM(gross),0)::float AS total, COALESCE(SUM(sale),0)::int AS n
+      FROM ${NET_SALES} s WHERE system_entry_date > now() - (${dias} || ' days')::interval
       GROUP BY 1 ORDER BY 1`);
     const t = tot[0];
     const ticket = t.n ? t.total / t.n : 0;
@@ -255,20 +256,19 @@ export class AgentToolsService {
 
   private async topProdutos(schema: string, dias: number, limite: number): Promise<ToolOutcome> {
     const rows = await this.q<{ description: string; qty: number; total: number }>(schema, Prisma.sql`
-      SELECT ii.description, SUM(ii.quantity)::float AS qty, SUM(ii.gross_amount)::float AS total
-      FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id
-      WHERE i.status='N' AND i.doc_type IN ('FT','FS','FR') AND i.system_entry_date > now() - (${dias} || ' days')::interval
-      GROUP BY ii.description ORDER BY total DESC LIMIT ${Math.min(50, limite)}`);
+      SELECT description, SUM(qty)::float AS qty, SUM(gross)::float AS total
+      FROM ${NET_LINES} l WHERE system_entry_date > now() - (${dias} || ' days')::interval
+      GROUP BY description HAVING SUM(qty) > 0 ORDER BY total DESC LIMIT ${Math.min(50, limite)}`);
     return { result: rows.length ? `Top produtos (${dias}d): ` + rows.map((r, i) => `${i + 1}. ${r.description}: ${r.qty} un, ${fmtKz(r.total)}`).join(' · ') : 'Sem vendas no período.' };
   }
 
   private async desempenho(schema: string, dias: number): Promise<ToolOutcome> {
     const rows = await this.q<{ cashier_name: string; n: number; total: number; canc: number }>(schema, Prisma.sql`
-      SELECT COALESCE(u.name,'(sem nome)') AS cashier_name, COUNT(*) FILTER (WHERE i.status='N')::int AS n,
-             COALESCE(SUM(i.gross_total) FILTER (WHERE i.status='N'),0)::float AS total,
-             COUNT(*) FILTER (WHERE i.status='A')::int AS canc
-      FROM invoices i LEFT JOIN users u ON u.id = i.cashier_id
-      WHERE i.doc_type IN ('FT','FS','FR') AND i.system_entry_date > now() - (${dias} || ' days')::interval
+      SELECT COALESCE(u.name,'(sem nome)') AS cashier_name, SUM(i.sale)::int AS n, SUM(i.gross)::float AS total, SUM(i.canc)::int AS canc
+      FROM (SELECT cashier_id, sale, gross, 0 AS canc, system_entry_date FROM ${NET_SALES} v
+            UNION ALL SELECT cashier_id, 0, 0, 1, system_entry_date FROM invoices WHERE status = 'A' AND doc_type IN ('FT','FS')) i
+      LEFT JOIN users u ON u.id = i.cashier_id
+      WHERE i.system_entry_date > now() - (${dias} || ' days')::interval
       GROUP BY u.name ORDER BY total DESC`);
     return { result: rows.length ? `Desempenho por operador (${dias}d): ` + rows.map((r) => `${r.cashier_name}: ${fmtKz(r.total)} em ${r.n} vendas${r.canc ? `, ${r.canc} canceladas` : ''}`).join(' · ') : 'Sem atividade no período.' };
   }
@@ -382,15 +382,15 @@ export class AgentToolsService {
   }
 
   private async lucro(schema: string, dias: number): Promise<ToolOutcome> {
+    // Sem IVA (não é da loja) e sem o que foi devolvido, como em «Lucros».
     const v = await this.q<{ receita: number; custo: number }>(schema, Prisma.sql`
-      SELECT COALESCE(SUM(ii.gross_amount),0)::float AS receita, COALESCE(SUM(ii.quantity * COALESCE(ii.unit_cost,0)),0)::float AS custo
-      FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id
-      WHERE i.status='N' AND i.doc_type IN ('FT','FS','FR') AND i.system_entry_date > now() - (${dias} || ' days')::interval`);
+      SELECT COALESCE(SUM(net),0)::float AS receita, COALESCE(SUM(cost),0)::float AS custo
+      FROM ${NET_LINES} l WHERE system_entry_date > now() - (${dias} || ' days')::interval`);
     const g = await this.q<{ gastos: number }>(schema, Prisma.sql`
       SELECT COALESCE(SUM(amount),0)::float AS gastos FROM expenses WHERE expense_date > now() - (${dias} || ' days')::interval`).catch(() => [{ gastos: 0 }]);
     const bruto = v[0].receita - v[0].custo;
     const liquido = bruto - g[0].gastos;
-    return { result: `Lucro (${dias}d): receita ${fmtKz(v[0].receita)} − custo mercadoria ${fmtKz(v[0].custo)} = bruto ${fmtKz(bruto)}; − gastos ${fmtKz(g[0].gastos)} = LÍQUIDO ${fmtKz(liquido)} (margem ${v[0].receita ? Math.round((liquido / v[0].receita) * 100) : 0}%).` };
+    return { result: `Lucro (${dias}d): receita sem IVA ${fmtKz(v[0].receita)} − custo mercadoria ${fmtKz(v[0].custo)} = bruto ${fmtKz(bruto)}; − gastos ${fmtKz(g[0].gastos)} = LÍQUIDO ${fmtKz(liquido)} (margem ${v[0].receita ? Math.round((liquido / v[0].receita) * 100) : 0}%).` };
   }
 
   private async gastos(schema: string, dias: number): Promise<ToolOutcome> {
@@ -419,9 +419,10 @@ export class AgentToolsService {
     const y = ano && ano > 2000 ? ano : now.getFullYear();
     const m = mes && mes >= 1 && mes <= 12 ? mes : now.getMonth() + 1;
     const rows = await this.q<{ iva_code: string; base: number; iva: number }>(schema, Prisma.sql`
-      SELECT ii.iva_code, COALESCE(SUM(ii.net_amount),0)::float AS base, COALESCE(SUM(ii.iva_amount),0)::float AS iva
+      SELECT ii.iva_code, COALESCE(SUM(CASE WHEN i.doc_type = 'NC' THEN -ii.net_amount ELSE ii.net_amount END),0)::float AS base,
+             COALESCE(SUM(CASE WHEN i.doc_type = 'NC' THEN -ii.iva_amount ELSE ii.iva_amount END),0)::float AS iva
       FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id
-      WHERE i.status='N' AND EXTRACT(year FROM i.system_entry_date)=${y} AND EXTRACT(month FROM i.system_entry_date)=${m}
+      WHERE ${fiscalDoc('i')} AND i.doc_type IN ('FT','FS','FR','ND','NC') AND EXTRACT(year FROM i.invoice_date)=${y} AND EXTRACT(month FROM i.invoice_date)=${m}
       GROUP BY 1 ORDER BY 1`);
     return { result: rows.length ? `Mapa de IVA ${String(m).padStart(2, '0')}/${y}: ` + rows.map((r) => `${r.iva_code}: base ${fmtKz(r.base)}, IVA ${fmtKz(r.iva)}`).join(' · ') : `Sem documentos em ${String(m).padStart(2, '0')}/${y}.` };
   }

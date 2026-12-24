@@ -868,8 +868,8 @@ export interface CustomerChatMessage { id: string; customer_id: string; sender_t
 export interface CustomerContact { id: string; name: string; email: string | null; phone: string | null; online: boolean; last_seen_at: string | null; unread: number; last_at: string | null }
 export interface RestaurantTableMapRow { id: string; code: string; name: string; area: string | null; seats: number; order_id: string | null; order_total: string | null; guests: number | null; opened_at_label: string | null }
 export interface RestaurantOrderItem { id: string; product_code: string; description: string; unit_price: string; quantity: string; kitchen_status: string; notes: string | null; created_at: string }
-export interface RestaurantOrderDetail { order: { id: string; table_name: string | null; status: string; total: string; guests: number; customer_name: string | null }; items: RestaurantOrderItem[] }
-export interface RestaurantKitchenItem { id: string; product_id?: string | null; description: string; quantity: string; kitchen_status: string; notes: string | null; created_at: string; table_name: string | null; order_id: string; prep_eta_min?: number | null; priority?: number; is_counter?: boolean }
+export interface RestaurantOrderDetail { order: { id: string; table_id?: string | null; table_name: string | null; status: string; total: string; guests: number; customer_name: string | null }; items: RestaurantOrderItem[] }
+export interface RestaurantKitchenItem { id: string; product_id?: string | null; description: string; quantity: string; kitchen_status: string; notes: string | null; created_at: string; table_name: string | null; order_id: string; prep_eta_min?: number | null; priority?: number; is_counter?: boolean; paid?: boolean }
 export interface RestaurantOnlineTicket {
   id: string; orderNumber: string; customerName: string; paymentStatus: string;
   kitchenStatus: string; etaMin: number | null; waitMin: number;
@@ -882,10 +882,11 @@ export interface RestaurantDashboard {
   sales: { total: number; online: number; counter: number; invoices: number; dineIn: number };
   menu: { dishesWithRecipe: number; outOfStock: number; lowStock: number };
 }
-export interface HotelDashboardArrival { id: string; number: string; guest: string; room: string; nights: number }
-export interface HotelDashboardDeparture { id: string; number: string; guest: string; room: string; total: number }
+/** `late`: devia ter chegado (ou saído) antes de hoje. */
+export interface HotelDashboardArrival { id: string; number: string; guest: string; room: string; nights: number; late?: boolean }
+export interface HotelDashboardDeparture { id: string; number: string; guest: string; room: string; total: number; late?: boolean }
 export interface HotelDashboard {
-  rooms: { total: number; available: number; occupied: number; cleaning: number; maintenance: number; blocked: number; occupancyPct: number };
+  rooms: { total: number; available: number; reserved?: number; occupied: number; cleaning: number; maintenance: number; blocked: number; occupancyPct: number };
   inHouse: { reservations: number; guests: number; openFolioValue: number };
   today: { arrivals: HotelDashboardArrival[]; departures: HotelDashboardDeparture[]; pendingOnline: number };
   ops: { housekeepingPending: number; maintenanceOpen: number };
@@ -903,17 +904,19 @@ export interface ClinicDashboard {
   sales: { total: number; online: number; counter: number; invoices: number };
 }
 // ── HOSPITAL (HIS) ──
-export interface ClinicProfessional { id: string; name: string; category: string; license_number: string | null; specialty: string | null; subspecialty: string | null; office: string | null; schedule: string | null; on_call: boolean; is_active: boolean }
+export interface ClinicProfessional { id: string; name: string; category: string; license_number: string | null; specialty: string | null; subspecialty: string | null; office: string | null; schedule: string | null; on_call: boolean; is_active: boolean; user_id?: string | null }
 export interface ClinicMedication { id: string; code: string; name: string; active_ingredient: string | null; requires_prescription: boolean; stock_qty: string; unit: string | null; next_expiry: string | null }
-export interface ClinicPrescriptionRow { id: string; number: string; patient_name: string | null; professional: string | null; status: string; issued_at: string; dispensed_at: string | null; item_count: number; invoice_id?: string | null; has_billable?: boolean }
-export interface ClinicPrescriptionItem { id: string; product_id: string | null; medication: string; dosage: string | null; posology: string | null; route: string | null; duration: string | null; quantity: string; dispensed_qty: string; product_code?: string | null; product_stock?: string | null }
-export interface ClinicPrescriptionDetail { prescription: ClinicPrescriptionRow & { notes: string | null; patient_id: string | null }; items: ClinicPrescriptionItem[] }
-export interface ClinicBed { id: string; code: string; ward: string; room: string | null; status: string; daily_rate: string; admission_id: string | null; admitted_patient: string | null; admitted_at: string | null }
-export interface ClinicAdmission { id: string; number: string; patient_name: string | null; bed_label: string | null; professional: string | null; reason: string | null; status: string; daily_rate: string; total: string; admitted_at: string; discharged_at: string | null; invoice_id: string | null }
-export interface ClinicTriageRow { id: string; patient_name: string; complaint: string | null; risk: string; room: string | null; professional: string | null; status: string; arrived_at: string; wait_min: number }
-export interface ClinicExamRow { id: string; patient_name: string | null; exam_type: string; requested_by: string | null; status: string; result_text: string | null; fee: string; requested_at: string; done_at: string | null; invoice_id: string | null }
-export interface ClinicInsurer { id: string; name: string; plan: string | null; coverage_pct: string; is_active: boolean }
-export interface ClinicClaim { id: string; insurer_name: string | null; patient_name: string | null; source_type: string; gross_total: string; covered: string; copay: string; status: string; created_at: string }
+/** Cobrança de um ato: fatura do paciente (se houver) e o que ficou na conta do convénio. */
+export interface ClinicActBill { invoiceId: string | null; invoiceNumber: string | null; grossTotal?: number; covered?: number; copay?: number; insurer?: string | null }
+export interface ClinicPrescriptionRow { id: string; number: string; patient_id?: string | null; patient_name: string | null; professional: string | null; status: string; issued_at: string; dispensed_at: string | null; item_count: number; invoice_id?: string | null; has_billable?: boolean }
+export interface ClinicPrescriptionItem { id: string; product_id: string | null; medication: string; dosage: string | null; posology: string | null; route: string | null; duration: string | null; quantity: string; dispensed_qty: string; product_code?: string | null; product_stock?: string | null; unit_price?: string | null; iva_code?: string | null }
+export interface ClinicPrescriptionDetail { prescription: ClinicPrescriptionRow & { notes: string | null; patient_id: string | null; allergies?: string | null; birth_date?: string | null; patient_phone?: string | null; license_number?: string | null; specialty?: string | null }; items: ClinicPrescriptionItem[]; /** O que se fatura (preço com IVA dos medicamentos da farmácia). */ total?: number }
+export interface ClinicBed { id: string; code: string; ward: string; room: string | null; status: string; daily_rate: string; admission_id: string | null; admitted_patient: string | null; admitted_at: string | null; admission_number?: string | null; admitted_patient_id?: string | null; admitted_by?: string | null; admitted_rate?: string | null; accrued?: string | null; rate_since?: string | null }
+export interface ClinicAdmission { id: string; number: string; patient_id?: string | null; patient_name: string | null; bed_label: string | null; professional: string | null; reason?: string | null; days?: number | null; billed?: boolean; status: string; daily_rate: string; total: string; admitted_at: string; discharged_at: string | null; invoice_id: string | null }
+export interface ClinicTriageRow { id: string; patient_id?: string | null; patient_name: string; complaint: string | null; risk: string; room: string | null; professional: string | null; status: string; arrived_at: string; wait_min: number }
+export interface ClinicExamRow { id: string; patient_id?: string | null; billed?: boolean; patient_name: string | null; exam_type: string; requested_by: string | null; status: string; result_text?: string | null; fee: string; requested_at: string; done_at: string | null; invoice_id: string | null }
+export interface ClinicInsurer { id: string; name: string; nif?: string | null; plan: string | null; coverage_pct: string; is_active: boolean }
+export interface ClinicClaim { id: string; insurer_id?: string | null; patient_id?: string | null; claim_invoice_id?: string | null; claim_invoice_number?: string | null; insurer_name: string | null; patient_name: string | null; source_type: string; gross_total: string; covered: string; copay: string; status: string; created_at: string }
 export interface ClinicVitalsRow { id: string; recorded_at: string; temperature_c: string | null; systolic: number | null; diastolic: number | null; heart_rate: number | null; resp_rate: number | null; spo2: number | null; weight_kg: string | null; height_cm: string | null; notes: string | null }
 export interface ClinicPatientRecord {
   patient: Record<string, unknown>;
@@ -923,8 +926,8 @@ export interface ClinicPatientRecord {
   admissions: Array<Record<string, unknown>>;
   exams: Array<Record<string, unknown>>;
 }
-export interface ServiceOrderRow { id: string; number: string; customer_name: string | null; equipment_label: string | null; status: string; total: string; assigned_to: string | null; source?: string; created_at: string }
-export interface ServiceOrderItem { id: string; kind: string; product_code: string | null; description: string; unit_price: string; quantity: string; created_at: string }
+export interface ServiceOrderRow { id: string; number: string; customer_name: string | null; equipment_label: string | null; status: string; total: string; assigned_to: string | null; source?: string; created_at: string; invoiced?: boolean; waived_reason?: string | null; quote_refused_at?: string | null }
+export interface ServiceOrderItem { id: string; kind: string; product_code: string | null; description: string; unit_price: string; quantity: string; iva_code?: string | null; in_stock?: string | null; created_at: string }
 export interface ServiceChecklistItem { key: string; label: string; ok?: boolean; note?: string }
 export interface ServiceReceptionPhoto { url: string; caption?: string }
 export interface ServiceOrderDetail { order: { id: string; number: string; customer_name: string | null; customer_phone: string | null; equipment_id?: string | null; equipment_type: string | null; equipment_label: string | null; equipment_ref: string | null; problem: string | null; diagnosis: string | null; status: string; total: string; assigned_to: string | null; notes: string | null; warranty_days?: number; warranty_until?: string | null; invoice_id?: string | null;
@@ -934,14 +937,17 @@ export interface ServiceOrderDetail { order: { id: string; number: string; custo
   est_minutes?: number | null; actual_minutes?: number | null; work_started_at?: string | null;
   scheduled_at?: string | null; received_at?: string | null; quote_approved_at?: string | null; quote_approved_by?: string | null;
   imei?: string | null; unlock_code?: string | null; track_token?: string | null;
+  /** Estados para onde a OS pode ir a partir deste. */
+  next?: string[]; invoice_number?: string | null; source?: string; customer_id?: string | null; customer_email?: string | null; quote_total?: string | null; quoted_at?: string | null; quote_refused_at?: string | null; cancel_reason?: string | null; waived_reason?: string | null; delivered_at?: string | null;
 }; items: ServiceOrderItem[] }
 export interface ServiceAgendaRow { id: string; number: string; customer_name: string | null; equipment_label: string | null; equipment_ref: string | null; status: string; scheduled_at: string; assigned_to: string | null }
 export interface ServiceEquipment { id: string; customer_id: string | null; customer_name: string | null; kind: string; label: string; brand: string | null; model: string | null; serial: string | null; plate: string | null; vin: string | null; color: string | null; year: number | null; km: number | null; next_service_km: number | null; notes: string | null }
 
 // ── Hotelaria (HOSPITALITY) ─────────────────────────────────
 export interface HotelRoomMapRow {
-  id: string; code: string; name: string; room_type: string | null; category?: string | null; floor?: string | null; capacity: number; rate: string; photo_url?: string | null; status: string;
-  reservation_id: string | null; guest_name: string | null; check_out: string | null; res_total: string | null;
+  id: string; code: string; name: string; room_type: string | null; category?: string | null; floor?: string | null; capacity: number; rate: string; iva_code?: string; photo_url?: string | null; status: string;
+  reservation_id: string | null; guest_name: string | null; check_out: string | null; res_total: string | null; overdue?: boolean | null;
+  next_id?: string | null; next_guest?: string | null; next_check_in?: string | null;
 }
 export interface HotelHousekeepingRow {
   id: string; room_id: string | null; room_name: string | null; task: string; status: string; assigned_to: string | null; notes: string | null; created_at: string; done_at: string | null;
@@ -950,26 +956,28 @@ export interface HotelMaintenanceRow {
   id: string; room_id: string | null; room_name: string | null; problem: string; status: string; assigned_to: string | null; created_at: string; done_at: string | null;
 }
 export interface HotelReservationRow {
-  id: string; number: string; room_name: string | null; guest_name: string | null;
-  check_in: string; check_out: string; nights: number; status: string; total: string; source?: string;
+  id: string; number: string; room_name: string | null; guest_name: string | null; guest_phone?: string | null;
+  check_in: string; check_out: string; nights: number; status: string; total: string; source?: string; to_confirm?: boolean;
 }
 export interface RecipeIngredient { id: string; ingredient_id: string; ingredient_name: string; ingredient_code: string; quantity: string; ingredient_unit?: string | null; waste_pct?: string | number | null }
 
 // ── Farmácia ───────────────────────────────────────────────
-export interface PharmacyBatch { id: string; batch_code: string | null; quantity: string; expiry_date: string; days_left: number; product_name: string; product_code: string; active_ingredient: string | null }
+export interface PharmacyBatch { id: string; batch_code: string | null; quantity: string; expiry_date: string; days_left: number; product_id: string; product_name: string; product_code: string; active_ingredient: string | null; warehouse_id: string | null; store_name: string | null }
 
 // ── Clínica / Saúde ────────────────────────────────────────
-export interface ClinicPatient { id: string; name: string; phone: string | null; nif: string | null; birth_date: string | null; sex: string | null; blood_type: string | null; allergies: string | null; notes: string | null; customer_id: string | null; insurer?: string | null }
-export interface ClinicConsultationRow { id: string; professional: string | null; symptoms?: string | null; diagnosis: string | null; prescription: string | null; fee: string; invoice_id: string | null; created_at: string }
+export interface ClinicPatient { id: string; name: string; phone: string | null; nif: string | null; birth_date: string | null; sex: string | null; blood_type: string | null; allergies: string | null; notes: string | null; customer_id: string | null; insurer?: string | null; insurer_id?: string | null }
+export interface ClinicConsultationRow { id: string; patient_id?: string | null; patient_name?: string | null; professional: string | null; symptoms?: string | null; diagnosis?: string | null; prescription?: string | null; notes?: string | null; billed?: boolean; fee: string; invoice_id: string | null; created_at: string }
 export interface ClinicPatientDetail { patient: ClinicPatient; consultations: ClinicConsultationRow[] }
-export interface ClinicAppointment { id: string; patient_id: string | null; patient_name: string | null; professional: string | null; scheduled_at: string; reason: string | null; status: string }
+export interface ClinicAppointment { id: string; patient_id: string | null; patient_name: string | null; patient_phone?: string | null; professional: string | null; scheduled_at: string; reason: string | null; status: string; source?: string; to_confirm?: boolean; consultation_id?: string | null; fee?: string | null; billed?: boolean | null }
 
 export interface VerticalKpi { label: string; value: string; hint?: string; tone?: 'ok' | 'warn' | 'info' }
 export interface VerticalMetrics { businessType: string; title: string; kpis: VerticalKpi[] }
 
 export interface HotelFolioItem { id: string; product_code: string | null; description: string; unit_price: string; quantity: string; created_at: string }
 export interface HotelReservationDetail {
-  reservation: { id: string; number: string; room_name: string | null; guest_name: string | null; guest_phone: string | null; check_in: string; check_out: string; nights: number; rate: string; guests: number; status: string; total: string; notes: string | null };
+  /** `stayed`: noites que o hóspede já ficou (as que se cobram se passar do combinado). */
+  reservation: { id: string; number: string; room_id: string | null; room_name: string | null; guest_name: string | null; guest_phone: string | null; guest_email?: string | null; customer_id?: string | null; customer_name?: string | null;
+    check_in: string; check_out: string; nights: number; stayed?: number; rate: string; guests: number; status: string; total: string; notes: string | null; source?: string; to_confirm?: boolean; cancel_reason?: string | null };
   folio: HotelFolioItem[];
 }
 
@@ -1443,6 +1451,8 @@ export interface ServicesDashboard {
     inProgress: ServicesPipelineStage; ready: ServicesPipelineStage;
   };
   onlinePending: number;
+  /** Entregues sem fatura: dinheiro por receber. */
+  deliveredUnpaid?: { count: number; value: number };
   oldestInProgress: { days: number; number: string } | null;
   readyToDeliver: { id: string; number: string; customerName: string | null; equipment: string | null; total: number }[];
   equipments: number;

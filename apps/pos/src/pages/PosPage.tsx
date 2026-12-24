@@ -69,6 +69,7 @@ import { customersStore } from '../offline/indexedList';
 import { setSaleInProgress } from '../pos/saleActivity';
 import { decideHydration, describeReconcile, parseStoredCart, reconcileWithCatalog, type StoredCart } from '../pos/cartPersist';
 import { discard as discardParked, park, parseParked, resume, type ParkedSale } from '../pos/parkedSales';
+import { linesFromOrder, parseRecalled, type RecalledOrder } from '../pos/kitchenOrder';
 
 const CACHE_PRODUCTS = 'cache:products';
 // Dados de apoio da Caixa, também guardados para VENDER 100% OFFLINE (clientes,
@@ -373,7 +374,11 @@ export function PosPage() {
   // Notificação em tempo real: nº de pedidos de produção PRONTOS para o caixa chamar.
   const [kitchenReady, setKitchenReady] = useState(0);
   const kitchenReadyPrev = useRef(0);
-  const recalledOrderIdRef = useRef<string | null>(null);
+  // Pedido que a venda ATUAL paga. Vive com o carrinho: esvaziá-lo, suspendê-lo ou trocar de operador larga o pedido. Antes ficava
+  // preso e a venda seguinte, de outro cliente, dava-o como pago.
+  const orderKey = cartKey ? `${cartKey}:pedido` : null;
+  const [paysOrder, setPaysOrderRaw] = useState<RecalledOrder | null>(() => (orderKey ? parseRecalled(readLocal(orderKey)) : null));
+  const setPaysOrder = (o: RecalledOrder | null) => { setPaysOrderRaw(o); if (orderKey) { try { if (o) localStorage.setItem(orderKey, JSON.stringify(o)); else localStorage.removeItem(orderKey); } catch { /* sem memória */ } } };
 
   // Turno de caixa
   const [session, setSession] = useState<CashSession | null>(null);
@@ -598,6 +603,11 @@ export function PosPage() {
 
   // Notificação de cozinha: sonda os pedidos PRONTOS e mantém o badge do botão
   // "Cozinha" atualizado sem recarregar. Beep curto (WebAudio) quando surge um novo.
+  // Carrinho esvaziado (cancelado, limpo, vendido): a venda que se segue já não é deste pedido, que volta à lista dos por cobrar.
+  const tinhaArtigos = useRef(false);
+  useEffect(() => {
+    if (cart.length) tinhaArtigos.current = true; else if (tinhaArtigos.current) { tinhaArtigos.current = false; setPaysOrder(null); }
+  }, [cart.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const pollKitchenReady = useCallback(async () => {
     try {
       const rows = await api.readyKitchenOrders();
@@ -852,6 +862,7 @@ export function PosPage() {
     // o rascunho deste operador no servidor volta a ser lido (hidratação por chave).
     setCart([]);
     setCustomer(null);
+    tinhaArtigos.current = false; setPaysOrderRaw(parseRecalled(readLocal(`${cartKey}:pedido`)));
     customerRestoredRef.current = false;
     hydratedRef.current = null;
     const s = parseStoredCart<Product>(readLocal(cartKey));
@@ -927,17 +938,18 @@ export function PosPage() {
 
   /** "Nova venda": suspende a atual (se tiver artigos) e começa uma vazia. */
   const parkCurrent = () => {
-    const r = park(parked, { lines: cart, customerId: customer?.id ?? null }, newUuid(), Date.now());
+    const r = park(parked, { lines: cart, customerId: customer?.id ?? null, order: paysOrder }, newUuid(), Date.now());
     if (r.full) { flashError('Limite de vendas suspensas atingido. Retome ou descarte uma venda suspensa.'); return; }
     if (!r.parked) return;
     setParked(r.list);
-    setCart([]); setCartSel(new Set()); setCustomer(null);
+    setCart([]); setCartSel(new Set()); setCustomer(null); setPaysOrder(null);
   };
 
   /** Retoma uma venda suspensa; a atual (se tiver artigos) fica suspensa no lugar. */
   const resumeParked = (id: string) => {
-    const r = resume(parked, id, { lines: cart, customerId: customer?.id ?? null }, newUuid(), Date.now());
+    const r = resume(parked, id, { lines: cart, customerId: customer?.id ?? null, order: paysOrder }, newUuid(), Date.now());
     if (!r.sale) return;
+    setPaysOrder(r.sale.order ?? null);
     // Preços e stock reconfirmados com o catálogo atual — com aviso do que mudou.
     const rec = products.length ? reconcileWithCatalog(r.sale.lines, products, { sellWithoutStock: sellNoStock }) : null;
     setParked(r.list);
@@ -1168,6 +1180,7 @@ export function PosPage() {
     const sale = { ...buildPendingSale(cart, totals, customer ? { id: customer.id, name: customer.name } : null, clientOpId, pay, discountRateByProduct), docType: regCfg.defaultDocType,
       // Desconto manual aprovado com rede: a prova assinada sobe com a venda (o PIN nunca fica guardado).
       ...(hasManual && discApproval?.token ? { approvalToken: discApproval.token } : {}),
+      ...(paysOrder ? { restaurantOrderId: paysOrder.id } : {}),
       // Quem vendeu e de quem é o turno: a venda pode subir já com outra pessoa ligada.
       ...(user?.sub ? { operatorId: user.sub, shiftOperatorId: (await turnoAbertoLocal().catch(() => null))?.operatorId ?? user.sub } : {}) };
     await queueSale(sale);
@@ -1220,6 +1233,7 @@ export function PosPage() {
         tendered: pay.tendered,
         changeGiven: pay.changeGiven,
         ...(pay.prescriptionRef ? { prescriptionRef: pay.prescriptionRef } : {}),
+        ...(paysOrder ? { restaurantOrderId: paysOrder.id } : {}),
         ...(pay.payments?.length ? { payments: pay.payments } : {}),
         ...(hasManual && discApproval ? { approvalPin: discApproval.pin, ...(discApproval.token ? { approvalToken: discApproval.token } : {}) } : {}),
         clientOpId,
@@ -1234,13 +1248,7 @@ export function PosPage() {
       setShowPayment(false);
       setEmitted({ invoice, customerName: receiptCustomer(customer), items: buildItems(cart), pay });
       void refreshProducts(); // stock atualiza em tempo real após a venda
-      // Se esta venda saldou um pedido de balcão chamado da cozinha, fecha-o
-      // (a emissão já baixou os ingredientes — aqui é só mudar o estado).
-      if (recalledOrderIdRef.current) {
-        const rid = recalledOrderIdRef.current;
-        recalledOrderIdRef.current = null;
-        void api.markKitchenOrderServed(rid).catch(() => undefined);
-      }
+      if (paysOrder) { setPaysOrder(null); void pollKitchenReady(); } // o servidor fechou o pedido com a fatura
     } catch (e) {
       if (isNativeApp() && e instanceof ApiError && e.status === 0) {
         // MESMA chave da tentativa online — ver finalizeOffline.
@@ -1287,17 +1295,21 @@ export function PosPage() {
 
   // Caixa CHAMA um pedido pronto da cozinha → carrega no carrinho para vender.
   const recallKitchenOrder = (order: { id: string; label: string; items: { productCode: string; quantity: string }[] }) => {
-    const lines: CartLine[] = [];
-    for (const it of order.items) {
-      const p = products.find((x) => x.code === it.productCode);
-      if (p) lines.push({ product: p, quantity: Math.max(1, Math.floor(Number(it.quantity)) || 1) });
+    const { lines, missing } = linesFromOrder(order.items, products);
+    // Antes o artigo em falta saía da conta em silêncio e o cliente não o pagava.
+    if (missing.length) { flashError(`Já não está no catálogo: ${missing.join(', ')}. Cobre esta conta no painel, em Restauração.`); return; }
+    if (!lines.length) { flashError('Este pedido não tem artigos.'); return; }
+    // Há uma venda a meio: fica suspensa em vez de se perder.
+    if (cart.length > 0) {
+      const p = park(parked, { lines: cart, customerId: customer?.id ?? null, order: paysOrder }, newUuid(), Date.now());
+      if (p.full) { flashError('Limite de vendas suspensas atingido. Retome ou descarte uma venda suspensa.'); return; }
+      setParked(p.list);
     }
-    if (lines.length === 0) { flashError('Os produtos deste pedido já não estão no catálogo.'); return; }
-    setCart(lines);
+    setCart(lines); setCartSel(new Set());
     setCustomer(null);
-    recalledOrderIdRef.current = order.id;
+    setPaysOrder({ id: order.id, label: order.label });
     setShowKitchen(false);
-    flashOk(`Pedido de ${order.label} no caixa — finalize a venda.`);
+    flashOk(`${order.label} no caixa — finalize a venda.${cart.length > 0 ? ' A venda anterior ficou suspensa.' : ''}`);
   };
 
   // Itens das Opções da venda (carrinho em ecrã largo; janela da Caixa em ecrã pequeno).
@@ -1517,7 +1529,7 @@ export function PosPage() {
           <aside className={`cart vcart${!session && sync.online && !optsOpen ? " closed" : ""}`}>
             <div className="vsale-nav">
               <button onClick={() => parked.length && resumeParked(parked[parked.length - 1].id)} disabled={parked.length === 0} aria-label="Venda anterior">‹</button>
-              <span>Venda (<b>{parked.length + 1}/{parked.length + 1}</b>)</span>
+              <span>Venda (<b>{parked.length + 1}/{parked.length + 1}</b>){paysOrder ? ` · ${paysOrder.label}` : ''}</span>
               <button onClick={() => parked.length && resumeParked(parked[0].id)} disabled={parked.length === 0} aria-label="Venda seguinte">›</button>
             </div>
 

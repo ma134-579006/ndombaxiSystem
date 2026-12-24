@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { round2 } from '@nexus/agt-xml';
 import { luandaDate, luandaRange } from '../common/luanda-date';
 import { PrismaService } from '../prisma/prisma.service';
+import { NET_SALES } from '../common/net-sales';
 
 export interface CashflowSummary {
   from: string;
@@ -49,9 +50,9 @@ export class CashflowService {
     const { from: f, to: t, fromDay, toDay } = luandaRange(from, to);
     return this.prisma.runInTenant(schema, async (tx) => {
       const sales = await tx.$queryRaw<{ total: string }[]>(
-        Prisma.sql`SELECT COALESCE(SUM(gross_total),0) AS total FROM invoices
-                   WHERE status <> 'A' AND doc_type IN ('FT','FS')
-                     AND system_entry_date BETWEEN ${f} AND ${t}`,
+        // Já sem o que se devolveu: esse dinheiro voltou a sair.
+        Prisma.sql`SELECT COALESCE(SUM(gross),0) AS total FROM ${NET_SALES} s
+                   WHERE system_entry_date BETWEEN ${f} AND ${t}`,
       );
       const salesTotal = Number(sales[0].total);
 
@@ -59,7 +60,7 @@ export class CashflowService {
       if (await this.tableExists(tx, 'receivables')) {
         const cc = await tx.$queryRaw<{ total: string }[]>(
           Prisma.sql`SELECT COALESCE(SUM(original_amount),0) AS total FROM receivables
-                     WHERE created_at BETWEEN ${f} AND ${t}`,
+                     WHERE status <> 'CANCELLED' AND created_at BETWEEN ${f} AND ${t}`,
         );
         creditCreated = Number(cc[0].total);
       }
@@ -112,16 +113,15 @@ export class CashflowService {
       };
 
       const sales = await tx.$queryRaw<{ day: string; total: string }[]>(
-        Prisma.sql`SELECT to_char(system_entry_date,'YYYY-MM-DD') AS day, COALESCE(SUM(gross_total),0) AS total
-                   FROM invoices WHERE status <> 'A' AND doc_type IN ('FT','FS')
-                     AND system_entry_date BETWEEN ${f} AND ${t} GROUP BY 1`,
+        Prisma.sql`SELECT to_char(system_entry_date,'YYYY-MM-DD') AS day, COALESCE(SUM(gross),0) AS total
+                   FROM ${NET_SALES} s WHERE system_entry_date BETWEEN ${f} AND ${t} GROUP BY 1`,
       );
       for (const r of sales) bump(r.day, 'inflow', Number(r.total));
 
       if (await this.tableExists(tx, 'receivables')) {
         const cc = await tx.$queryRaw<{ day: string; total: string }[]>(
           Prisma.sql`SELECT to_char(created_at,'YYYY-MM-DD') AS day, COALESCE(SUM(original_amount),0) AS total
-                     FROM receivables WHERE created_at BETWEEN ${f} AND ${t} GROUP BY 1`,
+                     FROM receivables WHERE status <> 'CANCELLED' AND created_at BETWEEN ${f} AND ${t} GROUP BY 1`,
         );
         for (const r of cc) bump(r.day, 'inflow', -Number(r.total));
       }

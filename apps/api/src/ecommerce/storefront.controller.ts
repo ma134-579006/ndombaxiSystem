@@ -1,3 +1,4 @@
+import { insist } from '../common/insist';
 import { BadRequestException, Body, Controller, ForbiddenException, Get, Headers, Param, ParseUUIDPipe, Post, Put, Query, Res, ServiceUnavailableException } from '@nestjs/common';
 import type { Response } from 'express';
 import { createHash, timingSafeEqual } from 'node:crypto';
@@ -23,7 +24,8 @@ import { TenantResolverService } from './tenant-resolver.service';
 import { HotelService } from '../hotel/hotel.service';
 import { ServiceOrdersService } from '../services/service-orders.service';
 import { ClinicService } from '../clinic/clinic.service';
-import { OnlineAppointmentDto, OnlineReservationDto, OnlineServiceRequestDto } from './dto/online-request.dto';
+import { luandaInstant } from '../common/luanda-date';
+import { OnlineAppointmentDto, OnlineReservationDto, OnlineServiceRequestDto, QuoteAnswerDto } from './dto/online-request.dto';
 import { MarketingService } from './marketing.service';
 import { MembersService } from './members.service';
 import { BannersService } from './banners.service';
@@ -216,25 +218,32 @@ export class StorefrontController {
   }
 
   @Post('reservation')
+  @Throttle(CUSTOMER_AUTH_THROTTLE)
   @ApiOperation({ summary: 'Cliente reserva um quarto pela loja (fica BOOKED, origem ONLINE)' })
   async reservation(@Param('code') code: string, @Body() dto: OnlineReservationDto) {
     const tenant = await this.resolver.resolveByCode(code);
-    const r = await this.hotel.create(tenant.schema, null, { ...dto, source: 'ONLINE' });
+    const r = await this.hotel.create(tenant.schema, { id: null, name: 'Loja online', storeId: null }, { ...dto, source: 'ONLINE' });
+    const dia = (d: string) => d.split('-').reverse().join('/');
+    await this.adminNotes.push(tenant.schema, { kind: 'BOOKING', title: `Reserva online ${r.number}`, section: 'hotel', ref: r.id,
+      body: `${dto.guestName ?? 'Hóspede'}${dto.guestPhone ? ` · ${dto.guestPhone}` : ''} · ${r.roomName} · ${dia(dto.checkIn)} a ${dia(dto.checkOut)} (${r.nights} noite${r.nights === 1 ? '' : 's'}). Confirme-a em Quartos & Reservas.` }).catch(() => undefined);
     if (dto.guestEmail) {
       await this.customers.upsertCustomer(tenant.schema, dto.guestEmail.trim().toLowerCase(), dto.guestName || 'Hóspede', { phone: dto.guestPhone }, true).catch(() => undefined);
     }
-    return { ok: true, id: r.id };
+    return { ok: true, id: r.id, number: r.number, roomName: r.roomName, nights: r.nights, total: r.total };
   }
 
   @Post('service-request')
+  @Throttle(CUSTOMER_AUTH_THROTTLE)
   @ApiOperation({ summary: 'Cliente pede um serviço/orçamento pela loja (OS aberta, origem ONLINE)' })
   async serviceRequest(@Param('code') code: string, @Body() dto: OnlineServiceRequestDto) {
     const tenant = await this.resolver.resolveByCode(code);
-    const r = await this.serviceOrders.create(tenant.schema, { id: null, name: 'Loja online' }, {
-      customerName: dto.customerName, customerPhone: dto.customerPhone,
+    const r = await this.serviceOrders.create(tenant.schema, { id: null, name: 'Loja online', storeId: null }, {
+      customerName: dto.customerName, customerPhone: dto.customerPhone, customerEmail: dto.customerEmail,
       equipmentType: dto.equipmentType, equipmentLabel: dto.equipmentLabel, equipmentRef: dto.equipmentRef,
       problem: dto.problem, source: 'ONLINE',
     });
+    await this.adminNotes.push(tenant.schema, { kind: 'SERVICE_REQUEST', title: `Pedido de serviço ${r.number}`, section: 'service-orders', ref: r.id,
+      body: `${dto.customerName ?? 'Cliente'}${dto.customerPhone ? ` · ${dto.customerPhone}` : ''}${dto.equipmentLabel ? ` · ${dto.equipmentLabel}` : ''}: ${dto.problem.slice(0, 200)}` }).catch(() => undefined);
     if (dto.customerEmail) {
       await this.customers.upsertCustomer(tenant.schema, dto.customerEmail.trim().toLowerCase(), dto.customerName || 'Cliente', { phone: dto.customerPhone }, true).catch(() => undefined);
     }
@@ -249,6 +258,17 @@ export class StorefrontController {
     return this.serviceOrders.trackByToken(tenant.schema, token);
   }
 
+  @Post('service-order/:token/quote')
+  @Throttle(CUSTOMER_AUTH_THROTTLE)
+  @ApiOperation({ summary: 'O cliente aprova ou recusa o orçamento na página de acompanhamento' })
+  async answerQuote(@Param('code') code: string, @Param('token') token: string, @Body() dto: QuoteAnswerDto) {
+    const tenant = await this.resolver.resolveByCode(code);
+    const o = await this.serviceOrders.answerQuote(tenant.schema, token, dto.approve, dto.total);
+    if (o.news) await this.adminNotes.push(tenant.schema, { kind: 'SERVICE_REQUEST', section: 'service-orders', ref: o.id, title: `Orçamento ${o.number} ${dto.approve ? 'aprovado' : 'recusado'} pelo cliente`,
+      body: `${o.customer ?? 'Cliente'}${o.equipment ? ` · ${o.equipment}` : ''} · ${o.total.toLocaleString('pt-PT')} Kz. ${dto.approve ? 'Pode começar o trabalho.' : 'Fale com o cliente.'}` }).catch(() => undefined);
+    return this.serviceOrders.trackByToken(tenant.schema, token);
+  }
+
   @Get('professionals')
   @ApiOperation({ summary: 'Médicos disponíveis para marcação (Portal do Paciente — vertical Clínica)' })
   async professionals(@Param('code') code: string) {
@@ -257,6 +277,7 @@ export class StorefrontController {
   }
 
   @Post('appointment')
+  @Throttle(CUSTOMER_AUTH_THROTTLE)
   @ApiOperation({ summary: 'Paciente marca uma consulta pela loja (vertical Clínica)' })
   async appointment(@Param('code') code: string, @Body() dto: OnlineAppointmentDto) {
     const tenant = await this.resolver.resolveByCode(code);
@@ -268,10 +289,12 @@ export class StorefrontController {
       await this.customers.upsertCustomer(tenant.schema, em, dto.patientName || 'Paciente', { phone: dto.patientPhone }, true).catch(() => undefined);
       patientId = (await this.clinic.ensurePatientForCustomer(tenant.schema, em, dto.patientName || 'Paciente', dto.patientPhone).catch(() => null)) ?? undefined;
     }
-    const r = await this.clinic.createAppointment(tenant.schema, {
-      patientId, patientName: dto.patientName, professional: dto.professional, scheduledAt: dto.scheduledAt, reason: dto.reason,
+    const r = await this.clinic.createAppointment(tenant.schema, { id: null, name: 'Loja online', storeId: null }, {
+      patientId, patientName: dto.patientName, patientPhone: dto.patientPhone, professional: dto.professional, scheduledAt: dto.scheduledAt, reason: dto.reason, source: 'ONLINE',
     });
-    return { ok: true, id: r[0]?.id };
+    await this.adminNotes.push(tenant.schema, { kind: 'APPOINTMENT', title: 'Marcação de consulta online', section: 'clinic', ref: r.id,
+      body: `${dto.patientName}${dto.patientPhone ? ` · ${dto.patientPhone}` : ''} · ${new Date(luandaInstant(dto.scheduledAt) ?? Date.now()).toLocaleString('pt-PT', { timeZone: 'Africa/Luanda', dateStyle: 'short', timeStyle: 'short' })}${dto.professional ? ` · ${dto.professional}` : ''}. Confirme-a na Agenda.` }).catch(() => undefined);
+    return { ok: true, id: r.id };
   }
 
   @Get('my/clinical')
@@ -607,9 +630,9 @@ export class StorefrontController {
     const result = await this.storefront.checkout(tenant.schema, dto, couponEmail, markups);
     if (dto.affiliateCode) {
       const buyer = auth ? await this.customers.verify(tenant.schema, auth).catch(() => null) : null;
-      await this.affiliates.attribute(tenant.schema, result.id, dto.affiliateCode, buyer?.email ?? dto.customerEmail ?? null).catch(() => undefined);
+      await insist(`comissão da loja na encomenda ${result.orderNumber}`, () => this.affiliates.attribute(tenant.schema, result.id, dto.affiliateCode, buyer?.email ?? dto.customerEmail ?? null));
       // Associado do marketplace central (LPS Kwanza): código global.
-      await this.kwanza.attribute(tenant, code, result.id, dto.affiliateCode, buyer?.email ?? dto.customerEmail ?? null, markups).catch(() => undefined);
+      await insist(`comissão do associado na encomenda ${result.orderNumber}`, () => this.kwanza.attribute(tenant, code, result.id, dto.affiliateCode, buyer?.email ?? dto.customerEmail ?? null, markups));
     }
     await this.adminNotes.push(tenant.schema, { kind: 'ORDER', title: `Nova encomenda ${result.orderNumber}`, body: `${dto.customerName} · ${Number(result.grossTotal).toLocaleString('pt-PT')} Kz${dto.affiliateCode ? ' · via associado' : ''}`, section: 'orders', ref: result.id });
     void this.orders.smsBuyer(tenant.schema, result.id, 'NEW').catch(() => undefined);

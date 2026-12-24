@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { luandaDate } from '../common/luanda-date';
+import { fiscalDoc, paymentTables, salePayments } from '../common/net-sales';
 
 /** Documentos de venda com valor fiscal (as NC entram a negativo). */
 export const FISCAL_SALE_TYPES = ['FT', 'FR', 'FS', 'ND', 'NC'] as const;
@@ -40,8 +41,8 @@ export function withAllRates<T extends { rate: number }>(rows: T[], zero: (rate:
  * Relatórios de CONTABILIDADE no formato do Vendus (Gestão › Contabilidade):
  * Listagem de Documentos, Mapa de Impostos, Listagem de Produtos, Vendas Diárias,
  * Tipos de Pagamento e Mapa de Impostos de Fornecedores. Período pela DATA DO
- * DOCUMENTO; documentos anulados (status 'A') não entram nos totais; as notas de
- * crédito entram a negativo.
+ * DOCUMENTO; as notas de crédito entram a negativo e a fatura que elas anulam conta
+ * à mesma (as duas dão zero); documentos anulados sem nota de crédito não entram (ver `fiscalDoc`).
  */
 @Injectable()
 export class AccountingReportsService {
@@ -61,16 +62,13 @@ export class AccountingReportsService {
   private inTypes(types: readonly string[], alias = 'i'): Prisma.Sql {
     return Prisma.sql`${Prisma.raw(alias)}.doc_type IN (${Prisma.join([...types])})`;
   }
-  /** Método de pagamento da venda: movimento de caixa; sem ele → crédito (conta a receber) ou «sem turno». */
-  private async payJoin(tx: Prisma.TransactionClient): Promise<{ join: Prisma.Sql; method: Prisma.Sql }> {
-    const reg = await tx.$queryRaw<{ cm: string | null; rc: string | null }[]>(
-      Prisma.sql`SELECT to_regclass('cash_movements')::text AS cm, to_regclass('receivables')::text AS rc`,
-    );
-    const join = reg[0]?.cm
-      ? Prisma.sql`LEFT JOIN LATERAL (SELECT m.payment_type, m.session_id FROM cash_movements m WHERE m.type = 'SALE' AND m.reference_id = i.id ORDER BY m.created_at LIMIT 1) cm ON TRUE`
-      : Prisma.sql`LEFT JOIN LATERAL (SELECT NULL::text AS payment_type, NULL::uuid AS session_id) cm ON TRUE`;
-    const credit = reg[0]?.rc ? Prisma.sql`EXISTS (SELECT 1 FROM receivables r WHERE r.invoice_id = i.id)` : Prisma.sql`FALSE`;
-    return { join, method: Prisma.sql`COALESCE(cm.payment_type, CASE WHEN ${credit} THEN 'CREDIT' ELSE 'SEM_TURNO' END)` };
+  /** Como se pagou cada documento da lista: uma venda mista mostra os meios todos (CASH+CARD); a nota de crédito, por onde se devolveu. */
+  private async payMethod(tx: Prisma.TransactionClient): Promise<Prisma.Sql> {
+    const has = await paymentTables(tx);
+    const credit = has.credit ? Prisma.sql`EXISTS (SELECT 1 FROM receivables r WHERE r.invoice_id = COALESCE(i.source_invoice_id, i.id))` : Prisma.sql`FALSE`;
+    const paid = has.cash ? Prisma.sql`(SELECT string_agg(z.t, '+' ORDER BY z.v DESC) FROM (SELECT COALESCE(m.payment_type, 'CASH') AS t, SUM(m.amount) AS v FROM cash_movements m
+      WHERE (i.doc_type <> 'NC' AND m.type = 'SALE' AND m.reference_id = i.id) OR (i.doc_type = 'NC' AND m.type = 'REFUND' AND m.reference_id = i.source_invoice_id AND m.reference = i.number) GROUP BY 1) z)` : Prisma.sql`NULL::text`;
+    return Prisma.sql`COALESCE(${paid}, CASE WHEN ${credit} THEN 'CREDIT' ELSE 'SEM_TURNO' END)`;
   }
 
   /** Listagem de Documentos: linhas + «Total IVA» (tipo × taxa) + «Total» (tipo). */
@@ -78,13 +76,13 @@ export class AccountingReportsService {
     const { f, t } = this.range(q.from, q.to);
     const types = parseTypes(q.types, LISTABLE_TYPES, FISCAL_SALE_TYPES);
     return this.prisma.runInTenant(schema, async (tx) => {
-      const pay = await this.payJoin(tx);
+      const method = await this.payMethod(tx);
       const where = Prisma.sql`${this.inTypes(types)} AND i.invoice_date >= ${f}::date AND i.invoice_date <= ${t}::date${this.store(q.storeId)}`;
       const rows = await tx.$queryRaw<Array<Record<string, unknown>>>(Prisma.sql`
         SELECT i.id::text AS id, i.number, i.doc_type, i.invoice_date::text AS date, i.status,
                COALESCE(NULLIF(i.customer_name, ''), c.name) AS customer_name,
                COALESCE(i.customer_tax_id, c.tax_id) AS customer_tax_id,
-               ${pay.method} AS method,
+               ${method} AS method,
                (${this.sign()} * i.net_total)::float AS net,
                (${this.sign()} * i.iva_total)::float AS iva,
                (${this.sign()} * i.gross_total)::float AS gross,
@@ -92,7 +90,6 @@ export class AccountingReportsService {
                            FROM (SELECT ii.iva_code, ii.iva_rate, SUM(ii.iva_amount) AS iva FROM invoice_items ii WHERE ii.invoice_id = i.id GROUP BY 1, 2) x), '[]'::jsonb) AS taxes
           FROM invoices i
           LEFT JOIN customers c ON c.id = i.customer_id
-          ${pay.join}
          WHERE ${where}
          ORDER BY i.invoice_date DESC, i.system_entry_date DESC
          LIMIT ${LIST_LIMIT}`);
@@ -100,7 +97,7 @@ export class AccountingReportsService {
       const ivaByType = await tx.$queryRaw<Array<Record<string, unknown>>>(Prisma.sql`
         SELECT i.doc_type, ii.iva_rate::float AS rate, ROUND(SUM(${this.sign()} * ii.iva_amount), 2)::float AS iva
           FROM invoices i JOIN invoice_items ii ON ii.invoice_id = i.id
-         WHERE ${where} AND i.status <> 'A'
+         WHERE ${where} AND ${fiscalDoc('i')}
          GROUP BY 1, 2 ORDER BY 1, 2`);
       const totalsByType = await tx.$queryRaw<Array<Record<string, unknown>>>(Prisma.sql`
         SELECT i.doc_type, COUNT(*)::int AS docs,
@@ -108,7 +105,7 @@ export class AccountingReportsService {
                ROUND(SUM(${this.sign()} * i.iva_total), 2)::float AS iva,
                ROUND(SUM(${this.sign()} * i.gross_total), 2)::float AS gross
           FROM invoices i
-         WHERE ${where} AND i.status <> 'A'
+         WHERE ${where} AND ${fiscalDoc('i')}
          GROUP BY 1 ORDER BY 1`);
       return { from: f, to: t, types, rows, total: count[0]?.n ?? rows.length, limit: LIST_LIMIT, ivaByType, totalsByType };
     });
@@ -118,7 +115,7 @@ export class AccountingReportsService {
   async taxMap(schema: string, q: AccountingFilter) {
     const { f, t } = this.range(q.from, q.to);
     return this.prisma.runInTenant(schema, async (tx) => {
-      const where = Prisma.sql`${this.inTypes(FISCAL_SALE_TYPES)} AND i.status <> 'A' AND i.invoice_date >= ${f}::date AND i.invoice_date <= ${t}::date${this.store(q.storeId)}`;
+      const where = Prisma.sql`${this.inTypes(FISCAL_SALE_TYPES)} AND ${fiscalDoc('i')} AND i.invoice_date >= ${f}::date AND i.invoice_date <= ${t}::date${this.store(q.storeId)}`;
       const rows = await tx.$queryRaw<Array<Record<string, unknown>>>(Prisma.sql`
         SELECT ii.iva_code AS code, ii.iva_rate::float AS rate, COUNT(DISTINCT i.id)::int AS docs,
                ROUND(SUM(${this.sign()} * ii.iva_amount), 2)::float AS iva,
@@ -143,7 +140,7 @@ export class AccountingReportsService {
   async productLines(schema: string, q: AccountingFilter) {
     const { f, t } = this.range(q.from, q.to);
     return this.prisma.runInTenant(schema, async (tx) => {
-      const where = Prisma.sql`${this.inTypes(FISCAL_SALE_TYPES)} AND i.status <> 'A' AND i.invoice_date >= ${f}::date AND i.invoice_date <= ${t}::date${this.store(q.storeId)}`;
+      const where = Prisma.sql`${this.inTypes(FISCAL_SALE_TYPES)} AND ${fiscalDoc('i')} AND i.invoice_date >= ${f}::date AND i.invoice_date <= ${t}::date${this.store(q.storeId)}`;
       const rows = await tx.$queryRaw<Array<Record<string, unknown>>>(Prisma.sql`
         SELECT i.id::text AS id, ii.line_number AS line, i.number, i.doc_type, i.system_entry_date AS at,
                COALESCE(NULLIF(i.customer_name, ''), c.name) AS customer_name,
@@ -183,31 +180,28 @@ export class AccountingReportsService {
                ROUND(SUM(${this.sign()} * ii.gross_amount), 2)::float AS gross
           FROM invoices i JOIN invoice_items ii ON ii.invoice_id = i.id
           LEFT JOIN stores w ON w.id = i.store_id
-         WHERE ${this.inTypes(FISCAL_SALE_TYPES)} AND i.status <> 'A'
+         WHERE ${this.inTypes(FISCAL_SALE_TYPES)} AND ${fiscalDoc('i')}
            AND i.invoice_date >= ${f}::date AND i.invoice_date <= ${t}::date${this.store(q.storeId)}
          GROUP BY 1, 2 ORDER BY 1, 3`);
       return { from: f, to: t, rows };
     });
   }
 
-  /** Tipos de Pagamento: por loja e caixa, com o total de cada método. */
+  /** Tipos de Pagamento: por loja e caixa, com o que entrou por cada meio menos o que se devolveu. */
   async paymentTypes(schema: string, q: AccountingFilter) {
     const { f, t } = this.range(q.from, q.to);
     return this.prisma.runInTenant(schema, async (tx) => {
-      const pay = await this.payJoin(tx);
-      const reg = await tx.$queryRaw<{ cs: string | null }[]>(Prisma.sql`SELECT to_regclass('cash_sessions')::text AS cs`);
-      const sess = reg[0]?.cs
-        ? Prisma.sql`LEFT JOIN cash_sessions s ON s.id = cm.session_id`
+      const has = await paymentTables(tx);
+      const sess = has.cash
+        ? Prisma.sql`LEFT JOIN cash_sessions s ON s.id = i.session_id`
         : Prisma.sql`LEFT JOIN LATERAL (SELECT NULL::text AS register_code) s ON TRUE`;
       const rows = await tx.$queryRaw<Array<Record<string, unknown>>>(Prisma.sql`
         SELECT COALESCE(w.name, '—') AS store_name, COALESCE(NULLIF(s.register_code, ''), '') AS register,
-               ${pay.method} AS method, COUNT(*)::int AS count, ROUND(SUM(i.gross_total), 2)::float AS total
-          FROM invoices i
+               i.method, COUNT(DISTINCT i.sale_id) FILTER (WHERE i.is_sale)::int AS count, ROUND(SUM(i.amount), 2)::float AS total
+          FROM ${salePayments(has, true)} i
           LEFT JOIN stores w ON w.id = i.store_id
-          ${pay.join}
           ${sess}
-         WHERE i.doc_type IN ('FT','FR','FS') AND i.status <> 'A'
-           AND i.invoice_date >= ${f}::date AND i.invoice_date <= ${t}::date${this.store(q.storeId)}
+         WHERE i.invoice_date >= ${f}::date AND i.invoice_date <= ${t}::date${this.store(q.storeId)}
          GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`);
       return { from: f, to: t, rows };
     });

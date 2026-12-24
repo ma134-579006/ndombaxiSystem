@@ -1,4 +1,4 @@
-import { IsIn, IsInt, IsNumber, IsOptional, IsString, Length, Max, Min } from 'class-validator';
+import { IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Length, Max, Min } from 'class-validator';
 
 /** Abertura de turno de caixa. */
 export class OpenSessionDto {
@@ -40,4 +40,6 @@ export class StockWriteOffDto {
   @IsString() warehouseId!: string;
   @IsNumber() @Min(0.001) quantity!: number; // quantidade a abater (positiva)
   @IsString() @Length(1, 200) reason!: string; // motivo obrigatório
+  /** Baixa de um lote certo (farmácia: o lote caducado que está na prateleira). Sem ele, sai primeiro o que expira mais cedo. */
+  @IsOptional() @IsUUID() batchId?: string;
 }

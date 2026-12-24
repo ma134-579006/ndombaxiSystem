@@ -172,7 +172,7 @@ function ActionCard({ icon, title, desc, onClick, badge }: { icon: string; title
         <div className="pcode">{desc}</div>
         <div className="pfoot"><span className="pill on">Abrir</span></div>
       </div>
-      {badge ? <span className="pill" style={{ position: 'absolute', top: 10, right: 10, background: 'var(--warning)', color: '#111' }}>{badge}</span> : null}
+      {badge ? <span className="pill pcard-n">{badge}</span> : null}
     </button>
   );
 }

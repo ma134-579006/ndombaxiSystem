@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { Request, Response } from 'express';
 import type { ApiError } from '@nexus/types';
+import { toPortuguese, validationToPortuguese } from '../validation/mensagens';
 
 /**
  * Filtro global de excepções.
@@ -63,6 +64,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
         `DB error (${pgErrorCode(exception) ?? '?'}) on ${request.method} ${request.url}`,
         exception instanceof Error ? exception.stack : undefined,
       );
+    } else if ((exception as { expose?: boolean })?.expose === true && Number((exception as { statusCode?: number }).statusCode) < 500) {
+      // Pedido recusado antes de chegar ao código (ex.: ficheiro maior do que o limite): é do pedido, não é uma avaria.
+      statusCode = Number((exception as { statusCode?: number }).statusCode);
+      message = (exception as Error).message;
+      error = 'BadRequest';
     } else if (exception instanceof Error) {
       // Não vazar mensagens internas (stack, paths, SQL) ao cliente.
       message = 'Ocorreu um erro interno. Tente novamente.';
@@ -78,10 +84,12 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     // Erros de validação chegam como ARRAY (class-validator). Junta numa frase
     // única e amigável — o cliente nunca recebe um array (que renderiza mal).
+    // `details` guarda o aviso técnico original (para o suporte e para a app perceber que o servidor é outro).
     if (Array.isArray(message)) {
-      const parts = [...new Set(message.filter(Boolean))];
+      const parts = validationToPortuguese(message), details = [...new Set(message.filter(Boolean))];
+      if (parts.join() !== details.join()) extra = { ...extra, details };
       message = parts.length ? parts.join(' · ') : 'Verifique os dados introduzidos.';
-    }
+    } else if (typeof message === 'string') message = toPortuguese(message);
 
     const payload: ApiError & Record<string, unknown> = {
       ...extra,

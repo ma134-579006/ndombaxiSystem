@@ -125,10 +125,12 @@ export class ReceivablesService {
   }
 
   /** Regista um recebimento e gera o recibo (RC). */
-  async recordPayment(schema: string, id: string, dto: RecordPaymentDto, actor: Actor) {
+  /** `first` corre na mesma transação do recibo (marcar o ato pago): se recusar, o recibo não sai. */
+  async recordPayment(schema: string, id: string, dto: RecordPaymentDto, actor: Actor, first?: (tx: Prisma.TransactionClient) => Promise<void>) {
     const amount = round2(dto.amount);
     if (amount <= 0) throw new BadRequestException('Valor inválido.');
     return this.prisma.runInTenant(schema, async (tx) => {
+      await first?.(tx);
       const rows = await tx.$queryRaw<{ original_amount: string; paid_amount: string; status: string; customer_name: string | null; invoice_id: string | null }[]>(
         Prisma.sql`SELECT original_amount, paid_amount, status, customer_name, invoice_id
                    FROM receivables WHERE id = ${id}::uuid FOR UPDATE`,

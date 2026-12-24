@@ -7,6 +7,10 @@ import { IconClose, IconStethoscope, IconBed, IconWrench, IconCheck } from './Ic
 const ymd = (x: Date) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
 const today = () => ymd(new Date());
 const addDays = (d: string, n: number) => { const x = new Date(d + 'T00:00:00'); x.setDate(x.getDate() + n); return ymd(x); };
+/** Noites entre duas datas (0 se faltar uma ou se a saída não for depois da entrada). */
+const nightsOf = (a: string, b: string) => { const n = Math.round((Date.parse(`${b}T12:00:00`) - Date.parse(`${a}T12:00:00`)) / 86_400_000); return Number.isFinite(n) && n > 0 ? n : 0; };
+const noites = (n: number) => `${n} noite${n === 1 ? '' : 's'}`;
+const fd = (d: string) => d.split('-').reverse().join('/');
 
 /** Modal genérico simples da loja. */
 function Sheet({ title, onClose, children }: { title: string; onClose(): void; children: React.ReactNode }) {
@@ -73,54 +77,56 @@ export function ReservationModal({ code, prefill, onClose, initial }: { code: st
   const [f, setF] = useState({ roomId: initial?.roomId || '', guestName: prefill?.name || '', guestPhone: prefill?.phone || '', guestEmail: prefill?.email || '', checkIn: initial?.checkIn || ci, checkOut: initial?.checkOut || addDays(initial?.checkIn || ci, 1), guests: '1' });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [done, setDone] = useState(false);
+  const [done, setDone] = useState<{ number?: string; roomName?: string; nights?: number; total?: number } | null>(null);
+  const nights = nightsOf(f.checkIn, f.checkOut); const people = Math.max(1, Number(f.guests) || 1);
   // Disponibilidade REATIVA às datas: só mostra quartos livres no período.
   useEffect(() => {
-    if (f.checkOut <= f.checkIn) return;
+    if (!nightsOf(f.checkIn, f.checkOut)) return;
     let alive = true; setLoading(true);
     api.rooms(code, f.checkIn, f.checkOut).then((r) => {
       if (!alive) return;
       setRooms(r.rooms);
-      setF((s) => ({ ...s, roomId: r.rooms.some((x) => x.id === s.roomId) ? s.roomId : (r.rooms[0]?.id ?? '') }));
-    }).catch(() => undefined).finally(() => { if (alive) setLoading(false); });
+      setErr(null);
+    }).catch((e) => { if (alive) { setRooms([]); setErr(e instanceof ApiError ? e.message : 'Não foi possível ver os quartos livres. Verifique a ligação.'); } }).finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [code, f.checkIn, f.checkOut]);
-  const room = rooms.find((r) => r.id === f.roomId);
-  const nights = Math.max(1, Math.round((new Date(f.checkOut + 'T00:00:00').getTime() - new Date(f.checkIn + 'T00:00:00').getTime()) / 86400000));
+  // Só os quartos onde cabem todos; o escolhido mantém-se enquanto servir, senão fica o primeiro.
+  const fits = rooms.filter((r) => Number(r.capacity) >= people);
+  const room = fits.find((r) => r.id === f.roomId) ?? fits[0];
   const estimate = room ? nights * Number(room.rate) : 0;
   const submit = async () => {
-    if (!f.roomId) { setErr('Escolha um quarto disponível.'); return; }
-    if (f.checkOut <= f.checkIn) { setErr('A saída deve ser depois da entrada.'); return; }
+    if (!nights) { setErr('A saída deve ser depois da entrada.'); return; }
+    if (!room) { setErr('Escolha um quarto disponível.'); return; }
     if (!f.guestName.trim() || !f.guestPhone.trim()) { setErr('Indique o seu nome e telefone.'); return; }
     setBusy(true); setErr(null);
     try {
-      await api.reservation(code, { roomId: f.roomId, guestName: f.guestName.trim(), guestPhone: f.guestPhone.trim(), guestEmail: f.guestEmail.trim() || undefined, checkIn: f.checkIn, checkOut: f.checkOut, guests: Number(f.guests) || 1 });
-      setDone(true);
+      setDone(await api.reservation(code, { roomId: room.id, guestName: f.guestName.trim(), guestPhone: f.guestPhone.trim(), guestEmail: f.guestEmail.trim() || undefined, checkIn: f.checkIn, checkOut: f.checkOut, guests: people }));
     } catch (e) { setErr(e instanceof ApiError ? e.message : 'Não foi possível reservar.'); } finally { setBusy(false); }
   };
   return (
     <Sheet title="Reservar quarto" onClose={onClose}>
       {done ? (
-        <div className="empty"><div style={{ color: "var(--accent)" }}><IconCheck size={44} /></div><p>Reserva enviada! A loja vai confirmar a sua reserva e entrar em contacto.</p>
+        <div className="empty"><div style={{ color: "var(--accent)" }}><IconCheck size={44} /></div><p>Reserva enviada{done.number ? <> — <b>{done.number}</b></> : null}! A loja vai confirmar a sua reserva e entrar em contacto.</p>
+          {done.roomName ? <p className="muted">{done.roomName} · {fd(f.checkIn)} a {fd(f.checkOut)} ({noites(done.nights ?? nights)}) · {formatKz(done.total ?? estimate)}</p> : null}
           <button className="btn lg" style={{ marginTop: 10 }} onClick={onClose}>Concluir</button></div>
       ) : (
         <>
           {err ? <div className="banner danger" style={{ marginBottom: 12 }}>{err}</div> : null}
           {/* 1) Datas → disponibilidade */}
           <div className="grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-            <div className="field"><label>Entrada</label><input type="date" min={ci} value={f.checkIn} onChange={(e) => setF({ ...f, checkIn: e.target.value, checkOut: e.target.value >= f.checkOut ? addDays(e.target.value, 1) : f.checkOut })} /></div>
-            <div className="field"><label>Saída</label><input type="date" min={addDays(f.checkIn, 1)} value={f.checkOut} onChange={(e) => setF({ ...f, checkOut: e.target.value })} /></div>
+            <div className="field"><label>Entrada</label><input type="date" required min={ci} value={f.checkIn} onChange={(e) => { const v = e.target.value; setF({ ...f, checkIn: v, checkOut: v && v >= f.checkOut ? addDays(v, 1) : f.checkOut }); }} /></div>
+            <div className="field"><label>Saída</label><input type="date" required min={f.checkIn ? addDays(f.checkIn, 1) : undefined} value={f.checkOut} onChange={(e) => setF({ ...f, checkOut: e.target.value })} /></div>
           </div>
           {/* 2) Quartos disponíveis (cartões com foto) */}
           <label className="field" style={{ display: 'block', marginBottom: 4 }}>Quartos disponíveis</label>
           {loading ? <div className="empty"><p>A procurar disponibilidade…</p></div>
-            : rooms.length === 0 ? <div className="empty"><p>Sem quartos livres nestas datas. Experimente outras.</p></div>
+            : fits.length === 0 ? <div className="empty"><p>{rooms.length ? `Nenhum quarto livre leva ${people} pessoas. Pode reservar mais do que um.` : 'Sem quartos livres nestas datas. Experimente outras.'}</p></div>
             : (
               <div style={{ display: 'grid', gap: 8, marginBottom: 12 }}>
-                {rooms.map((r) => {
-                  const sel = r.id === f.roomId;
+                {fits.map((r) => {
+                  const sel = r.id === room?.id;
                   return (
-                    <button key={r.id} type="button" onClick={() => setF({ ...f, roomId: r.id })}
+                    <button key={r.id} type="button" aria-pressed={sel} onClick={() => setF({ ...f, roomId: r.id })}
                       style={{ display: 'flex', gap: 10, alignItems: 'center', textAlign: 'left', padding: 8, borderRadius: 10, cursor: 'pointer',
                                border: `2px solid ${sel ? 'var(--primary, #2563eb)' : 'var(--border, #ddd)'}`, background: sel ? 'color-mix(in srgb, var(--primary,#2563eb) 8%, transparent)' : 'transparent' }}>
                       <div style={{ width: 64, height: 48, borderRadius: 8, overflow: 'hidden', background: 'var(--surface-2,#eee)', flexShrink: 0, display: 'grid', placeItems: 'center', fontSize: 22 }}>
@@ -143,10 +149,10 @@ export function ReservationModal({ code, prefill, onClose, initial }: { code: st
             <div className="field"><label>E-mail (opcional)</label><input value={f.guestEmail} onChange={(e) => setF({ ...f, guestEmail: e.target.value })} inputMode="email" /></div>
           </div>
           <div className="row" style={{ display: 'flex', alignItems: 'center', margin: '8px 0 12px' }}>
-            <span className="muted">{nights} noite(s){room ? ` · ${room.name}` : ''}</span><span style={{ flex: 1 }} />
+            <span className="muted">{noites(nights)}{room ? ` · ${room.name}` : ''}</span><span style={{ flex: 1 }} />
             <strong style={{ fontSize: 18 }}>{formatKz(estimate)}</strong>
           </div>
-          <button className="btn lg block" onClick={submit} disabled={busy || !f.roomId}>{busy ? 'A reservar…' : 'Confirmar reserva'}</button>
+          <button className="btn lg block" onClick={submit} disabled={busy}>{busy ? 'A reservar…' : 'Confirmar reserva'}</button>
         </>
       )}
     </Sheet>

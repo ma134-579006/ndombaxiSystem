@@ -1,7 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { api } from '../api/client';
+import { api, ApiError } from '../api/client';
 import type { PharmacyBatch } from '../api/types';
+import { useAuth } from '../auth/AuthContext';
 import { IconSearch } from '../components/Icons';
+import { toast } from '../components/feedback';
+import { Modal } from '../components/ui';
+import { MANAGERS } from './clinicShared';
 
 // Validade vem como AAAA-MM-DD ou ISO completo → DD/MM/AAAA (antes dava "Invalid Date").
 const fmtDate = (s: string) => { const v = String(s || '').slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v.split('-').reverse().join('/') : '—'; };
@@ -9,6 +13,7 @@ const fmtDate = (s: string) => { const v = String(s || '').slice(0, 10); return 
 /**
  * Farmácia — controlo de validade (lotes), no padrão de listagem de referência:
  * migalhas + filtros (prazo, estado, pesquisa) + tabela paginada + resumo.
+ * A gerência abate aqui o lote que já não se pode vender: sai do stock e da lista.
  */
 export function Pharmacy() {
   const [kpi, setKpi] = useState<{ expiring: number; expired: number; prescription: number; lowStock: number } | null>(null);
@@ -18,12 +23,15 @@ export function Pharmacy() {
   const [rows, setRows] = useState<PharmacyBatch[]>([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
+  const [out, setOut] = useState<PharmacyBatch | null>(null);
+  const { user } = useAuth(); const manager = MANAGERS.includes(user?.role ?? '');
 
   const load = useCallback(async () => {
     setLoading(true);
     try { setRows(await api.pharmacy.expiring(days)); } catch { setRows([]); } finally { setLoading(false); }
   }, [days]);
-  useEffect(() => { api.pharmacy.metrics().then(setKpi).catch(() => undefined); }, []);
+  const loadKpi = useCallback(() => { api.pharmacy.metrics().then(setKpi).catch(() => undefined); }, []);
+  useEffect(() => { loadKpi(); }, [loadKpi]);
   useEffect(() => { void load(); }, [load]);
 
   const lvl = (b: PharmacyBatch) => (b.days_left < 0 ? 'EXPIRED' : b.days_left <= 7 ? 'SOON' : 'OK');
@@ -34,6 +42,8 @@ export function Pharmacy() {
   const pageCount = Math.max(1, Math.ceil(shown.length / perPage));
   const cur = Math.min(page, pageCount);
   const pageRows = shown.slice((cur - 1) * perPage, cur * perPage);
+  const stores = new Set(rows.map((b) => b.warehouse_id ?? '')).size > 1; // com uma só loja a coluna não diz nada
+  const canClear = manager && pageRows.some((b) => lvl(b) === 'EXPIRED');
 
   return (
     <div className="vd-page">
@@ -78,7 +88,7 @@ export function Pharmacy() {
           <div className="vd-tablewrap">
             <table className="vd-table">
               <thead><tr>
-                <th>Produto</th><th>Código</th><th>Princípio ativo</th><th>Lote</th><th className="num">Quantidade</th><th>Validade</th><th className="ctr">Estado</th>
+                <th>Produto</th><th>Código</th><th>Princípio ativo</th><th>Lote</th>{stores ? <th>Loja</th> : null}<th className="num">Quantidade</th><th>Validade</th><th className="ctr">Estado</th>{canClear ? <th aria-label="Ações" /> : null}
               </tr></thead>
               <tbody>
                 {pageRows.map((b, i) => {
@@ -89,6 +99,7 @@ export function Pharmacy() {
                       <td>{b.product_code || '—'}</td>
                       <td>{b.active_ingredient || '—'}</td>
                       <td>{b.batch_code || '—'}</td>
+                      {stores ? <td>{b.store_name || '—'}</td> : null}
                       <td className="num">{Number(b.quantity).toLocaleString('pt-PT')}</td>
                       <td>{fmtDate(b.expiry_date)}</td>
                       <td className="ctr">
@@ -96,6 +107,7 @@ export function Pharmacy() {
                           {l === 'EXPIRED' ? 'Expirado' : b.days_left === 0 ? 'Expira hoje' : `${b.days_left} dia(s)`}
                         </span>
                       </td>
+                      {canClear ? <td className="num">{l === 'EXPIRED' && b.warehouse_id ? <button className="vd-btn sm outline" onClick={() => setOut(b)}>Abater</button> : null}</td> : null}
                     </tr>
                   );
                 })}
@@ -117,6 +129,30 @@ export function Pharmacy() {
           </div>
         ) : null}
       </div>
+      {out ? <ClearLot lot={out} onClose={() => setOut(null)} onDone={() => { setOut(null); void load(); loadKpi(); }} /> : null}
     </div>
+  );
+}
+
+/** Abater um lote caducado: a quantidade vem preenchida com o que falta sair. */
+function ClearLot({ lot, onClose, onDone }: { lot: PharmacyBatch; onClose(): void; onDone(): void }) {
+  const max = Number(lot.quantity) || 0, [qty, setQty] = useState(String(max).replace('.', ',')), [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null);
+  const save = async () => {
+    const q = Number(qty.replace(/\s/g, '').replace(',', '.'));
+    if (!(q > 0) || q > max) { setErr(`Indique uma quantidade entre 1 e ${max.toLocaleString('pt-PT')}.`); return; }
+    setBusy(true); setErr(null);
+    try { await api.inventory.writeOff(lot.product_id, lot.warehouse_id!, q, 'Caducado', lot.id); toast.success('Lote abatido do stock.'); onDone(); }
+    catch (e) { setErr(e instanceof ApiError ? e.message : 'Não foi possível abater o lote.'); setBusy(false); }
+  };
+  return (
+    <Modal title="Abater lote caducado" onClose={onClose} footer={<>
+      {err ? <div className="banner danger" style={{ margin: 0 }} role="alert">{err}</div> : null}
+      <button className="btn lg block danger" onClick={() => void save()} disabled={busy}>{busy ? 'A abater…' : 'Abater do stock'}</button>
+    </>}>
+      <p><strong>{lot.product_name}</strong></p>
+      <p className="muted">Lote {lot.batch_code || 'sem código'}, validade {fmtDate(lot.expiry_date)}{lot.store_name ? `, ${lot.store_name}` : ''}. Fica registado na auditoria.</p>
+      <div className="field"><label htmlFor="lot-qty">Quantidade a retirar</label>
+        <input id="lot-qty" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} autoComplete="off" /></div>
+    </Modal>
   );
 }

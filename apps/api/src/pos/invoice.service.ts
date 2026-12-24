@@ -36,6 +36,11 @@ import { sameTill, sentBy } from '../cashbox/cashbox.service';
 import { storeScopeOf } from '../auth/store-scope';
 import { Role, roleHasAtLeast } from '../rbac/roles.enum';
 import { luandaDate, luandaDateTime, luandaYear } from '../common/luanda-date';
+import { returnLots } from '../common/stock-lots';
+import { splitRefund, type MethodAmount } from './refund-split';
+
+/** Quantidades: três casas (artigos a peso). */
+const round3 = (n: number): number => Math.round((n + Number.EPSILON) * 1000) / 1000;
 
 /** Quem fez uma venda ou um movimento sem rede, visto pelo servidor (ver `offlineSeller`). */
 export interface OfflineSeller {
@@ -113,6 +118,18 @@ export interface EmitInvoiceInput {
   /** Aparelho de onde a venda sem rede vem: o turno de outra pessoa só recebe dinheiro da própria caixa. */
   deviceKey?: string | null;
   /**
+   * Já foi entregue ou consumido antes da fatura (prato servido, minibar, peça montada): não se recusa a conta por falta de
+   * stock nem porque o artigo saiu entretanto do catálogo. O saldo pode ficar negativo, à vista, para ser acertado.
+   */
+  delivered?: boolean;
+  /** Conta de mesa ou pedido de balcão que esta venda paga: fecha-se na mesma transação e não se cobra duas vezes. */
+  restaurantOrderId?: string | null;
+  /**
+   * Marca o ato (reserva, ordem de serviço, consulta, convénio) como faturado na MESMA transação da fatura. Se recusar, a fatura
+   * não sai; se o servidor cair a meio, não fica nem uma nem outra. Pode correr outra vez se a base mandar repetir.
+   */
+  onIssued?: (tx: Prisma.TransactionClient, invoice: { id: string; number: string }) => Promise<void>;
+  /**
    * Linhas do documento. Dois tipos:
    *  • PRODUTO — `{ productCode, quantity }`: preço/IVA do produto, baixa stock.
    *  • LIVRE — `{ description, unitPrice (LÍQUIDO), ivaCode, quantity }`: para
@@ -123,7 +140,8 @@ export interface EmitInvoiceInput {
 
 export type EmitLineInput =
   // `unitPrice` só o usam serviços internos (ex.: loja online congela o preço do checkout); o POS não o expõe.
-  | { productCode: string; quantity: number; discountRate?: number; unitPrice?: number }
+  // `stockDone`: o stock já baixou quando foi consumido (ex.: jantar lançado na conta do quarto) — aqui não baixa outra vez.
+  | { productCode: string; quantity: number; discountRate?: number; unitPrice?: number; stockDone?: boolean }
   | { productCode?: undefined; description: string; unitPrice: number; ivaCode: IvaCode; quantity: number; discountRate?: number; exemptionReason?: string; exemptionCode?: string };
 
 export interface EmittedInvoice {
@@ -290,6 +308,8 @@ export class InvoiceService {
     const agtSeries = external ? null : await this.einvoice.seriesFor(schema, input.docType, year, { strict: !input.offline });
     const platformKey = external ? null : await this.requireSigningKey();
     const platformSigner = external ? null : await this.signing.getPlatformSigner();
+    // O que já saiu da loja não se recusa: venda da fila sem rede ou artigo já consumido.
+    const jaSaiu = input.offline === true || input.delivered === true;
     const result = await this.prisma.runInTenant(schema, async (tx) => {
       // Códigos só das linhas de PRODUTO (as linhas livres não têm produto).
       const codes = input.lines
@@ -298,18 +318,20 @@ export class InvoiceService {
 
       // 1. Carrega e bloqueia os produtos pedidos (se houver).
       const productRows = codes.length
-        ? await tx.$queryRaw<(ProductForEmission & { code: string; name: string })[]>(
+        ? await tx.$queryRaw<(ProductForEmission & { code: string; name: string; is_active: boolean })[]>(
+            // Produto desativado depois de vendido sem rede ou servido à mesa: a venda ficava presa para sempre.
             Prisma.sql`SELECT id, code, name, description, iva_code, unit_price, cost_price,
-                              exemption_reason, exemption_code, shared_stock, stock_qty,
+                              exemption_reason, exemption_code, shared_stock, stock_qty, is_active,
                               COALESCE((to_jsonb(products) ->> 'track_stock')::boolean, TRUE) AS track_stock
                        FROM products
-                       WHERE code IN (${Prisma.join(codes)}) AND is_active = TRUE
+                       WHERE code IN (${Prisma.join(codes)}) AND (is_active = TRUE OR ${jaSaiu})
                        ORDER BY id
                        FOR UPDATE`,
           )
         : [];
       const byCode = new Map<string, ProductForEmission & { code: string; name: string }>();
-      for (const p of productRows) byCode.set(p.code, p);
+      // O mesmo código pode existir num produto antigo desativado: manda o ativo.
+      for (const p of productRows) if (p.is_active || !byCode.has(p.code)) byCode.set(p.code, p);
 
       // GRUPO DE PREÇO do cliente (Vendus): preço próprio por produto. Decide o
       // SERVIDOR (o caixa não envia preços). Tenant sem as tabelas → preço normal.
@@ -475,10 +497,14 @@ export class InvoiceService {
         if (input.payments.some((p) => !(Number(p.amount) > 0) || !['CASH', 'CARD', 'TRANSFER', 'REFERENCE', 'EXPRESS'].includes(p.type))) {
           throw new BadRequestException('Pagamento misto inválido (valores positivos; crédito não se divide).');
         }
-        if (Math.abs(soma - totals.grossTotal) > 0.01) {
+        // Nos módulos o cliente paga a soma dos preços com IVA que viu; a fatura arredonda por linha e pode diferir em cêntimos. Essa
+        // diferença entra na maior parcela em vez de recusar o pagamento.
+        const acerto = round2(totals.grossTotal - soma);
+        if (Math.abs(acerto) > (input.allowAnyOpenSession ? 1 : 0.01)) {
           throw new BadRequestException(`As parcelas (${soma}) não somam o total da venda (${totals.grossTotal}).`);
         }
         parcelas = input.payments.map((p) => ({ type: p.type, amount: round2(Number(p.amount)) }));
+        if (acerto && input.allowAnyOpenSession) { const m = parcelas.reduce((a, p) => (p.amount > a.amount ? p : a)); m.amount = round2(m.amount + acerto); }
         const cashPart = parcelas.filter((p) => p.type === 'CASH').reduce((a, p) => a + p.amount, 0);
         if (input.tendered != null && cashPart > 0 && !input.offline && input.tendered < cashPart - 1) {
           throw new BadRequestException(`Valor entregue (${input.tendered}) inferior à parte em numerário (${cashPart}).`);
@@ -601,7 +627,7 @@ export class InvoiceService {
       // stock deixa de bloquear e o saldo pode ficar negativo. A validade continua.
       const noStockOk = await sellWithoutStock(tx);
       // Venda feita SEM REDE: já aconteceu — não se valida stock nem validade aqui.
-      for (const line of input.offline ? [] : lines) {
+      for (const line of jaSaiu ? [] : lines) {
         const product = byCode.get(line.productCode);
         if (!product) continue; // linha livre (serviço/estadia) — sem stock
         if (product.track_stock === false) continue; // "Controlar stock: Não" — vende sempre
@@ -686,6 +712,23 @@ export class InvoiceService {
       );
       const invoiceId = invRows[0].id;
 
+      // Mesa ou pedido de balcão pago por esta venda: fecha aqui, ligado à fatura. Cobrar duas vezes o mesmo pedido é recusado;
+      // a venda feita sem rede já aconteceu e fica registada na mesma.
+      if (input.restaurantOrderId) {
+        const vendido = new Map<string, number>(); for (const l of lines) if (l.productCode) vendido.set(l.productCode, (vendido.get(l.productCode) ?? 0) + l.quantity);
+        const pedido = await tx.$queryRaw<{ code: string; nome: string; q: number }[]>(
+          Prisma.sql`SELECT product_code AS code, MIN(description) AS nome, SUM(quantity)::float8 AS q FROM restaurant_order_items WHERE order_id = ${input.restaurantOrderId}::uuid GROUP BY 1`);
+        const falta = pedido.filter((p) => (vendido.get(p.code) ?? 0) < p.q - 0.0005);
+        if (falta.length && !input.offline) {
+          throw new BadRequestException(`Esta venda não leva tudo o que foi pedido: falta ${falta.map((f) => f.nome).join(', ')}. Cobre o pedido completo ou retire o artigo no painel, em Restauração.`);
+        }
+        const fechou = await tx.$executeRaw(
+          Prisma.sql`UPDATE restaurant_orders SET status = 'CLOSED', invoice_id = ${invoiceId}::uuid, closed_at = now(), billing_at = NULL
+                     WHERE id = ${input.restaurantOrderId}::uuid AND status = 'OPEN' AND invoice_id IS NULL`,
+        );
+        if (!fechou && !input.offline) throw new ConflictException('Este pedido já foi cobrado ou cancelado.');
+      }
+
       // Stock partilhado: se a loja do operador não tiver o produto, a saída
       // sai do stock da loja principal (entrada feita com "Todas as lojas").
       // defStoreId já resolvido acima (na validação de stock).
@@ -731,6 +774,8 @@ export class InvoiceService {
         // acima) já é o custo da receita (cost_price do prato).
         // "Controlar stock: Não" (serviço): sem movimento de stock.
         if (product.track_stock === false) continue;
+        const entrada = input.lines[lineNumber - 1];
+        if ('productCode' in entrada && entrada.productCode && entrada.stockDone) continue;
         const shelfSale = !!(recipe && recipe.length) && Number(product.stock_qty) >= line.quantity;
         if (recipe && recipe.length && !shelfSale) {
           for (const ing of recipe) {
@@ -741,6 +786,7 @@ export class InvoiceService {
                 quantity: -(ing.quantity * line.quantity), reference: number, referenceId: invoiceId,
                 createdBy: input.cashierId ?? null, allowNegative: true,
               });
+              if (hasBatches) await this.consumeBatchesFefo(tx, ing.ingredientId, store, ing.quantity * line.quantity, luandaDate());
             } else {
               await tx.$executeRaw(Prisma.sql`UPDATE products SET stock_qty = stock_qty - ${ing.quantity * line.quantity}, updated_at = now() WHERE id = ${ing.ingredientId}::uuid`);
             }
@@ -760,7 +806,7 @@ export class InvoiceService {
             reference: number,
             referenceId: invoiceId,
             createdBy: input.cashierId ?? null,
-            allowNegative: shared || input.offline === true || noStockOk,
+            allowNegative: shared || jaSaiu || noStockOk,
           });
           // AUD-002: a venda offline não pode ser recusada (já foi feita ao cliente),
           // mas uma venda sem stock que a cobrisse (saldo negativo depois dela) vai
@@ -800,22 +846,23 @@ export class InvoiceService {
           if (open[0]) break;
         }
         shiftFound = !!open[0];
-        if (!open[0] && input.requireOpenSession && input.offline !== true) {
-          throw new ConflictException('Caixa fechada: abra o turno antes de vender.');
-        }
         // Faturação fora do POS (OS/consulta/reserva no painel): o gestor não tem
         // turno próprio → regista na caixa ABERTA da loja para o dinheiro entrar
         // no Caixa. Só quando explicitamente permitido (nunca afeta o POS).
         if (!open[0] && input.allowAnyOpenSession) {
+          // Só a caixa da MESMA loja: antes o dinheiro de uma loja podia entrar no turno de outra.
           open = await tx.$queryRaw<{ id: string }[]>(
             Prisma.sql`SELECT id FROM cash_sessions
-                       WHERE status = 'OPEN' ORDER BY opened_at DESC LIMIT 1`,
+                       WHERE status = 'OPEN' AND (${input.storeId ?? null}::uuid IS NULL OR store_id IS NULL OR store_id = ${input.storeId ?? null}::uuid)
+                       ORDER BY (store_id IS NOT NULL) DESC, opened_at DESC LIMIT 1 FOR SHARE`,
           );
+        }
+        if (!open[0] && input.requireOpenSession && input.offline !== true) {
+          throw new ConflictException(input.allowAnyOpenSession ? 'Nenhuma caixa aberta nesta loja: abra a caixa antes de receber em dinheiro.' : 'Caixa fechada: abra o turno antes de vender.');
         }
         if (open[0] && parcelas) {
           // Uma linha por meio de pagamento (o fecho conta numerário e TPA à parte).
-          // A maior parcela fica por último: é a usada num eventual estorno.
-          for (const p of [...parcelas].sort((a, b) => a.amount - b.amount)) {
+          for (const p of parcelas) {
             await tx.$executeRaw(
               Prisma.sql`INSERT INTO cash_movements
                   (session_id, type, amount, payment_type, tendered, change_given, reference, reference_id, created_by)
@@ -880,6 +927,8 @@ export class InvoiceService {
           details: { invoiceNumber: number, customer: customerName, amount: totals.grossTotal, dueDate: due },
         });
       }
+
+      await input.onIssued?.(tx, { id: invoiceId, number });
 
       // Auditoria do tenant (venda emitida) — na MESMA transacção.
       await this.audit.recordInTx(tx, {
@@ -1083,7 +1132,7 @@ export class InvoiceService {
   }
 
   /** Abate `qty` dos lotes válidos (não caducados) do armazém, por validade mais próxima. */
-  private async consumeBatchesFefo(tx: Prisma.TransactionClient, productId: string, warehouseId: string, qty: number, today: string): Promise<void> {
+  async consumeBatchesFefo(tx: Prisma.TransactionClient, productId: string, warehouseId: string, qty: number, today: string): Promise<void> {
     let remaining = qty;
     const lots = await tx.$queryRaw<{ id: string; quantity: string }[]>(Prisma.sql`
       SELECT id, quantity FROM product_batches
@@ -1287,6 +1336,7 @@ export class InvoiceService {
             reference: args.reference, referenceId: args.referenceId, createdBy: args.actorId,
             allowNegative: true,
           });
+          await returnLots(tx, ing.ingredientId, wh, qty);
         } else {
           await tx.$executeRaw(
             Prisma.sql`UPDATE products SET stock_qty = stock_qty + ${qty}, updated_at = now() WHERE id = ${ing.ingredientId}::uuid`,
@@ -1302,6 +1352,7 @@ export class InvoiceService {
         reference: args.reference, referenceId: args.referenceId, createdBy: args.actorId,
         allowNegative: true,
       });
+      await returnLots(tx, args.productId, wh, args.quantity);
     } else {
       await tx.$executeRaw(
         Prisma.sql`UPDATE products SET stock_qty = stock_qty + ${args.quantity}, updated_at = now() WHERE id = ${args.productId}::uuid`,
@@ -1311,8 +1362,9 @@ export class InvoiceService {
 
   /**
    * Estorno no CAIXA: prefere o turno (ainda ABERTO) onde a venda ORIGINAL foi
-   * registada — é dessa gaveta que o dinheiro sai — e usa o MESMO tipo de
-   * pagamento da venda (um estorno de CARTÃO não abate o numerário esperado).
+   * registada — é dessa gaveta que o dinheiro sai — e usa os MESMOS meios de
+   * pagamento da venda (um estorno de CARTÃO não abate o numerário esperado;
+   * uma venda mista devolve-se por parcelas: ver `splitRefund`).
    * Se esse turno já fechou, cai no turno aberto de quem cancela (comportamento
    * anterior). Sem turno aberto nenhum: fica só na NC + auditoria (como antes).
    */
@@ -1324,14 +1376,21 @@ export class InvoiceService {
     ncNumber: string,
     /** Valor adicional devolvido em NUMERÁRIO (crédito já pago pelo cliente). */
     opts?: { cashExtra?: number },
-  ): Promise<void> {
-    const orig = await tx.$queryRaw<{ session_id: string; payment_type: string | null; status: string }[]>(
-      Prisma.sql`SELECT cm.session_id, cm.payment_type, s.status
+  ): Promise<MethodAmount[]> {
+    const orig = await tx.$queryRaw<{ session_id: string; payment_type: string; status: string; amount: string }[]>(
+      Prisma.sql`SELECT cm.session_id, COALESCE(cm.payment_type, 'CASH') AS payment_type, s.status, cm.amount
                  FROM cash_movements cm JOIN cash_sessions s ON s.id = cm.session_id
                  WHERE cm.reference_id = ${invoiceId}::uuid AND cm.type = 'SALE'
-                 ORDER BY cm.created_at DESC LIMIT 1`,
+                 ORDER BY cm.created_at DESC, cm.amount DESC`,
     );
-    const paymentType = orig[0]?.payment_type ?? 'CASH';
+    const before = await tx.$queryRaw<{ payment_type: string; amount: string }[]>(
+      Prisma.sql`SELECT COALESCE(payment_type, 'CASH') AS payment_type, SUM(amount) AS amount FROM cash_movements
+                 WHERE reference_id = ${invoiceId}::uuid AND type = 'REFUND' GROUP BY 1`,
+    );
+    const parts = splitRefund(
+      orig.map((o) => ({ type: o.payment_type, amount: Number(o.amount) })),
+      before.map((b) => ({ type: b.payment_type, amount: Number(b.amount) })), amount);
+    if (opts?.cashExtra && opts.cashExtra > 0) parts.push({ type: 'CASH', amount: opts.cashExtra });
     // Bloqueia o turno de origem enquanto o reembolso entra (ver venda: FOR SHARE);
     // se fechou entretanto, o reembolso vai para o turno aberto de quem o faz.
     if (orig[0]?.status === 'OPEN') {
@@ -1347,19 +1406,14 @@ export class InvoiceService {
       );
       sessionId = open[0]?.id ?? null;
     }
-    if (!sessionId) return;
-    if (amount > 0) {
+    if (!sessionId) return parts;
+    for (const p of parts) {
       await tx.$executeRaw(
         Prisma.sql`INSERT INTO cash_movements (session_id, type, amount, payment_type, reference, reference_id, created_by)
-          VALUES (${sessionId}::uuid, 'REFUND', ${amount}, ${paymentType}, ${ncNumber}, ${invoiceId}::uuid, ${actorId}::uuid)`,
+          VALUES (${sessionId}::uuid, 'REFUND', ${p.amount}, ${p.type}, ${ncNumber}, ${invoiceId}::uuid, ${actorId}::uuid)`,
       );
     }
-    if (opts?.cashExtra && opts.cashExtra > 0) {
-      await tx.$executeRaw(
-        Prisma.sql`INSERT INTO cash_movements (session_id, type, amount, payment_type, reference, reference_id, created_by)
-          VALUES (${sessionId}::uuid, 'REFUND', ${opts.cashExtra}, 'CASH', ${ncNumber}, ${invoiceId}::uuid, ${actorId}::uuid)`,
-      );
-    }
+    return parts;
   }
 
   /** Software que emitiu o documento (LPS ou VENDUS). */
@@ -1374,7 +1428,7 @@ export class InvoiceService {
     invoiceId: string,
     reason: string,
     actor: { id?: string | null; name?: string | null; storeId?: string | null; role?: string | null },
-  ): Promise<{ creditNoteNumber: string; grossTotal: number; creditNoteId?: string }> {
+  ): Promise<{ creditNoteNumber: string; grossTotal: number; creditNoteId?: string; refunds?: MethodAmount[] }> {
     // Série AGT lida ANTES da transacção (usa outra ligação ao pool; dentro dela bloqueia sob carga).
     const year = luandaYear();
     // Venda emitida pelo Cegid Vendus: a NC fiscal também é do Vendus (aqui só o registo).
@@ -1438,7 +1492,7 @@ export class InvoiceService {
         const done = returnedByCode.get(it.product_code) ?? 0;
         const take = Math.min(qty, Math.max(0, done));
         returnedByCode.set(it.product_code, done - take);
-        return round2(qty - take);
+        return round3(qty - take); // a peso há três casas: 0,625 kg não é 0,63
       });
       if (hasPriorReturns && lineRemaining.every((q) => q <= 0)) {
         throw new BadRequestException(
@@ -1451,12 +1505,13 @@ export class InvoiceService {
           const rem = lineRemaining[idx];
           const ratio = qty > 0 ? rem / qty : 0;
           const scale = (v: string) => (hasPriorReturns ? round2(Number(v) * ratio) : Number(v));
+          const net = scale(it.net_amount), iva = scale(it.iva_amount);
           return {
             product_id: it.product_id, product_code: it.product_code, description: it.description,
             quantity: hasPriorReturns ? rem : qty,
             unit_price: Number(it.unit_price), iva_code: it.iva_code,
             iva_rate: Number(it.iva_rate), discount_rate: Number(it.discount_rate),
-            net_amount: scale(it.net_amount), iva_amount: scale(it.iva_amount), gross_amount: scale(it.gross_amount),
+            net_amount: net, iva_amount: iva, gross_amount: hasPriorReturns ? round2(net + iva) : Number(it.gross_amount),
             unit_cost: Number(it.unit_cost), exemption_reason: it.exemption_reason, exemption_code: it.exemption_code,
           };
         })
@@ -1546,16 +1601,16 @@ export class InvoiceService {
 
       // 5. Estorno no caixa: turno ABERTO da venda original (tipo de pagamento
       //    original); senão o turno aberto de quem cancela (como antes).
-      await this.recordCashRefund(tx, invoiceId, actor.id ?? null, ncGross, ncNumber);
+      const refunds = await this.recordCashRefund(tx, invoiceId, actor.id ?? null, ncGross, ncNumber);
 
       // 6. Auditoria.
       await this.audit.recordInTx(tx, {
         actorId: actor.id, actorName: actor.name, action: 'SALE_CANCELLED',
         entity: 'invoice', entityId: invoiceId,
-        details: { originalNumber: inv.number, creditNote: ncNumber, grossTotal: ncGross, reason },
+        details: { originalNumber: inv.number, creditNote: ncNumber, grossTotal: ncGross, reason, ...(refunds.length > 1 ? { refunds } : {}) },
       });
 
-      return { creditNoteNumber: ncNumber, grossTotal: ncGross, creditNoteId };
+      return { creditNoteNumber: ncNumber, grossTotal: ncGross, creditNoteId, refunds };
     });
 
     this.realtime.publish(schema, 'sale.cancelled', {
@@ -1584,7 +1639,7 @@ export class InvoiceService {
      * único da tabela recusa a segunda gravação.
      */
     clientOpId: string | null = null,
-  ): Promise<{ creditNoteNumber: string; refundTotal: number; creditNoteId?: string }> {
+  ): Promise<{ creditNoteNumber: string; refundTotal: number; creditNoteId?: string; refunds?: MethodAmount[] }> {
     if (!returns?.length) throw new BadRequestException('Indique os artigos a devolver.');
 
     // Série AGT lida ANTES da transacção (usa outra ligação ao pool; dentro dela bloqueia sob carga).
@@ -1637,9 +1692,10 @@ export class InvoiceService {
         if (!it) throw new BadRequestException(`Artigo não está na factura: ${r.productCode}`);
         const sold = soldByCode.get(r.productCode) ?? 0;
         const already = alreadyByCode.get(r.productCode) ?? 0;
-        if (r.quantity <= 0 || r.quantity > sold - already) {
+        // A peso, 1,329 − 1,322 dava 0,00699… e recusava-se devolver os 0,007 kg que faltavam.
+        if (r.quantity <= 0 || r.quantity > round3(sold - already)) {
           throw new BadRequestException(
-            `Quantidade a devolver inválida para ${r.productCode} (vendidas ${sold}${already > 0 ? `, já devolvidas ${already}` : ''}).`,
+            `Quantidade a devolver inválida para ${r.productCode} (vendidas ${round3(sold)}${already > 0 ? `, já devolvidas ${round3(already)}` : ''}).`,
           );
         }
         // Consome o remanescente também DENTRO do mesmo pedido (código repetido).
@@ -1736,7 +1792,7 @@ export class InvoiceService {
       // Estorno no caixa: turno ABERTO da venda original (tipo de pagamento
       // original); senão o turno aberto de quem devolve (como antes). A parte já
       // paga pelo cliente sai em NUMERÁRIO (é dinheiro que lhe é devolvido).
-      await this.recordCashRefund(tx, invoiceId, actor.id ?? null, round2(refundGross - paidExcess), ncNumber,
+      const refunds = await this.recordCashRefund(tx, invoiceId, actor.id ?? null, round2(refundGross - paidExcess), ncNumber,
         paidExcess > 0 ? { cashExtra: paidExcess } : undefined);
 
       // Se era venda a crédito, reduz a dívida pelo valor devolvido (nunca abaixo
@@ -1755,10 +1811,10 @@ export class InvoiceService {
         actorId: actor.id, actorName: actor.name, action: 'SALE_RETURNED',
         entity: 'invoice', entityId: invoiceId,
         details: { originalNumber: inv.number, creditNote: ncNumber, refundTotal: refundGross,
-                   items: toRevert.map((r) => ({ code: r.code, qty: r.qty })), reason },
+                   items: toRevert.map((r) => ({ code: r.code, qty: r.qty })), reason, ...(refunds.length > 1 ? { refunds } : {}) },
       });
 
-      return { creditNoteNumber: ncNumber, refundTotal: refundGross, creditNoteId };
+      return { creditNoteNumber: ncNumber, refundTotal: refundGross, creditNoteId, refunds };
     });
 
     this.realtime.publish(schema, 'sale.cancelled', {

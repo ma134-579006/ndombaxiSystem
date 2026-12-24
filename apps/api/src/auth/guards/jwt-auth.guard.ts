@@ -29,7 +29,7 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
     if (err || !user) {
       throw err instanceof Error
         ? err
-        : new UnauthorizedException('Authentication required');
+        : new UnauthorizedException('A sua sessão terminou. Entre outra vez.');
     }
     return user;
   }

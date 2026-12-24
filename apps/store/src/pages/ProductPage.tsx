@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { CatalogProduct } from '../api/types';
-import { formatKz } from '../format';
+import { formatKz, outLabel } from '../format';
 import { IconChevronLeft, IconHeart, IconImage, IconMinus, IconPlus, IconTruck, IconShield, IconReturn } from '../components/Icons';
 import { ProductCard, soldLabel } from '../components/ProductCard';
 import { Countdown } from '../components/Deals';
@@ -44,7 +44,7 @@ export function ProductPage({ product, storeName, related, onBack, onAdd, onBuyN
         <div className="ax-gallery">
           <div className="ax-gallery-main">
             {main ? <img src={main} alt={product.name} /> : <IconImage size={64} />}
-            {!product.inStock && !product.canProduce ? <span className="ax-out lg">Esgotado</span> : null}
+            {!product.inStock && !product.canProduce ? <span className="ax-out lg">{outLabel(product)}</span> : null}
           </div>
           {gallery.length > 1 ? (
             <div className="ax-thumbs">
@@ -106,7 +106,7 @@ export function ProductPage({ product, storeName, related, onBack, onAdd, onBuyN
               ? (typeof product.stockQty === 'number'
                   ? <span className={product.stockQty <= 5 ? 'low' : ''}>{product.stockQty} disponível(is)</span>
                   : <span>Disponível</span>)
-              : <span className="low">Esgotado</span>}
+              : <span className="low">{product.needsPrescription ? 'Vende-se na farmácia, com a receita do médico' : 'Esgotado'}</span>}
           </div>
 
           {product.inStock || product.canProduce ? (
@@ -133,7 +133,7 @@ export function ProductPage({ product, storeName, related, onBack, onAdd, onBuyN
               )}
             </>
           ) : (
-            <button className="btn lg block" disabled>Esgotado</button>
+            <button className="btn lg block" disabled>{outLabel(product)}</button>
           )}
 
           <div className="ax-store-card">

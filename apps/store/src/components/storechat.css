@@ -108,6 +108,14 @@
 .hd-body .sc-msg.bot, .hd-body .sc-msg.adm { align-self: flex-start; background: var(--hd-soft) !important; border: 0 !important; color: var(--hd-text); }
 /* `!important` só para vencer a bolha antiga com degradê (landing.css). */
 .hd-body .sc-msg.me { align-self: flex-end; background: var(--hd-primary) !important; background-image: none !important; color: #fff; }
+.hd-body .sc-msg.wide { width: 100%; max-width: 92%; }
+.hd-prods { display: grid; gap: 6px; margin: 6px 0 2px; }
+.hd-prod { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 60px; padding: 6px 10px 6px 6px; border: 1px solid var(--hd-line); border-radius: 12px; background: var(--hd-bg); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.hd-prod:hover, .hd-prod:focus-visible { border-color: var(--hd-primary); }
+.hd-prod img, .hd-prod-no { flex: none; width: 48px; height: 48px; border-radius: 8px; object-fit: contain; background: var(--hd-soft); display: grid; place-items: center; font-weight: 700; color: var(--hd-muted); }
+.hd-prod-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.hd-prod-t b { font-size: 13px; font-weight: 600; line-height: 1.3; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.hd-prod-t small { font-size: 13px; color: var(--hd-muted); }
 .hd-quick { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 .hd-quick button { padding: 8px 14px; border: 1px solid var(--hd-primary); border-radius: 999px; background: #fff; color: var(--hd-primary); font-size: 13px; font-weight: 600; cursor: pointer; transition: background .15s ease; }
 .hd-quick button:hover { background: #eef0ff; background: color-mix(in srgb, var(--hd-primary) 8%, #fff); }

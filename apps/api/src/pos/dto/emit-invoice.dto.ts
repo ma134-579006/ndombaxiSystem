@@ -113,6 +113,11 @@ export class EmitInvoiceDto {
   @IsBoolean()
   offline?: boolean;
 
+  /** Restaurante: conta de mesa ou pedido de balcão que esta venda paga (fecha-se com a fatura e não se cobra duas vezes). */
+  @IsOptional()
+  @IsUUID()
+  restaurantOrderId?: string;
+
   /**
    * Só nas vendas sem rede: QUEM vendeu e de quem era o turno. A fila sobe muitas vezes já com outra pessoa ligada (o
    * gerente, na manhã seguinte) e a fatura e o dinheiro ficavam em nome dele.

@@ -136,6 +136,10 @@ async function bootstrap(): Promise<void> {
 
   const port = config.get('PORT', { infer: true });
   await app.listen(port);
+  // Uma ligação parada fica aberta mais tempo do que o servidor da frente a guarda. Com os 5 s de origem, a API fechava-a no
+  // instante em que chegava um pedido novo e a pessoa via um erro sem razão (1 em cada 100 mil, visto na simulação).
+  const server = app.getHttpServer() as { keepAliveTimeout: number; headersTimeout: number };
+  server.keepAliveTimeout = 125_000; server.headersTimeout = 130_000;
   logger.log(`LPS Vendas API em http://localhost:${port}${prefix ? '/' + prefix : ''}`);
 
   // Render grátis: a API visita-se a si própria para nunca adormecer (só no Render).

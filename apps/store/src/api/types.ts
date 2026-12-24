@@ -53,6 +53,8 @@ export interface CatalogProduct {
   availability?: 'FREE' | 'BUSY' | 'OUT';
   /** Pode ser solicitado à produção mesmo esgotado (encomenda p/ aprovação). */
   canProduce?: boolean;
+  /** Medicamento sujeito a receita: vê-se na montra, mas só se vende na farmácia. */
+  needsPrescription?: boolean;
   imageUrl: string | null;
   gallery: string[];
   category?: string | null;
@@ -190,6 +192,8 @@ export interface ExpressPayInput {
 export interface CustomerInfo { email: string; name: string }
 export interface StoreChatMessage {
   id: string; customer_id: string; sender_type: 'CUSTOMER' | 'STAFF' | 'ASSISTANT'; sender_id: string | null; sender_name: string; body: string; created_at: string;
+  /** Produtos de que o assistente fala na resposta. */
+  product_codes?: string[] | null;
 }
 export interface CustomerSession { token: string; customer: CustomerInfo }
 export interface CustomerProfile {
@@ -268,6 +272,12 @@ export interface StoreInvoice {
 export interface RepairStatus {
   number: string;
   status: string;
+  /** Peças e mão-de-obra do orçamento (só depois de apresentado), com IVA. */
+  items?: { description: string; quantity: number; total: number }[];
+  diagnosis?: string | null;
+  quoteRefusedAt?: string | null;
+  readyAt?: string | null;
+  scheduledAt?: string | null;
   equipmentType: string | null;
   equipment: string | null;
   problem: string | null;

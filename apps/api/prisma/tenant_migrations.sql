@@ -1001,3 +1001,57 @@ ALTER TABLE "{{SCHEMA}}"."users" ADD COLUMN IF NOT EXISTS phone_verified_num TEX
 -- Caixa em que cada documento foi feito (lista de Documentos): procura o movimento pela venda ou pelo numero da NC.
 CREATE INDEX IF NOT EXISTS cash_movements_ref_id_idx ON "{{SCHEMA}}"."cash_movements"(reference_id);
 CREATE INDEX IF NOT EXISTS cash_movements_ref_idx ON "{{SCHEMA}}"."cash_movements"(reference);
+
+-- 2026-12-23 · MODULOS — multi-loja, conta paga na caixa, conta do quarto e faturacao sem perdas
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."restaurant_tables" ADD COLUMN IF NOT EXISTS store_id UUID REFERENCES "{{SCHEMA}}"."stores"(id) ON DELETE SET NULL;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."restaurant_orders" ADD COLUMN IF NOT EXISTS store_id UUID REFERENCES "{{SCHEMA}}"."stores"(id) ON DELETE SET NULL;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."restaurant_orders" ADD COLUMN IF NOT EXISTS billing_at TIMESTAMPTZ;      -- fatura em curso: a comanda nao muda entretanto
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."restaurant_orders" ADD COLUMN IF NOT EXISTS to_pay_at TIMESTAMPTZ;       -- mesa que vai pagar na caixa
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."restaurant_orders" ADD COLUMN IF NOT EXISTS reservation_id UUID;         -- lancada na conta deste quarto
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."hotel_folio_items" ADD COLUMN IF NOT EXISTS stock_done BOOLEAN NOT NULL DEFAULT FALSE; -- o stock ja baixou no consumo
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."hotel_folio_items" ADD COLUMN IF NOT EXISTS created_by UUID;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."hotel_folio_items" ADD COLUMN IF NOT EXISTS iva_code TEXT;                             -- IVA dos extras sem produto
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."hotel_rooms" ADD COLUMN IF NOT EXISTS store_id UUID REFERENCES "{{SCHEMA}}"."stores"(id) ON DELETE SET NULL;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."hotel_rooms" ADD COLUMN IF NOT EXISTS iva_code TEXT NOT NULL DEFAULT 'NOR';               -- IVA da estadia
+UPDATE "{{SCHEMA}}"."hotel_rooms" SET status = 'AVAILABLE' WHERE status = 'RESERVED';                                         -- «reservado» passa a vir das reservas
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."hotel_reservations" ADD COLUMN IF NOT EXISTS store_id UUID REFERENCES "{{SCHEMA}}"."stores"(id) ON DELETE SET NULL;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."hotel_reservations" ADD COLUMN IF NOT EXISTS iva_code TEXT NOT NULL DEFAULT 'NOR';
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."hotel_reservations" ADD COLUMN IF NOT EXISTS guest_email TEXT;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."hotel_reservations" ADD COLUMN IF NOT EXISTS confirmed_at TIMESTAMPTZ;                     -- reserva online confirmada pela rececao
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."hotel_reservations" ADD COLUMN IF NOT EXISTS checked_in_at TIMESTAMPTZ;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."hotel_reservations" ADD COLUMN IF NOT EXISTS checked_out_at TIMESTAMPTZ;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."hotel_reservations" ADD COLUMN IF NOT EXISTS cancel_reason TEXT;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."service_orders" ADD COLUMN IF NOT EXISTS store_id UUID REFERENCES "{{SCHEMA}}"."stores"(id) ON DELETE SET NULL;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."service_orders" ADD COLUMN IF NOT EXISTS customer_email TEXT;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."service_orders" ADD COLUMN IF NOT EXISTS quoted_at TIMESTAMPTZ; -- orcamento apresentado
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."service_orders" ADD COLUMN IF NOT EXISTS quote_total NUMERIC(14,2); -- valor que o cliente aprovou
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."service_orders" ADD COLUMN IF NOT EXISTS quote_refused_at TIMESTAMPTZ; -- o cliente recusou na pagina de acompanhamento
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."service_orders" ADD COLUMN IF NOT EXISTS ready_at TIMESTAMPTZ;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."service_orders" ADD COLUMN IF NOT EXISTS cancel_reason TEXT;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."service_orders" ADD COLUMN IF NOT EXISTS waived_reason TEXT; -- entregue sem faturar pela gerencia (garantia, oferta)
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."service_order_items" ADD COLUMN IF NOT EXISTS iva_code TEXT; -- IVA da mao-de-obra e dos servicos
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."service_order_items" ADD COLUMN IF NOT EXISTS created_by UUID;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_appointments" ADD COLUMN IF NOT EXISTS store_id UUID REFERENCES "{{SCHEMA}}"."stores"(id) ON DELETE SET NULL;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_consultations" ADD COLUMN IF NOT EXISTS store_id UUID REFERENCES "{{SCHEMA}}"."stores"(id) ON DELETE SET NULL;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_prescriptions" ADD COLUMN IF NOT EXISTS store_id UUID REFERENCES "{{SCHEMA}}"."stores"(id) ON DELETE SET NULL;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_beds" ADD COLUMN IF NOT EXISTS store_id UUID REFERENCES "{{SCHEMA}}"."stores"(id) ON DELETE SET NULL;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_admissions" ADD COLUMN IF NOT EXISTS store_id UUID REFERENCES "{{SCHEMA}}"."stores"(id) ON DELETE SET NULL;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_triage" ADD COLUMN IF NOT EXISTS store_id UUID REFERENCES "{{SCHEMA}}"."stores"(id) ON DELETE SET NULL;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_exams" ADD COLUMN IF NOT EXISTS store_id UUID REFERENCES "{{SCHEMA}}"."stores"(id) ON DELETE SET NULL;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_insurer_claims" ADD COLUMN IF NOT EXISTS store_id UUID REFERENCES "{{SCHEMA}}"."stores"(id) ON DELETE SET NULL;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_appointments" ADD COLUMN IF NOT EXISTS patient_phone TEXT; -- sem isto nao havia como ligar a quem marcou no site
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_appointments" ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'MANUAL'; -- MANUAL | ONLINE
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_appointments" ADD COLUMN IF NOT EXISTS confirmed_at TIMESTAMPTZ;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_admissions" ADD COLUMN IF NOT EXISTS accrued NUMERIC(14,2); -- diarias ja fechadas em leitos anteriores
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_admissions" ADD COLUMN IF NOT EXISTS accrued_days INT;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_admissions" ADD COLUMN IF NOT EXISTS rate_since TIMESTAMPTZ; -- inicio no leito atual
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_admissions" ADD COLUMN IF NOT EXISTS days INT; -- diarias cobradas
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_insurers" ADD COLUMN IF NOT EXISTS nif TEXT;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_insurers" ADD COLUMN IF NOT EXISTS customer_id UUID REFERENCES "{{SCHEMA}}"."customers"(id) ON DELETE SET NULL; -- a seguradora como cliente (conta corrente)
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_insurer_claims" ADD COLUMN IF NOT EXISTS claim_invoice_id UUID REFERENCES "{{SCHEMA}}"."invoices"(id) ON DELETE SET NULL; -- fatura ao convenio (ou ao paciente, se recusado)
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_insurer_claims" ADD COLUMN IF NOT EXISTS submitted_at TIMESTAMPTZ;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_insurer_claims" ADD COLUMN IF NOT EXISTS paid_at TIMESTAMPTZ;
+-- Notas de credito de cada fatura (devolucoes, relatorios e SAF-T).
+CREATE INDEX IF NOT EXISTS invoices_source_idx ON "{{SCHEMA}}"."invoices"(source_invoice_id) WHERE source_invoice_id IS NOT NULL;
+-- Chat da loja: produtos de que o assistente fala (aparecem com foto e preco).
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."customer_messages" ADD COLUMN IF NOT EXISTS product_codes TEXT[];

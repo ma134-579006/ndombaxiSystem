@@ -14,6 +14,8 @@ export interface CustomerMsgRow {
   sender_id: string | null;
   sender_name: string;
   body: string;
+  /** Produtos de que o assistente fala (a loja mostra-os com foto e preço). */
+  product_codes?: string[] | null;
   created_at: Date;
 }
 export interface CustomerContactRow {
@@ -102,8 +104,8 @@ export class CustomerChatService implements OnModuleInit {
     // A equipa pode ter respondido entretanto: nesse caso a IA cala-se.
     const name = await this.shopAi.name();
     const rows = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<CustomerMsgRow[]>(Prisma.sql`
-      INSERT INTO customer_messages (customer_id, sender_type, sender_name, body)
-      SELECT ${m.customer_id}::uuid, 'ASSISTANT', ${name}, ${reply.text}
+      INSERT INTO customer_messages (customer_id, sender_type, sender_name, body, product_codes)
+      SELECT ${m.customer_id}::uuid, 'ASSISTANT', ${name}, ${reply.text}, ${reply.products?.length ? reply.products : null}::text[]
       WHERE NOT EXISTS (SELECT 1 FROM customer_messages WHERE customer_id = ${m.customer_id}::uuid AND sender_type = 'STAFF' AND created_at > ${m.created_at})
       RETURNING id, customer_id, sender_type, sender_id, sender_name, body, created_at`));
     if (rows[0] && viaWhatsapp) await this.toCustomer(schema, rows[0]);
@@ -141,7 +143,7 @@ export class CustomerChatService implements OnModuleInit {
   staffMessages(schema: string, customerId: string): Promise<CustomerMsgRow[]> {
     return this.prisma.runInTenant(schema, (tx) =>
       tx.$queryRaw<CustomerMsgRow[]>(
-        Prisma.sql`SELECT id, customer_id, sender_type, sender_id, sender_name, body, created_at
+        Prisma.sql`SELECT id, customer_id, sender_type, sender_id, sender_name, body, product_codes, created_at
                    FROM customer_messages WHERE customer_id = ${customerId}::uuid AND deleted_at IS NULL
                    ORDER BY created_at ASC LIMIT 300`,
       ),
@@ -207,7 +209,7 @@ export class CustomerChatService implements OnModuleInit {
       if (!c) return { messages: [], staffOnline: false };
       await tx.$executeRaw(Prisma.sql`UPDATE customers SET last_seen_at = now(), customer_read_at = now() WHERE id = ${c.id}::uuid`);
       const messages = await tx.$queryRaw<CustomerMsgRow[]>(
-        Prisma.sql`SELECT id, customer_id, sender_type, sender_id, sender_name, body, created_at
+        Prisma.sql`SELECT id, customer_id, sender_type, sender_id, sender_name, body, product_codes, created_at
                    FROM customer_messages WHERE customer_id = ${c.id}::uuid AND deleted_at IS NULL
                    ORDER BY created_at ASC LIMIT 300`,
       );
