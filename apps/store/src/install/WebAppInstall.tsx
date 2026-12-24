@@ -415,7 +415,7 @@ function InstallDialog({ app }: { app: WebApp }) {
       <div className="kap-body">
         <p className="kap-lead">Instala-se direto do navegador: sem ficheiros, sem «app desconhecida» e sempre na versão mais nova.</p>
         {body}
-        {guide && !done ? <VideoAula env={env} app={app} nome={a.name} /> : null}
+        {!done && !can ? <VideoAula env={env} app={app} nome={a.name} /> : null}
       </div>
     </dialog>
     {spot ? (
