@@ -19,4 +19,6 @@ if [ "${1:-}" = preparar ]; then
   bash "$0" bash -c 'exec 3<>/dev/tcp/127.0.0.1/5432' || { echo "sem acesso à base de dados"; exit 1; }
   echo "sem internet para o sistema em teste"; exit 0
 fi
-exec sudo -E env "PATH=$PATH" "HOME=$HOME" setpriv --reuid="$(id -u)" --regid="$G" --init-groups "$@"
+# O sudo destas máquinas não aceita «-E»: as definições (base de dados, portas…) vão uma a uma.
+mapfile -d '' -t D < <(env -0)
+exec sudo env -i "${D[@]}" setpriv --reuid="$(id -u)" --regid="$G" --init-groups "$@"
