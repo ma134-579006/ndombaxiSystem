@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { round2 } from '@nexus/agt-xml';
 import { luandaRange } from '../common/luanda-date';
 import { PrismaService } from '../prisma/prisma.service';
+import { NET_SALES } from '../common/net-sales';
 import { TenantAuditService } from '../cashbox/tenant-audit.service';
 
 export interface CommissionRow {
@@ -52,11 +53,10 @@ export class CommissionsService {
           SELECT i.cashier_id AS user_id,
                  COALESCE(u.name, u.email, '—') AS name,
                  ${rateExpr}::float AS rate,
-                 ROUND(SUM(i.gross_total), 2)::float AS sales,
-                 COUNT(*)::int AS n
-          FROM invoices i LEFT JOIN users u ON u.id = i.cashier_id
-          WHERE i.status <> 'A' AND i.doc_type IN ('FT','FS')
-            AND i.cashier_id IS NOT NULL
+                 ROUND(SUM(i.gross), 2)::float AS sales,
+                 SUM(i.sale)::int AS n
+          FROM ${NET_SALES} i LEFT JOIN users u ON u.id = i.cashier_id -- sem comissão sobre o que o cliente devolveu
+          WHERE i.cashier_id IS NOT NULL
             AND i.system_entry_date BETWEEN ${f} AND ${t}
           GROUP BY i.cashier_id, u.name, u.email${hasRate ? Prisma.sql`, u.commission_rate` : Prisma.empty}
           ORDER BY sales DESC`,

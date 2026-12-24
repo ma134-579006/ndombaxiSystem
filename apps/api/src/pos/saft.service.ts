@@ -12,6 +12,7 @@ import {
   type XsdIssue,
 } from '@nexus/agt-xml';
 import { signedEntryDate } from '../common/luanda-date';
+import { fiscalDoc } from '../common/net-sales';
 import { AgtConfigService } from '../fiscal/agt-config.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { InventoryRow } from './inventory-file';
@@ -108,9 +109,9 @@ export class SaftService {
     const agg = await this.prisma.runInTenant(schema, async (tx) => {
       const tot = await tx.$queryRaw<{ n: number; debit: string | null; credit: string | null }[]>(Prisma.sql`
         SELECT COUNT(*)::int AS n,
-               SUM(net_total) FILTER (WHERE status <> 'A' AND doc_type = 'NC') AS debit,
-               SUM(net_total) FILTER (WHERE status <> 'A' AND doc_type <> 'NC') AS credit
-        FROM invoices WHERE invoice_date >= ${start}::date AND invoice_date <= ${end}::date AND fiscal_engine <> 'VENDUS'`);
+               SUM(net_total) FILTER (WHERE ${fiscalDoc('i')} AND doc_type = 'NC') AS debit,
+               SUM(net_total) FILTER (WHERE ${fiscalDoc('i')} AND doc_type <> 'NC') AS credit
+        FROM invoices i WHERE invoice_date >= ${start}::date AND invoice_date <= ${end}::date AND fiscal_engine <> 'VENDUS'`);
       const taxIds = await tx.$queryRaw<{ t: string | null }[]>(Prisma.sql`
         SELECT DISTINCT customer_tax_id AS t FROM invoices
         WHERE invoice_date >= ${start}::date AND invoice_date <= ${end}::date AND fiscal_engine <> 'VENDUS'`);
@@ -208,10 +209,12 @@ export class SaftService {
         const headers: Header[] = await tx.$queryRaw<Header[]>(
           // SAF-T AGT inclui TODOS os documentos do período: válidos (N), anulados
           // (A, com estado) e notas de crédito (NC). Anular nada some — só muda de estado.
+          // A fatura anulada POR NOTA DE CRÉDITO segue como válida (N): quem a anula é a nota de crédito. Se fosse «A»,
+          // saía dos totais e a nota de crédito descontava-a outra vez (e mudava um mês já entregue).
           Prisma.sql`SELECT i.id, i.number, i.doc_type, i.series, i.year, i.sequence, i.invoice_date, i.system_entry_date, i.signable_string,
                             i.customer_tax_id, i.net_total, i.iva_total, i.gross_total, i.hash, i.signature,
                             i.signature_key_version,
-                            i.status, (SELECT s.number FROM invoices s WHERE s.id = i.source_invoice_id) AS reference
+                            CASE WHEN ${fiscalDoc('i')} THEN 'N' ELSE i.status END AS status, (SELECT s.number FROM invoices s WHERE s.id = i.source_invoice_id) AS reference
                      FROM invoices i
                      WHERE i.invoice_date >= ${start}::date AND i.invoice_date <= ${end}::date AND i.fiscal_engine <> 'VENDUS'
                        ${cursor ? Prisma.sql`AND (i.doc_type, i.series, i.year, i.sequence) > (${cursor.doc_type}, ${cursor.series}, ${cursor.year}, ${cursor.sequence})` : Prisma.empty}

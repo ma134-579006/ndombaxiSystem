@@ -125,7 +125,7 @@ export class AlertsService {
       const disc = await tx.$queryRaw<{ n: number; maxr: string }[]>(
         Prisma.sql`SELECT COUNT(*)::int AS n, COALESCE(MAX(ii.discount_rate),0) AS maxr
                    FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id
-                   WHERE i.status <> 'A' AND i.system_entry_date >= now() - interval '7 days'
+                   WHERE i.status <> 'A' AND i.doc_type IN ('FT','FS') AND i.system_entry_date >= now() - interval '7 days'
                      AND ii.discount_rate >= 0.30`,
       );
       if (Number(disc[0]?.n ?? 0) > 0) {
@@ -143,7 +143,7 @@ export class AlertsService {
         const below = await tx.$queryRaw<{ description: string; n: number }[]>(
           Prisma.sql`SELECT MAX(ii.description) AS description, COUNT(*)::int AS n
                      FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id
-                     WHERE i.status <> 'A' AND i.system_entry_date >= now() - interval '30 days'
+                     WHERE i.status <> 'A' AND i.doc_type IN ('FT','FS') AND i.system_entry_date >= now() - interval '30 days'
                        AND ii.unit_cost > 0 AND (ii.unit_price * (1 - COALESCE(ii.discount_rate,0))) < ii.unit_cost
                      GROUP BY ii.product_code ORDER BY n DESC LIMIT 10`,
         );
@@ -165,7 +165,7 @@ export class AlertsService {
                      AND p.created_at <= now() - interval '30 days'
                      AND NOT EXISTS (
                        SELECT 1 FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id
-                       WHERE ii.product_code = p.code AND i.status <> 'A'
+                       WHERE ii.product_code = p.code AND i.status <> 'A' AND i.doc_type IN ('FT','FS')
                          AND i.system_entry_date >= now() - interval '30 days')`,
       );
       if (Number(stalled[0]?.n ?? 0) > 0) {

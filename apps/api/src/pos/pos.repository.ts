@@ -1,6 +1,7 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { NET_SALES } from '../common/net-sales';
 import { TenantAuditService } from '../cashbox/tenant-audit.service';
 import { IvaCode } from '@nexus/agt-xml';
 
@@ -524,9 +525,9 @@ export class PosRepository {
                             COALESCE(s.total_spent, 0)::float AS total_spent, s.last_purchase
                      FROM customers c
                      LEFT JOIN LATERAL (
-                       SELECT COUNT(*)::int AS purchases, SUM(gross_total)::float AS total_spent,
-                              MAX(system_entry_date) AS last_purchase
-                       FROM invoices i WHERE i.customer_id = c.id AND i.status = 'N' AND i.doc_type IN ('FT','FS')
+                       SELECT SUM(i.sale)::int AS purchases, SUM(i.gross)::float AS total_spent,
+                              MAX(i.system_entry_date) FILTER (WHERE i.sale = 1) AS last_purchase
+                       FROM ${NET_SALES} i WHERE i.customer_id = c.id
                      ) s ON TRUE
                      WHERE c.is_active = TRUE ${where}
                      ORDER BY c.name LIMIT ${lim} OFFSET ${off}`,
@@ -541,10 +542,10 @@ export class PosRepository {
                           s.last_purchase
                    FROM customers c
                    LEFT JOIN (
-                     SELECT customer_id, COUNT(*)::int AS purchases,
-                            SUM(gross_total)::float AS total_spent,
-                            MAX(system_entry_date) AS last_purchase
-                     FROM invoices WHERE status = 'N' AND doc_type IN ('FT','FS') AND customer_id IS NOT NULL
+                     SELECT customer_id, SUM(sale)::int AS purchases,
+                            SUM(gross)::float AS total_spent,
+                            MAX(system_entry_date) FILTER (WHERE sale = 1) AS last_purchase
+                     FROM ${NET_SALES} v WHERE customer_id IS NOT NULL
                      GROUP BY customer_id
                    ) s ON s.customer_id = c.id
                    WHERE c.is_active = TRUE ORDER BY c.name`,
@@ -558,10 +559,9 @@ export class PosRepository {
       tx.$queryRaw<{ total: number; with_purchases: number; total_spent: number; purchases: number }[]>(
         Prisma.sql`SELECT (SELECT COUNT(*)::int FROM customers WHERE is_active = TRUE) AS total,
                           COUNT(DISTINCT i.customer_id)::int AS with_purchases,
-                          COALESCE(SUM(i.gross_total), 0)::float AS total_spent,
-                          COUNT(i.id)::int AS purchases
-                   FROM invoices i JOIN customers c ON c.id = i.customer_id AND c.is_active = TRUE
-                   WHERE i.status = 'N' AND i.doc_type IN ('FT','FS')`,
+                          COALESCE(SUM(i.gross), 0)::float AS total_spent,
+                          COALESCE(SUM(i.sale), 0)::int AS purchases
+                   FROM ${NET_SALES} i JOIN customers c ON c.id = i.customer_id AND c.is_active = TRUE`,
       ),
     );
     const r = rows[0];
