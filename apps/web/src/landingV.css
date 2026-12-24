@@ -148,7 +148,7 @@
 .lv-lead { margin-top: 14px; font-size: 16px; line-height: 1.6; color: var(--lv-text); }
 .lv-lead.center { max-width: 620px; margin-left: auto; margin-right: auto; }
 .lv-tabs { display: flex; justify-content: center; margin: 34px auto 0; width: max-content; max-width: 100%; border-bottom: 1px solid #ccd3e0; }
-.lv-tabs button { position: relative; padding: 8px 11px 10px; border: 0; background: none; cursor: pointer; color: #6b7491; font-size: 18px; font-weight: 600; transition: color .2s; }
+.lv-tabs button { position: relative; padding: 8px 11px 10px; border: 0; background: none; cursor: pointer; color: #5b6483; font-size: 18px; font-weight: 600; transition: color .2s; }
 .lv-tabs button::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--lv-brand); transform: scaleX(0); transition: transform .3s var(--lv-ease); }
 .lv-tabs button:hover { color: var(--lv-ink); }
 .lv-tabs button.on { color: var(--lv-brand); }

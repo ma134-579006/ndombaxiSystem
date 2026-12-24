@@ -47,9 +47,8 @@ export function lookVars(look: AuthLook | undefined): React.CSSProperties {
   const s: Record<string, string> = {};
   if (look?.primary) s['--va-primary'] = look.primary;
   if (look?.pageBg) s['--va-page'] = look.pageBg;
-  if (look?.linkColor) s['--va-link'] = look.linkColor;
-  if (look?.sideFrom) s['--va-side-from'] = look.sideFrom;
-  if (look?.sideTo) s['--va-side-to'] = look.sideTo;
+  if (look?.linkColor && look.linkColor.toLowerCase() !== '#007bff') s['--va-link'] = look.linkColor; // o azul de origem antigo mal se lia
+  if (look?.sideFrom && look.sideFrom.toLowerCase() !== '#0046fe') s['--va-side-from'] = look.sideFrom;
   return s as React.CSSProperties;
 }
 

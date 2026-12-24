@@ -78,7 +78,7 @@ await Promise.all(TAM.map(async ([w, h]) => {
 /* ── RENOVAR, do princípio ao fim: escolhe o plano, vê a conta, envia o comprovativo, é aprovado e volta a entrar ── */
 const planos = (await ok('GET', '/public/landing')).plans; const alvo = planos.find((p) => p.priceKz > 0 && p.tier !== 'STARTER') ?? planos.find((p) => p.priceKz > 0);
 await ok('POST', '/super-admin/subscriptions/banks', { token: dono, body: { bankName: 'Banco de Ensaio', accountHolder: 'LPS Vendas (QA)', iban: process.env.QA_IBAN ?? 'AO79004000000000000010165' } });
-for (const [w, h] of TAM) {
+for (const [w, h] of [...TAM].reverse()) { // o telemóvel no fim: é ele que envia e fica renovado
   const p = await abrir({ url: WEB, sessao: sessao(acabou) }, w, h); await p.esperar(`document.querySelector('.va-title')`, 45_000); await p.ev(clicar('Renovar plano'));
   prova((await p.esperar(`document.querySelectorAll('.va-plans label').length>1&&document.querySelector('.va-bank')`, 15_000)) !== null, `renovar ${w} px · mostra os planos e a conta para transferir`);
   await p.ev(`(()=>{const l=[...document.querySelectorAll('.va-plans label')].find(l=>l.textContent.includes(${JSON.stringify(alvo.name)}));l.querySelector('input').click()})()`); await examinar(p, 'renovar', w, h);

@@ -5,7 +5,7 @@ import { FacebookCircle, FacebookSquare, GoogleGlyph } from '../pages/vendusAuth
 
 /** Valores do Vendus (o que se vê quando nada foi alterado). */
 const DEF = {
-  primary: '#1b45f4', pageBg: '#f3f7fe', linkColor: '#007bff', sideFrom: '#0046fe', sideTo: '#002a98',
+  primary: '#1b45f4', pageBg: '#f3f7fe', linkColor: '#1b45f4', sideFrom: '#2430e8',
   google: { enabled: true, label: 'Entrar com Google', bg: '#ffffff', color: '#212529', border: '#ffffff' },
   facebook: { enabled: true, label: 'Entrar com Facebook', bg: '#4267b2', color: '#ffffff', border: '#4267b2' },
 };
@@ -89,8 +89,7 @@ export function AuthScreensAdmin({ onOpenIntegrations }: { onOpenIntegrations?: 
           <Color label="Botão principal" value={look.primary ?? DEF.primary} onChange={(v) => set({ primary: v })} />
           <Color label="Fundo do login" value={look.pageBg ?? DEF.pageBg} onChange={(v) => set({ pageBg: v })} />
           <Color label="Ligações" value={look.linkColor ?? DEF.linkColor} onChange={(v) => set({ linkColor: v })} />
-          <Color label="Coluna do registo (topo)" value={look.sideFrom ?? DEF.sideFrom} onChange={(v) => set({ sideFrom: v })} />
-          <Color label="Coluna do registo (fundo)" value={look.sideTo ?? DEF.sideTo} onChange={(v) => set({ sideTo: v })} />
+          <Color label="Coluna do registo" value={look.sideFrom ?? DEF.sideFrom} onChange={(v) => set({ sideFrom: v })} />
         </div>
       </div>
 

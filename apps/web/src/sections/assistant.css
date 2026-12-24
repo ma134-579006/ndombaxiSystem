@@ -17,7 +17,7 @@ html.page-agent .sc-fab { display: none !important; }
 /* ── cabeçalho: nunca fica por cima das mensagens ── */
 .nxa-head { flex: none; display: flex; align-items: center; gap: 12px; padding: 12px 20px; background: var(--surface); border-bottom: 1px solid var(--border); }
 .nxa-av { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 13px; color: #fff;
-  background: var(--nx-brand-600, #2f3dff); background-image: linear-gradient(140deg, var(--nx-brand-500, #4353ff), var(--nx-brand-700, #1b23ae)); }
+  background: var(--nx-brand-600, #2f3dff); background: var(--nx-brand-500, #4353ff); }
 .nxa-av.sm { width: 32px; height: 32px; border-radius: 10px; }
 .nxa-id { min-width: 0; flex: 1 1 auto; }
 .nxa-id strong { display: block; font: 700 15.5px/1.25 var(--nx-font-title, inherit); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -109,12 +109,12 @@ html:not([data-theme="claro"]):not([data-theme="profissional"]) .nxa-mic.wait > 
 
 /* ── chamada de voz ── */
 .nxc { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 1200; display: flex; flex-direction: column; align-items: center; gap: 18px; box-sizing: border-box; overflow: hidden;
-  padding: calc(28px + env(safe-area-inset-top, 0px)) 20px calc(28px + env(safe-area-inset-bottom, 0px)); color: #fff; background: #0a0f2c; background-image: radial-gradient(90% 60% at 50% 34%, #1d2a8c 0%, #0a0f2c 72%); }
+  padding: calc(28px + env(safe-area-inset-top, 0px)) 20px calc(28px + env(safe-area-inset-bottom, 0px)); color: #fff; background: #0a0f2c; background: #0a0f2c; }
 .nxc h3 { margin: 0 0 4px; font: 700 21px/1.25 var(--nx-font-title, inherit); color: #fff; text-align: center; }
 .nxc-st { min-height: 22px; font-size: 15px; color: #c9d2ff; text-align: center; }
 .nxc-orb { flex: 1 1 auto; min-height: 150px; display: grid; place-items: center; }
 .nxc-orb button { display: grid; place-items: center; width: clamp(110px, 22vh, 176px); height: clamp(110px, 22vh, 176px); padding: 0; border: 0; border-radius: 50%; color: #fff;
-  background: #4353ff; background-image: linear-gradient(150deg, #6a7bff, #2f3dff 55%, #1b23ae); box-shadow: 0 0 0 14px rgba(106, 123, 255, .16), 0 0 0 34px rgba(106, 123, 255, .07); transition: transform .1s linear; }
+  background: #4353ff; background: var(--nx-brand-600, #2f3dff); box-shadow: 0 0 0 14px rgba(106, 123, 255, .16), 0 0 0 34px rgba(106, 123, 255, .07); transition: transform .1s linear; }
 .nxc-orb button:not(:disabled) { cursor: pointer; }
 .nxc.error .nxc-orb button { background: #3a4168; background-image: none; }
 .nxc-log { width: 100%; max-width: 560px; max-height: 26vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }

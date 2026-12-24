@@ -43,7 +43,7 @@ export function ClinicHome({ onGo }: { onGo(section: string): void }) {
       ) : null}
 
       {/* ── Vendas de HOJE (todos os canais) ── */}
-      <div className="card" style={{ marginBottom: 14, background: 'linear-gradient(135deg, color-mix(in srgb, var(--primary) 10%, transparent), transparent)' }}>
+      <div className="card vd-lead" style={{ marginBottom: 14 }}>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
           <div>
             <div className="muted" style={{ fontSize: 12.5 }}>Faturação de hoje · todos os canais</div>

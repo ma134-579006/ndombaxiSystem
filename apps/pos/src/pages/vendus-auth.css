@@ -7,9 +7,8 @@
 .va {
   --va-primary: #1b45f4;
   --va-page: #f3f7fe;
-  --va-link: #007bff;
-  --va-side-from: rgba(0, 70, 254, .9);
-  --va-side-to: #002a98;
+  --va-link: #1b45f4;
+  --va-side-from: #2430e8;
   position: fixed; inset: 0; z-index: 1; overflow-x: hidden; overflow-y: auto;
   font-family: 'DM Sans', 'Helvetica Neue', Arial, sans-serif; font-size: 16px; line-height: 1.5;
   color: #212529; background: var(--va-page); -webkit-font-smoothing: antialiased;
@@ -30,7 +29,7 @@
 .va-label { display: block; font-size: 13px; color: #333; margin: 0 0 8px; }
 .va-row .va-label { margin-bottom: 8px; }
 .va-mt { margin-top: 25px; }
-.va-link-sm { font-size: 13px; font-weight: 600; color: #209ffe !important; }
+.va-link-sm { font-size: 13px; font-weight: 600; color: var(--va-link) !important; }
 .va-input { display: block; width: 100%; height: 45px; padding: 11px 16px; font: inherit; font-size: 13px; color: #212529;
   background: #fff; border: 1px solid #c3cddf; border-radius: 4px; outline: 0; transition: border .2s; }
 .va-input::placeholder { color: #8a94a6; opacity: 1; }
@@ -47,7 +46,7 @@
 .va-btn:disabled { opacity: .8; cursor: default; box-shadow: none; background: #999; }
 .va-center { text-align: center; margin: 15px 0 0; }
 .va-or { position: relative; margin: 24px 0; border-top: 1px solid #e0e1e2; font-size: 14px; font-family: sans-serif; }
-.va-or span { position: absolute; left: 50%; top: -20px; width: 50px; margin-left: -25px; padding: 10px; background: #f9fafc; color: #999; line-height: 1.15; }
+.va-or span { position: absolute; left: 50%; top: -20px; width: 50px; margin-left: -25px; padding: 10px; background: #f9fafc; color: #6b7280; line-height: 1.15; }
 .va-social { display: flex; align-items: center; justify-content: center; width: 100%; margin-top: .5rem; padding: 10px 12px; border: 0;
   border-radius: 50px; font: inherit; font-size: 18px; font-weight: 600; cursor: pointer; transition: background-color .2s, box-shadow .2s, filter .2s; }
 .va-social img, .va-social svg { width: 26px; height: 26px; margin-right: 1rem; flex: none; }
@@ -56,7 +55,7 @@
 .va-social.f { background: #4267b2; color: #fff; }
 .va-social.f:hover { filter: brightness(1.06); }
 .va-social:disabled { opacity: .7; cursor: default; }
-.va-back { margin: 1.5rem 0 0; color: #6c757d; text-align: center; }
+.va-back { margin: 1.5rem 0 0; color: #5b6472; text-align: center; }
 .va-foot-tools { display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap; margin-top: 14px; font-size: 13px; }
 .va-error { margin: 0 0 14px; padding: 10px 12px; border-radius: 4px; background: #fdecec; border: 1px solid #f5c2c7; color: #842029; font-size: 13px; }
 .va-choices p { margin: 0 0 10px; font-size: 13px; color: #333; }
@@ -65,15 +64,15 @@
 .va-choice:hover { border-color: var(--va-primary); color: var(--va-primary); }
 .va-2fa { margin-top: 25px; padding: 14px; border: 1px solid #c3cddf; border-radius: 4px; background: #f8faff; }
 .va-2fa-h { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; font-size: 13px; color: #333; }
-.va-2fa-h small { display: block; color: #6c757d; }
+.va-2fa-h small { display: block; color: #5b6472; }
 .va-2fa .va-input { letter-spacing: .4em; text-align: center; font-size: 18px; }
-.va-2fa-resend { margin-top: 8px; border: 0; background: none; padding: 0; color: #209ffe; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.va-2fa-resend { margin-top: 8px; border: 0; background: none; padding: 0; color: var(--va-link); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .va-2fa-resend:disabled { color: #9aa4b2; cursor: default; }
 
 /* ── REGISTO ───────────────────────────────────────────── */
 .va-reg { display: flex; min-height: 100%; background: #f2f5f9; }
 .va-side { position: fixed; top: 0; left: 0; bottom: 0; width: 447px; padding: 40px 20px; color: #fff;
-  background: linear-gradient(180deg, var(--va-side-from) 0%, var(--va-side-to) 100%); }
+  background: var(--va-side-from); }
 .va-side-logo { margin-top: 12vh; margin-bottom: 3rem; text-align: center; }
 .va-side-logo img { width: 200px; max-width: 100%; height: auto; margin-bottom: 3rem; }
 .va-tst-wrap { position: relative; height: 250px; margin-bottom: 10vh; padding: 20px; }
@@ -112,7 +111,7 @@
 .va-meter { height: 5px; width: 100%; margin-top: 5px; border-radius: 3px; background: #ddd; overflow: hidden; }
 .va-meter > i { display: block; height: 100%; border-radius: 3px; transition: width .3s ease, background-color .3s ease; }
 .va-meter-txt { display: flex; justify-content: space-between; margin-top: 5px; font-size: .8rem; }
-.va-reqs { margin-top: 10px; font-size: .8rem; color: #6c757d; }
+.va-reqs { margin-top: 10px; font-size: .8rem; color: #5b6472; }
 .va-req { display: flex; align-items: center; gap: 5px; margin-top: 5px; }
 .va-req b { width: 1em; font-size: .9rem; text-align: center; color: #dc3545; }
 .va-req.ok b { color: #28a745; }
@@ -126,7 +125,7 @@
 .va-btn-sq:disabled { opacity: .65; cursor: default; }
 .va-spin { width: 1rem; height: 1rem; border: .2em solid currentColor; border-right-color: transparent; border-radius: 50%; animation: va-spin .75s linear infinite; }
 @keyframes va-spin { to { transform: rotate(360deg); } }
-.va-divider { position: relative; margin: 25px 0; text-align: center; color: #6b7280; }
+.va-divider { position: relative; margin: 25px 0; text-align: center; color: #5b6472; }
 .va-divider::before, .va-divider::after { content: ''; position: absolute; top: 50%; width: 45%; height: 1px; background: #e5e7eb; }
 .va-divider::before { left: 0; }
 .va-divider::after { right: 0; }
@@ -167,7 +166,7 @@
 /* Títulos e mensagens do cartão (Recuperar / Nova Password). */
 .va-h1 { margin: 0 0 .5rem; font-size: 18px; font-weight: 500; line-height: 1.2; text-align: center; color: #212529; }
 .va-ok { margin: 10px 0 0; padding: 10px 12px; border-radius: 4px; background: #e8f6ee; border: 1px solid #badbcc; color: #0f5132; font-size: 13px; }
-.va-muted { margin: 1rem 0 0; color: #6c757d; text-align: center; font-size: 14px; }
+.va-muted { margin: 1rem 0 0; color: #5b6472; text-align: center; font-size: 14px; }
 /* ResetView (partilhada com a Caixa) dentro do cartão claro. */
 .va .auth-error { margin: 0 0 14px; padding: 10px 12px; border-radius: 4px; background: #fdecec; border: 1px solid #f5c2c7; color: #842029; font-size: 13px; }
 .va .auth-label { display: block; margin: 25px 0 8px; font-size: 13px; color: #333; }
@@ -179,7 +178,7 @@
 .va .auth-btn { display: block; width: 100%; margin-top: 25px; padding: 10px 20px; border: 0; border-radius: 50px; background: var(--va-primary); color: #fff;
   font: inherit; font-size: 18px; font-weight: 600; cursor: pointer; }
 .va .auth-btn:disabled { opacity: .8; background: #999; }
-.va .muted { color: #6c757d; }
+.va .muted { color: #5b6472; }
 .va .banner.success { padding: 10px 12px; border-radius: 4px; background: #e8f6ee; border: 1px solid #badbcc; color: #0f5132; font-size: 13px; }
 .va-pw { position: relative; }
 .va-adm-prev { margin-top: 14px; padding: 18px; border-radius: 10px; background: #f3f7fe; font-family: 'DM Sans', Arial, sans-serif; }
@@ -204,7 +203,7 @@
 .va .handoff-card { display: grid; justify-items: center; gap: 2px; margin-bottom: 18px; text-align: center; }
 .va .handoff-avatar { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; margin-bottom: 8px; background: #e8eefc; color: var(--va-primary); font-size: 24px; font-weight: 600; border: 3px solid #fff; box-shadow: 0 .125rem .5rem rgba(0, 0, 0, .12); }
 .va .handoff-name { font-weight: 600; color: #212529; }
-.va .handoff-email { font-size: 13px; color: #6c757d; }
+.va .handoff-email { font-size: 13px; color: #5b6472; }
 .va .auth-sublinks { display: flex; justify-content: center; margin-top: 14px; font-size: 13px; }
 .va .auth-sublinks a { color: var(--va-link); }
 

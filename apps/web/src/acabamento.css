@@ -174,7 +174,7 @@
 @media (min-width: 761px) { .admin .content .fx-wide:has(> .vd-head:first-child, > .sticky-top:first-child > .vd-head:first-child) { margin-top: -50px; } }
 /* Página de um só nível e sem ações: o conteúdo sobe, sem faixa vazia por cima. */
 @media (min-width: 761px) {
-  .admin .content > .page-anim:has(> .vd-crumbbar):not(:has(> .vd-crumbbar .sep)):not(:has(.content-head > :not(h2:only-child))):not(:has(.vd-head)) { padding-top: 22px; } /* sem :has() dentro de :has(): o navegador deita a regra toda fora */
+  .admin .content > .page-anim:has(> .vd-crumbbar):not(:has(> .vd-crumbbar .sep)):not(:has(.content-head:not(.inv-tabs ~ *, .inv-tabs ~ * *) > :not(h2, .spacer))):not(:has(.vd-head)) { padding-top: 22px; } /* sem :has() dentro de :has(): o navegador deita a regra toda fora */
 }
 /* Cartões lado a lado alinhados pelo topo (o 2.º herdava a margem de «cartão por baixo de cartão»). */
 .admin .content :is(.cols-2, .ge-layout) > :is(.card, .fx-card) { margin-top: 0 !important; }

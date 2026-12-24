@@ -118,11 +118,11 @@ export function renderEmail(p: {
 
 <tr><td align="center" style="padding:22px 10px 0">
   <p style="margin:0 0 12px;font:600 13px/1.6 ${FONT}">
-    <a href="${PANEL}" style="color:${BRAND};text-decoration:none">Abrir o painel</a>
+    <a href="${PANEL}" style="color:${BRAND};text-decoration:none;white-space:nowrap">Abrir o painel</a>
     <span style="color:#cbd5e1">&nbsp;&nbsp;|&nbsp;&nbsp;</span>
-    <a href="${SITE}" style="color:${BRAND};text-decoration:none">lpsvendas.com.de</a>
+    <a href="${SITE}" style="color:${BRAND};text-decoration:none;white-space:nowrap">lpsvendas.com.de</a>
     <span style="color:#cbd5e1">&nbsp;&nbsp;|&nbsp;&nbsp;</span>
-    <a href="${PANEL}/?s=profile" style="color:${BRAND};text-decoration:none">O meu perfil</a>
+    <a href="${PANEL}/?s=profile" style="color:${BRAND};text-decoration:none;white-space:nowrap">O meu perfil</a>
   </p>
   <p style="margin:0;font:12px/1.65 ${FONT};color:${MUTED}">
     Recebeu esta mensagem porque tem conta no LPS Vendas — os avisos chegam por e-mail e WhatsApp.<br>

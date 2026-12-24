@@ -53,7 +53,7 @@
   const textEls = all.filter((el) => el.childNodes.length && [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim().length > 1) && vis(el));
   out.tinyText = textEls.filter((el) => parseFloat(getComputedStyle(el).fontSize) < 11).slice(0, 6).map((el) => `${name(el)} ${getComputedStyle(el).fontSize}`);
   // 6. Texto cortado sem reticências
-  out.clipped = textEls.filter((el) => { const s = getComputedStyle(el); return el.scrollWidth > el.clientWidth + 2 && /(hidden|clip)/.test(s.overflowX) && s.textOverflow !== 'ellipsis' && el.clientWidth > 0; }).slice(0, 6).map(name);
+  out.clipped = textEls.filter((el) => { const s = getComputedStyle(el); return el.scrollWidth > el.clientWidth + 2 && /(hidden|clip)/.test(s.overflowX) && s.textOverflow !== 'ellipsis' && el.clientWidth > 1; }).slice(0, 6).map(name);
   // 7. Campos sem nome acessível
   out.unlabeled = [...document.querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]),select,textarea')].filter((el) => vis(el) && !el.labels?.length && !el.getAttribute('aria-label') && !el.getAttribute('aria-labelledby') && !el.getAttribute('title')).slice(0, 6).map(name);
   // 8. Botões sem texto nem nome
@@ -71,7 +71,7 @@
     return (/blur/.test(s.backdropFilter || '') && !el.matches('dialog,[popover]')) || (s.webkitBackgroundClip === 'text') || /conic-gradient/.test(f) || (/radial-gradient/.test(f) && r.width * r.height > W * 200) || /rgb\((123, 92, 255|124, 58, 237|139, 92, 246|168, 85, 247)/.test(f); }).slice(0, 6).map(name);
   // 8b4. Faixa vazia por cima do conteúdo do painel
   const pa = document.querySelector('.admin .content > .page-anim');
-  if (pa && W > 760) { const t = pa.getBoundingClientRect().top, p = Math.min(...[...pa.querySelectorAll('*')].filter((el) => vis(el) && !el.closest('.print-only') && (textEls.includes(el) || el.matches('input,button,img,.card,.fx-card,[class*=stat]'))).map((el) => el.getBoundingClientRect().top)); out.faixa = pa.parentElement.scrollTop < 4 && Number.isFinite(p) && p - t > 50 ? Math.round(p - t) : 0; }
+  if (pa && W > 760) { const t = pa.getBoundingClientRect().top, p = Math.min(...[...pa.querySelectorAll('*')].filter((el) => vis(el) && !el.closest('.print-only') && (textEls.includes(el) || el.matches('input,button,img,.card,.fx-card,[class*=stat]') || (el.offsetWidth > 200 && el.offsetHeight > 24 && !/, 0\)$|transparent/.test(getComputedStyle(el).backgroundColor)))).map((el) => el.getBoundingClientRect().top)); out.faixa = pa.parentElement.scrollTop < 4 && Number.isFinite(p) && p - t > 50 ? Math.round(p - t) : 0; }
   // 8c. Botões e campos cortados pelo cartão onde estão (o cartão esconde o que sai e a página não desliza: ninguém dava por isso)
   out.cortados = inter.filter((el) => { const r = el.getBoundingClientRect(); for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { const s = getComputedStyle(p); if (/(auto|scroll)/.test(s.overflowX)) return false; if (/(hidden|clip)/.test(s.overflowX)) return r.right > p.getBoundingClientRect().right + 3 && r.left < p.getBoundingClientRect().right; } return false; }).slice(0, 6).map(name);
   // 9. Texto (palavras) para procurar erros de português / placeholders

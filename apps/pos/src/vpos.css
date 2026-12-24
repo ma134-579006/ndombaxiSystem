@@ -114,7 +114,7 @@
 .vcart .parked-list { margin: 0; border-bottom: 1px solid var(--border); }
 
 /* ── Finalização ── */
-.vfin-bg { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 22px 60px; background: color-mix(in srgb, var(--bg) 72%, transparent); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); animation: v-fade var(--v-fast) ease both; }
+.vfin-bg { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 22px 60px; background: color-mix(in srgb, var(--bg) 72%, transparent); animation: v-fade var(--v-fast) ease both; }
 @keyframes v-fade { from { opacity: 0; } to { opacity: 1; } }
 .vfin { width: min(1160px, 100%); height: min(470px, 100%); display: grid; grid-template-columns: minmax(0, 1fr) 390px; box-shadow: 0 30px 80px -30px rgba(0,0,0,.6); animation: v-tile var(--v-med) var(--v-ease) both; }
 .vfin-main { background: var(--bg-2); display: flex; flex-direction: column; min-height: 0; padding: 15px; gap: 12px; }
@@ -462,7 +462,7 @@
    1140px, 25px abaixo da barra. Entra a desvanecer em 0,3 s. */
 .vw-bg {
   position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column;
-  background: linear-gradient(45deg, color-mix(in srgb, var(--primary) 70%, #000) 2%, color-mix(in srgb, var(--primary) 52%, #000) 100%);
+  background: color-mix(in srgb, var(--primary) 70%, #000);
   color: #fff; animation: vw-in .3s ease both;
 }
 @keyframes vw-in { from { opacity: 0; } to { opacity: 1; } }

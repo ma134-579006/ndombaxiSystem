@@ -74,7 +74,7 @@ export function FeedbackSection() {
               {items.map((f) => (
                 <div className="fb-item" key={f.id}>
                   <div className="fb-top">
-                    <span className="fb-avatar" style={{ background: `linear-gradient(145deg, hsl(${hue(f.author_name || 'A')} 70% 52%), hsl(${(hue(f.author_name || 'A') + 40) % 360} 70% 42%))` }}>{(f.author_name || 'A').slice(0, 1).toUpperCase()}</span>
+                    <span className="fb-avatar" style={{ background: `hsl(${hue(f.author_name || 'A')} 55% 38%)` }}>{(f.author_name || 'A').slice(0, 1).toUpperCase()}</span>
                     <div className="fb-who">
                       <span className="fb-name">{f.author_name || 'Anónimo'}</span>
                       <span className="fb-date">{new Date(f.created_at).toLocaleDateString('pt-PT', { day: '2-digit', month: 'short', year: 'numeric' })}</span>
