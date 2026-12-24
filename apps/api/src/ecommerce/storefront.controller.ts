@@ -264,7 +264,7 @@ export class StorefrontController {
   async answerQuote(@Param('code') code: string, @Param('token') token: string, @Body() dto: QuoteAnswerDto) {
     const tenant = await this.resolver.resolveByCode(code);
     const o = await this.serviceOrders.answerQuote(tenant.schema, token, dto.approve, dto.total);
-    await this.adminNotes.push(tenant.schema, { kind: 'SERVICE_REQUEST', section: 'service-orders', ref: o.id, title: `Orçamento ${o.number} ${dto.approve ? 'aprovado' : 'recusado'} pelo cliente`,
+    if (o.news) await this.adminNotes.push(tenant.schema, { kind: 'SERVICE_REQUEST', section: 'service-orders', ref: o.id, title: `Orçamento ${o.number} ${dto.approve ? 'aprovado' : 'recusado'} pelo cliente`,
       body: `${o.customer ?? 'Cliente'}${o.equipment ? ` · ${o.equipment}` : ''} · ${o.total.toLocaleString('pt-PT')} Kz. ${dto.approve ? 'Pode começar o trabalho.' : 'Fale com o cliente.'}` }).catch(() => undefined);
     return this.serviceOrders.trackByToken(tenant.schema, token);
   }

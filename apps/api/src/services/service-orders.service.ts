@@ -466,7 +466,7 @@ export class ServiceOrdersService {
    * O CLIENTE RESPONDE AO ORÇAMENTO na página de acompanhamento (o código da página é a chave: só quem tem a folha o conhece).
    * Só vale para o orçamento que ele está a ver: se a oficina mudou o total entretanto, tem de o ver outra vez.
    */
-  async answerQuote(schema: string, token: string, approve: boolean, total: number): Promise<{ id: string; number: string; customer: string | null; equipment: string | null; total: number }> {
+  async answerQuote(schema: string, token: string, approve: boolean, total: number): Promise<{ id: string; number: string; customer: string | null; equipment: string | null; total: number; news: boolean }> {
     if (!token || token.length < 8) throw new NotFoundException('Ordem não encontrada.');
     return this.prisma.runInTenant(schema, async (tx) => {
       const id = (await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM service_orders WHERE track_token = ${token} LIMIT 1`))[0]?.id;
@@ -474,9 +474,10 @@ export class ServiceOrdersService {
       const o = await this.lock(tx, id, { storeId: null });
       if (o.status !== 'QUOTED') throw new BadRequestException('Este orçamento já não está à espera de resposta.');
       if (Math.abs(Number(o.total) - total) > 0.01) throw new BadRequestException('A oficina alterou o orçamento. Veja o novo valor e responda outra vez.');
+      let news = true; // recusar outra vez o que já estava recusado não é novidade: não volta a avisar a oficina
       if (approve) await this.move(tx, o, 'APPROVED', { id: null, name: 'Cliente (online)', storeId: null }, { approvedBy: `${o.customer_name ?? 'Cliente'} (online)` });
-      else await tx.$executeRaw(Prisma.sql`UPDATE service_orders SET quote_refused_at = now(), updated_at = now() WHERE id = ${id}::uuid`);
-      return { id, number: o.number, customer: o.customer_name, equipment: o.equipment_label, total: Number(o.total) };
+      else news = (await tx.$executeRaw(Prisma.sql`UPDATE service_orders SET quote_refused_at = now(), updated_at = now() WHERE id = ${id}::uuid AND quote_refused_at IS NULL`)) > 0;
+      return { id, number: o.number, customer: o.customer_name, equipment: o.equipment_label, total: Number(o.total), news };
     });
   }
 

@@ -9,7 +9,7 @@ const NOMES = ['Oficina Kilamba', 'Auto Reparadora Viana', 'TecnoFix', 'Recauchu
 export const nome = (i) => `${NOMES[i % NOMES.length]} ${i + 1}`;
 export const antes = (e) => e.os ? [['GET', `/service-orders/${e.os}`], ['POST', `/service-orders/${e.os}/items`, { kind: 'LABOR', description: 'x', unitPrice: 1 }]] : [];
 
-export async function dia(e) {
+export async function dia(e, q) {
   const { gerente: g, caixa: c, cliente } = e, f = e.feitio;
   for (const [code, n, preco, stock] of [['FILTRO', 'Filtro de óleo', 3947.37, 25], ['OLEO5', 'Óleo 5W30 (5 L)', 12_500, 18], ['PASTILHA', 'Pastilhas de travão', 21_052.63, 8]]) if (!await e.artigo(code, n, preco, { stock })) return;
   const cli = (await c.faz('POST', '/pos/customers', { name: `Carlos Bento ${e.i}`, phone: `92${String(3_000_000 + e.i).padStart(7, '0')}` }, 'criar um cliente'))?.id;
@@ -52,7 +52,9 @@ export async function dia(e) {
     const val = 27_500; await junta(on.id, { kind: 'SERVICE', description: 'Trocar o ecrã', unitPrice: val, quantity: 1 }); await passa(c, on.id, 'QUOTED');
     const pag = await cliente.get(`${loja}/service-order/${on.trackToken}`, 'ver a ordem na página do cliente'); if (pag) e.exige('a página do cliente não mostra o orçamento', JSON.stringify(pag).includes('27500'), JSON.stringify(pag).slice(0, 160));
     await cliente.nega('POST', `${loja}/service-order/${on.trackToken}/quote`, { approve: true, total: 100 }, 'aprovar um valor que já mudou', /alterou/);
-    if (f === 'teimoso') { await cliente.faz('POST', `${loja}/service-order/${on.trackToken}/quote`, { approve: false, total: val }, 'recusar o orçamento'); await passa(c, on.id, 'OPEN').catch(() => null); await passa(c, on.id, 'QUOTED'); }
+    if (f === 'teimoso') { for (let k = 0; k < 3; k++) await cliente.faz('POST', `${loja}/service-order/${on.trackToken}/quote`, { approve: false, total: val }, 'recusar o orçamento');
+      const [av] = await q(`SELECT COUNT(*)::int AS n FROM "${e.schema}".admin_notifications WHERE ref = $1 AND title LIKE '%recusado%'`, [on.id]); e.confere('recusar o orçamento várias vezes encheu a oficina de avisos', 1, av.n);
+      await passa(c, on.id, 'OPEN').catch(() => null); await passa(c, on.id, 'QUOTED'); }
     await cliente.faz('POST', `${loja}/service-order/${on.trackToken}/quote`, { approve: true, total: val }, 'aprovar o orçamento na página'); await cliente.nega('POST', `${loja}/service-order/${on.trackToken}/quote`, { approve: false, total: val }, 'recusar depois de aprovar', /já não está/);
     await cliente.nega('GET', `${loja}/service-order/aaaaaaaaaaaaaaaaaaaaaaaa`, undefined, 'espreitar a ordem de outra pessoa');
     // Leva já e paga ao fim do mês: fica «por cobrar» até haver fatura.
