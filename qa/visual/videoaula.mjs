@@ -16,10 +16,12 @@ const CASOS = [
   ['Mac Safari 17', 1280, 720, mac('17.4'), 0, 'mac-15-safari'], ['Mac Safari 26', 1440, 820, mac('26.0'), 0, 'mac-26-safari'],
   ['Windows', 1280, 720, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36', 0, null],
 ];
+// O Safari e os navegadores do iPhone nunca oferecem o «Instalar» do Chrome; o Chrome desta prova sim, e escondia o botão da aula.
+const SEM_JANELA = "delete window.onbeforeinstallprompt;addEventListener('beforeinstallprompt',(e)=>e.stopImmediatePropagation(),true);";
 const SO = process.argv[3]; // ex.: iPhone | iPad,Mac,Windows — para correr por partes ao mesmo tempo
 const c = await abrirChrome();
 const caso = async ([nome, w, h, ua, toques, espera], app) => {
-  const p = await c.pagina({ w, h, movel: toques > 0, inicio: `Object.defineProperty(navigator,'userAgent',{get:()=>${JSON.stringify(ua)}});Object.defineProperty(navigator,'maxTouchPoints',{get:()=>${toques}});` });
+  const p = await c.pagina({ w, h, movel: toques > 0, inicio: `Object.defineProperty(navigator,'userAgent',{get:()=>${JSON.stringify(ua)}});Object.defineProperty(navigator,'maxTouchPoints',{get:()=>${toques}});${/Mac OS X/.test(ua) ? SEM_JANELA : ''}` });
   await p.s('Network.setUserAgentOverride', { userAgent: ua, platform: /Mac/.test(ua) ? 'MacIntel' : 'Win32', acceptLanguage: 'pt-PT' }); const N = `${nome} · ${app}`; const q = `${nome.replace(/ /g, '-')}-${app}`;
   // A aula exata ou a da versão mais próxima com os botões nos mesmos sítios (no iPhone, até ao iOS 18 são todos iguais); sem nenhuma, não há botão.
   const [ap, ver, nav] = (espera ?? '').split('-'), fam = (x) => (ap === 'mac' ? 0 : x < 26 ? 18 : ap === 'ipad' || x < 27 ? 26 : 27), todas = Object.keys(LISTA).map((k) => k.split('-')).filter((k) => k[0] === app && k[1] === ap && k[3] === nav).map((k) => Number(k[2])), perto = (l) => l.sort((x, y) => Math.abs(x - ver) - Math.abs(y - ver) || y - x)[0];
