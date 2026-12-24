@@ -32,12 +32,12 @@
 .va-link-sm { font-size: 13px; font-weight: 600; color: var(--va-link) !important; }
 .va-input { display: block; width: 100%; height: 45px; padding: 11px 16px; font: inherit; font-size: 13px; color: #212529;
   background: #fff; border: 1px solid #c3cddf; border-radius: 4px; outline: 0; transition: border .2s; }
-.va-input::placeholder { color: #8a94a6; opacity: 1; }
+.va-input::placeholder { color: #5b6472; opacity: 1; }
 .va-input:focus { border-color: var(--va-primary); }
 .va-pass { position: relative; }
 .va-pass .va-input { padding-right: 46px; }
 .va-pass .auth-eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; display: grid; place-items: center;
-  border: 0; background: transparent; color: #8a94a6; cursor: pointer; border-radius: 6px; }
+  border: 0; background: transparent; color: #5b6472; cursor: pointer; border-radius: 6px; }
 .va-pass .auth-eye:hover { color: #333; }
 .va-btn { display: block; width: 100%; margin-top: 25px; padding: 10px 20px; border: 0; border-radius: 50px; background: var(--va-primary); color: #fff;
   font: inherit; font-size: 18px; font-weight: 600; text-align: center; cursor: pointer; transition: box-shadow .2s, transform .2s, filter .2s; }
@@ -46,7 +46,7 @@
 .va-btn:disabled { opacity: .8; cursor: default; box-shadow: none; background: #999; }
 .va-center { text-align: center; margin: 15px 0 0; }
 .va-or { position: relative; margin: 24px 0; border-top: 1px solid #e0e1e2; font-size: 14px; font-family: sans-serif; }
-.va-or span { position: absolute; left: 50%; top: -20px; width: 50px; margin-left: -25px; padding: 10px; background: #f9fafc; color: #6b7280; line-height: 1.15; }
+.va-or span { position: absolute; left: 50%; top: -20px; width: 50px; margin-left: -25px; padding: 10px; background: #f9fafc; color: #5b6472; line-height: 1.15; }
 .va-social { display: flex; align-items: center; justify-content: center; width: 100%; margin-top: .5rem; padding: 10px 12px; border: 0;
   border-radius: 50px; font: inherit; font-size: 18px; font-weight: 600; cursor: pointer; transition: background-color .2s, box-shadow .2s, filter .2s; }
 .va-social img, .va-social svg { width: 26px; height: 26px; margin-right: 1rem; flex: none; }
@@ -106,15 +106,15 @@
 .va-fl input:focus ~ label, .va-fl input:not(:placeholder-shown) ~ label, .va-fl select ~ label {
   transform: scale(.85) translateY(-.5rem) translateX(.15rem); color: rgba(33, 37, 41, .65); }
 .va-fl .auth-eye { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); z-index: 3; width: 36px; height: 36px; display: grid; place-items: center;
-  border: 0; background: transparent; color: #6b7280; cursor: pointer; border-radius: 6px; }
+  border: 0; background: transparent; color: #5b6472; cursor: pointer; border-radius: 6px; }
 .va-fl.pw input { padding-right: 48px; }
 .va-meter { height: 5px; width: 100%; margin-top: 5px; border-radius: 3px; background: #ddd; overflow: hidden; }
 .va-meter > i { display: block; height: 100%; border-radius: 3px; transition: width .3s ease, background-color .3s ease; }
 .va-meter-txt { display: flex; justify-content: space-between; margin-top: 5px; font-size: .8rem; }
 .va-reqs { margin-top: 10px; font-size: .8rem; color: #5b6472; }
 .va-req { display: flex; align-items: center; gap: 5px; margin-top: 5px; }
-.va-req b { width: 1em; font-size: .9rem; text-align: center; color: #dc3545; }
-.va-req.ok b { color: #28a745; }
+.va-req b { width: 1em; font-size: .9rem; text-align: center; color: #b02a37; }
+.va-req.ok b { color: #15803d; }
 .va-check { display: flex; align-items: flex-start; gap: .5em; margin: 25px 0; }
 .va-check input { width: 1em; height: 1em; margin-top: .25em; flex: none; accent-color: #0d6efd; }
 .va-check label { cursor: pointer; }
@@ -174,7 +174,7 @@
 .va .auth-input { display: block; width: 100%; height: 45px; padding: 11px 46px 11px 16px; font: inherit; font-size: 13px; color: #212529; background: #fff;
   border: 1px solid #c3cddf; border-radius: 4px; outline: 0; box-shadow: none; }
 .va .auth-input:focus { border-color: var(--va-primary); }
-.va .auth-eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; display: grid; place-items: center; border: 0; background: transparent; color: #8a94a6; cursor: pointer; }
+.va .auth-eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; display: grid; place-items: center; border: 0; background: transparent; color: #5b6472; cursor: pointer; }
 .va .auth-btn { display: block; width: 100%; margin-top: 25px; padding: 10px 20px; border: 0; border-radius: 50px; background: var(--va-primary); color: #fff;
   font: inherit; font-size: 18px; font-weight: 600; cursor: pointer; }
 .va .auth-btn:disabled { opacity: .8; background: #999; }

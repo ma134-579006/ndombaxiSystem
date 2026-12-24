@@ -3,7 +3,7 @@
 .dlp { min-height: calc(100vh / var(--uz, 1)); background: #f4f6fb; display: flex; flex-direction: column; }
 .dlp .dl-section { flex: 1; }
 .dlp-foot {
-  text-align: center; color: #6b7688; font-size: 13px;
+  text-align: center; color: #5b6472; font-size: 13px;
   padding: 22px 16px calc(22px + env(safe-area-inset-bottom, 0px));
   background: #0b1221; color: #8a94a6;
 }

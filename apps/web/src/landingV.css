@@ -76,7 +76,7 @@
   border-radius: 7px; color: var(--lv-ink); font-size: 15px; text-align: left;
 }
 .lv-menu > a:hover, .lv-menu > button:hover, .lv-menu > button.on { background: var(--lv-brand-50); color: var(--lv-brand); }
-.lv-menu b { width: 26px; font-size: 12px; color: #8a93ad; }
+.lv-menu b { width: 26px; font-size: 12px; color: #5b6483; }
 @keyframes lvDrop { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 /* Botão do menu (telemóvel): ícone em SVG (preenchido com currentColor) em vez de
    linhas em <span> — funciona igual em qualquer navegador (Safari do iPhone, versões
@@ -209,7 +209,7 @@
 .lv-plan ul { list-style: none; margin: 28px 0 0; padding: 0 10px; }
 .lv-plan li { display: flex; gap: 10px; align-items: flex-start; padding: 7px 0; color: var(--lv-ink); font-size: 15px; }
 .lv-plan li svg { flex: none; margin-top: 3px; color: var(--lv-brand); }
-.lv-note { margin-top: 50px; text-align: center; font-size: 15px; color: #6b7491; }
+.lv-note { margin-top: 50px; text-align: center; font-size: 15px; color: #5b6483; }
 
 .lv-ads { padding: 0 0 90px; }
 .lv-ads-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; }
@@ -222,7 +222,7 @@
 .lv-testi-h .lv-h2 { font-size: 30px; }
 .lv-testi-h p { margin-top: 14px; font-size: 15px; }
 .lv-arrows { display: flex; gap: 18px; flex: none; }
-.lv-arrows button { width: 56px; height: 56px; border-radius: 50%; border: 0; cursor: pointer; display: grid; place-items: center; background: #e3e7ef; color: #9aa3b8; transition: all .3s var(--lv-ease); }
+.lv-arrows button { width: 56px; height: 56px; border-radius: 50%; border: 0; cursor: pointer; display: grid; place-items: center; background: #e3e7ef; color: #6b7491; transition: all .3s var(--lv-ease); }
 .lv-arrows button.on, .lv-arrows button:hover { background: var(--lv-brand); color: #fff; }
 /* A secção de comentários reutilizada: sem título próprio, lista em linha deslizante. */
 .lv-testi .lp-section { padding: 0; background: none; }

@@ -314,7 +314,7 @@ input, textarea, select { font-family: inherit; }
   .ptable.stack tfoot { display: block; }
   .ptable.stack tfoot td { display: flex; justify-content: space-between; border: none; }
   /* IBAN / códigos longos não quebram o layout */
-  .mono, .lp-cred { overflow-wrap: anywhere; word-break: break-word; }
+  .mono { overflow-wrap: anywhere; word-break: break-word; }
 }
 @media (max-width: 560px) {
   .topbar .who { display: none; }
@@ -1268,8 +1268,6 @@ button, .btn, .chip, .tab, .nav button { -webkit-tap-highlight-color: transparen
    comportamento anterior — os modais já ficam por cima pelo z-index.) */
 body:has(.modal-bg) .sc-fab,
 body:has(.modal-bg) .agent-activity-fab,
-body:has(.lp-modal-bg) .sc-fab,
-body:has(.lp-modal-bg) .agent-activity-fab,
 body:has(.sidebar-overlay) .sc-fab,
 body:has(.sidebar-overlay) .agent-activity-fab,
 body:has(.agent-activity.open) .sc-fab,
@@ -1660,8 +1658,8 @@ body:has(.emp-card.sel) .agent-activity-fab {
 .content-head { gap: 12px; flex-wrap: wrap; }
 
 /* Modais: entrada rápida e profissional (fade + slide curto — sem bounce). */
-.modal-bg, .lp-modal-bg { animation: ds-fade var(--t-med) var(--ease) both; }
-.modal, .lp-modal { animation: ds-pop var(--t-med) var(--ease) both; }
+.modal-bg { animation: ds-fade var(--t-med) var(--ease) both; }
+.modal { animation: ds-pop var(--t-med) var(--ease) both; }
 @keyframes ds-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes ds-pop { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
@@ -3702,6 +3700,7 @@ img, video, canvas { max-width: 100%; }
 /* Super Admin → Segurança (2FA) */
 .sec-card h3 { margin: 0 0 14px; }
 .sec-side { display: grid; gap: 16px; align-content: start; }
+.content .sec-side > .card + .card { margin-top: 0; }
 .sec-ch { display: grid; gap: 10px; margin-bottom: 14px; }
 .sec-ch-row { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 12px; background: var(--surface-2, #f8fafc); }
 .sec-ch-row > div { flex: 1; } .sec-ch-row small { display: block; color: var(--muted, #64748b); }

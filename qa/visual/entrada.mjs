@@ -61,7 +61,7 @@ async function examinar(p, nome, w, h, { solto, email, erroEsperado } = {}) {
   prova(!m.length, T('nada tapado, cortado nem por desenhar'), m.join('; '));
   // Cartões de entrada: cabem inteiros, sem deslizar (regra dos ecrãs de entrada).
   if (!solto) { const f = await p.ev(`Math.max(document.scrollingElement.scrollHeight-innerHeight,...[...document.querySelectorAll('.va,[role=alertdialog]')].map(e=>e.scrollHeight-e.clientHeight))`); prova(f <= 1, T('cabe sem deslizar'), `${f} px a mais`); }
-  if (AXE && !email) { await p.ev(`${AXE};1`); const a = await p.ev(`axe.run(document,{resultTypes:['violations'],runOnly:['wcag2a','wcag2aa'],rules:{'meta-viewport':{enabled:false}}}).then(x=>x.violations.filter(v=>/serious|critical/.test(v.impact)).map(v=>v.id+' '+v.nodes[0].target.join(' ')))`); prova(!a?.length, T('lê-se bem (contraste e nomes)'), (a ?? ['axe não respondeu']).slice(0, 3).join(' | ')); }
+  if (AXE && !email) { await p.ev(`${AXE};1`); const a = await p.ev(`axe.run(document,{resultTypes:['violations'],runOnly:['wcag2a','wcag2aa'],rules:{'meta-viewport':{enabled:false}}}).then(x=>x.violations.filter(v=>/serious|critical/.test(v.impact)).map(v=>v.id+' '+v.nodes.slice(0,8).map(n=>n.target.join(' ')).join(' , ')))`); prova(!a?.length, T('lê-se bem (contraste e nomes)'), (a ?? ['axe não respondeu']).slice(0, 3).join(' | ')); }
   prova(erroEsperado || !p.erros.length, T('sem erros'), p.erros.slice(0, 2).join('; '));
 }
 async function abrir(cena, w, h, extra = {}) { const p = await chrome.pagina({ w, h, movel: w < 768, sessao: cena.sessao, local: cena.local, inicio: cena.inicio, browserContextId: await chrome.contexto(), ...extra }); await p.ir(cena.url); return p; }

@@ -7,7 +7,7 @@
 :root { --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px); }
 
 /* Janelas e ecrãs inteiros */
-html :is(.modal-bg, .lp-modal-bg, .ki-modal, .fb-confirm-bg, .imp-overlay, .vproc-bg, .vd-modal-bg, .agent-activity, .va, .auth, .lock-screen, .nx-scrim, .nx-drawer) {
+html :is(.modal-bg, .ki-modal, .fb-confirm-bg, .imp-overlay, .vproc-bg, .vd-modal-bg, .agent-activity, .va, .auth, .lock-screen, .nx-scrim, .nx-drawer) {
   box-sizing: border-box; border-top: var(--sat) solid transparent; border-bottom: var(--sab) solid transparent; background-clip: border-box;
 }
 html .modal { max-height: min(calc(var(--vvh, 100vh) - 16px - var(--sat) - var(--sab)), calc((92vh - var(--sat) - var(--sab)) / var(--uz, 1))); }
