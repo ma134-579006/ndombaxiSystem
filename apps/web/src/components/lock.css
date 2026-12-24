@@ -1,5 +1,6 @@
 /* ECRÃ DE BLOQUEIO (igual em apps/web e apps/pos): sempre AZUL-ESCURO, com qualquer tema (decisão do utilizador, 24/12/2026: «preto
-   está feio»). Por isso as cores são próprias (--lk-*) e não as do tema. Relógio ao centro em cima, cartão em baixo.
+   está feio»). Por isso as cores são próprias (--lk-*) e não as do tema. Ecrã largo: relógio à esquerda e cartão do lado DIREITO (também
+   decisão dele); no telemóvel, um por baixo do outro.
    REGRA PERMANENTE: nunca tem scroll. Em ecrãs baixos sai primeiro o que é secundário (dica, data, barra de cima, relógio); o
    cartão de desbloqueio fica sempre inteiro. */
 .lock-screen { --lk-bg: #0b1433; --lk-card: #162149; --lk-line: #33417a; --lk-field: #0c1435; --lk-field-line: #7482b8; --lk-text: #f3f6fc; --lk-soft: #b9c3e2; --lk-link: #b4c1ff;
@@ -51,6 +52,15 @@ html:has(.lock-screen) { overflow: hidden; } /* a página por trás também não
   .lock-time { font-size: 68px; }
   .lock-card { padding: 18px 22px 12px; }
 }
+@media (min-width: 900px) {
+  .lock-screen { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 1fr); align-items: center; }
+  .lock-top { grid-area: 1 / 1 / 2 / 3; }
+  .lock-clock { grid-area: 2 / 1; justify-self: end; padding: 0 clamp(32px, 7vw, 110px) 0 24px; text-align: left; }
+  .lock-time { font-size: clamp(72px, 8vw, 112px); }
+  .lock-date { margin-top: 12px; font-size: 18px; }
+  .lock-card { grid-area: 2 / 2; justify-self: start; width: 380px; margin: 0 24px; padding: 28px 28px 20px; }
+  .lock-hint { grid-area: 3 / 1 / 4 / 3; }
+}
 @media (max-height: 560px) {
   .lock-hint, .lock-date { display: none; }
   .lock-top { padding: 8px 16px; }
@@ -61,12 +71,12 @@ html:has(.lock-screen) { overflow: hidden; } /* a página por trás também não
   .lock-form { margin-top: 10px; }
   .lock-pass { margin-top: 4px; }
 }
-@media (max-height: 540px) and (min-width: 640px) {
+@media (max-height: 560px) and (min-width: 640px) {
   .lock-screen { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.4fr); align-items: center; }
   .lock-top { grid-area: 1 / 1 / 2 / 3; }
-  .lock-clock { grid-area: 2 / 1; }
+  .lock-clock { grid-area: 2 / 1; justify-self: center; padding: 0; }
   .lock-time { font-size: 56px; }
-  .lock-card { grid-area: 2 / 2; }
+  .lock-card { grid-area: 2 / 2; justify-self: center; margin: 0; }
 }
 @media (max-height: 400px) { .lock-card .lock-av { display: none; } .lock-name { margin-top: 0; } }
 @media (max-height: 440px) and (max-width: 639px) { .lock-top, .lock-clock { display: none; } }

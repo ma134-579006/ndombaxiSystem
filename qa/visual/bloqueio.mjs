@@ -49,6 +49,7 @@ async function percurso(q) {
   await p.ev(`clearInterval(window.__i)`); await p.s('Page.reload', {}); await sleep(1500); await p.esperar(PRONTO, 45_000); await sleep(800); prova(await p.ev(`!!${FECHADO}`), T('recarregar a página (F5) não desbloqueia'));
   if (!(await p.ev(`!!${FECHADO}`))) return;
   const cor = await p.ev(`getComputedStyle(document.querySelector('.lock-screen')).backgroundColor`); prova(cor === 'rgb(11, 20, 51)', T('é azul-escuro com qualquer tema (nunca preto)'), cor);
+  await p.tamanho(1366, 768); await sleep(250); prova(await p.ev(`document.querySelector('.lock-card').getBoundingClientRect().left>=innerWidth/2&&document.querySelector('.lock-clock').getBoundingClientRect().right<=innerWidth/2+1`), T('no computador o perfil fica do lado direito e o relógio à esquerda'));
   for (const [w, h] of [[320, 480], [360, 640], [390, 844], [844, 390], [1024, 768], [1280, 617], [1366, 768], [1920, 1080]]) {
     await p.tamanho(w, h); await sleep(250);
     const m = await p.ev(`(()=>{const l=document.querySelector('.lock-screen'),f=[];if(l.scrollHeight>l.clientHeight+1||l.scrollWidth>l.clientWidth+1)f.push('desliza '+l.scrollWidth+'×'+l.scrollHeight);for(const b of l.querySelectorAll('button,input')){const r=b.getBoundingClientRect();if(r.width&&(r.left<0||r.top<0||r.right>innerWidth+1||r.bottom>innerHeight+1))f.push((b.className||b.tagName)+' fora')}return f.join('; ')})()`);
