@@ -58,6 +58,25 @@ export function checkConfig(env: NodeJS.ProcessEnv): ExamItem[] {
  * corrigir. Só lê: não altera dados, não experimenta palavras-passe de pessoas e não contacta sistemas de terceiros
  * (exceto a lista pública de falhas conhecidas, onde só pergunta por nomes e versões de bibliotecas).
  */
+/** `from`: a partir desta versão já está corrigida (a lista pública não sabe). Sem `from`: não toca no que usamos (o teste confirma-o). */
+export const REVIEWED: Record<string, { from?: string; why: string }> = {
+  'GHSA-4r6h-8v6p-xvw6': { from: '0.19.3', why: 'já corrigida na versão instalada' },
+  'GHSA-5pgg-2g8v-p4x9': { from: '0.20.2', why: 'já corrigida na versão instalada' },
+  'GHSA-mrhx-c7xc-m3w5': { why: 'só lê as definições do servidor, nunca dados de fora' },
+  'GHSA-36xv-jgw5-4q75': { why: 'só atinge uma função que não usamos' },
+};
+const atLeast = (v: string, min: string) => { const a = v.split('.').map(Number), b = min.split('.').map(Number); for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i]; return true; };
+
+/** Junta o que a lista pública disse com o que já foi visto: só pede ação para o que nos atinge, mas mostra tudo. */
+export function librariesItem(total: number, hits: { name: string; version: string; ids: string[] }[]): ExamItem {
+  const seen = (h: { version: string }, id: string) => { const r = REVIEWED[id]; return r && (!r.from || atLeast(h.version, r.from)) ? r : null; };
+  const bad = hits.map((h) => ({ ...h, ids: h.ids.filter((id) => !seen(h, id)) })).filter((h) => h.ids.length);
+  const fine = hits.filter((h) => h.ids.some((id) => seen(h, id))).map((h) => `${h.name} ${h.version} (${seen(h, h.ids.find((id) => seen(h, id))!)!.why})`);
+  const known = fine.length ? ` Vistas e sem risco para nós: ${fine.join('; ')}.` : '';
+  return { id: 'bibliotecas', area: 'Bibliotecas', title: 'Falhas conhecidas nas bibliotecas', state: bad.length ? 'aviso' : 'ok',
+    detail: ((bad.length ? `${bad.map((b) => `${b.name} ${b.version} (${b.ids.slice(0, 3).join(', ')})`).join('; ')}.` : `${total} bibliotecas verificadas, nenhuma com falhas que nos atinjam.`) + known).slice(0, 700), ...(bad.length ? { fix: 'Atualizar estas bibliotecas.' } : {}) };
+}
+
 @Injectable()
 export class SecurityExamService implements OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger('Autoexame'); private timer: NodeJS.Timeout | null = null; private running: Promise<ExamView> | null = null;
@@ -149,7 +168,7 @@ export class SecurityExamService implements OnModuleInit, OnModuleDestroy {
     const read = (p: string) => JSON.parse(readFileSync(p, 'utf8')) as { version?: string; dependencies?: Record<string, string> }, root = join(__dirname, '..', '..'), names = Object.keys(read(join(root, 'package.json')).dependencies ?? {}).filter((n) => !n.startsWith('@nexus/'));
     const deps = names.flatMap((name) => { try { const version = read(join(root, 'node_modules', name, 'package.json')).version; return version ? [{ name, version }] : []; } catch { return []; } }); if (!deps.length) throw new Error('não encontrei as bibliotecas instaladas');
     const r = await fetch('https://api.osv.dev/v1/querybatch', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ queries: deps.map((d) => ({ package: { name: d.name, ecosystem: 'npm' }, version: d.version })) }), signal: AbortSignal.timeout(20_000) }); if (!r.ok) throw new Error(`a lista de falhas respondeu ${r.status}`);
-    const res = ((await r.json()) as { results?: { vulns?: { id: string }[] }[] }).results ?? [], bad = deps.map((d, k) => ({ ...d, ids: (res[k]?.vulns ?? []).map((v) => String(v.id).replace(/[^\w-]/g, '')) })).filter((d) => d.ids.length);
-    return [{ id: 'bibliotecas', area: 'Bibliotecas', title: 'Falhas conhecidas nas bibliotecas', state: bad.length ? 'aviso' : 'ok', detail: bad.length ? bad.map((b) => `${b.name} ${b.version} (${b.ids.slice(0, 3).join(', ')})`).join('; ').slice(0, 600) : `${deps.length} bibliotecas verificadas, nenhuma com falhas conhecidas.`, ...(bad.length ? { fix: 'Atualizar estas bibliotecas.' } : {}) }];
+    const res = ((await r.json()) as { results?: { vulns?: { id: string }[] }[] }).results ?? [], hits = deps.map((d, k) => ({ ...d, ids: (res[k]?.vulns ?? []).map((v) => String(v.id).replace(/[^\w-]/g, '')) })).filter((d) => d.ids.length);
+    return [librariesItem(deps.length, hits)];
   }
 }
