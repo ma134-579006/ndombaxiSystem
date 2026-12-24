@@ -26,7 +26,7 @@ export class RolesGuard implements CanActivate {
 
     const req = context.switchToHttp().getRequest();
     const user = req.user as JwtPayload | undefined;
-    if (!user) throw new ForbiddenException('Authentication required');
+    if (!user) throw new ForbiddenException('A sua sessão terminou. Entre outra vez.');
 
     const userRole = user.role as Role;
     const allowed = required.some((r) => roleHasAtLeast(userRole, r));

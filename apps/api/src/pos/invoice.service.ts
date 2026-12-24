@@ -36,6 +36,7 @@ import { sameTill, sentBy } from '../cashbox/cashbox.service';
 import { storeScopeOf } from '../auth/store-scope';
 import { Role, roleHasAtLeast } from '../rbac/roles.enum';
 import { luandaDate, luandaDateTime, luandaYear } from '../common/luanda-date';
+import { splitRefund, type MethodAmount } from './refund-split';
 
 /** Quem fez uma venda ou um movimento sem rede, visto pelo servidor (ver `offlineSeller`). */
 export interface OfflineSeller {
@@ -814,8 +815,7 @@ export class InvoiceService {
         }
         if (open[0] && parcelas) {
           // Uma linha por meio de pagamento (o fecho conta numerário e TPA à parte).
-          // A maior parcela fica por último: é a usada num eventual estorno.
-          for (const p of [...parcelas].sort((a, b) => a.amount - b.amount)) {
+          for (const p of parcelas) {
             await tx.$executeRaw(
               Prisma.sql`INSERT INTO cash_movements
                   (session_id, type, amount, payment_type, tendered, change_given, reference, reference_id, created_by)
@@ -1311,8 +1311,9 @@ export class InvoiceService {
 
   /**
    * Estorno no CAIXA: prefere o turno (ainda ABERTO) onde a venda ORIGINAL foi
-   * registada — é dessa gaveta que o dinheiro sai — e usa o MESMO tipo de
-   * pagamento da venda (um estorno de CARTÃO não abate o numerário esperado).
+   * registada — é dessa gaveta que o dinheiro sai — e usa os MESMOS meios de
+   * pagamento da venda (um estorno de CARTÃO não abate o numerário esperado;
+   * uma venda mista devolve-se por parcelas: ver `splitRefund`).
    * Se esse turno já fechou, cai no turno aberto de quem cancela (comportamento
    * anterior). Sem turno aberto nenhum: fica só na NC + auditoria (como antes).
    */
@@ -1324,14 +1325,21 @@ export class InvoiceService {
     ncNumber: string,
     /** Valor adicional devolvido em NUMERÁRIO (crédito já pago pelo cliente). */
     opts?: { cashExtra?: number },
-  ): Promise<void> {
-    const orig = await tx.$queryRaw<{ session_id: string; payment_type: string | null; status: string }[]>(
-      Prisma.sql`SELECT cm.session_id, cm.payment_type, s.status
+  ): Promise<MethodAmount[]> {
+    const orig = await tx.$queryRaw<{ session_id: string; payment_type: string; status: string; amount: string }[]>(
+      Prisma.sql`SELECT cm.session_id, COALESCE(cm.payment_type, 'CASH') AS payment_type, s.status, cm.amount
                  FROM cash_movements cm JOIN cash_sessions s ON s.id = cm.session_id
                  WHERE cm.reference_id = ${invoiceId}::uuid AND cm.type = 'SALE'
-                 ORDER BY cm.created_at DESC LIMIT 1`,
+                 ORDER BY cm.created_at DESC`,
     );
-    const paymentType = orig[0]?.payment_type ?? 'CASH';
+    const before = await tx.$queryRaw<{ payment_type: string; amount: string }[]>(
+      Prisma.sql`SELECT COALESCE(payment_type, 'CASH') AS payment_type, SUM(amount) AS amount FROM cash_movements
+                 WHERE reference_id = ${invoiceId}::uuid AND type = 'REFUND' GROUP BY 1`,
+    );
+    const parts = splitRefund(
+      orig.map((o) => ({ type: o.payment_type, amount: Number(o.amount) })),
+      before.map((b) => ({ type: b.payment_type, amount: Number(b.amount) })), amount);
+    if (opts?.cashExtra && opts.cashExtra > 0) parts.push({ type: 'CASH', amount: opts.cashExtra });
     // Bloqueia o turno de origem enquanto o reembolso entra (ver venda: FOR SHARE);
     // se fechou entretanto, o reembolso vai para o turno aberto de quem o faz.
     if (orig[0]?.status === 'OPEN') {
@@ -1347,19 +1355,14 @@ export class InvoiceService {
       );
       sessionId = open[0]?.id ?? null;
     }
-    if (!sessionId) return;
-    if (amount > 0) {
+    if (!sessionId) return parts;
+    for (const p of parts) {
       await tx.$executeRaw(
         Prisma.sql`INSERT INTO cash_movements (session_id, type, amount, payment_type, reference, reference_id, created_by)
-          VALUES (${sessionId}::uuid, 'REFUND', ${amount}, ${paymentType}, ${ncNumber}, ${invoiceId}::uuid, ${actorId}::uuid)`,
+          VALUES (${sessionId}::uuid, 'REFUND', ${p.amount}, ${p.type}, ${ncNumber}, ${invoiceId}::uuid, ${actorId}::uuid)`,
       );
     }
-    if (opts?.cashExtra && opts.cashExtra > 0) {
-      await tx.$executeRaw(
-        Prisma.sql`INSERT INTO cash_movements (session_id, type, amount, payment_type, reference, reference_id, created_by)
-          VALUES (${sessionId}::uuid, 'REFUND', ${opts.cashExtra}, 'CASH', ${ncNumber}, ${invoiceId}::uuid, ${actorId}::uuid)`,
-      );
-    }
+    return parts;
   }
 
   /** Software que emitiu o documento (LPS ou VENDUS). */
@@ -1374,7 +1377,7 @@ export class InvoiceService {
     invoiceId: string,
     reason: string,
     actor: { id?: string | null; name?: string | null; storeId?: string | null; role?: string | null },
-  ): Promise<{ creditNoteNumber: string; grossTotal: number; creditNoteId?: string }> {
+  ): Promise<{ creditNoteNumber: string; grossTotal: number; creditNoteId?: string; refunds?: MethodAmount[] }> {
     // Série AGT lida ANTES da transacção (usa outra ligação ao pool; dentro dela bloqueia sob carga).
     const year = luandaYear();
     // Venda emitida pelo Cegid Vendus: a NC fiscal também é do Vendus (aqui só o registo).
@@ -1546,16 +1549,16 @@ export class InvoiceService {
 
       // 5. Estorno no caixa: turno ABERTO da venda original (tipo de pagamento
       //    original); senão o turno aberto de quem cancela (como antes).
-      await this.recordCashRefund(tx, invoiceId, actor.id ?? null, ncGross, ncNumber);
+      const refunds = await this.recordCashRefund(tx, invoiceId, actor.id ?? null, ncGross, ncNumber);
 
       // 6. Auditoria.
       await this.audit.recordInTx(tx, {
         actorId: actor.id, actorName: actor.name, action: 'SALE_CANCELLED',
         entity: 'invoice', entityId: invoiceId,
-        details: { originalNumber: inv.number, creditNote: ncNumber, grossTotal: ncGross, reason },
+        details: { originalNumber: inv.number, creditNote: ncNumber, grossTotal: ncGross, reason, ...(refunds.length > 1 ? { refunds } : {}) },
       });
 
-      return { creditNoteNumber: ncNumber, grossTotal: ncGross, creditNoteId };
+      return { creditNoteNumber: ncNumber, grossTotal: ncGross, creditNoteId, refunds };
     });
 
     this.realtime.publish(schema, 'sale.cancelled', {
@@ -1584,7 +1587,7 @@ export class InvoiceService {
      * único da tabela recusa a segunda gravação.
      */
     clientOpId: string | null = null,
-  ): Promise<{ creditNoteNumber: string; refundTotal: number; creditNoteId?: string }> {
+  ): Promise<{ creditNoteNumber: string; refundTotal: number; creditNoteId?: string; refunds?: MethodAmount[] }> {
     if (!returns?.length) throw new BadRequestException('Indique os artigos a devolver.');
 
     // Série AGT lida ANTES da transacção (usa outra ligação ao pool; dentro dela bloqueia sob carga).
@@ -1736,7 +1739,7 @@ export class InvoiceService {
       // Estorno no caixa: turno ABERTO da venda original (tipo de pagamento
       // original); senão o turno aberto de quem devolve (como antes). A parte já
       // paga pelo cliente sai em NUMERÁRIO (é dinheiro que lhe é devolvido).
-      await this.recordCashRefund(tx, invoiceId, actor.id ?? null, round2(refundGross - paidExcess), ncNumber,
+      const refunds = await this.recordCashRefund(tx, invoiceId, actor.id ?? null, round2(refundGross - paidExcess), ncNumber,
         paidExcess > 0 ? { cashExtra: paidExcess } : undefined);
 
       // Se era venda a crédito, reduz a dívida pelo valor devolvido (nunca abaixo
@@ -1755,10 +1758,10 @@ export class InvoiceService {
         actorId: actor.id, actorName: actor.name, action: 'SALE_RETURNED',
         entity: 'invoice', entityId: invoiceId,
         details: { originalNumber: inv.number, creditNote: ncNumber, refundTotal: refundGross,
-                   items: toRevert.map((r) => ({ code: r.code, qty: r.qty })), reason },
+                   items: toRevert.map((r) => ({ code: r.code, qty: r.qty })), reason, ...(refunds.length > 1 ? { refunds } : {}) },
       });
 
-      return { creditNoteNumber: ncNumber, refundTotal: refundGross, creditNoteId };
+      return { creditNoteNumber: ncNumber, refundTotal: refundGross, creditNoteId, refunds };
     });
 
     this.realtime.publish(schema, 'sale.cancelled', {
