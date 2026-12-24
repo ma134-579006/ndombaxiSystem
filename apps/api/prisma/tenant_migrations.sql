@@ -1001,3 +1001,5 @@ ALTER TABLE "{{SCHEMA}}"."users" ADD COLUMN IF NOT EXISTS phone_verified_num TEX
 -- Caixa em que cada documento foi feito (lista de Documentos): procura o movimento pela venda ou pelo numero da NC.
 CREATE INDEX IF NOT EXISTS cash_movements_ref_id_idx ON "{{SCHEMA}}"."cash_movements"(reference_id);
 CREATE INDEX IF NOT EXISTS cash_movements_ref_idx ON "{{SCHEMA}}"."cash_movements"(reference);
+-- Notas de credito de cada fatura (devolucoes, relatorios e SAF-T).
+CREATE INDEX IF NOT EXISTS invoices_source_idx ON "{{SCHEMA}}"."invoices"(source_invoice_id) WHERE source_invoice_id IS NOT NULL;

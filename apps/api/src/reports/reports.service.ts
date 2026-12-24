@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { paymentTables, salePayments } from '../common/net-sales';
 import { luandaDate } from '../common/luanda-date';
 
 /**
@@ -224,36 +225,17 @@ export class ReportsService {
     );
   }
 
-  /** Métodos de pagamento (a partir dos movimentos de caixa do tipo venda). */
   /**
-   * Métodos de pagamento das VENDAS do período (FT/FS não anuladas), por loja se
-   * pedido. Antes lia só `cash_movements`: vendas faturadas fora de um turno não
-   * contavam ("Sem pagamentos"), e o gerente de loja via a empresa inteira.
-   * O método vem do movimento de caixa da venda; sem movimento → crédito (se há
-   * conta a receber) ou "Sem turno" (faturada sem caixa aberta).
+   * Métodos de pagamento das VENDAS do período, por loja se pedido, já sem as devoluções (o total bate com os outros
+   * relatórios). Uma venda paga em dinheiro e cartão conta em cada um pela sua parte: antes ia inteira para um só.
+   * Vendas faturadas fora de um turno também contam (a crédito ou «Sem turno»).
    */
   async paymentMethods(schema: string, from?: string, to?: string, storeId?: string) {
     const { from: f, to: t } = this.range(from, to);
-    return this.prisma.runInTenant(schema, async (tx) => {
-      const reg = await tx.$queryRaw<{ cm: string | null; rc: string | null }[]>(
-        Prisma.sql`SELECT to_regclass('cash_movements')::text AS cm, to_regclass('receivables')::text AS rc`,
-      );
-      const cmJoin = reg[0]?.cm
-        ? Prisma.sql`LEFT JOIN LATERAL (SELECT m.payment_type FROM cash_movements m WHERE m.type = 'SALE' AND m.reference_id = i.id LIMIT 1) cm ON TRUE`
-        : Prisma.sql`LEFT JOIN LATERAL (SELECT NULL::text AS payment_type) cm ON TRUE`;
-      const credit = reg[0]?.rc
-        ? Prisma.sql`EXISTS (SELECT 1 FROM receivables r WHERE r.invoice_id = i.id)`
-        : Prisma.sql`FALSE`;
-      return tx.$queryRaw(Prisma.sql`
-        SELECT COALESCE(cm.payment_type, CASE WHEN ${credit} THEN 'CREDIT' ELSE 'SEM_TURNO' END) AS method,
-               COUNT(*)::int AS count,
-               ROUND(SUM(i.gross_total), 2)::float AS total
-        FROM invoices i
-        ${cmJoin}
-        WHERE i.doc_type IN ('FT','FS') AND i.status <> 'A'
-          AND i.invoice_date >= ${f}::date AND i.invoice_date <= ${t}::date
-          ${this.storeCond(storeId)}
-        GROUP BY 1 ORDER BY total DESC`);
-    });
+    return this.prisma.runInTenant(schema, async (tx) => tx.$queryRaw(Prisma.sql`
+        SELECT i.method, COUNT(DISTINCT i.sale_id) FILTER (WHERE i.is_sale)::int AS count, ROUND(SUM(i.amount), 2)::float AS total
+        FROM ${salePayments(await paymentTables(tx))} i
+        WHERE i.invoice_date >= ${f}::date AND i.invoice_date <= ${t}::date ${this.storeCond(storeId)}
+        GROUP BY 1 ORDER BY total DESC`));
   }
 }
