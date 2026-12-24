@@ -283,7 +283,7 @@ export class ServiceOrdersService {
   }
 
   private async itemOf(tx: Prisma.TransactionClient, itemId: string, w: Worker) {
-    const it = (await tx.$queryRaw<{ order_id: string; description: string; quantity: string; unit_price: string }[]>(Prisma.sql`SELECT order_id, description, quantity, unit_price FROM service_order_items WHERE id = ${itemId}::uuid`))[0];
+    const it = (await tx.$queryRaw<{ order_id: string; product_code: string | null; description: string; quantity: string; unit_price: string }[]>(Prisma.sql`SELECT order_id, product_code, description, quantity, unit_price FROM service_order_items WHERE id = ${itemId}::uuid`))[0];
     if (!it) return null;
     const o = await this.lock(tx, it.order_id, w); assertEditable(o); return { it, o };
   }
