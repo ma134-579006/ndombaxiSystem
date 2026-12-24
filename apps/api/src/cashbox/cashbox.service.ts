@@ -251,10 +251,9 @@ export class CashboxService {
       const products = await tx.$queryRaw<{ product_code: string; description: string; qty: string; gross: string }[]>(
         Prisma.sql`SELECT ii.product_code, MAX(ii.description) AS description,
                           SUM(ii.quantity) AS qty, SUM(ii.gross_amount) AS gross
-                   FROM cash_movements cm
-                   JOIN invoices i ON i.id = cm.reference_id
-                   JOIN invoice_items ii ON ii.invoice_id = i.id
-                   WHERE cm.session_id = ${session.id}::uuid AND cm.type = 'SALE'
+                   FROM invoice_items ii
+                   -- IN e não JOIN: uma venda paga em dinheiro e cartão tem dois movimentos e contava os artigos a dobrar.
+                   WHERE ii.invoice_id IN (SELECT cm.reference_id FROM cash_movements cm WHERE cm.session_id = ${session.id}::uuid AND cm.type = 'SALE')
                    GROUP BY ii.product_code ORDER BY gross DESC`,
       );
 

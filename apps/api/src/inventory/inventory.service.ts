@@ -61,9 +61,10 @@ export class InventoryService {
             SELECT ii.product_id,
                    SUM(ii.net_amount) FILTER (WHERE i.doc_type IN ('FT','FS') AND i.status <> 'A') AS net,
                    SUM(ii.quantity)   FILTER (WHERE i.doc_type IN ('FT','FS') AND i.status <> 'A') AS units,
-                   SUM(ii.net_amount) FILTER (WHERE i.doc_type = 'NC') AS nc_net,
-                   SUM(ii.quantity)   FILTER (WHERE i.doc_type = 'NC') AS nc_units
+                   SUM(ii.net_amount) FILTER (WHERE i.doc_type = 'NC' AND src.status <> 'A') AS nc_net,
+                   SUM(ii.quantity)   FILTER (WHERE i.doc_type = 'NC' AND src.status <> 'A') AS nc_units
             FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id
+            LEFT JOIN invoices src ON src.id = i.source_invoice_id -- a anulação total já sai na própria venda
             WHERE i.system_entry_date >= ${from}::date AND i.system_entry_date < (${to}::date + 1)
               ${storeCond}
             GROUP BY ii.product_id

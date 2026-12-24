@@ -20,6 +20,8 @@ const PAY_LABEL: Record<string, string> = {
   CASH: 'Dinheiro', CARD: 'Multicaixa/Cartão', TRANSFER: 'Transferência Bancária', REFERENCE: 'Referência',
   EXPRESS: 'Multicaixa Express', CREDIT: 'Conta Corrente', SEM_TURNO: 'Sem turno de caixa', OUTRO: 'Outro',
 };
+/** Uma venda pode ter mais do que um meio (CASH+CARD). */
+const payLabel = (m: string): string => m.split('+').map((x) => PAY_LABEL[x] ?? x).join(' + ');
 const PAY_ORDER = ['CASH', 'CARD', 'EXPRESS', 'TRANSFER', 'REFERENCE', 'CREDIT', 'OUTRO', 'SEM_TURNO'];
 
 const pct = (r: number) => `${Number(r).toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
@@ -88,7 +90,7 @@ export function AccountingReports({ tab }: { tab: AccTab }) {
   const csv = (): string[][] => {
     if (!data) return [];
     if (data.tab === 'acc-documents') return [['Data', 'Documento', 'Tipo', 'Tipos de Pagamento', 'Cliente', 'NIF', 'IVA', 'Líquido', 'Imposto', 'Total', 'Estado'],
-      ...data.d.rows.map((r) => [dmy(r.date), r.number, DOC_LABEL[r.doc_type] ?? r.doc_type, PAY_LABEL[r.method] ?? r.method, r.customer_name ?? 'Consumidor Final', r.customer_tax_id ?? '', r.taxes.map((x) => `AO ${x.code} ${x.rate}% ${x.iva}`).join(' | '), String(r.net), String(r.iva), String(r.gross), r.status === 'A' ? 'Anulado' : 'Normal'])];
+      ...data.d.rows.map((r) => [dmy(r.date), r.number, DOC_LABEL[r.doc_type] ?? r.doc_type, payLabel(r.method), r.customer_name ?? 'Consumidor Final', r.customer_tax_id ?? '', r.taxes.map((x) => `AO ${x.code} ${x.rate}% ${x.iva}`).join(' | '), String(r.net), String(r.iva), String(r.gross), r.status === 'A' ? 'Anulado' : 'Normal'])];
     if (data.tab === 'acc-taxmap') return [['Tipo', 'Região', 'Código', 'Taxa', 'Nº de Documentos', 'IVA', 'Base de Incidência', 'Total'],
       ...data.d.rows.map((r) => ['Todos', 'AO', r.code, String(r.rate), String(r.docs), String(r.iva), String(r.base), String(r.total)]),
       ...data.d.byType.map((r) => [DOC_LABEL[r.doc_type ?? ''] ?? r.doc_type ?? '', 'AO', r.code, String(r.rate), String(r.docs), String(r.iva), String(r.base), String(r.total)])];
@@ -238,7 +240,7 @@ function DocsBody({ d, cls }: { d: AccDocuments; cls: string }) {
                   <tr key={r.id} className={r.status === 'A' ? 'acc-void' : undefined}>
                     <td className="nw">{dmy(r.date)}</td>
                     <td><strong className="acc-doc">{r.number}</strong><span className="acc-sub">{DOC_LABEL[r.doc_type] ?? r.doc_type}{r.status === 'A' ? ' · Anulado' : ''}</span></td>
-                    <td>{PAY_LABEL[r.method] ?? r.method}</td>
+                    <td>{payLabel(r.method)}</td>
                     <td className="wrap">{r.customer_name || 'Consumidor Final'}<span className="acc-sub">{r.customer_tax_id || '---------'}</span></td>
                     <td><span className="acc-taxes">{r.taxes.map((x, i) => <span key={i}><span>AO</span><span>{x.code}</span><span>{Number(x.rate)}%</span><span className="num">{formatKz(x.iva)}</span></span>)}</span></td>
                     <td className="num">{formatKz(r.net)}</td><td className="num">{formatKz(r.iva)}</td><td className="num">{formatKz(r.gross)}</td>

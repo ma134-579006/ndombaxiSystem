@@ -1051,3 +1051,5 @@ ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_insurers" ADD COLUMN IF NOT EXISTS cu
 ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_insurer_claims" ADD COLUMN IF NOT EXISTS claim_invoice_id UUID REFERENCES "{{SCHEMA}}"."invoices"(id) ON DELETE SET NULL; -- fatura ao convenio (ou ao paciente, se recusado)
 ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_insurer_claims" ADD COLUMN IF NOT EXISTS submitted_at TIMESTAMPTZ;
 ALTER TABLE IF EXISTS "{{SCHEMA}}"."clinic_insurer_claims" ADD COLUMN IF NOT EXISTS paid_at TIMESTAMPTZ;
+-- Notas de credito de cada fatura (devolucoes, relatorios e SAF-T).
+CREATE INDEX IF NOT EXISTS invoices_source_idx ON "{{SCHEMA}}"."invoices"(source_invoice_id) WHERE source_invoice_id IS NOT NULL;
