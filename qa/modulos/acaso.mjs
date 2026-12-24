@@ -58,8 +58,8 @@ export async function tarde(e, q, passos = 28) {
       if (v.fiado?.pago > 0) { await g.nega('POST', `/pos/invoices/${v.id}/cancel`, { reason: 'Engano' }, 'anular uma venda fiada que já tem dinheiro recebido', /recebidos/); return; }
       if (!resta) { await g.nega('POST', `/pos/invoices/${v.id}/cancel`, { reason: 'Engano' }, 'anular uma venda já toda devolvida'); return; }
       const n = await g.cobra(`/pos/invoices/${v.id}/cancel`, { reason: 'Engano' }, 'anular (ao acaso)', (j) => j?.creditNoteNumber ?? 'nc'); if (!n) return;
-      const falta = r2(v.total - v.voltou); e.confere('ao acaso: anular não devolve o que falta', falta, n.grossTotal, 0.001);
-      for (const l of v.ls) { if (l.resta) e.gasta(l.x, -l.resta); l.resta = 0; } volta(v, falta); v.anulada = true; if (v.fiado) v.fiado.deve = 0;
+      const falta = r2(v.total - v.voltou); e.confere('ao acaso: anular não devolve o que falta', falta, n.grossTotal, 0.001 + (v.voltou ? 0.01 * v.ls.length : 0)); // cada nota de crédito arredonda as suas linhas
+      for (const l of v.ls) { if (l.resta) e.gasta(l.x, -l.resta); l.resta = 0; } volta(v, Number(n.grossTotal)); v.anulada = true; if (v.fiado) v.fiado.deve = 0;
     }],
     gaveta: [1, async () => { const val = s.entre(1, 40) * 50, entra = s.sorte(0.5) || e.gaveta < val; if (await c.faz('POST', '/cashbox/session/movement', { type: entra ? 'CASH_IN' : 'CASH_OUT', amount: val, reference: 'Ao acaso' }, 'mexer na gaveta (ao acaso)')) e.gaveta = r2(e.gaveta + (entra ? val : -val)); }],
     stock: [2, async () => {

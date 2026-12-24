@@ -293,7 +293,10 @@ export class ServiceOrdersService {
     return this.prisma.runInTenant(schema, async (tx) => {
       const found = await this.itemOf(tx, itemId, w); if (!found) throw new NotFoundException('Item não encontrado.');
       await tx.$executeRaw(Prisma.sql`UPDATE service_order_items SET quantity = COALESCE(${dto.quantity ?? null}::numeric, quantity), unit_price = CASE WHEN product_code IS NULL THEN COALESCE(${dto.unitPrice ?? null}::numeric, unit_price) ELSE unit_price END WHERE id = ${itemId}::uuid`);
-      await this.recompute(tx, found.o.id); return { ok: true };
+      await this.recompute(tx, found.o.id);
+      // Mudar a quantidade ou o preço depois de aprovado também mexe no que o cliente aceitou (ver removeItem).
+      if (found.o.quote_approved_at) await this.audit.recordInTx(tx, { actorId: w.id, actorName: w.name, action: 'SERVICE_ITEM_CHANGED', entity: 'service_order', entityId: found.o.id, details: { number: found.o.number, item: found.it.description, before: { quantity: Number(found.it.quantity), unitPrice: Number(found.it.unit_price) }, after: { quantity: dto.quantity ?? Number(found.it.quantity), unitPrice: found.it.product_code ? Number(found.it.unit_price) : dto.unitPrice ?? Number(found.it.unit_price) } } });
+      return { ok: true };
     });
   }
 

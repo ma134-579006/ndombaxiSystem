@@ -31,12 +31,12 @@ export const PASS = 'Modulos-LPS-2026';
 const U = new URL(API), agente = new http.Agent({ keepAlive: true, maxSockets: 400 });
 const ip = (i) => `127.${1 + ((i >> 16) & 0x7f)}.${(i >> 8) & 0xff}.${(i & 0xff) || 1}`;
 export const tempos = [];
-export function pedir(metodo, url, { corpo, token, de = 1, espera = 60_000 } = {}) {
+export function pedir(metodo, url, { corpo, token, op, de = 1, espera = 60_000 } = {}) {
   const dados = corpo === undefined ? null : Buffer.from(JSON.stringify(corpo)), t = performance.now();
   return new Promise((res) => {
     const fim = (s, j, txt) => { const ms = performance.now() - t; tempos.push(ms); res({ s, j, txt, ms }); };
     const r = http.request({ host: U.hostname, port: U.port, method: metodo, path: url, localAddress: ip(de), agent: agente, timeout: espera,
-      headers: { 'content-type': 'application/json', ...(dados ? { 'content-length': dados.length } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) } }, (x) => {
+      headers: { 'content-type': 'application/json', ...(dados ? { 'content-length': dados.length } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}), ...(op ? { 'x-client-op-id': op } : {}) } }, (x) => {
       const p = []; x.on('data', (c) => p.push(c)); x.on('error', (e) => fim(0, null, e.message));
       x.on('end', () => { const txt = Buffer.concat(p).toString('utf8'); let j = null; try { j = txt ? JSON.parse(txt) : null; } catch { /* texto */ } fim(x.statusCode, j, txt); });
     });
@@ -58,8 +58,9 @@ export const conta = (k, n = 1) => { contas[k] = (contas[k] ?? 0) + n; };
 /** Uma pessoa com sessão aberta numa empresa. */
 export class Pessoa {
   constructor(e, papel, token, de) { this.e = e; this.papel = papel; this.token = token; this.de = de; }
-  async pede(metodo, url, corpo) {
-    const r = await pedir(metodo, url, { corpo, token: this.token, de: this.de });
+  async pede(metodo, url, corpo, op) {
+    const r = await pedir(metodo, url, { corpo, token: this.token, de: this.de, op });
+    if (op && r.s === 503 && /ainda está a ser processada/.test(diz(r))) return r; // a mesma operação, a correr: é a resposta certa
     if (r.s >= 500 || r.s === 0) this.e.achar(`erro ${r.s || 'de ligação'}: ${metodo} ${molde(url)}`, `${this.papel}: ${diz(r)} ← ${JSON.stringify(corpo ?? null).slice(0, 160)}`);
     return r;
   }
@@ -82,13 +83,16 @@ export class Pessoa {
   }
   /** Mexe em dinheiro: o apressado carrega duas vezes, o teimoso repete no fim. Só pode nascer um documento. */
   async cobra(url, corpo, nome, chave = (j) => j?.invoiceId ?? j?.id) {
-    const e = this.e;
+    // Dividir a conta é das poucas cobranças em que pedir outra vez é legítimo (outro amigo, outra cerveja): quem distingue as duas é
+    // o número da operação que o painel manda quando não teve resposta (RetryGuard).
+    const e = this.e, op = /split-invoice$/.test(url) ? randomUUID() : undefined;
     if (e.feitio !== 'apressado') {
-      const j = await this.faz('POST', url, corpo, nome);
-      if (j && e.feitio === 'teimoso') { const r = await this.pede('POST', url, corpo); if (r.s < 300 && r.s > 0 && chave(r.j) !== chave(j)) e.achar(`repetir deu outro documento: ${nome}`, `${chave(j)} ≠ ${chave(r.j)}`); }
+      const r1 = await this.pede('POST', url, corpo, op); conta('passos'); if (r1.s >= 300 && r1.s < 500) e.achar(`recusou o que devia aceitar: ${nome}`, `${this.papel}: ${diz(r1)}`);
+      const j = r1.s < 300 && r1.s > 0 ? r1.j ?? {} : null;
+      if (j && e.feitio === 'teimoso') { const r = await this.pede('POST', url, corpo, op); if (r.s < 300 && r.s > 0 && chave(r.j) !== chave(j)) e.achar(`repetir deu outro documento: ${nome}`, `${chave(j)} ≠ ${chave(r.j)}`); }
       return j;
     }
-    const [a, b] = await Promise.all([this.pede('POST', url, corpo), this.pede('POST', url, corpo)]); conta('duplos cliques');
+    const [a, b] = await Promise.all([this.pede('POST', url, corpo, op), this.pede('POST', url, corpo, op)]); conta('duplos cliques');
     const boas = [a, b].filter((r) => r.s < 300 && r.s > 0);
     if (!boas.length) { e.achar(`recusou o que devia aceitar: ${nome}`, `duplo clique: ${diz(a)} | ${diz(b)}`); return null; }
     if (boas.length === 2 && chave(a.j) !== chave(b.j)) e.achar(`duplo clique deu dois documentos: ${nome}`, `${chave(a.j)} e ${chave(b.j)}`);

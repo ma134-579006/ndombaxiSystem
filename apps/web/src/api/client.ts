@@ -7,6 +7,9 @@ import { usingLocalServer } from '../offline/localServer';
 import { syncAuth, setSyncRefresh } from '../offline/syncIdentity';
 import { isOfflineToken } from '../offline/credentials';
 import { canQueue, enqueueWrite, newOpId, replayOutbox, withSnake, type OutboxOp, type SendResult } from '../offline/outbox';
+import { RetryGuard } from '@nexus/offline-core';
+
+const repetidas = new RetryGuard(newOpId);
 import { anotarFalhaDaLoja, anotarSucessoDaLoja, baseParaPedido } from '../offline/shopLink';
 import { companyScope, readCacheGet, readCacheSet } from '../offline/company';
 import { decodeJwt } from '../auth/jwt';
@@ -444,8 +447,11 @@ async function requestInner<T>(
   // ESCRITA em apps instaladas: UUID de idempotência desde a 1.ª tentativa. Se a resposta se perder,
   // o reenvio (da fila) leva o MESMO id e o servidor devolve a resposta guardada — sem duplicar.
   const queueable = isNativeApp() && !isGet && opts.queue !== false && canQueue(method, path);
+  // No navegador não há fila, mas a resposta também se perde: ao carregar outra vez, a mesma escrita leva o mesmo número (RetryGuard).
+  const segunda = queueable || !auth ? null : repetidas.begin(method, path, body);
   const opId = queueable ? newOpId() : undefined;
-  if (opId) headers['X-Client-Op-Id'] = opId;
+  const numero = opId ?? segunda?.id;
+  if (numero) headers['X-Client-Op-Id'] = numero;
   if (isNativeApp() && semRede) {
     sondarServidor();
     if (isGet) {
@@ -497,6 +503,7 @@ async function requestInner<T>(
     if (eraDaLoja) anotarSucessoDaLoja();
     if (isNativeApp()) marcarComRede();
   } catch (e) {
+    repetidas.doubt(segunda);
     // Servidor da nuvem sem resposta (ex.: suspenso): verifica já e repete UMA vez no outro.
     // Sem resposta: verifica a nuvem já. Leitura → repete no servidor que responde; escrita/tempo
     // esgotado → não repete (pode ter chegado), mas os pedidos seguintes já vão para o servidor bom.
@@ -522,6 +529,7 @@ async function requestInner<T>(
       ? 'O servidor demorou demasiado a responder. Tente novamente.'
       : 'Sem ligação ao servidor.');
   } finally { clearTimeout(timer); }
+  if (res.status >= 500 || res.status === 408) repetidas.doubt(segunda); else repetidas.settle(segunda);
   // 502/503/504 (servidor em baixo/suspenso): troca de servidor e repete UMA vez.
   if (canFailover && (isGet || isPlatformDown(res)) && (res.status === 502 || res.status === 503 || res.status === 504) && await switched(startBase)) return again();
   if (res.status === 401 && auth && retry && hooks) {
