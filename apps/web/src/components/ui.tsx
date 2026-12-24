@@ -3,10 +3,10 @@ import { createPortal } from 'react-dom';
 import { statusLabel } from '../format';
 import { IconClose } from './Icons';
 
-export function Switch({ checked, onChange }: { checked: boolean; onChange(v: boolean): void }) {
+export function Switch({ checked, onChange, label, disabled }: { checked: boolean; onChange(v: boolean): void; label?: string; disabled?: boolean }) {
   return (
     <label className="switch">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <input type="checkbox" checked={checked} disabled={disabled} aria-label={label} onChange={(e) => onChange(e.target.checked)} />
       <span className="tk" />
       <span className="th" />
     </label>
@@ -17,6 +17,7 @@ const STATUS_TONE: Record<string, string> = {
   PENDING: 'var(--warning)',
   ACTIVE: 'var(--success)',
   SUSPENDED: 'var(--danger)',
+  EXPIRED: 'var(--danger)',
   CANCELLED: 'var(--muted)',
 };
 

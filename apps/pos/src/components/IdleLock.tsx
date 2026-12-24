@@ -73,6 +73,8 @@ export function IdleLock({ photo, name, role }: { photo: string | null; name: st
   // App Windows com publicidade: bloqueada, os dois ecrãs voltam ao normal; desbloqueada, a publicidade volta.
   const wasLocked = useRef(false);
   useEffect(() => { if (locked !== wasLocked.current) { wasLocked.current = locked; screenLock(locked); } }, [locked]);
+  // Terminar a sessão a partir do bloqueio também o acaba (senão a publicidade ficava à espera para sempre).
+  useEffect(() => () => { if (wasLocked.current) { wasLocked.current = false; screenLock(false); } }, []);
 
   // 5 minutos sem ninguém mexer → bloqueia (regras em packages/tokens/inatividade.ts).
   useEffect(() => {

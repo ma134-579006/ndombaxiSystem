@@ -67,6 +67,18 @@ describe('DiscountGuardService', () => {
     expect(audit[0].details).toMatchObject({ approvedBy: { id: 'm1', name: 'Gerente Ana' } });
   });
 
+  it('venda sem rede enviada por outra pessoa: vale a aprovação dada a quem vendeu, e a gerência fica a saber quando não a houve', async () => {
+    const { guard, audit } = makeGuard({ managers: [{ id: 'm1', name: 'Gerente Ana', pin: '4321' }] });
+    const { approvalToken } = await guard.approve('t', cashier, '4321'), line = [{ productCode: 'P1', quantity: 1, discountRate: 0.2 }];
+    const colega = { sub: 'u9', role: 'CASHIER', storeId: null, name: 'Colega' } as never, seller = { id: 'u1', name: 'Caixa' };
+    await guard.check('t', colega, line, { offline: true, approvalToken, clientOpId: 'op-1', seller });
+    expect(audit.at(-1)).toMatchObject({ action: 'MANUAL_DISCOUNT', details: { approvedBy: { name: 'Gerente Ana' }, seller: 'Caixa' } });
+    await expect(guard.check('t', colega, line, { offline: true, approvalToken, clientOpId: 'op-2', seller })).rejects.toBeInstanceOf(ForbiddenException); // a mesma aprovação não serve outra venda
+    await expect(guard.check('t', colega, line, { offline: true, clientOpId: 'op-3', seller: { id: 'u2', name: 'Sup' } })).rejects.toBeInstanceOf(ForbiddenException); // indicar um supervisor não dá autorização
+    await guard.check('t', supervisor, line, { offline: true, clientOpId: 'op-4', seller });
+    expect(audit.at(-1)).toMatchObject({ action: 'MANUAL_DISCOUNT', details: { approvedBy: null, seller: 'Caixa', withoutApproval: true } });
+  });
+
   it('supervisor dá desconto manual sem PIN (fica auditado)', async () => {
     const { guard, audit } = makeGuard();
     await guard.check('t', supervisor, [{ productCode: 'P1', quantity: 1, discountRate: 0.3 }], {});

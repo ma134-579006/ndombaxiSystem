@@ -103,7 +103,7 @@ jobs:
           if [ "${{ matrix.area }}" = loja ]; then node qa/visual/arranque.mjs || r=$?; node qa/visual/videoaula.mjs http://127.0.0.1:${{ matrix.porta }} || r=$?; node qa/visual/entalhe.mjs http://127.0.0.1:${{ matrix.porta }} || r=$?; fi
           case "${{ matrix.area }}" in gestao|superadmin|caixa) node qa/visual/bloqueio.mjs ${{ matrix.area }} || r=$? ;; esac
           node qa/visual/seguranca.mjs falsos || r=$?
-          if [ "${{ matrix.area }}" = superadmin ]; then node qa/visual/seguranca.mjs || r=$?; fi
+          if [ "${{ matrix.area }}" = superadmin ]; then node qa/visual/seguranca.mjs || r=$?; node qa/visual/shadow.mjs || r=$?; fi
           cat qa/out/visual/${{ matrix.area }}.md >> "$GITHUB_STEP_SUMMARY" || true
           exit $r
       - name: Voltar a ligar a internet (para entregar os resultados)

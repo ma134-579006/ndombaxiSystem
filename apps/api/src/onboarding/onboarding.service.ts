@@ -21,6 +21,7 @@ import { MailService } from '../common/mail/mail.service';
 import { Prisma } from '@prisma/client';
 import type { JwtPayload } from '@nexus/types';
 import { Role } from '../rbac/roles.enum';
+import { currentTrialDays, planValidity, SUB_VALIDITY } from '../common/plan-validity';
 import { NifService } from './nif.service';
 import { EmailRegistryService } from '../common/identity/email-registry.service';
 import { OfflineCredentialsService } from '../auth/offline-credentials.service';
@@ -381,33 +382,12 @@ export class OnboardingService {
       // está válida agora (empresas legadas sem subscrição NÃO são bloqueadas).
       const subs = await this.prisma.subscription.findMany({
         where: { companyId: tenantId },
-        select: { status: true, expiresAt: true, startsAt: true, isTrial: true },
-        orderBy: { createdAt: 'desc' },
+        select: SUB_VALIDITY,
       });
-      // Validade efectiva de cada subscrição: para TRIAL é DINÂMICA (startsAt +
-      // trialDays actuais — editável pelo Super Admin); para planos pagos usa o
-      // expiresAt fixo gravado na activação.
-      const trialDays = Math.max(1, (await this.prisma.landingConfig.findFirst({ select: { trialDays: true } }))?.trialDays ?? 14);
-      const eff = (s: { expiresAt: Date | null; startsAt: Date | null; isTrial: boolean }): Date | null => {
-        if (s.isTrial && s.startsAt) return new Date(s.startsAt.getTime() + trialDays * 86400000);
-        return s.expiresAt;
-      };
-      // Só "expirado" se já houve um plano ATIVADO (com validade) e este expirou.
-      // Subscrições só por aprovar (sem validade) ou empresas sem subscrição
-      // NÃO bloqueiam — protege os tenants existentes.
-      const wasActivated = subs.some((s) => eff(s));
-      if (wasActivated) {
-        const now = Date.now();
-        const valid = subs.find((s) => s.status === 'ACTIVE' && (() => { const e = eff(s); return !e || e.getTime() > now; })());
-        expired = !valid;
-        // Maior validade entre as subscrições ACTIVE (a que protege o acesso).
-        const activeExpiries = subs
-          .filter((s) => s.status === 'ACTIVE')
-          .map((s) => eff(s))
-          .filter((d): d is Date => !!d)
-          .sort((a, b) => b.getTime() - a.getTime());
-        expiresAt = activeExpiries[0]?.toISOString() ?? null;
-      }
+      // A mesma regra da lista e dos números do Super Admin (common/plan-validity.ts).
+      const plan = planValidity(subs, await currentTrialDays(this.prisma));
+      expired = plan.expired;
+      expiresAt = plan.endsAt?.toISOString() ?? null;
     }
     return {
       setupCompleted: rows[0]?.setup_completed ?? true,

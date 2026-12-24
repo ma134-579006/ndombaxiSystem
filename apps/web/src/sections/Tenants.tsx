@@ -8,23 +8,26 @@ import { useAuth } from '../auth/AuthContext';
 import { formatDate, localIso } from '../format';
 import { pollEvery, stopPoll } from '../poll';
 
-const FILTERS: { key: '' | CompanyStatus; label: string }[] = [
+/** «Expiradas»: aprovadas, mas com o plano acabado e por isso sem acesso. Não é um estado da empresa: vem da validade do plano. */
+type Filter = '' | CompanyStatus | 'EXPIRED';
+const FILTERS: { key: Filter; label: string }[] = [
   { key: '', label: 'Todas' },
   { key: 'PENDING', label: 'Pendentes' },
   { key: 'ACTIVE', label: 'Activas' },
+  { key: 'EXPIRED', label: 'Expiradas' },
   { key: 'SUSPENDED', label: 'Suspensas' },
   { key: 'CANCELLED', label: 'Rejeitadas' },
 ];
 
 export function Tenants() {
   const [companies, setCompanies] = useState<Company[]>([]);
-  const [filter, setFilter] = useState<'' | CompanyStatus>('');
+  const [filter, setFilter] = useState<Filter>('');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [bonusFor, setBonusFor] = useState<Company | null>(null);
-  const [counts, setCounts] = useState<{ total: number; active: number; pending: number; suspended: number } | null>(null);
+  const [counts, setCounts] = useState<{ total: number; active: number; expired?: number; pending: number; suspended: number } | null>(null);
   const { enterShadow } = useAuth();
 
   const reqSeq = useRef(0);
@@ -33,9 +36,9 @@ export function Tenants() {
     setError(null);
     try {
       const req = ++reqSeq.current;
-      const list = await api.tenants.list({ status: filter || undefined, search: search.trim() || undefined });
+      const list = await api.tenants.list({ status: (filter === 'EXPIRED' ? 'ACTIVE' : filter) || undefined, search: search.trim() || undefined });
       if (req !== reqSeq.current) return; // resposta antiga (o utilizador já escreveu mais)
-      setCompanies(list);
+      setCompanies(filter === 'EXPIRED' ? list.filter((c) => c.planExpired) : filter === 'ACTIVE' ? list.filter((c) => !c.planExpired) : list);
       api.platformDashboard.kpis().then((k) => setCounts(k.companies)).catch(() => undefined);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Falha ao carregar empresas.');
@@ -128,7 +131,7 @@ export function Tenants() {
         <div className="fx-stat"><span className="ic"><IconBuilding size={20} /></span><div><div className="lb">Total</div><div className="vl">{counts?.total ?? '—'}</div><div className="sb">empresas na plataforma</div></div></div>
         <div className="fx-stat"><span className="ic"><IconCheck size={20} /></span><div><div className="lb">Activas</div><div className="vl"><span className="fx-dot ok" />{counts?.active ?? '—'}</div><div className="sb">com acesso ao sistema</div></div></div>
         <div className="fx-stat"><span className="ic"><IconHistory size={20} /></span><div><div className="lb">Pendentes</div><div className="vl"><span className="fx-dot" />{counts?.pending ?? '—'}</div><div className="sb">a aguardar aprovação</div></div></div>
-        <div className="fx-stat"><span className="ic"><IconLock size={20} /></span><div><div className="lb">Suspensas</div><div className="vl"><span className="fx-dot bad" />{counts?.suspended ?? '—'}</div><div className="sb">sem acesso</div></div></div>
+        <div className="fx-stat"><span className="ic"><IconLock size={20} /></span><div><div className="lb">Sem acesso</div><div className="vl"><span className="fx-dot bad" />{counts ? counts.suspended + (counts.expired ?? 0) : '—'}</div><div className="sb">{counts ? `${counts.expired ?? 0} com o plano expirado · ${counts.suspended} suspensas` : 'plano expirado ou suspensas'}</div></div></div>
       </div>
 
       <div className="fx-toolbar">
@@ -175,7 +178,7 @@ export function Tenants() {
                 </div>
                 <PlanStateLine c={c} />
               </div>
-              <StatusBadge status={c.status} />
+              <StatusBadge status={c.status === 'ACTIVE' && c.planExpired ? 'EXPIRED' : c.status} />
               <div className="co-actions">
                 {c.status === 'PENDING' ? (
                   <>

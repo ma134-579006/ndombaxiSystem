@@ -19,6 +19,8 @@ extraMetadata:
 files:
   - kwanza/main.cjs
   - kwanza/preload.cjs
+  - dist/main/instalador.js
+  - dist/main/acompanhante.js
   - kwanza/icon.ico
   - package.json
   - "!node_modules/**/*"

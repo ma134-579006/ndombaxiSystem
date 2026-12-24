@@ -24,6 +24,8 @@ export interface SaleSnapshot {
   paymentType: string; // CASH | CARD | TRANSFER | CREDIT | MIXED …
   payments?: { method: string; amount: number }[] | null;
   grossTotal: number;
+  /** Quem atendeu. O Vendus escreve como operador o dono da chave da API (o gestor): o nome certo vai nas observações. */
+  operator?: string | null;
   customer?: { id?: string | null; taxId?: string | null; name?: string | null; address?: string | null; email?: string | null; phone?: string | null } | null;
   lines: SaleLine[];
 }
@@ -32,6 +34,7 @@ export interface CreditNoteSnapshot {
   sourceVendusNumber: string;
   reason: string;
   /** Linhas a creditar: linha do documento Vendus original (1..n) e quantidade. */
+  operator?: string | null;
   lines: { row: number; vendusItemId?: number | string | null; reference: string; quantity: number }[];
 }
 
@@ -49,6 +52,9 @@ export interface PayloadResult {
 
 const NIF_RE = /^[A-Z0-9]{5,20}$/;
 const r2 = (n: number) => Math.round(n * 100) / 100;
+
+/** «Atendido por: Mariza Noé», numa só linha. */
+const servedBy = (name?: string | null): string => { const n = String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, 60); return n ? `Atendido por: ${n}` : ''; };
 
 /** Tipo Vendus: venda a crédito → FT (Factura); paga no acto → FR (Factura-Recibo). FS não existe na FE AGT. */
 export function vendusTypeFor(sale: Pick<SaleSnapshot, 'paymentType'>): 'FT' | 'FR' {
@@ -89,6 +95,8 @@ export function buildSaleDocument(sale: SaleSnapshot, maps: CompanyMaps, op: { t
     errors_full: 'yes',
     items,
   };
+  const by = servedBy(sale.operator);
+  if (by) body.notes = by;
   const c = sale.customer;
   const nif = String(c?.taxId ?? '').toUpperCase().trim();
   // "you should NEVER send fiscal_id as 999999990" — consumidor final vai sem cliente.
@@ -136,7 +144,7 @@ export function buildCreditNote(nc: CreditNoteSnapshot, maps: CompanyMaps, op: {
       register_id: Number(maps.registerId) || maps.registerId,
       type: 'NC',
       mode: op.mode,
-      notes: nc.reason.slice(0, 250),
+      notes: [nc.reason.trim().slice(0, 180), servedBy(nc.operator)].filter(Boolean).join(' · '),
       external_reference: op.externalReference,
       tx_id: op.txId,
       errors_full: 'yes',

@@ -5,6 +5,7 @@
  * Uso: node qa/safari-antigo/provar.mjs <pasta do site> <rótulo> <versão do iOS, ex. 11_4> <versão do Safari, ex. 11.1>
  */
 import fs from 'node:fs'; import http from 'node:http'; import path from 'node:path';
+import { provas, servidor } from '../atualizar-web.mjs';
 const [, , PASTA, ROTULO, IOS, SAFARI] = process.argv; const PORTA = 5190, WD = 'http://127.0.0.1:4455', OUT = `qa/out/safari-${ROTULO}`; fs.mkdirSync(OUT, { recursive: true });
 const UA = `Mozilla/5.0 (iPhone; CPU iPhone OS ${IOS} like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/${SAFARI} Mobile/15E148 Safari/604.1`;
 /* O motor de Linux de 2018 pode rebentar com um tipo de ficheiro (não acontece no iPhone): SEM='woff2' corre sem ele e di-lo. */
@@ -48,5 +49,11 @@ for (const [u, nome] of [['/kwanza', 'kwanza'], ['/', 'loja']]) {
       await ev(`document.querySelector('dialog.kap-aula .kap-x').click()`); prova((await ate(`!document.querySelector('dialog.kap-aula[open]')`, 3000)) !== null, `${nome}: e fecha`); }
     await ev(`(document.querySelector('.kap-point-x')||document.body).click()`); }
   if (nome === 'kwanza') { for (const [n, h] of [['entrar', '#/entrar'], ['login', '#login']]) { await ev(`(location.hash=${JSON.stringify(h)},1)`); await espera(1200); await foto(`kwanza-3-${n}`); } }
+}
+// Publica-se uma versão nova com a app aberta: também nestes Safaris se atualiza sozinha.
+for (const [u, nome, porta] of [['/kwanza', 'kwanza', 5176], ['/', 'loja', 5177]]) {
+  const s = await servidor(path.resolve(PASTA), porta);
+  try { await provas({ ir: (x) => wd('POST', `${S}/url`, { url: x }), ev: (js) => wd('POST', `${S}/execute/sync`, { script: `return eval(${JSON.stringify(js)})`, args: [] }) }, s, u, (ok, t) => prova(ok, `${nome}: ${t}`)); }
+  catch (e) { prova(false, `${nome}: atualização`, String(e?.message ?? e).slice(0, 200)); } s.fechar();
 }
 await wd('DELETE', S).catch(() => undefined); console.log(maus ? `${maus} falha(s)` : 'TUDO CERTO'); process.exit(maus ? 1 : 0);

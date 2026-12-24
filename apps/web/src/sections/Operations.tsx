@@ -23,6 +23,8 @@ const ACTION_LABEL: Record<string, string> = {
   INVENTORY_CLOSE: 'Inventário fechado',
   PRODUCTION: 'Fornada produzida',
   RESTAURANT_ORDER_CANCELLED: 'Comanda cancelada',
+  MANUAL_DISCOUNT: 'Desconto manual',
+  MANUAL_DISCOUNT_REJECTED: 'Desconto manual recusado',
 };
 
 /** Caixa (turnos) + Auditoria do gerente, com abas. */
@@ -173,5 +175,8 @@ function renderDetails(d: Record<string, unknown> | null): string {
   if (d.reason) bits.push(String(d.reason));
   if (d.verdict) bits.push(String(d.verdict));
   if (d.quantity != null) bits.push(`qt ${d.quantity}`);
+  if (d.seller) bits.push(`vendido por ${d.seller}${d.withoutApproval ? ', sem aprovação no balcão' : ''}`);
+  if (d.syncedBy) bits.push(`feito sem internet, enviado por ${d.syncedBy}`);
+  if (d.operatorRefused) bits.push(`a caixa indicou outra pessoa (${d.operatorRefused}) que não pode vender aqui`);
   return bits.length ? ` · ${bits.join(' · ')}` : '';
 }

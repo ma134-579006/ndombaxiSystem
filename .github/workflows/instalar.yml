@@ -5,7 +5,7 @@ name: Instalar em todos os navegadores
 on:
   workflow_dispatch:
   pull_request:
-    paths: ['apps/store/**', 'packages/tokens/**', 'qa/instalar-antigos.mjs', '.github/workflows/instalar.yml']
+    paths: ['apps/store/**', 'packages/tokens/**', 'qa/instalar-antigos.mjs', 'qa/atualizar-web.mjs', '.github/workflows/instalar.yml']
 
 permissions:
   contents: read
@@ -75,3 +75,56 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'instalar-${{ matrix.rotulo }}', path: qa/out/instalar, retention-days: 14 }
+
+  # Publica-se uma versão nova com a app aberta: tem de se atualizar sozinha, sem piscar e sem perder nada.
+  atualizar:
+    name: Atualizar sozinha · ${{ matrix.rotulo }}
+    needs: construir
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { rotulo: Chrome 64, modo: cdp, rev: 520840 }
+          - { rotulo: Chrome 69, modo: cdp, rev: 576753 }
+          - { rotulo: Chrome 74, modo: cdp, rev: 638880 }
+          - { rotulo: Chrome 80, modo: cdp, rev: 722274 }
+          - { rotulo: Chrome 93, modo: cdp, zip: builds/chromium/888113/chromium-win64.zip, exe: chrome-win/chrome.exe }
+          - { rotulo: Chrome atual, modo: cdp }
+          - { rotulo: Chrome como aplicação, modo: app }
+          - { rotulo: App instalada pelo Chrome, modo: instalada }
+          - { rotulo: App instalada pelo Edge, modo: instalada, edge: '1' }
+          - { rotulo: Safari 14, modo: webkit, pw: 1.12.3, zip: builds/webkit/1492/webkit-win64.zip, exe: Playwright.exe }
+          - { rotulo: Safari atual, modo: webkit, pw: latest }
+          - { rotulo: Firefox 89, modo: firefox, pw: 1.12.3, zip: builds/firefox/1271/firefox-win64.zip, exe: firefox/firefox.exe }
+          - { rotulo: Firefox atual, modo: firefox, pw: latest }
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: loja, path: site }
+      - name: Trazer o navegador
+        timeout-minutes: 8
+        run: |
+          mkdir pw && cd pw && npm init -y >/dev/null; [ -z "${{ matrix.pw }}" ] || npm i playwright-core@${{ matrix.pw }} --no-audit --no-fund
+          if [ -n "${{ matrix.zip }}" ]; then curl -sfL -o m.zip "https://cdn.playwright.dev/dbazure/download/playwright/${{ matrix.zip }}" && 7z x -y -omotor m.zip >/dev/null
+          elif [ -n "${{ matrix.pw }}" ]; then npx playwright-core install --with-deps ${{ matrix.modo }}
+          elif [ -n "${{ matrix.rev }}" ]; then
+            # Chromium oficial daquela altura (nem todas as revisões foram guardadas: serve a seguinte).
+            for i in $(seq 0 60); do for z in chrome-win32 chrome-win; do curl -sfL -o m.zip "https://commondatastorage.googleapis.com/chromium-browser-snapshots/Win_x64/$((${{ matrix.rev }} + i))/$z.zip" && break 2; done; done
+            7z x -y -omotor m.zip >/dev/null; fi
+      - name: Codecs do Windows (o WebKit precisa deles)
+        if: matrix.modo == 'webkit' && matrix.zip
+        shell: powershell
+        run: Install-WindowsFeature Server-Media-Foundation | Out-Null
+      - name: Provar
+        timeout-minutes: 8
+        run: |
+          E="C:/Program Files/Google/Chrome/Application/chrome.exe"; [ -z "${{ matrix.edge }}" ] || E="C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"
+          [ -z "${{ matrix.zip }}" ] || E="$(cygpath -m "$PWD/pw/motor/${{ matrix.exe }}")"; [ -z "${{ matrix.rev }}" ] || E="$(cygpath -m "$(ls -d "$PWD"/pw/motor/chrome-win*/chrome.exe)")"; [ "${{ matrix.pw }}" != latest ] || E=""
+          r=0; node qa/atualizar-web.mjs site ${{ matrix.modo }} "$E" "${{ matrix.rotulo }}" "$PWD/pw" || r=$?
+          cat qa/out/atualizar/*.txt >> "$GITHUB_STEP_SUMMARY" || true; exit $r

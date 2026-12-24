@@ -587,9 +587,14 @@ html.kbd-open .login .box > p { display: none; }
 @media (prefers-reduced-motion: reduce) { .donut-svg circle { animation: none !important; } }
 
 /* Barra de modo shadow (Super Admin dentro de uma empresa) */
-.shadow-bar { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; gap: 12px; padding: 9px 16px; background: var(--nx-gray-900, #0b1020); border-bottom: 2px solid var(--nx-brand-500, #4353ff); color: #fff; font-weight: 600; font-size: 13px; }
+.shadow-bar { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; gap: 12px; box-sizing: border-box; height: calc(52px + var(--sat, 0px)); padding: var(--sat, 0px) 16px 0; background: var(--nx-gray-900, #0b1020); border-bottom: 2px solid var(--nx-brand-500, #4353ff); color: #fff; font-weight: 600; font-size: 13px; }
 .shadow-bar .btn { background: #fff; color: var(--nx-brand-700, #1b23ae); }
-.shadow-bar .btn { margin-left: auto; }
+.shadow-bar .btn { margin-left: auto; flex: none; }
+.shadow-bar > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A barra ocupa 52 px (e a zona das horas, no iPhone): o painel fica com o resto do ecrã. Antes media o ecrã inteiro e apareciam duas
+   barras de deslizar, uma ao lado da outra. */
+html.shadow-on .admin { height: calc(100vh / var(--uz, 1) - 52px - var(--sat, 0px)); height: calc(100dvh / var(--uz, 1) - 52px - var(--sat, 0px)); }
+html.shadow-on .admin .topbar { border-top: 0; min-height: 60px; }
 .kpi-label { font-size: 13px; color: var(--muted); font-weight: 600; }
 .kpi-value { font-size: 28px; font-weight: 800; margin: 2px 0; letter-spacing: -0.02em; }
 .kpi-sub { font-size: 12px; color: var(--muted); }

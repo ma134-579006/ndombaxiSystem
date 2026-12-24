@@ -190,9 +190,11 @@ export class PushService {
       //    contava como venda no turno;
       //  • a SÉRIE é a do posto registado, não a que o pedido escolher (duas caixas
       //    na mesma série sem rede = duas cadeias de hash divergentes).
+      const who = await this.invoices.offlineSeller(schema, user, p); // quem vendeu, não quem enviou
       if (Array.isArray(lines)) {
         await this.discounts.check(schema, user, lines, {
-          approvalPin: typeof p.approvalPin === 'string' ? p.approvalPin : null, offline: true,
+          approvalPin: typeof p.approvalPin === 'string' ? p.approvalPin : null, approvalToken: p.approvalToken ?? null, offline: true, clientOpId: op.opId,
+          seller: { id: who.cashierId, name: who.cashierName },
         });
       }
       const deviceSeries = await this.devices.seriesFor(schema, typeof p.deviceKey === 'string' ? p.deviceKey : null);
@@ -200,9 +202,7 @@ export class PushService {
         docType: p.docType === DocumentType.FS ? DocumentType.FS : DocumentType.FT,
         series: localSeries() ?? deviceSeries ?? (typeof p.series === 'string' && /^[A-Z0-9]{1,5}$/.test(p.series) && !/^L[A-Z0-9]{3}$/.test(p.series) && p.series !== 'WEB' ? p.series : 'A'),
         customerId: (p.customerId as string) ?? null,
-        cashierId: user.sub,
-        cashierName: user.name ?? user.email,
-        storeId: user.storeId ?? null,
+        ...who,
         paymentType: (p.paymentType as 'CASH') ?? 'CASH',
         tendered: (p.tendered as number) ?? null,
         changeGiven: (p.changeGiven as number) ?? null,
@@ -296,7 +296,8 @@ export class PushService {
    */
   private async applyCashSession(schema: string, op: PushOpDto, user: JwtPayload): Promise<PushResultDto> {
     const p = op.payload;
-    const actor = { id: user.sub, name: user.name ?? user.email };
+    // O turno é de quem o abriu na caixa, mesmo que suba com a sessão de outra pessoa.
+    const who = await this.invoices.offlineSeller(schema, user, p), actor = { id: who.cashierId, name: who.cashierName, syncedBy: who.syncedBy, said: who.said, deviceKey: who.deviceKey };
 
     if (op.op === 'create') {
       try {
@@ -305,7 +306,8 @@ export class PushService {
           {
             openingFloat: Number(p.openingFloat ?? 0),
             registerCode: (p.registerCode as string) ?? undefined,
-            storeId: (p.storeId as string) ?? user.storeId ?? undefined,
+            storeId: who.storeId ?? (p.storeId as string) ?? undefined, // a loja é a de quem abriu; o pedido só conta sem ela
+            deviceKey: who.deviceKey ?? undefined,
           },
           actor,
           op.opId, // ← unicidade imposta pelo Postgres
@@ -380,6 +382,7 @@ export class PushService {
       };
     }
     try {
+      const who = await this.invoices.offlineSeller(schema, user, p);
       const { id } = await this.cashbox.addMovement(
         schema,
         {
@@ -387,7 +390,7 @@ export class PushService {
           amount: Number(p.amount ?? 0),
           reference: (p.reference as string) ?? undefined,
         },
-        { id: user.sub, name: user.name ?? user.email },
+        { id: who.cashierId, name: who.cashierName, syncedBy: who.syncedBy, said: who.said, deviceKey: who.deviceKey },
         op.opId,
       );
       const result: PushResultDto = {

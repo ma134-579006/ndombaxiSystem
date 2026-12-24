@@ -10,8 +10,8 @@
 const { app, BrowserWindow, Menu, shell, nativeTheme, ipcMain, net } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
-const { spawn } = require('node:child_process');
-const crypto = require('node:crypto');
+// Descarga que retoma onde parou e instalação acompanhada até a app reabrir: as mesmas do LPS Vendas (src/main/instalador.ts).
+const { apaga, descarrega, launchInstaller, nota, pastaAtualizacao, sha256File } = require('../dist/main/instalador.js');
 
 const ORIGIN = 'https://loja.lpsvendas.com.de';
 const START = `${ORIGIN}/kwanza?app=kwanza&appOs=windows&appVersion=${app.getVersion()}`;
@@ -86,97 +86,6 @@ async function latestRelease() {
   return null;
 }
 
-function download(url, dest, expected, onProgress) {
-  return new Promise((resolve, reject) => {
-    let settled = false; let idle = null;
-    const hash = crypto.createHash('sha256');
-    const out = fs.createWriteStream(dest);
-    // Redirecionamentos só para https do GitHub (releases → servidor de ficheiros).
-    const req = net.request({ url, method: 'GET', redirect: 'manual' });
-    req.on('redirect', (_status, _method, to) => {
-      let ok = false;
-      try { const u = new URL(to); ok = u.protocol === 'https:' && /(^|\.)(github\.com|githubusercontent\.com)$/i.test(u.hostname); } catch { ok = false; }
-      if (ok) req.followRedirect(); else fail(new Error('Redirecionamento não oficial'));
-    });
-    const fail = (e) => {
-      if (settled) return; settled = true;
-      if (idle) clearTimeout(idle);
-      try { req.abort(); } catch { /* já terminou */ }
-      out.destroy(); reject(e);
-    };
-    const bump = () => { if (idle) clearTimeout(idle); idle = setTimeout(() => fail(new Error('Ligação parada (60 s sem dados)')), 60000); };
-    out.on('error', fail);
-    bump();
-    req.on('response', (res) => {
-      if (res.statusCode !== 200) { fail(new Error(`HTTP ${res.statusCode}`)); return; }
-      const h = Number([].concat(res.headers['content-length'] || [])[0]);
-      const total = h > 0 ? h : expected;
-      let received = 0; let last = 0;
-      res.on('data', (c) => {
-        bump(); received += c.length; hash.update(c);
-        if (!out.write(c)) { res.pause(); out.once('drain', () => res.resume()); }
-        const now = Date.now();
-        if (now - last > 120) { last = now; onProgress({ received, total }); }
-      });
-      res.on('aborted', () => fail(new Error('Ligação interrompida')));
-      res.on('error', fail);
-      res.on('end', () => {
-        if (settled) return;
-        if (idle) clearTimeout(idle);
-        out.end(() => {
-          if (settled) return; settled = true;
-          onProgress({ received, total: total || received });
-          if (total > 0 && received !== total) reject(new Error('Download incompleto')); else resolve(hash.digest('hex'));
-        });
-      });
-    });
-    req.on('error', fail);
-    req.end();
-  });
-}
-
-function sha256File(file) {
-  return new Promise((resolve, reject) => {
-    const h = crypto.createHash('sha256');
-    fs.createReadStream(file).on('data', (c) => h.update(c)).on('error', reject).on('end', () => resolve(h.digest('hex')));
-  });
-}
-
-// Mesma cadeia do LPS Vendas (src/main/updater.ts), já medida no Windows.
-// Em silêncio (/S) só se via o cursor a processar; e o instalador, filho desta
-// app, podia ser fechado com ela. Agora: espera que a app feche → instala no
-// perfil do utilizador COM A BARRA À VISTA (--updated salta as páginas) → reabre.
-const q = (s) => '"' + s + '"';
-const sys = (exe) => '"%SystemRoot%\\System32\\' + exe + '"';
-
-/** O executável que a atualização deixa instalado (no perfil do utilizador). */
-function exeDepoisDeAtualizar() {
-  const exe = app.getPath('exe');
-  const la = process.env.LOCALAPPDATA;
-  if (!la || exe.toLowerCase().startsWith(path.resolve(la).toLowerCase() + path.sep)) return exe;
-  return path.join(la, 'Programs', path.basename(path.dirname(exe)), path.basename(exe));
-}
-
-function launchInstaller(file) {
-  const novo = exeDepoisDeAtualizar();
-  const atual = app.getPath('exe');
-  const espera = '(for /l %i in (1,1,30) do (' + sys('tasklist.exe') + ' /fi "PID eq ' + process.pid + '" | '
-    + sys('find.exe') + ' "' + process.pid + '" >nul && ' + sys('PING.EXE') + ' -n 2 127.0.0.1 >nul))';
-  const linha = espera + ' & start "" /wait ' + q(file) + ' /currentuser --updated'
-    + ' & if exist ' + q(novo) + ' (start "" ' + q(novo) + ') else (start "" ' + q(atual) + ')';
-  return new Promise((resolve, reject) => {
-    try {
-      // Dois cmd: o segundo fica fora do «job» que o Windows fecha com a app (ver updater.ts).
-      const child = spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/v:on', '/c', 'cmd /d /s /c "!LPS_LINHA!"'], {
-        stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true,
-        env: { ...process.env, LPS_LINHA: linha },
-      });
-      child.once('error', reject);
-      child.once('spawn', () => { child.unref(); resolve(); });
-    } catch (e) { reject(e); }
-  });
-}
-
 ipcMain.handle('kwanza:update-install', async (e) => {
   // Origem EXATA: só o marketplace oficial (/kwanza ou /kwanza/...).
   let from = null;
@@ -186,6 +95,7 @@ ipcMain.handle('kwanza:update-install', async (e) => {
   }
   if (installing) return { ok: false, error: 'A atualização já está em curso' };
   installing = true;
+  let closing = false;
   const onProgress = (p) => { if (!e.sender.isDestroyed()) e.sender.send('kwanza:update-progress', p); };
   try {
     const rel = await latestRelease();
@@ -195,29 +105,27 @@ ipcMain.handle('kwanza:update-install', async (e) => {
     if (typeof url !== 'string' || !url.startsWith(OFFICIAL) || !/\.exe$/i.test(url) || url.includes('..')) return { ok: false, error: 'Sem instalador oficial publicado' };
     // Sem hash publicado não se instala sozinho (falha FECHADA).
     if (typeof rel.sha256 !== 'string' || !/^[0-9a-f]{64}$/i.test(rel.sha256)) return { ok: false, error: 'A versão publicada ainda não tem verificação (SHA-256)' };
-    const dir = path.join(app.getPath('userData'), 'atualizacao');
+    const sha = rel.sha256.toLowerCase(); const versao = String(rel.version).replace(/[^\d.]/g, '');
+    const dir = pastaAtualizacao();
     fs.mkdirSync(dir, { recursive: true });
-    for (const f of fs.readdirSync(dir)) { try { fs.unlinkSync(path.join(dir, f)); } catch { /* em uso */ } }
-    const dest = path.join(dir, 'Atualizacao.exe');
-    const sha = await download(url, dest, Number(rel.fileSize) || 0, onProgress);
-    if (sha !== rel.sha256.toLowerCase()) {
-      try { fs.unlinkSync(dest); } catch { /* ignora */ }
-      return { ok: false, error: 'O ficheiro descarregado não é o oficial (verificação falhou)' };
-    }
-    if (await sha256File(dest) !== rel.sha256.toLowerCase()) {
-      try { fs.unlinkSync(dest); } catch { /* ignora */ }
-      return { ok: false, error: 'O ficheiro foi alterado depois de descarregado' };
-    }
+    const dest = path.join(dir, `Atualizacao-${versao}-${sha.slice(0, 8)}.exe`);
+    for (const f of fs.readdirSync(dir)) if (!path.join(dir, f).startsWith(dest)) apaga(path.join(dir, f));
+    nota(`versão ${versao} publicada`);
+    await descarrega(url, dest, sha, Number(rel.fileSize) || 0, onProgress);
+    if (await sha256File(dest) !== sha) { apaga(dest); return { ok: false, error: 'O ficheiro foi alterado depois de descarregado' }; }
     onProgress({ received: rel.fileSize || 1, total: rel.fileSize || 1 });
-    await launchInstaller(dest);
-    setTimeout(() => app.quit(), 800);
+    // Só fecha depois de o acompanhante dar sinal: antes, num PC lento, a app fechava e não abria mais nada.
+    await launchInstaller(dest, versao);
+    closing = true;
+    setTimeout(() => app.quit(), 400);
     // O instalador só arranca quando esta app fecha: nada a pode segurar aberta.
     setTimeout(() => app.exit(0), 10000);
     return { ok: true };
   } catch (err) {
     return { ok: false, error: (err && err.message) || 'Falha ao atualizar' };
   } finally {
-    installing = false;
+    // Com o instalador entregue, um segundo pedido apagava o ficheiro que ia ser instalado.
+    if (!closing) installing = false;
   }
 });
 

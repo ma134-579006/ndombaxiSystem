@@ -52,6 +52,9 @@ export interface PendingSale {
   approvalToken?: string;
   /** Documento predefinido da caixa (FT/FS); sem valor sobe como FT. */
   docType?: 'FT' | 'FS';
+  /** QUEM vendeu e de quem era o turno: a venda pode subir já com outra pessoa ligada na caixa. */
+  operatorId?: string;
+  shiftOperatorId?: string;
   createdAt: string; // ISO
   customerId: string | null;
   customerName: string | null;

@@ -1167,7 +1167,9 @@ export function PosPage() {
   const finalizeOffline = async (clientOpId?: string, pay?: { paymentType: PaymentType; tendered?: number; changeGiven?: number; payments?: { type: Exclude<PaymentType, 'CREDIT'>; amount: number }[]; prescriptionRef?: string }) => {
     const sale = { ...buildPendingSale(cart, totals, customer ? { id: customer.id, name: customer.name } : null, clientOpId, pay, discountRateByProduct), docType: regCfg.defaultDocType,
       // Desconto manual aprovado com rede: a prova assinada sobe com a venda (o PIN nunca fica guardado).
-      ...(hasManual && discApproval?.token ? { approvalToken: discApproval.token } : {}) };
+      ...(hasManual && discApproval?.token ? { approvalToken: discApproval.token } : {}),
+      // Quem vendeu e de quem é o turno: a venda pode subir já com outra pessoa ligada.
+      ...(user?.sub ? { operatorId: user.sub, shiftOperatorId: (await turnoAbertoLocal().catch(() => null))?.operatorId ?? user.sub } : {}) };
     await queueSale(sale);
     // Memória partilhada com o Gestão: o stock desce já, antes de a venda subir.
     if (companyCode) for (const l of sale.lines) void adjustCatalogStock(companyCode, l.productCode, -l.quantity).catch(() => undefined);
@@ -1705,6 +1707,7 @@ export function PosPage() {
           cartCount={cart.length}
           identity={identity}
           operatorName={user?.name || user?.email}
+          operatorId={user?.sub}
           onOpened={async () => {
             setShowShift(false);
             // SEM REDE o turno foi aberto NESTE aparelho: usar esse (antes ficava
