@@ -12,6 +12,8 @@ describe('Exame de segurança: bibliotecas', () => {
     const r = librariesItem(30, [{ name: 'xlsx', version: '0.20.3', ids: [XLSX_A, XLSX_B] }]); expect(r.state).toBe('ok'); expect(r.fix).toBeUndefined(); expect(r.detail).toContain('xlsx 0.20.3 (já corrigida');
   });
   it('a mesma falha numa versão antiga continua a avisar', () => { const r = librariesItem(30, [{ name: 'xlsx', version: '0.18.5', ids: [XLSX_A] }]); expect(r.state).toBe('aviso'); expect(r.detail).toContain(XLSX_A); });
+  it('versão de ensaio ou que não se lê conta como não corrigida', () => { for (const version of ['0.20.3-beta.1', '0.20', '']) expect(librariesItem(30, [{ name: 'xlsx', version, ids: [XLSX_B] }]).state).toBe('aviso'); });
+  it('o que foi visto numa biblioteca não cala outra', () => { expect(librariesItem(30, [{ name: 'outra', version: '9.9.9', ids: [XLSX_A, ZOD, NEST] }]).state).toBe('aviso'); });
   it('uma falha nova avisa, mesmo ao lado de uma já vista', () => {
     const r = librariesItem(30, [{ name: 'zod', version: '3.25.76', ids: [ZOD, 'GHSA-nova'] }]); expect(r.state).toBe('aviso'); expect(r.detail).toContain('GHSA-nova'); expect(r.detail).not.toContain(ZOD); expect(r.fix).toBeTruthy();
   });

@@ -271,7 +271,7 @@ export function PayStep({ onNext, allowPlanChoice = false }: { onNext(): void; a
   useEffect(() => {
     api.banks().then(setBanks).catch(() => setErr('Sem ligação ao servidor. Verifique a internet e tente de novo.'));
     api.onboarding.myPlan().then((p) => { setPlan(p); if (p) setChosenPlanId((v) => v || p.planId); }).catch(() => undefined);
-    if (allowPlanChoice) api.plans().then(setPlans).catch(() => undefined);
+    if (allowPlanChoice) api.plans().then(setPlans).catch(() => setErr('Não foi possível mostrar os outros planos. Pode renovar o plano atual, ou atualizar a página para escolher outro.'));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // O plano que a empresa já tem aparece sempre, mesmo que já não esteja à venda.
@@ -318,7 +318,9 @@ export function PayStep({ onNext, allowPlanChoice = false }: { onNext(): void; a
         if (!chosen) { setErr('Plano não encontrado. Fale com o suporte.'); return; }
         sub = await api.subscription.create({ planId: chosen.id, method: 'IBAN', bankAccountId: banks?.[0]?.id });
       }
-      await api.subscription.submitProof(sub.id, { fileName: file.name, fileType: file.type, fileData: file.data, amountKz: paid === undefined ? undefined : Math.round(paid) });
+      await api.subscription.submitProof(sub.id, { fileName: file.name, fileType: file.type, fileData: file.data, amountKz: paid === undefined ? undefined : Math.floor(paid),
+        // O registo guarda kwanzas inteiros: com cêntimos, quem confere a transferência vê o valor exato na nota.
+        note: paid !== undefined && !Number.isInteger(paid) ? `Valor escrito pelo cliente: ${paid.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Kz` : undefined });
       onNext();
     } catch (e) {
       setErr(e instanceof ApiError ? e.message : 'Não foi possível enviar o comprovativo.');
