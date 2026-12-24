@@ -307,8 +307,7 @@ export function Employees() {
                     <th className="chk"><input type="checkbox" checked={allSel} onChange={toggleAll} aria-label="Selecionar todos" /></th>
                     <th>Nome</th>
                     <th>Email</th>
-                    <th>Perfil</th>
-                    {varias ? <th>Loja</th> : null}
+                    <th>{varias ? 'Perfil e loja' : 'Perfil'}</th>
                     <th className="num">Salário base</th>
                     <th>Estado</th>
                     <th aria-label="Opções" />
@@ -335,8 +334,7 @@ export function Employees() {
                         </td>
                         <td>{email ? <a className="vd-link" href={`mailto:${email}`}>{email}</a> : <span className="sub">Sem acesso ao sistema</span>}
                           {u ? <button type="button" className="emp-pass-btn" onClick={() => setPassFor({ id: u.id, name: e.full_name })} title={`Pass de ${e.full_name}`}><PassGlyph /> Pass</button> : null}</td>
-                        <td>{roleKey ? <>{STAFF_ROLE_LABELS[roleKey as StaffRoleName] ?? roleKey}{hasPin ? <span className="sub">com PIN da Caixa</span> : null}</> : '—'}</td>
-                        {varias ? <td>{u ? <StoreName role={u.role} storeId={u.store_id} stores={stores} /> : '—'}</td> : null}
+                        <td>{roleKey ? <>{STAFF_ROLE_LABELS[roleKey as StaffRoleName] ?? roleKey}{u && varias ? <span className="sub"><StoreName role={u.role} storeId={u.store_id} stores={stores} /></span> : null}{hasPin ? <span className="sub">com PIN da Caixa</span> : null}</> : '—'}</td>
                         <td className="num">{formatKz(Number(e.base_salary))}</td>
                         <td><span className={`vd-tag ${active ? 'ok' : e.status === 'TERMINATED' ? 'bad' : 'warn'}`}>{active ? 'Ativo' : e.status === 'TERMINATED' ? 'Cessado' : 'Suspenso'}</span></td>
                         <td className="num">

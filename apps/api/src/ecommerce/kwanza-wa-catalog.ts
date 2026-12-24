@@ -49,13 +49,15 @@ export class KwanzaWaCatalog implements ShopCatalog, OnModuleInit {
     };
   }
 
-  /** Um produto aparece uma vez (o mais barato entre os associados que o publicam). */
+  /** Um produto aparece uma vez (o mais barato entre os associados que o publicam), com a foto de quem a tiver. */
   private unique(rows: Post[]): Post[] {
     const best = new Map<string, Post>();
     for (const p of rows) {
       const k = `${p.companyCode}|${p.productCode}`;
       const cur = best.get(k);
-      if (!cur || Number(p.grossPrice) < Number(cur.grossPrice)) best.set(k, p);
+      if (!cur) { best.set(k, p); continue; }
+      const [win, lose] = Number(p.grossPrice) < Number(cur.grossPrice) ? [p, cur] : [cur, p];
+      best.set(k, win.imageUrl || !lose.imageUrl ? win : { ...win, imageUrl: lose.imageUrl });
     }
     return [...best.values()];
   }
@@ -66,7 +68,7 @@ export class KwanzaWaCatalog implements ShopCatalog, OnModuleInit {
     const ranked = this.unique(await this.all())
       .map((p) => ({ p, s: score(p, ws) }))
       .filter((x) => x.s > 0)
-      .sort((a, b) => b.s - a.s || Number(b.p.inStock) - Number(a.p.inStock) || Number(b.p.sold) - Number(a.p.sold));
+      .sort((a, b) => b.s - a.s || Number(b.p.inStock) - Number(a.p.inStock) || Number(!!b.p.imageUrl) - Number(!!a.p.imageUrl) || Number(b.p.sold) - Number(a.p.sold));
     return ranked.slice(0, limit).map((x) => ({ ...this.item(x.p), other: onlyInName(x.p.name, ws) }));
   }
 

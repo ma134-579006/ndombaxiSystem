@@ -18,12 +18,12 @@ export function storeMissing(role: string | null | undefined, storeId: string | 
   return needsStore(role, stores) && !stores.some((s) => s.is_active && s.id === storeId);
 }
 
-export const CHOOSE_STORE = 'Escolha a loja onde este funcionário trabalha.';
+export const CHOOSE_STORE = 'Escolha a loja onde este funcionário trabalha. Quem trabalha em todas é «Gerente regional».';
 
-/** Nome da loja para as listas: a da pessoa, «Todas» para a direção, ou o aviso de que falta. */
+/** Nome da loja para as listas: a da pessoa, «Todas as lojas» para a direção, ou o aviso de que falta. */
 export function StoreName({ role, storeId, stores }: { role: string | null | undefined; storeId: string | null | undefined; stores: ManagerStore[] }) {
   if (storeMissing(role, storeId, stores)) return <span className="vd-tag warn">Falta a loja</span>;
-  return <>{stores.find((s) => s.id === storeId)?.name ?? 'Todas'}</>;
+  return <>{stores.find((s) => s.id === storeId)?.name ?? 'Todas as lojas'}</>;
 }
 
 export function StoreField({ id, role, stores, value, onChange }: {

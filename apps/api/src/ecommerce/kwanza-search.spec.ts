@@ -1,6 +1,7 @@
 import { PublicAgentService } from '../ai/public-agent.service';
 import type { ShopItem } from '../common/notify/notify-fanout.service';
 import { onlyInName, score, words } from './kwanza-search';
+import { KwanzaWaCatalog } from './kwanza-wa-catalog';
 
 const p = (name: string, price = 1000): ShopItem & { description: string } => ({ name, price, oldPrice: null, company: 'Loja', inStock: true, url: 'https://loja/x', image: null, category: null, description: '' });
 const outra = (nome: string, pergunta: string) => onlyInName(nome, words(pergunta));
@@ -16,13 +17,19 @@ describe('Procura do LPS Kwanza: o que a pessoa pediu, e não o que só tem a pa
 
   const agente = (l: ShopItem[]) => new PublicAgentService({} as never, { shopCatalog: () => ({ products: async (q: string) => l.map((x) => ({ ...x, other: onlyInName(x.name, words(q)) })) }) } as never, {} as never) as unknown as { catalog(n: string, a: object): Promise<{ result: string; cards?: { title: string }[] }> };
   const loja = [p('CHOCOLATE', 600), p('Sabonete de chocolate', 1800), p('Milka chocolate', 2500)];
-  it('o agente mostra só o chocolate e fica a saber que o sabonete é outra coisa', async () => {
+  it('o agente mostra só o chocolate, e a IA nem ouve falar do sabonete', async () => {
     const r = await agente(loja).catalog('procurar_produtos', { texto: 'chocolates', preco_maximo: 2000 });
-    expect(r.cards?.map((c) => c.title)).toEqual(['CHOCOLATE']); expect(r.result).toMatch(/NÃO são o que a pessoa pediu.*Sabonete de chocolate/);
+    expect(r.cards?.map((c) => c.title)).toEqual(['CHOCOLATE']); expect(r.result).toContain('CHOCOLATE'); expect(r.result).not.toMatch(/Sabonete/);
   });
   it('se nenhum chocolate cabe no preço, diz o mais barato em vez de oferecer sabonete', async () => {
     const r = await agente(loja).catalog('procurar_produtos', { texto: 'chocolates', preco_maximo: 500 });
     expect(r.cards).toBeUndefined(); expect(r.result).toContain('nenhum até'); expect(r.result).toContain('O mais barato custa 600'); expect(r.result).not.toContain('Sabonete');
   });
-  it('se a loja só tem o que leva a palavra no nome, mostra-o', async () => { const r = await agente([p('Sabonete de chocolate', 1800)]).catalog('procurar_produtos', { texto: 'chocolate' }); expect(r.cards).toHaveLength(1); expect(r.result).not.toContain('NÃO são'); });
+  it('se a loja só tem o que leva a palavra no nome, mostra-o', async () => { const r = await agente([p('Sabonete de chocolate', 1800)]).catalog('procurar_produtos', { texto: 'chocolate' }); expect(r.cards).toHaveLength(1); });
+
+  it('o mesmo produto publicado por vários: o preço mais baixo, com a foto de quem a tiver', async () => {
+    const post = (preco: number, imageUrl: string | null, sold = 0) => ({ companyCode: 'l', companyName: 'Loja', productCode: 'A', name: 'CHOCOLATE', grossPrice: preco, inStock: true, imageUrl, sold });
+    const cat = Object.assign(Object.create(KwanzaWaCatalog.prototype), { cache: { at: Date.now(), rows: [post(700, 'https://x/foto.jpg'), post(600, null)] } }) as KwanzaWaCatalog;
+    expect(await cat.products('chocolate', 5)).toEqual([expect.objectContaining({ price: 600, image: 'https://x/foto.jpg' })]);
+  });
 });

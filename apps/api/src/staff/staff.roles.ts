@@ -24,7 +24,7 @@ export function resolveStaffStore(role: string, storeId: string | null | undefin
     return storeId;
   }
   if (active.length > 1 && (STORE_ROLES as readonly string[]).includes(role)) {
-    throw new BadRequestException('Escolha a loja onde este funcionário trabalha.');
+    throw new BadRequestException('Escolha a loja onde este funcionário trabalha. Quem trabalha em todas é «Gerente regional».');
   }
   return null;
 }

@@ -77,10 +77,10 @@ export class ShopAiService {
       if (n === 'produtos_da_loja') {
         const w = words(String(a.texto ?? '')), max = Number(a.preco_maximo) || 0; const hay = (p: CatalogProduct) => fold(`${p.name} ${p.category ?? ''} ${p.description ?? ''}`); const raiz = (x: string) => (x.length > 4 ? x.slice(0, -1) : x);
         const todos = (await this.store.catalog(shop.schema)).map((p) => ({ p, s: w.length ? w.reduce((t, x) => t + (fold(p.name).includes(raiz(x)) ? 3 : hay(p).includes(raiz(x)) ? 1 : 0), 0) : p.promo ? 2 : 1 })).filter((x) => x.s > 0).sort((x, y) => y.s - x.s || Number(y.p.inStock) - Number(x.p.inStock));
-        // «Sabonete de chocolate» não é chocolate: havendo o que a pessoa pediu, o que só tem a palavra no nome vai para o fim e marcado.
-        const outra = (x: { p: CatalogProduct }) => onlyInName(x.p.name, w), certos = todos.filter((x) => !outra(x)), l = (certos.length ? [...certos, ...todos.filter(outra)] : todos).filter((x) => !max || x.p.grossPrice <= max).slice(0, 10);
+        // «Sabonete de chocolate» não é chocolate: havendo o que a pessoa pediu, o que só tem a palavra no nome nem chega à IA.
+        const outra = (x: { p: CatalogProduct }) => onlyInName(x.p.name, w), certos = todos.filter((x) => !outra(x)), l = (certos.length ? certos : todos).filter((x) => !max || x.p.grossPrice <= max).slice(0, 10);
         for (const { p } of l) found.set(p.code, p.name);
-        return { result: l.map(({ p }) => `${certos.length && outra({ p }) ? '(OUTRA COISA, só tem a palavra no nome) ' : ''}${p.name} · ${kz(p.grossPrice)}${p.listPrice && p.listPrice > p.grossPrice ? ` (antes ${kz(p.listPrice)}${p.promo ? `, ${p.promo.name}` : ''})` : ''} · ${p.inStock || p.madeToOrder ? 'disponível' : 'ESGOTADO'}${p.category ? ` · ${p.category}` : ''}`).join('\n') || `Nada para «${a.texto ?? ''}»${max ? ` até ${kz(max)}` : ''} nesta loja.` };
+        return { result: l.map(({ p }) => `${p.name} · ${kz(p.grossPrice)}${p.listPrice && p.listPrice > p.grossPrice ? ` (antes ${kz(p.listPrice)}${p.promo ? `, ${p.promo.name}` : ''})` : ''} · ${p.inStock || p.madeToOrder ? 'disponível' : 'ESGOTADO'}${p.category ? ` · ${p.category}` : ''}`).join('\n') || `Nada para «${a.texto ?? ''}»${max ? ` até ${kz(max)}` : ''} nesta loja.` };
       }
       if (n === 'encomendas_do_cliente') {
         const r = await this.prisma.runInTenant(shop.schema, (tx) => tx.$queryRaw<{ n: string; s: string; t: number; d: Date }[]>(Prisma.sql`

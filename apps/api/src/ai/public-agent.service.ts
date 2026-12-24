@@ -50,9 +50,9 @@ export class PublicAgentService {
     ];
   }
   static card(p: ShopItem): AgentCard { const promo = !!p.oldPrice && p.oldPrice > p.price; return { title: p.name, subtitle: p.company, price: kz(p.price), oldPrice: promo ? kz(p.oldPrice!) : undefined, image: p.image, url: p.url, badge: !p.inStock ? 'Esgotado' : promo ? `−${Math.round((1 - p.price / p.oldPrice!) * 100)} %` : undefined }; }
-  private items(l: ShopItem[], vazio: string, outros: ShopItem[] = []): ToolOutcome {
+  private items(l: ShopItem[], vazio: string): ToolOutcome {
     if (!l.length) return { result: vazio }; const linha = (p: ShopItem) => `${p.name} · ${kz(p.price)}${p.oldPrice && p.oldPrice > p.price ? ` (antes ${kz(p.oldPrice)})` : ''} · ${p.company} · ${p.inStock ? 'há stock' : 'ESGOTADO'}`;
-    return { result: `${l.map(linha).join('\n')}\n(A pessoa JÁ VÊ estes em cartões: não voltes a listá-los; diz em 1 ou 2 frases qual serve melhor e porquê.)${outros.length ? `\nNÃO são o que a pessoa pediu, só têm a palavra no nome (nunca os recomendes como se fossem; no máximo diz que também existem): ${outros.slice(0, 4).map((p) => `${p.name} (${kz(p.price)})`).join('; ')}` : ''}`, cards: l.slice(0, 8).map((p) => PublicAgentService.card(p)) };
+    return { result: `${l.map(linha).join('\n')}\n(A pessoa JÁ VÊ estes em cartões: não voltes a listá-los; diz em 1 ou 2 frases qual serve melhor e porquê.)`, cards: l.slice(0, 8).map((p) => PublicAgentService.card(p)) };
   }
 
   private async catalog(name: string, a: Record<string, unknown>): Promise<ToolOutcome | null> {
@@ -60,11 +60,11 @@ export class PublicAgentService {
     if (name === 'novidades') return this.items(await cat.news(8), 'Ainda não há novidades.'); if (name === 'promocoes') return this.items(await cat.promos(8), 'Não há promoções a decorrer.');
     if (name === 'lojas') { const c = await cat.companies(String(a.texto ?? ''), 8); return { result: c.map((x) => `${x.name} · ${x.products} produtos · ${x.categories.join(', ')}`).join('\n') || 'Nenhuma loja com isso.', cards: c.map((x) => ({ title: x.name, subtitle: `${x.products} produtos${x.categories.length ? ` · ${x.categories.slice(0, 2).join(', ')}` : ''}`, url: x.url })) }; }
     const max = Number(a.preco_maximo) || 0, cabe = (p: ShopItem) => !max || p.price <= max, todos = await cat.products(String(a.texto ?? ''), 60);
-    // «Sabonete de chocolate» não é chocolate: havendo o que a pessoa pediu, o resto fica de fora dos cartões e vai à parte para o agente.
-    const certos = todos.filter((p) => !p.other), outros = certos.length ? todos.filter((p) => p.other && cabe(p)) : [], base = certos.length ? certos : todos; let l = base.filter(cabe);
+    // «Sabonete de chocolate» não é chocolate: havendo o que a pessoa pediu, o resto nem chega à IA (avisada de que não era o pedido, recomendava-o na mesma).
+    const certos = todos.filter((p) => !p.other), base = certos.length ? certos : todos; let l = base.filter(cabe);
     // Com stock primeiro; ao pedir o mais barato não se mostra coisas que mal têm a ver com a procura
     if (a.ordenar === 'mais_barato' || a.ordenar === 'mais_caro') l = l.slice(0, 20).sort((x, y) => (a.ordenar === 'mais_barato' ? x.price - y.price : y.price - x.price)); l = [...l.filter((p) => p.inStock), ...l.filter((p) => !p.inStock)];
-    return this.items(l.slice(0, 8), base.length && max ? `Há ${base.length} resultados para «${a.texto}», mas nenhum até ${kz(max)}. O mais barato custa ${kz(Math.min(...base.map((p) => p.price)))}.` : `Nada encontrado para «${a.texto}». Tenta outra palavra.`, outros);
+    return this.items(l.slice(0, 8), base.length && max ? `Há ${base.length} resultados para «${a.texto}», mas nenhum até ${kz(max)}. O mais barato custa ${kz(Math.min(...base.map((p) => p.price)))}.` : `Nada encontrado para «${a.texto}». Tenta outra palavra.`);
   }
 
   /** Corre um agente público. Devolve null se o limite de uso foi atingido ou se a IA não respondeu. */
