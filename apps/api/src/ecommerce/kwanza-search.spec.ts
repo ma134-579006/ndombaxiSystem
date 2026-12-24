@@ -7,9 +7,10 @@ const outra = (nome: string, pergunta: string) => onlyInName(nome, words(pergunt
 
 describe('Procura do LPS Kwanza: o que a pessoa pediu, e não o que só tem a palavra no nome', () => {
   it.each(['Sabonete de chocolate', 'Nesse desodorante chocolate', 'Bonita Óleo corporal com Manteiga de chocolate', 'Ness óleo de Chocolate', 'Sukula Amciador chocolate 1.5L'])('«%s» não é chocolate', (n) => expect(outra(n, 'chocolates')).toBe(true));
-  it.each(['CHOCOLATE', 'Milka chocolate de leite 100g', 'Barra de chocolate', 'Caixa de chocolates', '12 x chocolate'])('«%s» é chocolate', (n) => expect(outra(n, 'chocolates')).toBe(false));
+  it.each(['CHOCOLATE', 'Milka chocolate de leite 100g', 'Barra de chocolate', 'Caixa de chocolates', '12 x chocolate', 'Bolo de chocolate', 'Gelado de chocolate', 'Leite com chocolate', 'Biscoitos com chocolate'])('«%s» serve a quem pede chocolate', (n) => expect(outra(n, 'chocolates')).toBe(false));
   it('capa de telemóvel não é um telemóvel, mas é uma capa', () => { expect(outra('Capa de telemóvel', 'telemóvel')).toBe(true); expect(outra('Capa de telemóvel', 'capa telemóvel')).toBe(false); expect(outra('Telemóvel Samsung', 'telemóvel')).toBe(false); });
   it('quem procura sabonete encontra sabonete; marca no fim do nome não conta como complemento', () => { expect(outra('Sabonete de chocolate', 'sabonete')).toBe(false); expect(outra('Sapatilha Nike', 'nike')).toBe(false); expect(outra('Sapato de mulher', 'sapatos mulher')).toBe(false); });
+  it('para quem é não é um complemento: perfume de mulher, creme de cabelo e champô de bebé aparecem', () => { expect(outra('Perfume mulher', 'presente mulher')).toBe(false); expect(outra('Creme de cabelo', 'cabelo')).toBe(false); expect(outra('Champô bebé', 'bebé')).toBe(false); });
   it('palavra que não está no nome (categoria, descrição) não é «só no nome»', () => expect(outra('Oreo', 'chocolate')).toBe(false));
   it('ser a coisa vale mais do que ter a palavra', () => expect(score({ ...p('CHOCOLATE'), companyName: '' }, words('chocolates'))).toBeGreaterThan(score({ ...p('Sabonete de chocolate'), companyName: '' }, words('chocolates'))));
 
