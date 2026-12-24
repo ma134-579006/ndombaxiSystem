@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { round2 } from '@nexus/agt-xml';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { StockService } from '../erp/stock.service';
@@ -792,27 +793,27 @@ export class RestaurantService {
       const t = today[0] ?? { closed_count: 0, revenue: 0, avg_ticket: 0 };
       const m = menu[0] ?? { dishes: 0, out_of_stock: 0, low_stock: 0 };
       const sl = sales[0] ?? { total: 0, online: 0, invoices: 0 };
-      const online = Math.round(sl.online);
-      const dineIn = Math.round(t.revenue);
+      const online = round2(sl.online);
+      const dineIn = round2(t.revenue);
       // Balcão (POS) = faturas do dia − as ligadas a encomendas online. O salão
       // (comandas) fatura no caixa ao fechar, por isso já entra em `total`; para
       // não duplicar, o "balcão" mostra faturas menos online (inclui o salão).
-      const counter = Math.round(sl.total) - online;
+      const counter = round2(sl.total - online);
       return {
         service: {
           tablesTotal: s.tables_total, tablesOpen: s.tables_open,
           occupancyPct: s.tables_total > 0 ? Math.round((s.tables_open / s.tables_total) * 100) : 0,
-          guestsSeated: s.guests_seated, openValue: s.open_value, avgTab: Math.round(s.avg_tab),
+          guestsSeated: s.guests_seated, openValue: s.open_value, avgTab: round2(s.avg_tab),
         },
         kitchen: {
           pending: k.pending, preparing: k.preparing, queue: k.pending + k.preparing,
           oldestWaitMin: k.oldest_wait_min ?? 0,
           online: onlineKitchen[0]?.n ?? 0,
         },
-        today: { closedCount: t.closed_count, revenue: dineIn, avgTicket: Math.round(t.avg_ticket) },
+        today: { closedCount: t.closed_count, revenue: dineIn, avgTicket: round2(t.avg_ticket) },
         // Vendas faturadas de hoje por canal (não duplica: `total` já inclui mesa+
         // balcão+online; `counter` = total − online, e inclui o salão faturado).
-        sales: { total: Math.round(sl.total), online, counter, invoices: sl.invoices, dineIn },
+        sales: { total: round2(sl.total), online, counter, invoices: sl.invoices, dineIn },
         menu: { dishesWithRecipe: m.dishes, outOfStock: m.out_of_stock, lowStock: m.low_stock },
       };
     });

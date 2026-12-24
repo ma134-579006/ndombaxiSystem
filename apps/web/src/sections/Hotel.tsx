@@ -127,8 +127,8 @@ export function Hotel({ role }: { role?: string }) {
                     </div>
                     <div className="rt-name">{r.category || r.room_type || 'Quarto'}{r.floor ? ` · ${r.floor}º andar` : ''}</div>
                     <div className="rt-meta"><UiIcon e="👥" size={14} /> {r.capacity} pessoa{r.capacity === 1 ? '' : 's'}</div>
-                    {occupied ? <div className="rt-meta rt-area"><UiIcon e="🛏️" size={14} /> {r.guest_name || 'Hóspede'} · {r.overdue ? 'devia ter saído a' : 'saída'} {fd(r.check_out)}</div> : null}
-                    {!occupied && r.next_id ? <div className="rt-meta rt-area"><UiIcon e="📅" size={14} /> {r.next_guest || 'Hóspede'} · entrada {fd(r.next_check_in)}</div> : null}
+                    {occupied ? <div className="rt-meta rt-area"><UiIcon e="🛏️" size={14} /> <span className="rt-txt">{r.guest_name || 'Hóspede'}</span><span>· {r.overdue ? 'devia ter saído a' : 'saída'} {fd(r.check_out)}</span></div> : null}
+                    {!occupied && r.next_id ? <div className="rt-meta rt-area"><UiIcon e="📅" size={14} /> <span className="rt-txt">{r.next_guest || 'Hóspede'}</span><span>· entrada {fd(r.next_check_in)}</span></div> : null}
                     <div className="rt-foot">
                       <span className="rt-total">{KZ(r.rate)}<small>/noite</small></span>
                       <button className="btn sm ghost" onClick={(e) => { e.stopPropagation(); setRoomMenu(r); }}>Estado</button>

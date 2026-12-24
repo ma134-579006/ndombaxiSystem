@@ -668,11 +668,11 @@ export class KwanzaService implements OnModuleInit {
       const gross = num(it.g);
       const base = mk > 0 ? r2(gross / (1 + mk / 100)) : gross;
       const markupAmount = r2(gross - base);
-      await this.prisma.$executeRaw(Prisma.sql`
+      const isNew = await this.prisma.$executeRaw(Prisma.sql`
         INSERT INTO ${T('kwanza_commissions')} (id, "associateId", "companyId", "companyCode", "orderId", "orderNumber", "productCode", "productName", quantity, "baseAmount", percent, amount, "markupAmount", "createdAt")
         VALUES (gen_random_uuid(), ${a.id}::uuid, ${tenant.companyId}::uuid, ${companyCode}, ${orderId}::uuid, ${it.n}, ${it.code}, ${it.name}, ${num(it.q)}, ${base}, ${pct}, ${r2((base * pct) / 100 + markupAmount)}, ${markupAmount}, now())
         ON CONFLICT ("companyId", "orderId", "productCode") DO NOTHING`);
-      await this.prisma.$executeRaw(Prisma.sql`UPDATE ${T('kwanza_listings')} SET sold = sold + ${Math.max(1, Math.round(num(it.q)))} WHERE "companyId" = ${tenant.companyId}::uuid AND "productCode" = ${it.code}`);
+      if (isNew) await this.prisma.$executeRaw(Prisma.sql`UPDATE ${T('kwanza_listings')} SET sold = sold + ${Math.max(1, Math.round(num(it.q)))} WHERE "companyId" = ${tenant.companyId}::uuid AND "productCode" = ${it.code}`);
       any = true;
     }
     if (any) await this.notifyAssociate(a.id, { kind: 'SALE', title: 'Nova venda pela tua ligação', body: `Encomenda ${items[0]?.n ?? ''} — a comissão fica disponível quando a loja a marcar como vendida.`, link: '#/vendas' });

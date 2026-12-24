@@ -236,7 +236,7 @@ export function RestaurantKitchen({ onGo }: { onGo?: (section: string) => void }
             const tone = urgent ? 'var(--danger, #e5484d)' : t.oldest >= 15 ? 'var(--danger, #e5484d)' : t.oldest >= 8 ? 'var(--warning)' : 'var(--success, #30a46c)';
             return (
               <div key={t.orderId} className="card" style={{ padding: 0, overflow: 'hidden', borderTop: `4px solid ${tone}`, boxShadow: urgent ? '0 0 0 2px var(--danger, #e5484d)' : undefined }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', borderBottom: '1px solid var(--border, #0002)' }}>
+                <div className="kds-h" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px 8px', padding: '10px 14px', borderBottom: '1px solid var(--border, #0002)' }}>
                   <strong style={{ fontSize: 15 }}><UiIcon e={t.isCounter ? 'bag' : 'chair'} size={16} /> {t.table}</strong>
                   {t.isCounter ? <span className="pill on" style={{ fontSize: 10 }}>BALCÃO</span> : null}
                   {t.paid ? <span className="pill on" style={{ fontSize: 10 }}>JÁ PAGO</span> : null}

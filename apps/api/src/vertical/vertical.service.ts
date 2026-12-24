@@ -7,7 +7,8 @@ import { PrismaService } from '../prisma/prisma.service';
 export interface VerticalKpi { label: string; value: string; hint?: string; tone?: 'ok' | 'warn' | 'info' }
 export interface VerticalMetrics { businessType: string; title: string; kpis: VerticalKpi[] }
 
-const KZ = (n: number) => new Intl.NumberFormat('pt-PT').format(Math.round(n)) + ' Kz';
+/** O mesmo formato dos outros ecrãs (96.749,98 Kz). Sem os cêntimos, este painel não batia com o Caixa nem com os Relatórios. */
+const KZ = (n: number) => `${n < 0 ? '-' : ''}${Math.abs(n).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d),)/g, '.')} Kz`;
 type Tx = Prisma.TransactionClient;
 
 /**

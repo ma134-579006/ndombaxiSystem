@@ -388,7 +388,7 @@ try {
   R.check('V-FILA4', 'nota de crédito gravada que nunca entrou na fila → também é comunicada', ncAchada.length === 1 && ncAchada[0].type === 'NC', `${ncCai.status} ${j(ncAchada)}`);
 
   // ── Envio em lote de vendas feitas sem rede: o mesmo motor da caixa ────────
-  const lote = await call('POST', '/sync/push', { token: A, body: { ops: [{ opId: uuid(), entity: 'sale', op: 'create', createdAt: new Date().toISOString(), payload: { paymentType: 'CASH', lines: [{ productCode: code, quantity: 1 }] } }] } });
+  const lote = await call('POST', '/sync/push', { token: A, body: { ops: [{ opId: uuid(), localId: `venda-${tag}`, seq: 1, entity: 'sale', op: 'create', createdAt: new Date().toISOString(), payload: { paymentType: 'CASH', lines: [{ productCode: code, quantity: 1 }] } }] } });
   const doLote = (lote.body.results ?? lote.body)?.[0]?.serverId, linhaLote = doLote ? (await pub.query(`SELECT series, fiscal_engine FROM ${S}.invoices WHERE id = $1`, [doLote])).rows[0] : null;
   R.check('V-LOTE', 'venda sem rede enviada em lote também sai pelo Vendus', linhaLote?.fiscal_engine === 'VENDUS' && linhaLote.series === 'VND' && (await noVendus(doLote)).length === 1, `${lote.status} ${j(linhaLote)} ${j(lote.body)}`);
 

@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { round2 } from '@nexus/agt-xml';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantAuditService } from '../cashbox/tenant-audit.service';
@@ -505,13 +506,13 @@ export class HotelService {
           COALESCE(SUM(s.gross) FILTER (WHERE EXISTS (SELECT 1 FROM web_orders w WHERE w.invoice_id = COALESCE(src.source_invoice_id, s.id))
             OR EXISTS (SELECT 1 FROM hotel_reservations h WHERE h.source = 'ONLINE' AND h.invoice_id = COALESCE(src.source_invoice_id, s.id))), 0)::float8 AS online
         FROM ${NET_SALES} s JOIN invoices src ON src.id = s.id WHERE s.invoice_date = CURRENT_DATE AND ${inStore(Prisma.sql`s.store_id`, storeId)}`))[0];
-      const online = Math.round(sl.online), row = (m: (typeof moves)[number]) => ({ id: m.id, number: m.number, guest: m.guest_name ?? '—', room: m.room_name ?? '—', nights: Number(m.nights), total: Number(m.total), late: m.late });
+      const online = round2(sl.online), row = (m: (typeof moves)[number]) => ({ id: m.id, number: m.number, guest: m.guest_name ?? '—', room: m.room_name ?? '—', nights: Number(m.nights), total: Number(m.total), late: m.late });
       return {
         rooms: { ...r, occupancyPct: r.total > 0 ? Math.round((r.occupied / r.total) * 100) : 0 },
         inHouse: { reservations: ih.n, guests: ih.guests, openFolioValue: ih.folio },
         today: { arrivals: moves.filter((m) => m.status === 'BOOKED').map(row), departures: moves.filter((m) => m.status === 'CHECKED_IN').map(row), pendingOnline: pending?.n ?? 0 },
         ops: { housekeepingPending: o.hk, maintenanceOpen: o.mt },
-        sales: { total: Math.round(sl.total), online, counter: Math.round(sl.total) - online, invoices: sl.invoices },
+        sales: { total: round2(sl.total), online, counter: round2(sl.total - online), invoices: sl.invoices },
       };
     });
   }

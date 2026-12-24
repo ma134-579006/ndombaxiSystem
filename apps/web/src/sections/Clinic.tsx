@@ -164,7 +164,7 @@ export function Clinic({ role }: { role?: string }) {
               {patients.map((p) => (
                 <div key={p.id} className="rc-row rc-static" style={{ ['--sc' as string]: '#2563eb' }}>
                   <span className="rc-av">{(p.name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()}</span>
-                  <button className="rc-main rc-btn" onClick={() => setPatientId(p.id)}>
+                  <button className="rc-main rc-open" onClick={() => setPatientId(p.id)}>
                     <strong>{p.name}</strong>
                     <div className="muted">{[p.phone, p.sex, p.blood_type].filter(Boolean).join(' · ') || '—'}{p.allergies ? ` · Alergias: ${p.allergies}` : ''}</div>
                   </button>

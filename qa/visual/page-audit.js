@@ -56,6 +56,12 @@
   out.unlabeled = [...document.querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]),select,textarea')].filter((el) => vis(el) && !el.labels?.length && !el.getAttribute('aria-label') && !el.getAttribute('aria-labelledby') && !el.getAttribute('title')).slice(0, 6).map(name);
   // 8. Botões sem texto nem nome
   out.unnamedBtn = [...document.querySelectorAll('button,[role=button],a[href]')].filter((el) => vis(el) && !(el.textContent || '').trim() && !el.getAttribute('aria-label') && !el.getAttribute('title') && !el.querySelector('img[alt]:not([alt=""]),svg title')).slice(0, 6).map(name);
+  // 8b. Campos com a moldura cinzenta crua do navegador (esquecidos dos nossos estilos) ou onde não cabe um número
+  const campos = [...document.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]),select,textarea')].filter(vis);
+  out.crus = campos.filter((el) => { const s = getComputedStyle(el); return s.borderTopStyle !== 'none' && parseFloat(s.borderTopWidth) > 0 && s.borderTopColor === 'rgb(118, 118, 118)'; }).slice(0, 6).map(name);
+  out.estreitos = campos.filter((el) => { const s = getComputedStyle(el), r = el.getBoundingClientRect(); return r.right > 0 && r.left < W && el.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) < 26; }).slice(0, 6).map((el) => `${name(el)} ${el.clientWidth}px`);
+  // 8c. Botões e campos cortados pelo cartão onde estão (o cartão esconde o que sai e a página não desliza: ninguém dava por isso)
+  out.cortados = inter.filter((el) => { const r = el.getBoundingClientRect(); for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { const s = getComputedStyle(p); if (/(auto|scroll)/.test(s.overflowX)) return false; if (/(hidden|clip)/.test(s.overflowX)) return r.right > p.getBoundingClientRect().right + 3 && r.left < p.getBoundingClientRect().right; } return false; }).slice(0, 6).map(name);
   // 9. Texto (palavras) para procurar erros de português / placeholders
   const txt = document.body.innerText || '';
   out.suspeitos = [...new Set([...(txt.match(/\b(undefined|null|NaN|lorem ipsum|Invalid Date)\b/gi) || []), ...(txt.match(/\bTODO\b|\[object Object\]/g) || [])])];

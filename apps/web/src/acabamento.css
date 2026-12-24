@@ -345,3 +345,31 @@
   transform: none !important; box-sizing: border-box !important; padding: 10% !important;
   object-fit: contain !important; border-radius: 50% !important; z-index: 1;
 }
+
+/* ── Módulos (restaurante, hotel, serviços, clínica) ── */
+/* Barra de filtros com pesquisa: cresce com as linhas que tiver, e a pesquisa e as listas são campos, não as caixas cruas do navegador. */
+.admin .content .toolbar-sticky:has(> .chip) { padding: 10px 12px !important; }
+.admin .content :is(.toolbar-sticky > input[type="search"], .list-row > select) { min-height: 38px; padding: 7px 12px; border: 1px solid var(--border); border-radius: var(--ac-r) !important; background: var(--surface); color: var(--text); font: inherit; font-size: 14px; }
+.admin .content .toolbar-sticky > input[type="search"]:focus-visible { border-color: var(--primary); outline: 2px solid color-mix(in srgb, var(--primary) 30%, transparent); outline-offset: 0; }
+.admin .content .toolbar-sticky > .row { flex: 1 1 0; width: auto; min-width: 0; flex-wrap: nowrap; }
+.admin .content .toolbar-sticky > .row > svg { flex: none; }
+.admin .content .toolbar-sticky > .row > input { min-width: 0; }
+/* Título da secção à esquerda também quando os botões passam para a linha de baixo. */
+.admin .content .content-head > :is(h2, h3):first-child { margin-right: auto !important; text-align: left; }
+/* Cartões lado a lado começam à mesma altura (a margem entre cartões empilhados descia o segundo). */
+.admin .content :is(.grid-2, .kpi-grid) > .card { margin-top: 0 !important; margin-bottom: 0 !important; }
+/* Campos curtos numa linha de um formulário: nome em cima e a largura toda para escrever (com o nome ao lado sobravam 15 px). */
+.modal.vf .row > .field { display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-width: 110px; }
+.modal.vf .row > .field > label { text-align: left; white-space: nowrap; }
+.modal.vf .row > .field > :is(input, select) { width: 100%; }
+/* Lista de inspeção: a caixa tem sempre o seu tamanho e o nome vem logo a seguir. */
+.os-chk { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)) !important; gap: 6px; margin-bottom: 10px; }
+.modal.vf .os-chk > .btn { justify-content: flex-start; text-align: left; }
+.os-chk .ui-chk { flex: none; }
+/* Cozinha: a etiqueta e o tempo nunca se cortam; se não couberem, passam para baixo. */
+.kds-h > :is(.pill, .btn, span:last-child) { flex: none; white-space: nowrap; }
+/* Quarto: um nome comprido acaba em «…» e a data fica sempre à vista. */
+.rt-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rt-txt + span { flex: none; }
+/* Separadores que não cabem: o escolhido vem para dentro do ecrã com um pouco do seguinte à mostra (ver App.tsx). */
+.vd-tabs, .fx-tabs, .sx-tabs { scroll-padding-inline: 36px; }

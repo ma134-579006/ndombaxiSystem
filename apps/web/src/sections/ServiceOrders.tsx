@@ -494,7 +494,7 @@ function ReceptionPanel({ o, isVehicle, onChanged }: { o: ServiceOrderDetail['or
 
   return (
     <div className="card" style={{ marginBottom: 12 }}>
-      <button className="row" style={{ width: '100%', background: 'none', border: 'none', cursor: 'pointer', padding: 0, alignItems: 'center' }} onClick={() => setOpen((v) => !v)}>
+      <button className="row" style={{ width: '100%', background: 'none', border: 'none', cursor: 'pointer', padding: 0, alignItems: 'center', textAlign: 'left' }} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
         <strong style={{ fontSize: 14 }}><UiIcon e={isVehicle ? 'car' : 'phone'} size={16} /> Receção &amp; inspeção</strong>
         <span className="muted" style={{ fontSize: 12, marginLeft: 8 }}>{o.received_at ? `recebido ${luandaWhen(o.received_at, { dateStyle: 'short' })}` : 'por preencher'}</span>
         <span className="spacer" style={{ flex: 1 }} />
@@ -527,10 +527,10 @@ function ReceptionPanel({ o, isVehicle, onChanged }: { o: ServiceOrderDetail['or
             <textarea value={state} onChange={(e) => setState(e.target.value)} rows={2} style={{ width: '100%', resize: 'vertical' }} placeholder={isVehicle ? 'Descreva o estado à entrada…' : 'Descreva o estado físico do aparelho…'} /></div>
 
           <label className="auth-label" style={{ color: 'var(--muted)', fontSize: 13, fontWeight: 600, margin: '6px 0' }}>Checklist de inspeção</label>
-          <div className="pgrid" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(130px,1fr))', gap: 6, marginBottom: 10 }}>
+          <div className="pgrid os-chk">
             {checklist.map((c) => (
               <button key={c.key} className="btn sm ghost" onClick={() => toggle(c.key)}
-                style={{ justifyContent: 'flex-start', borderColor: c.ok === true ? 'var(--success)' : c.ok === false ? 'var(--danger, #e5484d)' : 'var(--border)' }}
+                style={{ borderColor: c.ok === true ? 'var(--success)' : c.ok === false ? 'var(--danger, #e5484d)' : 'var(--border)' }}
                 title="Toque para alternar: OK → problema → por verificar">
                 <span className={`ui-chk${c.ok === true ? ' ok' : c.ok === false ? ' bad' : ''}`} aria-label={c.ok === true ? 'OK' : c.ok === false ? 'Com problema' : 'Por verificar'}>{c.ok === true ? <UiIcon e="check" size={16} /> : c.ok === false ? <UiIcon e="alert" size={16} /> : null}</span>{c.label}
               </button>

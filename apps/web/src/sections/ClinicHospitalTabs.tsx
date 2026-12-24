@@ -342,7 +342,7 @@ export function PrescriptionsTab({ manager, ver, onPay }: TabProps) {
       {!rows ? <Loading /> : <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
         {list.length === 0 ? <div className="empty" style={{ padding: 26 }}><p>{rows.length ? 'Nenhuma receita nesta lista.' : 'Sem receitas. Emita a primeira.'}</p></div>
           : list.map((r) => (
-            <button key={r.id} type="button" className="list-row rc-btn" style={{ width: '100%', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }} onClick={() => void open(r.id)}>
+            <button key={r.id} type="button" className="list-row rc-open" style={{ width: '100%', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }} onClick={() => void open(r.id)}>
               <span style={{ flex: '1 1 200px', minWidth: 0 }}>
                 <strong style={{ fontSize: 13.5 }}>{r.number}</strong> <span className="muted">· {r.patient_name ?? '—'}</span>
                 <span className="muted" style={{ fontSize: 12, display: 'block' }}>{r.professional ?? '—'} · {r.item_count} medicamento{r.item_count === 1 ? '' : 's'} · {fmtDT(r.issued_at)}</span>

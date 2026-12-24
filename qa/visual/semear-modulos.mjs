@@ -42,7 +42,9 @@ const AMEIO = {
     await x.faz('POST', '/clinic/appointments', { patientId: p.id, professional: `Dra. ${COMPRIDO} ${i}`, scheduledAt: hora(30), reason: 'Consulta de rotina' }, 'marcar');
     await x.faz('POST', '/clinic/exams', { patientId: p.id, examType: 'Ecografia obstétrica do terceiro trimestre', fee: 22000 }, 'pedir um exame');
   },
-  PHARMACY: async (e) => { for (const [x, d] of [['PARA', 12], ['AMOX', 25]]) await e.gerente.faz('POST', '/inventory/batches', { productId: e.produtos[x].id, warehouseId: e.loja, batchCode: `LOTE-A-ACABAR-${d}`, quantity: 15, expiryDate: D(d) }, 'dar entrada de um lote'); },
+  PHARMACY: async (e) => { for (const [x, d] of [['PARA', 12], ['AMOX', 25], ['PARA', 3]]) await e.gerente.faz('POST', '/inventory/batches', { productId: e.produtos[x].id, warehouseId: e.loja, batchCode: `LOTE-A-ACABAR-${d}`, quantity: 15, expiryDate: D(d) }, 'dar entrada de um lote');
+    // Um lote já fora do prazo (a entrada não o aceita): é o caso em que aparece «Abater».
+    await q(`UPDATE "${e.schema}".product_batches SET expiry_date = CURRENT_DATE - 2 WHERE batch_code = 'LOTE-A-ACABAR-3'`); },
 };
 await Promise.all(Object.entries(RAMOS).map(async ([ramo, f]) => {
   const m = await import(`../modulos/${f}.mjs`), e = new Empresa(900, ramo, m.nome(900)); await e.nasce(); if (!e.vivo) return;

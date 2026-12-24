@@ -1,3 +1,4 @@
+import { insist } from '../common/insist';
 import { BadRequestException, Body, Controller, ForbiddenException, Get, Headers, Param, ParseUUIDPipe, Post, Put, Query, Res, ServiceUnavailableException } from '@nestjs/common';
 import type { Response } from 'express';
 import { createHash, timingSafeEqual } from 'node:crypto';
@@ -629,9 +630,9 @@ export class StorefrontController {
     const result = await this.storefront.checkout(tenant.schema, dto, couponEmail, markups);
     if (dto.affiliateCode) {
       const buyer = auth ? await this.customers.verify(tenant.schema, auth).catch(() => null) : null;
-      await this.affiliates.attribute(tenant.schema, result.id, dto.affiliateCode, buyer?.email ?? dto.customerEmail ?? null).catch(() => undefined);
+      await insist(`comissão da loja na encomenda ${result.orderNumber}`, () => this.affiliates.attribute(tenant.schema, result.id, dto.affiliateCode, buyer?.email ?? dto.customerEmail ?? null));
       // Associado do marketplace central (LPS Kwanza): código global.
-      await this.kwanza.attribute(tenant, code, result.id, dto.affiliateCode, buyer?.email ?? dto.customerEmail ?? null, markups).catch(() => undefined);
+      await insist(`comissão do associado na encomenda ${result.orderNumber}`, () => this.kwanza.attribute(tenant, code, result.id, dto.affiliateCode, buyer?.email ?? dto.customerEmail ?? null, markups));
     }
     await this.adminNotes.push(tenant.schema, { kind: 'ORDER', title: `Nova encomenda ${result.orderNumber}`, body: `${dto.customerName} · ${Number(result.grossTotal).toLocaleString('pt-PT')} Kz${dto.affiliateCode ? ' · via associado' : ''}`, section: 'orders', ref: result.id });
     void this.orders.smsBuyer(tenant.schema, result.id, 'NEW').catch(() => undefined);

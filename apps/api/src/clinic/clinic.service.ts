@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { round2 } from '@nexus/agt-xml';
 import { Prisma } from '@prisma/client';
 import { luandaDate, luandaInstant } from '../common/luanda-date';
 import { NET_SALES } from '../common/net-sales';
@@ -411,7 +412,7 @@ export class ClinicService {
       const ct = consultsToday[0] ?? { n: 0, fee: 0 };
       const p = patients[0] ?? { active: 0, new_today: 0 };
       const sl = sales[0] ?? { total: 0, online: 0, invoices: 0 };
-      const online = Math.round(sl.online);
+      const online = round2(sl.online);
       return {
         today: {
           scheduled: c.scheduled, done: ct.n, noShow: c.no_show, cancelled: c.cancelled, overdue: c.overdue,
@@ -426,7 +427,7 @@ export class ClinicService {
         },
         patients: { active: p.active, newToday: p.new_today },
         hospital,
-        sales: { total: Math.round(sl.total), online, counter: Math.round(sl.total) - online, invoices: sl.invoices },
+        sales: { total: round2(sl.total), online, counter: round2(sl.total - online), invoices: sl.invoices },
       };
     });
   }
