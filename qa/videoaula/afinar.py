@@ -29,6 +29,8 @@ for c in C:
     f = P / f"{c['nome']}.png"; larg = unpack(">I", f.read_bytes()[16:20])[0]; k = larg / c["ecra"][0]; R = acha(palavras(f, k), c["texto"]); x, y, w, h = c["alvo"]
     if c["nome"] == "5-nome": # «Adicionar ao ecrã principal» é o título, não o botão
         T = [q[:2] for q in acha(palavras(f, k), c["texto"] + " ao")]; R = [q for q in R if not any(abs(q[0] - a) < 4 and abs(q[1] - b) < 8 for a, b in T)]
+    if c["nome"] == "3-nome": # Mac: «Adicionar à Dock» é o título da janela, não o botão
+        T = [q[:2] for d in (" à", " ao", " a") for q in acha(palavras(f, k), c["texto"] + d)]; R = [q for q in R if not any(abs(q[0] - a) < 4 and abs(q[1] - b) < 8 for a, b in T) and abs(q[1] + q[3] / 2 - y - h / 2) < 40]
     if not R: print(f"AVISO {c['nome']}: não li «{c['texto']}» na imagem; fica {c['alvo']}"); continue
     if c["nome"] == "3-folha": # botão redondo com o nome por baixo; há dois «Mais»: o que interessa é o da fila de baixo
         r = max(R, key=lambda r: r[1]); novo = [r[0] + r[2] / 2 - 40, r[1] - 68, 80, 68 + r[3] + 8]

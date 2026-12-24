@@ -1,5 +1,5 @@
 {
-  "so": ["iOS 15"],
+  "so": ["macos-15", "macos-26"],
   "aparelhos": [
     {"nome": "iOS 15", "mac": "macos-15-intel", "ios": "iOS-15", "xcode": "16.4", "trazer": "15.5", "pacote": "15_5-15.5.1.1653527639", "modelo": "iPhone 13"},
     {"nome": "iOS 16", "mac": "macos-15-intel", "ios": "iOS-16", "xcode": "16.4", "trazer": "16.4", "modelo": "iPhone 14"},
