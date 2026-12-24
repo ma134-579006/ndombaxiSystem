@@ -236,6 +236,12 @@
   :is(.admin .content > .page-anim, .admin .content > .page-anim > div):has(> .fx-tabs.inv-tabs) > :not(.fx-tabs, .vd-crumbbar, .content-head, .print-only, .banner, .card, .fx-card, .vd-card, .modal-bg):not(:has(> :is(.card, .fx-card, .vd-card):first-child)) { margin-left: 16px; }
 }
 
+/* No telemóvel e no tablet ao alto os separadores ficam em colunas certas, não desencontrados. */
+@media (max-width: 860px) {
+  :is(.admin .content > .page-anim, .admin .content > .page-anim > div) > .fx-tabs.inv-tabs { display: grid !important; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  :is(.admin .content > .page-anim, .admin .content > .page-anim > div) > .fx-tabs.inv-tabs button { padding: 8px 16px !important; }
+}
+
 /* ── Cartões dentro das janelas em página e mosaicos: os mesmos cantos e linhas do resto ── */
 :is(.modal, .admin .content) :is(.card, .pcard, .rt-table) { border-radius: var(--ac-r); }
 .modal .card { border: 1px solid var(--border); box-shadow: none !important; }
