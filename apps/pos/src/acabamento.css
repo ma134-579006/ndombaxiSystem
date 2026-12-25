@@ -260,6 +260,7 @@
 }
 
 /* Cancelar artigos de uma venda: campos com o acabamento dos outros e espaço entre o motivo e o botão. */
+.scan-overlay > .sales-modal:not(.in-vw) { width: min(960px, 100%); }
 .sales-modal .sm-cancel { margin-bottom: 14px; }
 .sales-modal .sm-cancel:last-child { margin-bottom: 18px; }
 .sales-modal .sm-cancel label { gap: 10px; }
@@ -268,3 +269,5 @@
 }
 .sales-modal .sm-cancel label input { flex: 1 1 auto; min-width: 0; }
 .sales-modal .sm-cancel label input:focus-visible, .sales-modal .sm-list input[type='number']:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.sales-modal .sm-cancel .btn.danger { box-shadow: none; }
+@media (max-width: 560px) { .sales-modal .sm-cancel .btn.danger { flex: 1 1 100%; justify-content: center; } }
