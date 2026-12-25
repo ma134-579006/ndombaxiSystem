@@ -2165,11 +2165,13 @@ html.touch-ui .admin.nav-rail .topbar::before { display: none !important; }
 .staff-also legend { padding: 0; margin-bottom: 4px; font-size: 13px; font-weight: 600; }
 .staff-also label, .staff-keep { display: flex; align-items: center; gap: 10px; min-height: 40px; margin: 0; font-size: 14px; font-weight: 400; cursor: pointer; }
 .staff-also label > span, .staff-keep > span { min-width: 0; overflow-wrap: anywhere; }
+.admin .content .field.staff-also > label, .modal .field.staff-also > label { font-size: 14px; font-weight: 400; text-align: left; margin: 0; }
+.modal .field.staff-also > label::after { content: none; }
 .staff-also input[type='checkbox'], .staff-keep input[type='checkbox'] { flex: none; width: 18px; height: 18px; margin: 0; }
 .staff-also p { margin: 4px 0 0; font-size: 12.5px; }
 .staff-keep { margin: -4px 0 12px; }
-.staff-moves { margin-top: 18px; border-top: 1px solid var(--border); padding-top: 12px; }
-.staff-moves h3 { margin: 0 0 8px; font-size: 14px; }
+.staff-moves { margin: -4px 0 14px; }
+.staff-moves summary { display: inline-flex; align-items: center; min-height: 32px; color: var(--primary-text, var(--primary)); font-size: 13.5px; cursor: pointer; }
 .staff-moves ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .staff-moves li { display: grid; gap: 2px; font-size: 13.5px; overflow-wrap: anywhere; }
 .staff-moves small { color: var(--text-muted, var(--muted)); font-size: 12px; }

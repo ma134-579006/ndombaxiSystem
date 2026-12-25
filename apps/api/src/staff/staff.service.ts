@@ -7,7 +7,7 @@ import { TenantAuditService } from '../cashbox/tenant-audit.service';
 import { ROLE_LEVEL, Role } from '../rbac/roles.enum';
 import { CreateStaffDto, ResetPasswordDto, SetPinDto, UpdateStaffDto } from './dto/staff.dto';
 import { CreateStoreDto, UpdateStoreDto } from './dto/store.dto';
-import { assertAssignableRole, resolveStaffStores } from './staff.roles';
+import { assertAssignableRole, resolveStaffStores, STORE_ROLES } from './staff.roles';
 import { StaffRepository, type StaffRow, type StoreRow } from './staff.repository';
 import { PlanLimitsService } from '../plans/plan-limits.service';
 import { OfflineCredentialsService } from '../auth/offline-credentials.service';
@@ -198,7 +198,7 @@ export class StaffService {
       if (key(next.storeIds) !== key(target.store_ids)) storeIds = next.storeIds;
       if (storeId !== target.store_id || storeIds !== undefined) {
         const all = await this.repo.listStores(schema);
-        const nameOf = (sid: string | null | undefined) => (sid ? all.find((s) => s.id === sid)?.name ?? '—' : 'Todas as lojas');
+        const nameOf = (sid: string | null | undefined) => (sid ? all.find((s) => s.id === sid)?.name ?? '—' : STORE_ROLES.includes(target.role as Role) ? 'Sem loja' : 'Todas as lojas');
         moved = {
           staff: target.name, from: nameOf(target.store_id), to: nameOf(storeId),
           ...(next.storeIds ? { stores: next.storeIds.map(nameOf) } : {}),

@@ -109,6 +109,19 @@ export function MoveStoreModal({ people, stores, onClose, onDone }: {
       {err ? <div className="banner danger" role="alert" style={{ marginBottom: 12 }}>{err}</div> : null}
       {one ? <p>Trabalha em <strong>{now(one).map(nameOf).join(', ') || (one.store_id ? nameOf(one.store_id) : 'nenhuma loja definida')}</strong>.</p>
         : <p>{people.map((u) => u.name).join(', ')}.</p>}
+      {history.length ? (
+        <details className="staff-moves">
+          <summary>Mudanças de loja ({history.length})</summary>
+          <ul>
+            {history.map((h, i) => (
+              <li key={`${h.at}-${i}`}>
+                <span>{h.details?.from === h.details?.to ? (h.details?.stores?.length ? `Trabalha em ${h.details.stores.join(', ')}` : `Só em ${h.details?.to}`) : `${h.details?.from} → ${h.details?.to}`}</span>
+                <small>{new Date(h.at).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' })}{h.by ? ` · ${h.by}` : ''}{h.details?.reason ? ` · ${h.details.reason}` : ''}</small>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
       <div className="field"><label htmlFor="mover-loja">Para a loja</label>
         <select id="mover-loja" value={storeId} onChange={(e) => { setStoreId(e.target.value); setErr(null); }}>
           <option value="" disabled>Escolha a loja</option>
@@ -122,19 +135,6 @@ export function MoveStoreModal({ people, stores, onClose, onDone }: {
         <input id="mover-motivo" value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} placeholder="ex.: reforço da equipa" /></div>
       <p className="muted" style={{ fontSize: 12.5 }}>A caixa passa a mostrar os produtos, o stock e as vendas da loja nova. As vendas já feitas continuam na loja onde foram feitas.</p>
       <button className="btn block" onClick={() => void save()} disabled={busy}>{busy ? 'A transferir…' : 'Transferir'}</button>
-      {history.length ? (
-        <section className="staff-moves" aria-label="Mudanças de loja">
-          <h3>Mudanças de loja</h3>
-          <ul>
-            {history.map((h, i) => (
-              <li key={`${h.at}-${i}`}>
-                <span>{h.details?.from === h.details?.to ? (h.details?.stores?.length ? `Trabalha em ${h.details.stores.join(', ')}` : `Só em ${h.details?.to}`) : `${h.details?.from} → ${h.details?.to}`}</span>
-                <small>{new Date(h.at).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' })}{h.by ? ` · ${h.by}` : ''}{h.details?.reason ? ` · ${h.details.reason}` : ''}</small>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
     </Modal>
   );
 }

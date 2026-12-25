@@ -72,6 +72,7 @@
 /* Conselho a quem está a tentar há algum tempo, por baixo da moldura */
 .pass-tip { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; padding: 8px 14px; color: #fff; font-size: 13px; line-height: 1.35; text-align: center; background: rgba(2, 6, 23, .72); }
 .pass-tip:empty { display: none; }
+.pass-stage:has(.pass-tip:not(:empty)) .pass-frame { bottom: 34%; }
 .pass-manual .pass-photo { position: relative; display: flex; align-items: center; justify-content: center; min-height: 40px; margin: 10px 0 0; font-size: 13.5px; color: var(--nx-brand-600, #1a24c4); cursor: pointer; border-radius: 10px; }
 .pass-manual .pass-photo:hover { text-decoration: underline; }
 .pass-manual .pass-photo:focus-within { outline: 2px solid var(--nx-brand-600, #1a24c4); outline-offset: 2px; }

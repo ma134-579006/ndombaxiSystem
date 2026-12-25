@@ -320,7 +320,7 @@ function CancelItemsModal({ sale, onClose, onDone }: { sale: SaleRow; onClose():
                         <td data-label="Cancelar qtd.">
                           <input type="number" min={0} max={rem} value={q} disabled={rem <= 0}
                             onChange={(e) => setLineQty(l.productCode, rem, Number(e.target.value))}
-                            style={{ width: 64 }} />
+                            style={{ width: 76 }} />
                         </td>
                         <td data-label="Valor" style={{ fontWeight: 700 }}>{formatKz(l.unitPrice * q)}</td>
                       </tr>
@@ -329,11 +329,11 @@ function CancelItemsModal({ sale, onClose, onDone }: { sale: SaleRow; onClose():
                 </tbody>
               </table>
             </div>
-            <div className="sm-filters" style={{ alignItems: 'center' }}>
+            <div className="sm-filters sm-cancel">
               <label style={{ flex: 1 }}>Motivo <input value={reason} onChange={(e) => setReason(e.target.value)} onFocus={(e) => e.currentTarget.select()} list="nc-reasons" maxLength={200} style={{ width: '100%' }} /></label>
               <datalist id="nc-reasons">{reasons.map((r) => <option key={r} value={r} />)}</datalist>
             </div>
-            <div className="sm-filters" style={{ alignItems: 'center' }}>
+            <div className="sm-filters sm-cancel">
               <span className="muted">{isFull ? 'Anula a venda inteira' : `${selected.length} artigo(s) selecionado(s)`}</span>
               <span style={{ flex: 1 }} />
               <strong style={{ fontSize: 18 }}>{formatKz(refund)}</strong>

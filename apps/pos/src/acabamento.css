@@ -258,3 +258,13 @@
   transform: none !important; box-sizing: border-box !important; padding: 10% !important;
   object-fit: contain !important; border-radius: 50% !important; z-index: 1;
 }
+
+/* Cancelar artigos de uma venda: campos com o acabamento dos outros e espaço entre o motivo e o botão. */
+.sales-modal .sm-cancel { margin-bottom: 14px; }
+.sales-modal .sm-cancel:last-child { margin-bottom: 18px; }
+.sales-modal .sm-cancel label { gap: 10px; }
+.sales-modal .sm-cancel label input, .sales-modal .sm-list input[type='number'] {
+  min-height: 40px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-2); color: var(--text); font: inherit; font-size: 14px;
+}
+.sales-modal .sm-cancel label input { flex: 1 1 auto; min-width: 0; }
+.sales-modal .sm-cancel label input:focus-visible, .sales-modal .sm-list input[type='number']:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
