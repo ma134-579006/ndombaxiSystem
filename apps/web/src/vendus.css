@@ -2165,9 +2165,10 @@ html.touch-ui .admin.nav-rail .topbar::before { display: none !important; }
 .staff-also legend { padding: 0; margin-bottom: 4px; font-size: 13px; font-weight: 600; }
 .staff-also label, .staff-keep { display: flex; align-items: center; gap: 10px; min-height: 40px; margin: 0; font-size: 14px; font-weight: 400; cursor: pointer; }
 .staff-also label > span, .staff-keep > span { min-width: 0; overflow-wrap: anywhere; }
-.admin .content .field.staff-also > label, .modal .field.staff-also > label { font-size: 14px; font-weight: 400; text-align: left; margin: 0; }
-.modal .field.staff-also > label::after { content: none; }
+.admin .content .field.staff-also > label, .modal.vf .field.staff-also > label { font-size: 14px; font-weight: 400; text-align: left; margin: 0; }
+.modal.vf .field.staff-also > label::after { content: none; }
 .staff-also input[type='checkbox'], .staff-keep input[type='checkbox'] { flex: none; width: 18px; height: 18px; margin: 0; }
+.modal.vf .field.staff-also input[type='checkbox'] { height: 18px; padding: 0; box-shadow: none; }
 .staff-also p { margin: 4px 0 0; font-size: 12.5px; }
 .staff-keep { margin: -4px 0 12px; }
 .staff-moves { margin: -4px 0 14px; }
