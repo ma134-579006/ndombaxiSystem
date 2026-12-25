@@ -83,8 +83,8 @@ export class StaffController {
   @Get('users/:id/store-history')
   @Roles(Role.STORE_MANAGER)
   @ApiOperation({ summary: 'Transferências de loja de um funcionário' })
-  storeHistory(@Param('id') id: string) {
-    return this.staff.storeHistory(this.ctx.requireTenantSchema(), id);
+  storeHistory(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.staff.storeHistory(this.ctx.requireTenantSchema(), { role: user.role, storeId: user.storeId }, id);
   }
 
   @Post('users/:id/reset-password')

@@ -230,6 +230,8 @@ export class StaffRepository {
     schema: string,
     id: string,
     input: { name?: string; role?: string; storeId?: string | null; storeIds?: string[] | null; isActive?: boolean; photoUrl?: string | null; phone?: string | null },
+    /** Corre na mesma transação: ou fica tudo gravado, ou nada (ex.: o registo da transferência). */
+    also?: (tx: Prisma.TransactionClient) => Promise<void>,
   ): Promise<StaffRow> {
     const sets: Prisma.Sql[] = [];
     if (input.name !== undefined) sets.push(Prisma.sql`name = ${input.name}`);
@@ -251,6 +253,7 @@ export class StaffRepository {
       if (input.storeId !== undefined) {
         await tx.$executeRaw(Prisma.sql`UPDATE employees SET store_id = ${input.storeId}::uuid, updated_at = now() WHERE user_id = ${id}::uuid`);
       }
+      if (r[0]) await also?.(tx);
       return r;
     });
     if (!rows[0]) throw new NotFoundException(`Funcionário não encontrado: ${id}`);

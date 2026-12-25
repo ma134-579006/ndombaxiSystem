@@ -1,5 +1,5 @@
 import { ForbiddenException } from '@nestjs/common';
-import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import { PasswordService } from '../auth/password.service';
 import { AuditService } from '../audit/audit.service';
@@ -170,7 +170,13 @@ export class StaffService {
     return { user, temporaryPassword: generated };
   }
 
-  storeHistory(schema: string, id: string) {
+  /** O gerente de uma loja só vê o de quem lá trabalha; a direção vê todos. */
+  async storeHistory(schema: string, viewer: { role: string; storeId?: string }, id: string) {
+    const target = await this.repo.getStaff(schema, id);
+    if (ROLE_LEVEL[viewer.role as Role] >= ROLE_LEVEL[Role.STORE_MANAGER]
+      && !(viewer.storeId && (target.store_id === viewer.storeId || target.store_ids?.includes(viewer.storeId)))) {
+      throw new ForbiddenException('Só pode ver as mudanças de loja da equipa da sua loja.');
+    }
     return this.repo.storeHistory(schema, id);
   }
 
@@ -215,7 +221,7 @@ export class StaffService {
         });
       }
     }
-    const saved = await this.repo.updateStaff(schema, id, {
+    return this.repo.updateStaff(schema, id, {
       name: dto.name,
       role,
       storeId,
@@ -223,10 +229,10 @@ export class StaffService {
       isActive: dto.isActive,
       photoUrl: dto.photoUrl,
       phone: dto.phone === undefined ? undefined : cleanPhone(dto.phone),
-    });
+    },
     // Na auditoria da empresa (a que o gestor vê), com nomes: de onde, para onde, por quem e porquê.
-    if (moved) await this.tenantAudit.record(schema, { actorId: actor.sub, action: 'STAFF_STORE_CHANGED', entity: 'user', entityId: id, details: moved });
-    return saved;
+    // Na mesma transação: não há transferência sem registo.
+    moved ? (tx) => this.tenantAudit.recordInTx(tx, { actorId: actor.sub, action: 'STAFF_STORE_CHANGED', entity: 'user', entityId: id, details: moved }) : undefined);
   }
 
   private async activeStores(schema: string): Promise<StoreRow[]> {

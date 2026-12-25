@@ -212,6 +212,9 @@ async function variasLojas({ c, A, ger }) {
   const hist = await ok('GET', `/staff/users/${u.id}/store-history`, { token: A });
   const nomes = Object.fromEntries((await ok('GET', '/staff/stores', { token: A })).map((x) => [x.id, x.name]));
   R.check('ML-VARIAS-8', 'o histórico diz de onde, para onde, quem e o motivo', hist[0]?.details?.from === nomes[ST.SUP2] && hist[0]?.details?.to === nomes[ST.SUP3] && hist[0]?.details?.reason === 'reforço da equipa' && !!hist[0]?.by, JSON.stringify(hist[0]));
+  const alheio = await call('GET', `/staff/users/${u.id}/store-history`, { token: ger.token });
+  const proprio = await call('GET', `/staff/users/${S.users[mail('caixa1')].id}/store-history`, { token: ger.token });
+  R.check('ML-VARIAS-13', 'o gerente só vê as mudanças de quem trabalha na sua loja', alheio.status === 403 && proprio.status === 200, `${alheio.status} ${proprio.status}`);
   const depois = await ok('POST', '/auth/login/staff', { body: { email, pin } });
   const so = await ok('GET', '/auth/my-stores', { token: depois.accessToken });
   const volta = await call('POST', '/auth/switch-store', { token: depois.accessToken, body: { storeId: ST.SUP1 } });
