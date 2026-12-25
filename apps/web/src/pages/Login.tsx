@@ -12,6 +12,7 @@ import { PasswordField } from '../components/PasswordField';
 import { openCaixaTerminal } from '../config';
 import { LangPicker } from '../components/LangPicker';
 import { PassButton, PassScanDialog } from '../pass/PassScanDialog';
+import { usePassWedge } from '../pass/usePassWedge';
 import {
   appKind, btnStyle, FacebookSquare, facebookToken, GoogleGlyph, googleToken, lookVars, useAuthPublic, usePreloadSocial, useFitHeight,
 } from './vendusAuth';
@@ -141,6 +142,12 @@ export function Login({ onBack, onRegister }: { onBack?: () => void; onRegister?
       return e instanceof ApiError ? e.message : 'Não foi possível entrar com o pass.';
     }
   };
+
+  // Passar o pass no leitor USB entra logo, sem abrir a janela e esteja o cursor onde estiver.
+  usePassWedge(!passOpen && !loading && !resetToken && !forgot, (code) => {
+    setPassCode(null); setShow2fa(false); setLoading(true);
+    void passLogin(code).then((m) => { if (m) setError(m); }).finally(() => setLoading(false));
+  });
 
   const pickCompany = async (code: string) => {
     setChoices(null);

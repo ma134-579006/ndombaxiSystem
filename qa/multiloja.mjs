@@ -13,6 +13,7 @@
  *             PIN do gerente da loja de destino aceita; com turno aberto recusa;
  *             a sessão nova passa a ver só a loja nova; admin troca sem PIN.
  *   ML-EQUIPA quem atende ou gere uma loja tem de ter a sua; não muda com o turno aberto
+ *   ML-VARIAS várias lojas por pessoa (escolhe ao entrar, sem PIN nas suas) e transferência com histórico
  *   ML-PROD   cada caixa só mostra (e só vende) os produtos da sua loja
  * Uso: node qa/multiloja.mjs     Saída: qa/out/multiloja.json
  */
@@ -183,6 +184,48 @@ async function equipaPorLoja({ c, A, cx1 }) {
   for (const u of [id, (dir.body?.user ?? dir.body)?.id]) await call('POST', `/staff/users/${u}/deactivate`, { token: A });
 }
 
+/** VÁRIAS LOJAS por pessoa e TRANSFERÊNCIA entre lojas da mesma empresa. */
+async function variasLojas({ c, A, ger }) {
+  const n = Date.now().toString().slice(-7), nick = `vl-${n}`, email = mail(nick), pin = '593746';
+  const cria = await ok('POST', '/staff/users', { token: A, body: { name: 'QA várias lojas', email, role: 'CASHIER', storeId: ST.SUP1, storeIds: [ST.SUP1, ST.SUP2], password: S.pass, pin, mustResetPw: false } });
+  const u = cria.user;
+  R.check('ML-VARIAS-1', 'criado em duas lojas, com a SUP1 como base', u.store_id === ST.SUP1 && [...(u.store_ids ?? [])].sort().join() === [ST.SUP1, ST.SUP2].sort().join(), JSON.stringify(u.store_ids));
+  const pass = await ok('GET', `/passes/staff/${u.id}`, { token: A });
+  const e = await ok('POST', '/auth/login/pass', { body: { code: pass.code } });
+  const ms = await ok('GET', '/auth/my-stores', { token: e.accessToken });
+  R.check('ML-VARIAS-2', 'entra com o pass e recebe as suas duas lojas para escolher', jwtPayload(e.accessToken).storeId === ST.SUP1 && ms.mine.length === 2 && ms.mine.includes(ST.SUP2) && !ms.openShift, JSON.stringify(ms.mine));
+  const vai = await call('POST', '/auth/switch-store', { token: e.accessToken, body: { storeId: ST.SUP2 } });
+  R.check('ML-VARIAS-3', 'escolhe a SUP2 sem PIN de ninguém', vai.status === 200 && jwtPayload(vai.body.accessToken).storeId === ST.SUP2 && !vai.body.approvedBy, vai.status);
+  const outra = await call('POST', '/auth/switch-store', { token: vai.body.accessToken, body: { storeId: ST.SUP3 } });
+  R.check('ML-VARIAS-4', 'para uma loja que não é dele continua a precisar de PIN', outra.status === 403, outra.status);
+  const s = await ok('POST', '/cashbox/session/open', { token: vai.body.accessToken, body: { openingFloat: 100 } });
+  const comTurno = await ok('GET', '/auth/my-stores', { token: vai.body.accessToken });
+  const presa = await call('POST', '/auth/switch-store', { token: vai.body.accessToken, body: { storeId: ST.SUP1 } });
+  const naSup2 = (await c.query('SELECT store_id FROM cash_sessions WHERE id = $1', [s.id])).rows[0]?.store_id;
+  R.check('ML-VARIAS-5', 'o turno fica na loja escolhida e, aberto, não o deixa trocar', comTurno.openShift === true && presa.status === 400 && naSup2 === ST.SUP2, `${presa.status}`);
+  const preso = await call('PATCH', `/staff/users/${u.id}`, { token: A, body: { storeId: ST.SUP3, storeIds: [] } });
+  R.check('ML-VARIAS-6', 'nem se transfere com o turno aberto', preso.status === 400 && /turno/.test(preso.body?.message ?? ''), preso.status);
+  await fecharTurno(vai.body.accessToken);
+  // Transferência: de onde, para onde, quem e porquê.
+  const t = await call('PATCH', `/staff/users/${u.id}`, { token: A, body: { storeId: ST.SUP3, storeIds: [], reason: 'reforço da equipa' } });
+  R.check('ML-VARIAS-7', 'transferido para a SUP3: deixa as antigas', t.status === 200 && t.body.store_id === ST.SUP3 && !t.body.store_ids, `${t.status} ${JSON.stringify(t.body.store_ids)}`);
+  const hist = await ok('GET', `/staff/users/${u.id}/store-history`, { token: A });
+  const nomes = Object.fromEntries((await ok('GET', '/staff/stores', { token: A })).map((x) => [x.id, x.name]));
+  R.check('ML-VARIAS-8', 'o histórico diz de onde, para onde, quem e o motivo', hist[0]?.details?.from === nomes[ST.SUP2] && hist[0]?.details?.to === nomes[ST.SUP3] && hist[0]?.details?.reason === 'reforço da equipa' && !!hist[0]?.by, JSON.stringify(hist[0]));
+  const depois = await ok('POST', '/auth/login/staff', { body: { email, pin } });
+  const so = await ok('GET', '/auth/my-stores', { token: depois.accessToken });
+  const volta = await call('POST', '/auth/switch-store', { token: depois.accessToken, body: { storeId: ST.SUP1 } });
+  R.check('ML-VARIAS-9', 'entra já na SUP3, sem escolha, e a SUP1 deixou de ser dele', jwtPayload(depois.accessToken).storeId === ST.SUP3 && so.mine.length < 2 && volta.status === 403, `${so.mine.length} ${volta.status}`);
+  const fica = await ok('PATCH', `/staff/users/${u.id}`, { token: A, body: { storeId: ST.SUP1, storeIds: [ST.SUP1, ST.SUP3] } });
+  R.check('ML-VARIAS-10', 'transferir a continuar também na antiga: fica com as duas', fica.store_id === ST.SUP1 && fica.store_ids?.length === 2, JSON.stringify(fica.store_ids));
+  const caixa = await call('PATCH', `/staff/users/${u.id}`, { token: depois.accessToken, body: { storeIds: [ST.SUP1, ST.SUP2] } });
+  const gerente = await call('PATCH', `/staff/users/${u.id}`, { token: ger.token, body: { storeId: ST.SUP2 } });
+  R.check('ML-VARIAS-11', 'nem o próprio nem o gerente de uma loja o transferem', caixa.status === 403 && gerente.status === 403, `${caixa.status} ${gerente.status}`);
+  const falsa = await call('PATCH', `/staff/users/${u.id}`, { token: A, body: { storeIds: [ST.SUP1, uuid()] } });
+  R.check('ML-VARIAS-12', 'loja inexistente na lista é recusada', falsa.status === 400, falsa.status);
+  await call('POST', `/staff/users/${u.id}/deactivate`, { token: A });
+}
+
 async function main() {
   const c = await db(S.A.schema);
   const admin = await ok('POST', '/auth/login', { body: { email: mail('admin'), password: S.pass } });
@@ -252,6 +295,7 @@ async function main() {
 
   await produtosPorLoja({ c, A, cx1, cx2 });
   await equipaPorLoja({ c, A, cx1 });
+  await variasLojas({ c, A, ger });
 
   // ── Trocar de loja ──
   const ms = await ok('GET', '/auth/my-stores', { token: cx2.token });

@@ -1143,11 +1143,25 @@ export class AuthService {
 
   // ─── MULTI-LOJA: trocar de loja ──────────────────────────────
   /** Lojas activas da empresa, com a loja actual do utilizador (caixa: «Trocar de loja»). */
-  async myStores(user: JwtPayload): Promise<{ current: string | null; canSwitchFreely: boolean; stores: { id: string; code: string; name: string }[] }> {
+  async myStores(user: JwtPayload): Promise<{ current: string | null; canSwitchFreely: boolean; stores: { id: string; code: string; name: string }[]; mine: string[]; openShift: boolean }> {
     if (user.subjectType !== 'TENANT' || !user.tenantSchema) throw new ForbiddenException('Só para funcionários de uma empresa.');
     const stores = await this.prisma.runInTenant(user.tenantSchema, (tx) => tx.$queryRaw<{ id: string; code: string; name: string }[]>(
       Prisma.sql`SELECT id::text AS id, code, name FROM stores WHERE is_active = TRUE ORDER BY is_default DESC, name`));
-    return { current: user.storeId ?? null, canSwitchFreely: podeTrocarSemAprovacao(user.role), stores };
+    // As lojas dele (com mais de uma, escolhe ao entrar) e se tem o turno aberto (aí não escolhe: fica na loja do turno).
+    const own = await this.ownStores(user);
+    const turno = await this.prisma.runInTenant(user.tenantSchema, (tx) => tx.$queryRaw<{ id: string }[]>(
+      Prisma.sql`SELECT id FROM cash_sessions WHERE status = 'OPEN' AND opened_by = ${user.sub}::uuid LIMIT 1`)).catch(() => []);
+    return {
+      current: user.storeId ?? null, canSwitchFreely: podeTrocarSemAprovacao(user.role), stores,
+      mine: stores.filter((s) => own.includes(s.id)).map((s) => s.id), openShift: !!turno[0],
+    };
+  }
+
+  /** Lojas onde a direção autorizou esta pessoa a trabalhar (vazio = só a sua). */
+  private async ownStores(user: JwtPayload): Promise<string[]> {
+    const r = await this.prisma.runInTenant(user.tenantSchema!, (tx) => tx.$queryRaw<{ ids: string[] | null }[]>(
+      Prisma.sql`SELECT to_jsonb(u) -> 'store_ids' AS ids FROM users u WHERE u.id = ${user.sub}::uuid`)).catch(() => []);
+    return Array.isArray(r[0]?.ids) ? r[0].ids : [];
   }
 
   /**
@@ -1155,6 +1169,7 @@ export class AuthService {
    * escolhida (fica gravada) e recebe já uma sessão nova com essa loja — a partir
    * daí só vê e vende os dados dessa loja.
    *  • Administrador da empresa e gestor regional: trocam directamente.
+   *  • Entre as lojas que a direção lhe deu: directamente (escolhe ao entrar).
    *  • Restantes: precisam do PIN de um GERENTE da loja de destino (ou da direção).
    *  • Nunca com o turno de caixa aberto (o turno pertence à loja onde abriu).
    */
@@ -1171,14 +1186,14 @@ export class AuthService {
     if (turno[0]) throw new BadRequestException('Feche o turno de caixa antes de trocar de loja (o turno pertence a esta loja).');
 
     let approvedBy: { id: string; name: string } | null = null;
-    if (!podeTrocarSemAprovacao(user.role)) {
+    if (!podeTrocarSemAprovacao(user.role) && !(await this.ownStores(user)).includes(loja.id)) {
       if (!approvalPin?.trim()) throw new ForbiddenException('Trocar de loja precisa do PIN de um gerente da loja de destino.');
       const gestores = Object.values(Role).filter((r) => ROLE_LEVEL[r] <= ROLE_LEVEL[Role.STORE_MANAGER] && r !== Role.SUPER_ADMIN);
       const candidatos = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ id: string; name: string; pin_hash: string }[]>(
         Prisma.sql`SELECT id::text AS id, name, pin_hash FROM users
                    WHERE is_active = TRUE AND pin_hash IS NOT NULL AND id::text <> ${user.sub}
                      AND role IN (${Prisma.join(gestores)})
-                     AND (store_id IS NULL OR store_id = ${loja.id}::uuid OR role IN ('COMPANY_ADMIN','REGIONAL_MANAGER'))
+                     AND (store_id IS NULL OR store_id = ${loja.id}::uuid OR to_jsonb(users) -> 'store_ids' @> to_jsonb(${loja.id}::text) OR role IN ('COMPANY_ADMIN','REGIONAL_MANAGER'))
                    ORDER BY role, name LIMIT 40`));
       for (const c of candidatos) {
         if (await this.passwords.verify(c.pin_hash, approvalPin.trim())) { approvedBy = { id: c.id, name: c.name }; break; }

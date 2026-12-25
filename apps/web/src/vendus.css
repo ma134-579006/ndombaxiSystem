@@ -2159,3 +2159,17 @@ html.touch-ui .admin.nav-rail .topbar::before { display: none !important; }
 .ra-table th, .ra-table td { padding: 7px 10px; text-align: left; border-bottom: 1px solid var(--nx-gray-200, #e3e7f2); white-space: nowrap; }
 .ra-table th { background: var(--nx-gray-50, #f7f8fb); font-weight: 700; }
 .ra-table tr:last-child td { border-bottom: 0; }
+
+/* Funcionários em várias lojas: «Também trabalha em», transferir e mudanças de loja. */
+.staff-also { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; }
+.staff-also legend { padding: 0; margin-bottom: 4px; font-size: 13px; font-weight: 600; }
+.staff-also label, .staff-keep { display: flex; align-items: center; gap: 10px; min-height: 40px; margin: 0; font-size: 14px; font-weight: 400; cursor: pointer; }
+.staff-also label > span, .staff-keep > span { min-width: 0; overflow-wrap: anywhere; }
+.staff-also input[type='checkbox'], .staff-keep input[type='checkbox'] { flex: none; width: 18px; height: 18px; margin: 0; }
+.staff-also p { margin: 4px 0 0; font-size: 12.5px; }
+.staff-keep { margin: -4px 0 12px; }
+.staff-moves { margin-top: 18px; border-top: 1px solid var(--border); padding-top: 12px; }
+.staff-moves h3 { margin: 0 0 8px; font-size: 14px; }
+.staff-moves ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.staff-moves li { display: grid; gap: 2px; font-size: 13.5px; overflow-wrap: anywhere; }
+.staff-moves small { color: var(--text-muted, var(--muted)); font-size: 12px; }

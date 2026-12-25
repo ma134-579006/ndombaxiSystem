@@ -80,6 +80,13 @@ export class StaffController {
     return this.staff.updateStaff(this.ctx.requireTenantSchema(), this.actor(user), id, dto);
   }
 
+  @Get('users/:id/store-history')
+  @Roles(Role.STORE_MANAGER)
+  @ApiOperation({ summary: 'Transferências de loja de um funcionário' })
+  storeHistory(@Param('id') id: string) {
+    return this.staff.storeHistory(this.ctx.requireTenantSchema(), id);
+  }
+
   @Post('users/:id/reset-password')
   @Roles(Role.COMPANY_ADMIN)
   @ApiOperation({ summary: 'Define/regenera a palavra-passe de um funcionário' })

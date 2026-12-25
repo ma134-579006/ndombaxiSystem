@@ -11,6 +11,7 @@ import { PasswordField } from '../components/PasswordField';
 import { cachedPhoto, rememberPhoto } from '../photoCache';
 import { LangPicker } from '../components/LangPicker';
 import { PassButton, PassScanDialog } from '../pass/PassScanDialog';
+import { usePassWedge } from '../pass/usePassWedge';
 import {
   btnStyle, FacebookSquare, facebookToken, GoogleGlyph, googleToken, lookVars, useAuthPublic, useFitHeight, usePreloadSocial,
 } from './vendusAuth';
@@ -47,6 +48,12 @@ export function LoginPage() {
       return { email: em, name: (p.get('nome') || p.get('name') || '').trim() };
     } catch { return null; }
   }, []);
+
+  // Passar o pass no leitor USB entra logo, sem abrir a janela e esteja o cursor onde estiver.
+  usePassWedge(!passOpen && !loading && !resetToken && !handoff && !forgot, (code) => {
+    setError(null); setLoading(true);
+    void passLogin(code).then((m) => { if (m) setError(m); }).finally(() => setLoading(false));
+  });
 
   const submit = async () => {
     setError(null);
@@ -205,6 +212,11 @@ function OpenCashHandoff({ email, name }: { email: string; name: string }) {
     return () => { alive = false; };
   }, [email, name]); // eslint-disable-line react-hooks/exhaustive-deps
   const initials = (name || email).split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((s) => s[0]?.toUpperCase()).join('') || '?';
+
+  usePassWedge(!passOpen && !loading, (code) => {
+    setError(null); setLoading(true);
+    void passLogin(code).then((m) => { if (m) setError(m); }).finally(() => setLoading(false));
+  });
 
   const submit = async () => {
     setError(null);

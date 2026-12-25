@@ -33,14 +33,30 @@ export function passBarcodeValue(code: string): string {
   return `77${d.join('').padStart(26, '0')}`;
 }
 
-export function passFromScan(raw: string): string | null {
-  const v = String(raw ?? '').toUpperCase().replace(/\s/g, '');
-  const a = v.match(/LPS[A-Z0-9]{17}/);
-  if (a) return a[0];
-  const m = v.match(/77(\d{26})/);
-  if (!m) return null;
-  const d = convert(m[1].split('').map(Number), 10, 32);
+/** `77` + 26 algarismos → `LPS…` (null se o número não couber num pass). */
+function fromDigits(digits: string): string | null {
+  const d = convert(digits.split('').map(Number), 10, 32);
   if (d.length > 17) return null;
   while (d.length < 17) d.unshift(0);
   return `LPS${d.map((x) => ALPHA[x]).join('')}`;
+}
+
+/**
+ * Aceita o que os leitores acrescentam: prefixos (]C1), espaços, hífenes, minúsculas (Caps Lock
+ * trocado), asteriscos. Só devolve códigos com a forma certa.
+ */
+export function passFromScan(raw: string): string | null {
+  const v = String(raw ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const a = v.match(/LPS[A-HJ-NP-Z2-9]{17}/);
+  if (a) return a[0];
+  // Com algarismos a mais (prefixo do leitor), o pass é o que está no fim.
+  const runs = v.match(/\d{28,}/g) ?? [];
+  for (const run of runs) {
+    for (let i = run.length - 28; i >= 0; i--) {
+      if (!run.startsWith('77', i)) continue;
+      const code = fromDigits(run.slice(i + 2, i + 28));
+      if (code) return code;
+    }
+  }
+  return null;
 }

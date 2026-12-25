@@ -7,6 +7,7 @@ import { KeyboardInput } from '../keyboard/KeyboardInput';
  * TROCAR DE LOJA (multi-loja). O caixa passa a trabalhar na loja escolhida: só
  * vê e vende os produtos, o stock, as vendas e os turnos dessa loja.
  *  • Administrador da empresa e gestor regional: trocam directamente.
+ *  • Entre as lojas que a direção lhe deu: troca directamente.
  *  • Restantes: o servidor pede o PIN de um gerente da loja de destino.
  *  • Com o turno aberto não se troca (o turno pertence à loja onde abriu).
  */
@@ -18,7 +19,8 @@ export function StoreSwitchModal({ onSwitch, onClose, pending = 0 }: {
 }) {
   const [stores, setStores] = useState<{ id: string; code: string; name: string }[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
-  const [free, setFree] = useState(false);
+  const [anyStore, setAnyStore] = useState(false);
+  const [mine, setMine] = useState<string[]>([]);
   const [target, setTarget] = useState('');
   const [pin, setPin] = useState('');
   const [busy, setBusy] = useState(false);
@@ -27,9 +29,11 @@ export function StoreSwitchModal({ onSwitch, onClose, pending = 0 }: {
 
   useEffect(() => {
     api.myStores()
-      .then((r) => { setStores(r.stores); setCurrent(r.current); setFree(r.canSwitchFreely); })
+      .then((r) => { setStores(r.stores); setCurrent(r.current); setAnyStore(r.canSwitchFreely); setMine(r.mine ?? []); })
       .catch((e) => setError(e instanceof ApiError ? e.message : 'Sem ligação: trocar de loja precisa de rede.'));
   }, []);
+
+  const free = anyStore || mine.includes(target);
 
   const confirm = async () => {
     setError(null);
@@ -68,7 +72,7 @@ export function StoreSwitchModal({ onSwitch, onClose, pending = 0 }: {
           </button>
         ))}
       </div>
-      {!free && outras.length > 0 ? (
+      {!free && target ? (
         <KeyboardInput label="PIN de um gerente da loja de destino" value={pin} onChange={setPin} type="password" numeric placeholder="••••" onSubmit={() => void confirm()} />
       ) : null}
       <p className="muted" style={{ fontSize: 12.5 }}>

@@ -1,4 +1,4 @@
-import { IsDateString, IsEmail, IsNumber, IsOptional, IsString, Length, Matches, Min } from 'class-validator';
+import { IsArray, IsDateString, IsEmail, IsNumber, IsOptional, IsString, IsUUID, Length, Matches, Min } from 'class-validator';
 import { IsAngolaIban, IsAngolaNif } from '../../common/validation/angola';
 
 export class CreateEmployeeDto {
@@ -51,6 +51,12 @@ export class CreateEmployeeDto {
   @IsOptional()
   @IsString()
   storeId?: string;
+
+  /** Todas as lojas onde pode trabalhar; com mais de uma, escolhe ao entrar. */
+  @IsOptional()
+  @IsArray()
+  @IsUUID('all', { each: true })
+  storeIds?: string[];
 
   @IsOptional()
   @IsDateString()

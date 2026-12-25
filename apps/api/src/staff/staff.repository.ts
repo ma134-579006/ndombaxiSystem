@@ -20,6 +20,8 @@ export interface StaffRow {
   name: string;
   role: string;
   store_id: string | null;
+  /** Todas as lojas onde pode trabalhar (null = só `store_id`). */
+  store_ids?: string[] | null;
   two_fa_enabled: boolean;
   is_active: boolean;
   must_reset_pw: boolean;
@@ -33,7 +35,7 @@ export interface StaffRow {
 
 /** Colunas seguras de um funcionário (nunca devolve segredos). */
 const SAFE_USER_COLS = Prisma.sql`id, email, name, role, store_id, two_fa_enabled,
-  is_active, must_reset_pw, (pin_hash IS NOT NULL) AS has_pin, photo_url, (to_jsonb(users) ->> 'phone') AS phone, last_login_at, locked_until, created_at`;
+  is_active, must_reset_pw, (pin_hash IS NOT NULL) AS has_pin, photo_url, (to_jsonb(users) ->> 'phone') AS phone, (to_jsonb(users) -> 'store_ids') AS store_ids, last_login_at, locked_until, created_at`;
 
 /**
  * Acesso aos dados de equipa (users) e lojas (stores) do tenant.
@@ -155,6 +157,13 @@ export class StaffRepository {
     return !!r[0];
   }
 
+  /** Mudanças de loja de um funcionário, da mais recente para a mais antiga. */
+  storeHistory(schema: string, userId: string): Promise<{ at: Date; by: string | null; details: Record<string, unknown> | null }[]> {
+    return this.prisma.runInTenant(schema, (tx) => tx.$queryRaw(Prisma.sql`
+      SELECT timestamp AS at, actor_name AS by, details FROM tenant_audit_log
+       WHERE action = 'STAFF_STORE_CHANGED' AND entity_id = ${userId} ORDER BY seq DESC LIMIT 20`));
+  }
+
   listStaff(schema: string): Promise<StaffRow[]> {
     return this.prisma.runInTenant(schema, (tx) =>
       tx.$queryRaw<StaffRow[]>(Prisma.sql`SELECT ${SAFE_USER_COLS} FROM users ORDER BY name`),
@@ -220,12 +229,13 @@ export class StaffRepository {
   async updateStaff(
     schema: string,
     id: string,
-    input: { name?: string; role?: string; storeId?: string | null; isActive?: boolean; photoUrl?: string | null; phone?: string | null },
+    input: { name?: string; role?: string; storeId?: string | null; storeIds?: string[] | null; isActive?: boolean; photoUrl?: string | null; phone?: string | null },
   ): Promise<StaffRow> {
     const sets: Prisma.Sql[] = [];
     if (input.name !== undefined) sets.push(Prisma.sql`name = ${input.name}`);
     if (input.role !== undefined) sets.push(Prisma.sql`role = ${input.role}`);
     if (input.storeId !== undefined) sets.push(Prisma.sql`store_id = ${input.storeId}::uuid`);
+    if (input.storeIds !== undefined) sets.push(input.storeIds ? Prisma.sql`store_ids = ${input.storeIds}::uuid[]` : Prisma.sql`store_ids = NULL`);
     if (input.isActive !== undefined) sets.push(Prisma.sql`is_active = ${input.isActive}`);
     if (input.photoUrl !== undefined) sets.push(Prisma.sql`photo_url = ${input.photoUrl}`);
     if (input.phone !== undefined) sets.push(Prisma.sql`phone = ${input.phone}`);

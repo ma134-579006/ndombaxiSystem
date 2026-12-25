@@ -44,9 +44,11 @@
 .pos .vtile:hover { background: var(--surface); border-color: var(--primary); }
 .pos .vtile:active { background: var(--primary-soft); border-color: var(--primary); }
 .pos .vtile:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
-.pos .vtile.img { padding-top: 10px; }
-.pos .vtile.img img { height: 46px; max-width: 72%; object-position: left center; margin: 0 0 6px; }
+/* Com foto: a foto e duas linhas de nome cabem inteiras acima do preço (antes o preço cortava a 2.ª linha). */
+.pos .vtile.img { padding-top: 10px; padding-bottom: 10px; }
+.pos .vtile.img img { height: 38px; max-width: 72%; object-position: left center; margin: 0; }
 .pos .vt-name { color: var(--text); font-size: 14px; font-weight: 500; line-height: 1.3; -webkit-line-clamp: 3; max-height: 55px; padding-right: 0; }
+@media (min-width: 761px) { .pos .vtile.img .vt-name { font-size: 13px; line-height: 16px; -webkit-line-clamp: 2; max-height: 32px; } .pos .vtile.img.ref .vt-name { -webkit-line-clamp: 1; max-height: 16px; } }
 .pos .vt-ref { color: var(--muted); font-size: 12px; max-width: 100%; }
 .pos .vt-price { margin-top: auto; color: var(--text); font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
 /* Stock: só a quantidade, em baixo à direita. Verde em todos não dizia nada; a cor aparece quando falta. */

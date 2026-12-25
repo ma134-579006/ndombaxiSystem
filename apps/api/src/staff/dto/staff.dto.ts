@@ -1,4 +1,4 @@
-import { IsBoolean, IsEmail, IsOptional, IsString, IsUUID, Length, Matches } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsEmail, IsOptional, IsString, IsUUID, Length, Matches, MaxLength } from 'class-validator';
 
 export class CreateStaffDto {
   @IsString()
@@ -15,6 +15,13 @@ export class CreateStaffDto {
   @IsOptional()
   @IsString()
   storeId?: string;
+
+  /** Todas as lojas onde pode trabalhar; com mais de uma, escolhe ao entrar na caixa. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(200)
+  @IsUUID('all', { each: true })
+  storeIds?: string[];
 
   /** Se ausente, é gerada uma palavra-passe temporária. */
   @IsOptional()
@@ -63,6 +70,19 @@ export class UpdateStaffDto {
   @IsOptional()
   @IsString()
   storeId?: string | null;
+
+  /** Todas as lojas onde pode trabalhar (vazio/null = só a sua). */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(200)
+  @IsUUID('all', { each: true })
+  storeIds?: string[] | null;
+
+  /** Motivo da transferência (fica na auditoria e no histórico). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  reason?: string;
 
   @IsOptional()
   @IsBoolean()

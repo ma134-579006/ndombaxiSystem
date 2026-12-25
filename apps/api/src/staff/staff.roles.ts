@@ -29,6 +29,30 @@ export function resolveStaffStore(role: string, storeId: string | null | undefin
   return null;
 }
 
+/**
+ * Lojas de um funcionário: aquela onde trabalha agora (`storeId`) e todas onde pode trabalhar
+ * (`storeIds`, null = só essa). Quem tem várias escolhe ao entrar na caixa.
+ * Mudar só a loja é uma TRANSFERÊNCIA: se a nova não era uma das suas, deixa as antigas.
+ */
+export function resolveStaffStores(
+  role: string,
+  wanted: { storeId?: string | null; storeIds?: string[] | null },
+  before: { store_id: string | null; store_ids?: string[] | null },
+  active: { id: string }[],
+): { storeId: string | null; storeIds: string[] | null } {
+  const had = before.store_ids ?? [];
+  let list: string[];
+  if (wanted.storeIds !== undefined) list = [...new Set((wanted.storeIds ?? []).filter(Boolean))];
+  else list = wanted.storeId === undefined || (wanted.storeId && had.includes(wanted.storeId)) ? had.filter((id) => active.some((s) => s.id === id)) : [];
+  if (list.some((id) => !active.some((s) => s.id === id))) throw new BadRequestException('Uma das lojas escolhidas não existe ou está desativada.');
+  let main = wanted.storeId !== undefined ? wanted.storeId : before.store_id;
+  if (wanted.storeId === undefined && list.length && !(main && list.includes(main))) main = list[0];
+  const storeId = resolveStaffStore(role, main, active);
+  if (!storeId || !(STORE_ROLES as readonly string[]).includes(role)) return { storeId, storeIds: null };
+  const all = [storeId, ...list.filter((id) => id !== storeId)];
+  return { storeId, storeIds: all.length > 1 ? all : null };
+}
+
 export function isAssignableTenantRole(role: string): role is Role {
   return (TENANT_ASSIGNABLE_ROLES as readonly string[]).includes(role);
 }

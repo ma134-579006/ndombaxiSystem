@@ -7,9 +7,9 @@ import {
   STAFF_ROLES, STAFF_ROLE_LABELS,
   type CreateEmployeeInput, type EmployeeConsumption, type ManagerEmployee, type ManagerStaff, type ManagerStore, type StaffRoleName,
 } from '../api/types';
-import { IconBadge, IconCheck, IconChevronDown, IconEdit, IconMail, IconImage, IconPlus, IconSearch, IconShield, IconUser, IconUsers, IconWallet } from '../components/Icons';
+import { IconBadge, IconCheck, IconChevronDown, IconEdit, IconMail, IconImage, IconPlus, IconSearch, IconShield, IconStore, IconUser, IconUsers, IconWallet } from '../components/Icons';
 import { Modal } from '../components/ui';
-import { CHOOSE_STORE, MoveStoreModal, StoreField, StoreName, storeMissing } from '../components/StaffStore';
+import { AlsoStores, CHOOSE_STORE, MoveStoreModal, StoreField, StoreName, storeList, storeMissing, storesOf } from '../components/StaffStore';
 import { PassPanel } from '../pass/PassCardView';
 import { PassGlyph } from '../pass/PassScanDialog';
 import { formatDate, formatKz } from '../format';
@@ -21,13 +21,13 @@ interface FormState {
   baseSalary: string; iban: string; taxId: string; inssNumber: string; photoUrl: string;
   bonus: string; absenceDays: string;
   /** Acesso ao sistema (só na criação — obrigatório: email + senha). */
-  email: string; password: string; role: StaffRoleName | ''; storeId: string; pin: string;
+  email: string; password: string; role: StaffRoleName | ''; storeId: string; also: string[]; pin: string;
 }
 const EMPTY: FormState = {
   employeeNumber: '', fullName: '', position: '', department: '',
   baseSalary: '', iban: '', taxId: '', inssNumber: '', photoUrl: '',
   bonus: '', absenceDays: '',
-  email: '', password: '', role: '', storeId: '', pin: '',
+  email: '', password: '', role: '', storeId: '', also: [], pin: '',
 };
 /** Papel sugerido pela função escrita (o administrador pode mudar). */
 const roleFor = (position: string): StaffRoleName =>
@@ -151,7 +151,7 @@ export function Employees() {
       taxId: e.tax_id ?? '', inssNumber: e.inss_number ?? '', photoUrl: e.photo_url ?? '',
       bonus: Number(e.bonus ?? 0) > 0 ? String(Number(e.bonus)) : '',
       absenceDays: days > 0 ? String(days) : '',
-      email: '', password: '', role: '', storeId: '', pin: '',
+      email: '', password: '', role: '', storeId: '', also: [], pin: '',
     });
     setFormError(null); setEditing(e);
   };
@@ -203,7 +203,7 @@ export function Employees() {
           taxId: taxId || undefined, inssNumber: form.inssNumber.trim() || undefined,
           photoUrl: form.photoUrl || undefined,
           email: form.email.trim().toLowerCase(), password: form.password,
-          role: form.role || roleFor(form.position), storeId: form.storeId || undefined, pin: form.pin || undefined,
+          role: form.role || roleFor(form.position), storeId: form.storeId || undefined, storeIds: storeList(form.role || roleFor(form.position), form.storeId, form.also), pin: form.pin || undefined,
         };
         await api.hr.createEmployee(payload);
         setInfo(`Funcionário criado. Entra no sistema com ${payload.email} e a senha definida${payload.pin ? ' (e na caixa com o PIN)' : ''}.`);
@@ -221,7 +221,7 @@ export function Employees() {
   const semLoja = (e: ManagerEmployee) => { const u = accountOf(e); return !!u?.is_active && storeMissing(u.role, u.store_id, stores); };
   const faltaLoja = varias ? items.filter(semLoja) : [];
   const filtered = items.filter((e) => (!q || e.full_name.toLowerCase().includes(q) || e.employee_number.toLowerCase().includes(q))
-    && (!varias || !fStore || (fStore === 'NONE' ? semLoja(e) : accountOf(e)?.store_id === fStore)));
+    && (!varias || !fStore || (fStore === 'NONE' ? semLoja(e) : storesOf(accountOf(e)).includes(fStore))));
   const contasDe = (ids: Set<string>) => items.filter((e) => ids.has(e.id)).map(accountOf).filter((u): u is ManagerStaff => !!u);
   const allSel = filtered.length > 0 && filtered.every((e) => selected.has(e.id));
   const toggleAll = () => setSelected(allSel ? new Set() : new Set(filtered.map((e) => e.id)));
@@ -276,7 +276,7 @@ export function Employees() {
             <div className="card" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', padding: '10px 14px' }}>
               <strong>{selected.size} selecionado(s)</strong>
               <span className="spacer" />
-              {varias ? <button className="btn sm ghost" onClick={() => setMoving(contasDe(selected))} disabled={bulkBusy || contasDe(selected).length === 0}>Mudar de loja</button> : null}
+              {varias ? <button className="btn sm ghost" onClick={() => setMoving(contasDe(selected))} disabled={bulkBusy || contasDe(selected).length === 0}>Transferir de loja</button> : null}
               {allInactive
                 ? <button className="btn sm success" onClick={bulkActivate} disabled={bulkBusy}>Ativar</button>
                 : <button className="btn sm warn" onClick={bulkDeactivate} disabled={bulkBusy}>Desativar</button>}
@@ -334,7 +334,7 @@ export function Employees() {
                         </td>
                         <td>{email ? <a className="vd-link" href={`mailto:${email}`}>{email}</a> : <span className="sub">Sem acesso ao sistema</span>}
                           {u ? <button type="button" className="emp-pass-btn" onClick={() => setPassFor({ id: u.id, name: e.full_name })} title={`Pass de ${e.full_name}`}><PassGlyph /> Pass</button> : null}</td>
-                        <td>{roleKey ? <>{STAFF_ROLE_LABELS[roleKey as StaffRoleName] ?? roleKey}{u && varias ? <span className="sub"><StoreName role={u.role} storeId={u.store_id} stores={stores} /></span> : null}{hasPin ? <span className="sub">com PIN da Caixa</span> : null}</> : '—'}</td>
+                        <td>{roleKey ? <>{STAFF_ROLE_LABELS[roleKey as StaffRoleName] ?? roleKey}{u && varias ? <span className="sub"><StoreName role={u.role} storeId={u.store_id} storeIds={u.store_ids} stores={stores} /></span> : null}{hasPin ? <span className="sub">com PIN da Caixa</span> : null}</> : '—'}</td>
                         <td className="num">{formatKz(Number(e.base_salary))}</td>
                         <td><span className={`vd-tag ${active ? 'ok' : e.status === 'TERMINATED' ? 'bad' : 'warn'}`}>{active ? 'Ativo' : e.status === 'TERMINATED' ? 'Cessado' : 'Suspenso'}</span></td>
                         <td className="num">
@@ -346,7 +346,7 @@ export function Employees() {
                                 {u ? <button role="menuitem" onClick={() => { setRowMenu(null); setPassFor({ id: u.id, name: e.full_name }); }}><PassGlyph /> Pass (ver / PDF)</button> : null}
                                 {u ? <button role="menuitem" onClick={() => { setRowMenu(null); setManageFor({ user: u, name: e.full_name }); }}><IconShield size={15} /> Alterar PIN/Password</button>
                                   : active ? <button role="menuitem" onClick={() => { setRowMenu(null); setAccessFor(e); }}><IconShield size={15} /> Dar acesso ao sistema</button> : null}
-                                {u && varias ? <button role="menuitem" onClick={() => { setRowMenu(null); setMoving([u]); }}>Mudar de loja</button> : null}
+                                {u && varias ? <button role="menuitem" onClick={() => { setRowMenu(null); setMoving([u]); }}><IconStore size={15} /> Transferir de loja</button> : null}
                                 {active
                                   ? <button role="menuitem" onClick={() => { setRowMenu(null); void rowStatus(e.id, false); }} disabled={bulkBusy}>Desativar funcionário</button>
                                   : <button role="menuitem" onClick={() => { setRowMenu(null); void rowStatus(e.id, true); }} disabled={bulkBusy}>Ativar funcionário</button>}
@@ -425,6 +425,7 @@ export function Employees() {
                     </select></div>
                   <StoreField id="emp-loja" role={form.role || roleFor(form.position)} stores={stores} value={form.storeId} onChange={(id) => setForm({ ...form, storeId: id })} />
                 </div>
+                <AlsoStores role={form.role || roleFor(form.position)} stores={stores} main={form.storeId} value={form.also} onChange={(also) => setForm({ ...form, also })} />
                 <div className="field"><label>PIN da caixa <span className="muted">(opcional — 6 dígitos, para entrar na Caixa)</span></label>
                   <input value={form.pin} onChange={(e) => setForm({ ...form, pin: e.target.value.replace(/\D/g, '').slice(0, 6) })} inputMode="numeric" placeholder="ex.: 482915" /></div>
               </>
@@ -501,6 +502,7 @@ function ManageAccessModal({
 }) {
   const [role, setRole] = useState<StaffRoleName>(user.role as StaffRoleName);
   const [storeId, setStoreId] = useState(user.store_id ?? '');
+  const [also, setAlso] = useState<string[]>(storesOf(user));
   const [pin, setPin] = useState('');
   const [newPwd, setNewPwd] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
@@ -534,7 +536,7 @@ function ManageAccessModal({
   const saveRole = async () => {
     if (storeMissing(role, storeId, stores)) { setErr(CHOOSE_STORE); return; }
     setErr(null); setBusy('role');
-    try { await api.staff.updateUser(user.id, { role, storeId: storeId || null }); onInfo(`Permissões de ${name} atualizadas.`); onChanged(); }
+    try { await api.staff.updateUser(user.id, { role, storeId: storeId || null, storeIds: storeList(role, storeId, also) ?? [] }); onInfo(`Permissões de ${name} atualizadas.`); onChanged(); }
     catch (e) { setErr(e instanceof ApiError ? e.message : 'Falhou.'); }
     finally { setBusy(null); }
   };
@@ -570,6 +572,7 @@ function ManageAccessModal({
           {STAFF_ROLES.map((r) => <option key={r} value={r}>{STAFF_ROLE_LABELS[r]}</option>)}
         </select></div>
       <StoreField id="ger-loja" role={role} stores={stores} value={storeId} onChange={setStoreId} />
+      <AlsoStores role={role} stores={stores} main={storeId} value={also} onChange={setAlso} />
       <button className="btn ghost block" style={{ marginBottom: 16 }} onClick={saveRole} disabled={busy !== null}>
         {busy === 'role' ? 'A guardar…' : 'Guardar papel/loja'}
       </button>
@@ -605,6 +608,7 @@ function AccessModal({
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<StaffRoleName>(guessRole());
   const [storeId, setStoreId] = useState('');
+  const [also, setAlso] = useState<string[]>([]);
   const [pin, setPin] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -623,6 +627,7 @@ function AccessModal({
         email: email.trim().toLowerCase(),
         role,
         storeId: storeId || undefined,
+        storeIds: storeList(role, storeId, also),
         pin: pin || undefined,
         password: password || undefined,
       });
@@ -646,6 +651,7 @@ function AccessModal({
           </select></div>
         <StoreField id="acc-loja" role={role} stores={stores} value={storeId} onChange={setStoreId} />
       </div>
+      <AlsoStores role={role} stores={stores} main={storeId} value={also} onChange={setAlso} />
       <div className="field"><label>PIN da caixa (6 dígitos — necessário para entrar na caixa)</label>
         <input value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" placeholder="ex.: 123456" /></div>
       <div className="field"><label>Senha do painel (opcional — vazio gera automática)</label>

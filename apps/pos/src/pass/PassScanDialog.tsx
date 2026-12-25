@@ -1,43 +1,28 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import './pass.css';
 import { passFromScan } from './passCode';
+import { makePassReader, readPassFile } from './readPass';
+import { usePassWedge } from './usePassWedge';
 
 /**
  * «Entrar com o pass»: lê o QR code OU o código de barras do cartão.
- *   • Telemóvel / PC tátil → abre logo a câmara.
- *   • PC normal → pronto para o leitor de código de barras USB (que «escreve» o código
- *     e carrega Enter); a câmara fica a um clique.
+ *   • A câmara abre logo e tenta de várias maneiras (ver readPass.ts), com conselhos se demorar.
+ *   • O leitor USB ou Bluetooth funciona ao mesmo tempo, esteja o cursor onde estiver.
+ *   • Também se lê de uma fotografia do pass.
  * Ao ler um código válido chama `onCode`; se devolver uma mensagem, mostra o erro e
  * volta a ler.
  */
 
-interface NativeDetector { detect(src: unknown): Promise<{ rawValue: string }[]> }
-type Detect = (v: HTMLVideoElement) => Promise<string | null>;
+/** Luz e zoom da câmara: só alguns telemóveis os têm. */
+type Extras = MediaTrackCapabilities & { torch?: boolean; focusMode?: string[]; zoom?: { min: number; max: number } };
+const tune = (t: MediaStreamTrack, c: Record<string, unknown>) => t.applyConstraints({ advanced: [c as MediaTrackConstraintSet] }).catch(() => undefined);
 
-async function makePassDetector(): Promise<Detect> {
-  const BD = (window as unknown as { BarcodeDetector?: new (o?: unknown) => NativeDetector }).BarcodeDetector;
-  if (BD) {
-    const d = new BD({ formats: ['qr_code', 'code_128'] } as unknown);
-    return async (v) => { try { const c = await d.detect(v); return c?.length ? String(c[0].rawValue) : null; } catch { return null; } };
-  }
-  // iPhone / Safari: ZXing (só carregado quando é preciso).
-  const [{ BrowserMultiFormatReader }, zx] = await Promise.all([import('@zxing/browser'), import('@zxing/library')]);
-  const hints = new Map();
-  hints.set(zx.DecodeHintType.POSSIBLE_FORMATS, [zx.BarcodeFormat.QR_CODE, zx.BarcodeFormat.CODE_128]);
-  hints.set(zx.DecodeHintType.TRY_HARDER, true);
-  const reader = new BrowserMultiFormatReader(hints);
-  const canvas = document.createElement('canvas');
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  let last = 0;
-  return async (v) => {
-    const now = Date.now();
-    if (now - last < 160 || !v.videoWidth || !ctx) return null;
-    last = now;
-    canvas.width = v.videoWidth; canvas.height = v.videoHeight;
-    ctx.drawImage(v, 0, 0);
-    try { return String(reader.decodeFromCanvas(canvas).getText()); } catch { return null; }
-  };
-}
+/** O que dizer a quem está há algum tempo a tentar (um conselho de cada vez). */
+const TIPS = [
+  'Aproxime ou afaste um pouco o pass e segure firme.',
+  'Mostre só o código de barras, a encher a moldura de lado a lado.',
+  'Incline um pouco o cartão para fugir ao reflexo. Se o pass está num telemóvel, aumente o brilho.',
+];
 
 const isTouch = () => { try { return window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 1; } catch { return false; } };
 
@@ -65,6 +50,10 @@ export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pa
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [ok, setOk] = useState(false);
+  const [tip, setTip] = useState<string | null>(null);
+  /** Luz da câmara: null = não tem. */
+  const [torch, setTorch] = useState<boolean | null>(null);
+  const [reading, setReading] = useState(false);
 
   /** Cada pedido à câmara tem um número: um pedido antigo (diálogo já fechado / câmara trocada) é descartado. */
   const camReq = useRef(0);
@@ -74,13 +63,16 @@ export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pa
     loopRef.current = null;
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
-    setCam(false);
+    setCam(false); setTip(null); setTorch(null);
   }, []);
 
   const submit = useCallback(async (raw: string) => {
     if (busyRef.current) return;
     const code = passFromScan(raw);
     if (!code) { setErr('Este código não é um pass do LPS Vendas.'); return; }
+    // O mesmo cartão recusado há instantes (câmara e leitor ao mesmo tempo): não se repete o pedido.
+    const r = rejectedRef.current;
+    if (r && r.code === code && Date.now() - r.at < 1200) return;
     busyRef.current = true; setBusy(true); setErr(null);
     try {
       const msg = await onCode(code);
@@ -112,8 +104,8 @@ export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pa
     const req = camReq.current;
     startingRef.current = true;
     try {
-      const detect = await makePassDetector();
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: mode } }), width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      const read = await makePassReader();
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: mode } }), width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
       // Entretanto o diálogo fechou ou pediu-se outra câmara: desliga já (LED apagado, sem ciclo de leitura).
       if (req !== camReq.current || !ref.current?.open) { stream.getTracks().forEach((t) => t.stop()); return; }
       // Com a permissão dada, a lista de câmaras já traz os deviceId (antes vinham vazios).
@@ -139,15 +131,32 @@ export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pa
       if (!v) { stopCam(); setErr('A câmara não respondeu. Feche e volte a abrir esta janela, ou use o leitor de código de barras.'); return; }
       v.srcObject = stream;
       await v.play().catch(() => undefined);
+      // Foca sempre sozinha; com zoom, aproxima um pouco para o cartão não ter de estar em cima da lente (aí desfoca).
+      const track = stream.getVideoTracks()[0];
+      const can: Extras = (() => { try { return (track?.getCapabilities?.() ?? {}) as Extras; } catch { return {}; } })();
+      if (track && can.focusMode?.includes('continuous')) void tune(track, { focusMode: 'continuous' });
+      if (track && mode === 'environment' && isTouch() && can.zoom && can.zoom.max >= 1.5) void tune(track, { zoom: Math.max(can.zoom.min, 1.5) });
+      if (can.torch) setTorch(false);
+      let since = Date.now(), dark = 0, step = -1, lit = false;
       const tick = async () => {
         if (!streamRef.current) return;
         if (!busyRef.current) {
-          const code = await detect(v);
-          const r = rejectedRef.current;
-          const pc = code ? passFromScan(code) : null;
-          if (pc && !(r && r.code === pc && Date.now() - r.at < 4000)) { await submit(code as string); if (!streamRef.current) return; }
+          const { code, other, light } = await read(v);
+          if (!streamRef.current) return;
+          const r = rejectedRef.current, now = Date.now();
+          if (code && !(r && r.code === code && now - r.at < 4000)) { setTip(null); await submit(code); since = Date.now(); step = -1; if (!streamRef.current) return; }
+          else if (!code) {
+            if (light !== null) dark = light < 45 ? dark + 1 : 0;
+            // Às escuras não há leitura possível: acende a luz sozinha, uma vez (pode-se apagar no botão).
+            if (dark > 12 && can.torch && !lit && track) { lit = true; void tune(track, { torch: true }).then(() => setTorch(true)); }
+            const n = Math.floor((now - since) / 5000) - 1;
+            if (other) setTip('Isso é outro código. Mostre o QR code ou o código de barras do pass.');
+            else if (dark > 12) setTip(can.torch ? null : 'Está muito escuro. Procure um sítio com mais luz.');
+            else if (n >= 0 && n !== step) { step = n; setTip(TIPS[n % TIPS.length]); }
+          }
         }
-        loopRef.current = requestAnimationFrame(() => void tick());
+        // Uma pausa curta entre leituras: a imagem não prende, mesmo num computador lento.
+        window.setTimeout(() => { if (streamRef.current) loopRef.current = requestAnimationFrame(() => void tick()); }, 25);
       };
       void tick();
     } catch (e) {
@@ -213,6 +222,27 @@ export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pa
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
+  // Leitor USB/Bluetooth: apanhado na janela toda (num PC tátil o cursor não está no campo).
+  usePassWedge(open && !ok && !reading, (code) => { setTyped(''); void submit(code); });
+  // Código colado ou escrito por inteiro: entra sem ser preciso carregar em «Entrar».
+  useEffect(() => {
+    if (!open || ok || !passFromScan(typed)) return;
+    const t = window.setTimeout(() => void submit(typed), 250);
+    return () => window.clearTimeout(t);
+  }, [typed, open, ok, submit]);
+
+  const fromPhoto = async (file: File | undefined) => {
+    if (!file) return;
+    setErr(null); setReading(true);
+    await new Promise((r) => window.setTimeout(r, 30)); // deixa aparecer «A ler…»
+    try {
+      const code = await readPassFile(file);
+      if (code) await submit(code);
+      else setErr('Não se encontrou um pass nessa imagem. Tire outra mais perto, com o cartão direito e sem reflexo.');
+    } catch { setErr('Não foi possível abrir essa imagem.'); }
+    finally { setReading(false); }
+  };
+
   useEffect(() => () => stopCam(), [stopCam]);
   useEffect(() => { if (ok) stopCam(); }, [ok, stopCam]);
 
@@ -250,6 +280,13 @@ export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pa
                 <FlipGlyph />
               </button>
             ) : null}
+            {torch !== null && !ok ? (
+              <button type="button" className={`pass-flip pass-torch${torch ? ' on' : ''}`} aria-label="Luz da câmara" aria-pressed={torch} title="Luz da câmara"
+                onClick={() => { const t = streamRef.current?.getVideoTracks()[0]; if (t) void tune(t, { torch: !torch }).then(() => setTorch(!torch)); }}>
+                <TorchGlyph />
+              </button>
+            ) : null}
+            <p className="pass-tip" role="status">{ok || busy ? '' : tip}</p>
           </>
         ) : (
           <div className="pass-idle" aria-hidden>
@@ -257,7 +294,7 @@ export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pa
           </div>
         )}
         {ok ? <div className="pass-ok" role="status"><span>✓</span>Pass aceite</div> : null}
-        {busy && !ok ? <div className="pass-busy" role="status">A verificar…</div> : null}
+        {(busy || reading) && !ok ? <div className="pass-busy" role="status">{reading ? 'A ler a imagem…' : 'A verificar…'}</div> : null}
       </div>
 
       {err ? <div className="pass-err" role="alert">{err}</div> : null}
@@ -269,6 +306,10 @@ export function PassScanDialog({ open, onClose, onCode, title = 'Entrar com o pa
             placeholder="Passe o pass no leitor…" autoComplete="off" autoCapitalize="characters" spellCheck={false} inputMode="text" disabled={busy || ok} />
           <button type="submit" className="pass-btn-sm" disabled={busy || ok || !typed.trim()}>Entrar</button>
         </div>
+        <label className="pass-photo">
+          <input type="file" accept="image/*" disabled={busy || ok || reading} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; void fromPhoto(f); }} />
+          Ler de uma fotografia do pass
+        </label>
       </form>
 
     </dialog>
@@ -293,6 +334,13 @@ export function PassGlyph() {
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <path d="M3 7.5V6a3 3 0 0 1 3-3h1.5M16.5 3H18a3 3 0 0 1 3 3v1.5M21 16.5V18a3 3 0 0 1-3 3h-1.5M7.5 21H6a3 3 0 0 1-3-3v-1.5" />
       <path d="M7.5 8v8M10.5 8v8M13 8v8M16.5 8v8" />
+    </svg>
+  );
+}
+function TorchGlyph() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M13 3 5 13.5h6L10 21l8-10.5h-6L13 3Z" />
     </svg>
   );
 }

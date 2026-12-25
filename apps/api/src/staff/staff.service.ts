@@ -3,10 +3,11 @@ import { BadRequestException, ConflictException, Injectable } from '@nestjs/comm
 import { randomBytes } from 'node:crypto';
 import { PasswordService } from '../auth/password.service';
 import { AuditService } from '../audit/audit.service';
+import { TenantAuditService } from '../cashbox/tenant-audit.service';
 import { ROLE_LEVEL, Role } from '../rbac/roles.enum';
 import { CreateStaffDto, ResetPasswordDto, SetPinDto, UpdateStaffDto } from './dto/staff.dto';
 import { CreateStoreDto, UpdateStoreDto } from './dto/store.dto';
-import { assertAssignableRole, resolveStaffStore } from './staff.roles';
+import { assertAssignableRole, resolveStaffStores } from './staff.roles';
 import { StaffRepository, type StaffRow, type StoreRow } from './staff.repository';
 import { PlanLimitsService } from '../plans/plan-limits.service';
 import { OfflineCredentialsService } from '../auth/offline-credentials.service';
@@ -38,6 +39,7 @@ export class StaffService {
     private readonly planLimits: PlanLimitsService,
     private readonly offlineCreds: OfflineCredentialsService,
     private readonly emails: EmailRegistryService,
+    private readonly tenantAudit: TenantAuditService,
   ) {}
 
   private generateTempPassword(): string {
@@ -122,7 +124,8 @@ export class StaffService {
     await this.planLimits.assertCanCreate(schema, 'users');
     const role = assertAssignableRole(actor.role as Role, dto.role);
     // `id` = conta que um posto criou e está a subir: já existe lá, não se recusa cá.
-    const storeId = dto.id ? dto.storeId ?? null : resolveStaffStore(role, dto.storeId, await this.activeStores(schema));
+    const { storeId, storeIds } = dto.id ? { storeId: dto.storeId ?? null, storeIds: null }
+      : resolveStaffStores(role, { storeId: dto.storeId ?? undefined, storeIds: dto.storeIds }, { store_id: null }, await this.activeStores(schema));
     const email = dto.email.toLowerCase();
     if (await this.repo.existsByEmail(schema, email)) {
       throw new ConflictException('Já existe um funcionário com este e-mail.');
@@ -134,7 +137,7 @@ export class StaffService {
     const passwordHash = await this.passwords.hash(plain);
     const pinHash = dto.pin ? await this.passwords.hash(dto.pin) : null;
 
-    const user = await this.repo.createUser(schema, {
+    let user = await this.repo.createUser(schema, {
       id: dto.id,
       email,
       name: dto.name,
@@ -145,6 +148,8 @@ export class StaffService {
       mustResetPw: !dto.password || dto.mustResetPw === true, // senha gerada (ou temporária replicada) → trocar no 1.º login
       phone: cleanPhone(dto.phone),
     });
+
+    if (storeIds) user = await this.repo.updateStaff(schema, user.id, { storeIds });
 
     // Um funcionário criado hoje tem de conseguir entrar num posto que está sem
     // rede desde ontem — por isso o verificador offline nasce COM ele, sem
@@ -159,10 +164,14 @@ export class StaffService {
       action: 'STAFF_CREATED',
       entity: 'User',
       entityId: user.id,
-      after: { email, role, storeId: user.store_id },
+      after: { email, role, storeId: user.store_id, storeIds },
     });
 
     return { user, temporaryPassword: generated };
+  }
+
+  storeHistory(schema: string, id: string) {
+    return this.repo.storeHistory(schema, id);
   }
 
   async updateStaff(
@@ -179,8 +188,23 @@ export class StaffService {
     }
     // Loja: confere-se quando se mexe nela ou no papel (as contas antigas sem loja continuam a poder ser editadas).
     let storeId: string | null | undefined;
-    if (dto.storeId !== undefined || (role && role !== target.role)) {
-      storeId = resolveStaffStore(role ?? target.role, dto.storeId !== undefined ? dto.storeId : target.store_id, await this.activeStores(schema));
+    let storeIds: string[] | null | undefined;
+    let moved: Record<string, unknown> | null = null;
+    if (dto.storeId !== undefined || dto.storeIds !== undefined || (role && role !== target.role)) {
+      const active = await this.activeStores(schema);
+      const next = resolveStaffStores(role ?? target.role, dto, target, active);
+      storeId = next.storeId;
+      const key = (ids: string[] | null | undefined) => [...(ids ?? [])].sort().join();
+      if (key(next.storeIds) !== key(target.store_ids)) storeIds = next.storeIds;
+      if (storeId !== target.store_id || storeIds !== undefined) {
+        const all = await this.repo.listStores(schema);
+        const nameOf = (sid: string | null | undefined) => (sid ? all.find((s) => s.id === sid)?.name ?? '—' : 'Todas as lojas');
+        moved = {
+          staff: target.name, from: nameOf(target.store_id), to: nameOf(storeId),
+          ...(next.storeIds ? { stores: next.storeIds.map(nameOf) } : {}),
+          ...(dto.reason?.trim() ? { reason: dto.reason.trim() } : {}),
+        };
+      }
       if (storeId !== target.store_id) {
         if (await this.repo.hasOpenShift(schema, id)) {
           throw new BadRequestException(`${target.name} tem o turno de caixa aberto. Feche-o antes de mudar de loja: o turno pertence à loja onde abriu.`);
@@ -191,14 +215,18 @@ export class StaffService {
         });
       }
     }
-    return this.repo.updateStaff(schema, id, {
+    const saved = await this.repo.updateStaff(schema, id, {
       name: dto.name,
       role,
       storeId,
+      storeIds,
       isActive: dto.isActive,
       photoUrl: dto.photoUrl,
       phone: dto.phone === undefined ? undefined : cleanPhone(dto.phone),
     });
+    // Na auditoria da empresa (a que o gestor vê), com nomes: de onde, para onde, por quem e porquê.
+    if (moved) await this.tenantAudit.record(schema, { actorId: actor.sub, action: 'STAFF_STORE_CHANGED', entity: 'user', entityId: id, details: moved });
+    return saved;
   }
 
   private async activeStores(schema: string): Promise<StoreRow[]> {

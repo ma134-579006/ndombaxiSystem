@@ -4,6 +4,7 @@ import { api, ApiError } from '../api/client';
 import type { CreateStoreInput, DeviceRow, ManagerStaff, ManagerStore } from '../api/types';
 import { RegisterForm } from './Registers';
 import { Modal, Switch } from '../components/ui';
+import { MoveStoreModal, storesOf, TeamPickModal } from '../components/StaffStore';
 
 /** Lojas da empresa (multi-loja / lojas filhas). Criar/editar exige administrador.
  *  Suporta seleção em massa → Desativar / Eliminar (a principal nunca; com
@@ -18,6 +19,9 @@ export function Stores() {
   const [creating, setCreating] = useState(false);
   const [editReg, setEditReg] = useState<DeviceRow | null>(null);
   const [menu, setMenu] = useState<string | null>(null);
+  // Transferir funcionários: primeiro quem sai desta loja, depois para onde.
+  const [leaving, setLeaving] = useState<ManagerStore | null>(null);
+  const [moving, setMoving] = useState<ManagerStaff[] | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
   const load = useCallback(async () => {
@@ -53,8 +57,9 @@ export function Stores() {
 
   // Modelo do backoffice de referência: um cartão por loja (nome + Opções) com a
   // tabela das suas caixas; "Adicionar Loja" no topo.
+  const inStore = (id: string) => team.filter((u) => storesOf(u).includes(id));
   const teamOf = (id: string) => {
-    const names = team.filter((u) => u.store_id === id).map((u) => u.name);
+    const names = inStore(id).map((u) => u.name);
     return names.length ? names.slice(0, 6).join(', ') + (names.length > 6 ? ` e mais ${names.length - 6}` : '') : 'ainda sem funcionários';
   };
   const orphan = devices.filter((d) => !d.store_id || !items.some((s) => s.id === d.store_id));
@@ -80,6 +85,7 @@ export function Stores() {
                     {menu === s.id ? (
                       <div className="vd-drop" role="menu">
                         <button role="menuitem" onClick={() => { setMenu(null); setEditing(s); }}>Editar</button>
+                        {items.filter((x) => x.is_active).length > 1 && inStore(s.id).length ? <button role="menuitem" onClick={() => { setMenu(null); setLeaving(s); }}>Transferir funcionários</button> : null}
                         {!s.is_default ? <button role="menuitem" onClick={() => void toggleActive(s)}>{s.is_active ? 'Desativar' : 'Ativar'}</button> : null}
                         {!s.is_default ? <><hr /><button role="menuitem" className="danger" onClick={() => void remove(s)}>Eliminar</button></> : null}
                       </div>
@@ -124,6 +130,11 @@ export function Stores() {
 
       {creating ? <StoreModal onClose={() => setCreating(false)} onSaved={() => { setCreating(false); toast.success('Loja criada.'); void load(); }} /> : null}
       {editing ? <StoreModal store={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); toast.success('Loja guardada.'); void load(); }} /> : null}
+      {leaving ? <TeamPickModal store={leaving} people={inStore(leaving.id)} onClose={() => setLeaving(null)} onPick={(p) => { setLeaving(null); setMoving(p); }} /> : null}
+      {moving ? (
+        <MoveStoreModal people={moving} stores={items} onClose={() => setMoving(null)}
+          onDone={(m, falha) => { setMoving(null); toast.success(m); if (falha) toast.error(falha); void load(); }} />
+      ) : null}
       {editReg ? <RegisterForm row={editReg} stores={items} onClose={() => setEditReg(null)} onSaved={() => { setEditReg(null); toast.success('Caixa guardada.'); void load(); }} /> : null}
     </div>
   );

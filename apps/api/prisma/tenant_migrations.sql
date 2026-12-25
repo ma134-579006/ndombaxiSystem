@@ -1070,3 +1070,6 @@ ALTER TABLE IF EXISTS "{{SCHEMA}}"."products" ADD COLUMN IF NOT EXISTS shared_by
 -- Quem criou o produto (os antigos: ver o movimento Saldo inicial).
 ALTER TABLE IF EXISTS "{{SCHEMA}}"."products" ADD COLUMN IF NOT EXISTS created_by UUID;
 ALTER TABLE IF EXISTS "{{SCHEMA}}"."products" ADD COLUMN IF NOT EXISTS created_by_name TEXT;
+
+-- Funcionario com mais do que uma loja: todas onde pode trabalhar (store_id = aquela onde esta agora). NULL = so a sua.
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."users" ADD COLUMN IF NOT EXISTS store_ids UUID[];
