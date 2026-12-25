@@ -1,7 +1,8 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { stockPolicyChanged } from '../common/stock-policy';
+import { TenantAuditService } from '../cashbox/tenant-audit.service';
+import { applySharedStock, stockPolicyChanged } from '../common/stock-policy';
 import type { CreatePageDto, UpdatePageDto, UpdateSiteSettingsDto } from './dto/site.dto';
 
 /**
@@ -29,6 +30,8 @@ export interface SiteSettingsRow {
   is_published: boolean;
   online_store_enabled: boolean;
   allow_sell_without_stock?: boolean;
+  share_products?: boolean | null;
+  share_stock?: boolean;
   company_profile?: Record<string, string> | null;
   updated_at: Date;
 }
@@ -46,7 +49,10 @@ export interface SitePageRow {
 
 @Injectable()
 export class SiteService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: TenantAuditService,
+  ) {}
 
   // ── Branding / definições (singleton lógico por tenant) ─────
   async getSettings(schema: string): Promise<SiteSettingsRow> {
@@ -63,7 +69,7 @@ export class SiteService {
     });
   }
 
-  async updateSettings(schema: string, dto: UpdateSiteSettingsDto): Promise<SiteSettingsRow> {
+  async updateSettings(schema: string, dto: UpdateSiteSettingsDto, actor?: { id: string; name?: string | null }): Promise<SiteSettingsRow> {
     // garante que a linha existe
     const current = await this.getSettings(schema);
 
@@ -87,6 +93,8 @@ export class SiteService {
     if (dto.isPublished !== undefined) sets.push(Prisma.sql`is_published = ${dto.isPublished}`);
     if (dto.onlineStoreEnabled !== undefined) sets.push(Prisma.sql`online_store_enabled = ${dto.onlineStoreEnabled}`);
     if (dto.allowSellWithoutStock !== undefined) sets.push(Prisma.sql`allow_sell_without_stock = ${dto.allowSellWithoutStock}`);
+    if (dto.shareProducts !== undefined) sets.push(Prisma.sql`share_products = ${dto.shareProducts}`);
+    if (dto.shareStock !== undefined) sets.push(Prisma.sql`share_stock = ${dto.shareStock}`);
     // Junta (não substitui) os dados da empresa: só os campos enviados mudam.
     if (dto.companyProfile !== undefined) sets.push(Prisma.sql`company_profile = COALESCE(company_profile, '{}'::jsonb) || ${JSON.stringify(dto.companyProfile)}::jsonb`);
 
@@ -98,8 +106,18 @@ export class SiteService {
         Prisma.sql`UPDATE site_settings SET ${Prisma.join(sets, ', ')}
                    WHERE id = ${current.id}::uuid RETURNING *`,
       );
+      const stock = Object.fromEntries(Object.entries({
+        allowSellWithoutStock: dto.allowSellWithoutStock, shareProducts: dto.shareProducts, shareStock: dto.shareStock,
+      }).filter(([, v]) => v !== undefined));
+      if (Object.keys(stock).length) {
+        const products = dto.shareStock !== undefined && dto.shareStock !== (current.share_stock === true) ? await applySharedStock(tx, dto.shareStock) : 0;
+        await this.audit.recordInTx(tx, {
+          actorId: actor?.id ?? null, actorName: actor?.name ?? null,
+          action: 'STOCK_POLICY', entity: 'settings', entityId: current.id, details: { ...stock, products },
+        });
+      }
       return rows[0];
-    }).then((row) => { if (dto.allowSellWithoutStock !== undefined) stockPolicyChanged(schema); return row; });
+    }).then((row) => { if (dto.allowSellWithoutStock !== undefined || dto.shareProducts !== undefined || dto.shareStock !== undefined) stockPolicyChanged(schema); return row; });
   }
 
   // ── Páginas (editor de blocos) ──────────────────────────────

@@ -1058,3 +1058,15 @@ ALTER TABLE IF EXISTS "{{SCHEMA}}"."customer_messages" ADD COLUMN IF NOT EXISTS 
 
 -- Lojas onde o produto se vende (empresas com varias lojas). NULL/vazio = todas.
 ALTER TABLE IF EXISTS "{{SCHEMA}}"."products" ADD COLUMN IF NOT EXISTS store_ids UUID[];
+
+-- Varias lojas: partilhar produtos e partilhar stock (Definicoes > Stock). Desligados por omissao nas empresas novas.
+-- As que ja existiam ficam EXATAMENTE como estavam: ate aqui, vender sem stock mostrava em todas as lojas os produtos sem loja.
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."site_settings" ADD COLUMN IF NOT EXISTS share_products BOOLEAN;
+UPDATE "{{SCHEMA}}"."site_settings" SET share_products = allow_sell_without_stock WHERE share_products IS NULL;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."site_settings" ALTER COLUMN share_products SET DEFAULT FALSE;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."site_settings" ADD COLUMN IF NOT EXISTS share_stock BOOLEAN NOT NULL DEFAULT FALSE;
+-- Produtos que passaram a stock partilhado pela opcao da empresa: ao desligar, so esses voltam atras.
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."products" ADD COLUMN IF NOT EXISTS shared_by_company BOOLEAN NOT NULL DEFAULT FALSE;
+-- Quem criou o produto (os antigos: ver o movimento Saldo inicial).
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."products" ADD COLUMN IF NOT EXISTS created_by UUID;
+ALTER TABLE IF EXISTS "{{SCHEMA}}"."products" ADD COLUMN IF NOT EXISTS created_by_name TEXT;

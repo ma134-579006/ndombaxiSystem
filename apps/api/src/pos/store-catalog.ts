@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { shareProductsSql } from '../common/stock-policy';
 
 /**
  * ONDE SE VENDE CADA PRODUTO (empresas com várias lojas).
@@ -8,9 +9,8 @@ import { Prisma } from '@prisma/client';
  * artigos de uma loja apareciam (e, com «vender sem stock», vendiam-se) na caixa de
  * outra. A regra, por ordem:
  *  1. Lojas ESCOLHIDAS na ficha do produto (`products.store_ids`) → só nessas.
- *  2. Sem escolha, e o stock não diz nada (partilhado, sem controlo, prato com ficha
- *     técnica, ou a empresa vende sem stock) → em todas. Esconder aqui impedia uma
- *     loja de vender o que tem na prateleira mas ainda não deu entrada no sistema.
+ *  2. Sem escolha, e a empresa partilha os produtos (Configurações → Stock), ou o stock
+ *     não diz nada (partilhado, sem controlo, prato com ficha técnica) → em todas.
  *  3. Sem escolha e com stock por loja → nas lojas que já tiveram unidades dele.
  *  4. Nenhuma loja teve ainda unidades → em todas, até se saber.
  * Uma escolha só com lojas desativadas não conta (o produto desaparecia de todo o lado).
@@ -25,7 +25,7 @@ export function soldInStoreSql(storeId: string | null, feat: { stores: boolean; 
     WHEN (SELECT COUNT(*) FROM stores WHERE is_active = TRUE) <= 1 THEN TRUE
     ${chosen}
     WHEN p.shared_stock
-      OR (SELECT COALESCE((to_jsonb(ss) ->> 'allow_sell_without_stock')::boolean, FALSE) FROM site_settings ss LIMIT 1)
+      OR (SELECT ${shareProductsSql} FROM site_settings ss LIMIT 1)
       OR COALESCE((to_jsonb(p) ->> 'track_stock')::boolean, TRUE) = FALSE
       ${recipe} THEN TRUE
     WHEN EXISTS (SELECT 1 FROM stock_items s0 WHERE s0.product_id = p.id AND s0.warehouse_id = ${storeId}::uuid AND s0.quantity > 0) THEN TRUE
@@ -48,15 +48,20 @@ export async function posStore(tx: Prisma.TransactionClient, storeId: string | n
   return r.length > 1 ? r[0].id : null;
 }
 
-/** Lojas escolhidas para um produto: existem, estão ativas e sem repetidas. Vazio = todas. */
-export async function validStores(tx: Prisma.TransactionClient, ids: string[] | undefined): Promise<string[]> {
+/**
+ * Lojas escolhidas para um produto: existem, estão ativas e sem repetidas. Vazio = todas.
+ * Se a empresa não partilha os produtos, «todas» fica escrito loja a loja: uma lista vazia
+ * quereria dizer «sem loja», e o produto só aparecia onde já teve stock.
+ */
+export async function validStores(tx: Prisma.TransactionClient, ids: string[] | undefined, shares = true): Promise<string[]> {
   const wanted = [...new Set((ids ?? []).filter(Boolean))];
-  if (!wanted.length) return [];
+  if (!wanted.length && (shares || ids === undefined)) return [];
   const all = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id::text AS id FROM stores WHERE is_active = TRUE`);
   const ok = new Set(all.map((s) => s.id));
   if (wanted.some((id) => !ok.has(id))) throw new BadRequestException('Uma das lojas escolhidas não existe ou está desativada.');
   // Todas marcadas = sem escolha: uma loja aberta depois também as recebe.
-  return wanted.length === ok.size ? [] : wanted;
+  if (shares) return wanted.length === ok.size ? [] : wanted;
+  return ok.size <= 1 ? [] : wanted.length ? wanted : [...ok];
 }
 
 /** Grava as lojas de um ou mais produtos (vazio = todas). */

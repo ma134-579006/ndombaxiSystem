@@ -140,7 +140,16 @@ export function Products() {
   const [newCategory, setNewCategory] = useState('');
   // IVA padrão da empresa — para o PVP mostrar o preço final também em "Automático".
   const [companyIva, setCompanyIva] = useState<string | null>(null);
-  useEffect(() => { api.site.get().then((st) => setCompanyIva(st.default_iva_code || null)).catch(() => undefined); }, []);
+  // Partilha entre lojas (Configurações → Stock): decide como nasce um produto novo.
+  const [share, setShare] = useState({ products: true, stock: false });
+  useEffect(() => {
+    api.site.get().then((st) => {
+      setCompanyIva(st.default_iva_code || null);
+      setShare({ products: st.share_products === true, stock: st.share_stock === true });
+      // Formulário novo aberto antes de se saber (atalho «+»): só se ainda está vazio.
+      setForm((f) => (f.name || f.code ? f : { ...f, sharedStock: st.share_stock === true }));
+    }).catch(() => undefined);
+  }, []);
   const [search, setSearch] = useState('');
   // CATÁLOGOS GRANDES: páginas de 100 e pesquisa no SERVIDOR (ou na memória
   // interna, sem rede) — nunca o catálogo inteiro de uma vez.
@@ -155,6 +164,7 @@ export function Products() {
   const [error, setError] = useState<string | null>(null);
 
   const [editing, setEditing] = useState<ManagerProduct | null>(null);
+  const [origin, setOrigin] = useState<({ id: string } & Awaited<ReturnType<typeof api.products.origin>>) | null>(null);
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState<FormState>(EMPTY);
   const [stats, setStats] = useState<Awaited<ReturnType<typeof api.products.stats>> | null>(null);
@@ -333,8 +343,10 @@ export function Products() {
     } catch { /* ignora */ }
   };
 
+  // Lojas separadas: um produto novo começa na loja principal (o servidor faz o mesmo).
+  const newStores = share.products || form.sharedStock ? [] : stores.filter((s) => s.is_default).slice(0, 1).map((s) => s.id);
   const openCreate = () => {
-    setForm({ ...EMPTY });
+    setForm({ ...EMPTY, sharedStock: share.stock });
     setFormError(null);
     setCreating(true);
   };
@@ -366,7 +378,9 @@ export function Products() {
       requiresPrescription: !!p.requires_prescription,
     });
     setFormError(null);
+    setOrigin(null);
     setEditing(p);
+    void api.products.origin(p.id).then((o) => setOrigin({ id: p.id, ...o })).catch(() => undefined);
   };
 
   const close = () => {
@@ -439,7 +453,7 @@ export function Products() {
           costPrice: unitCost,
           stockQty: qInit,
           sharedStock: form.sharedStock,
-          ...(choosesStores && form.storeIds?.length ? { storeIds: form.storeIds } : {}),
+          ...(choosesStores && form.storeIds ? { storeIds: form.storeIds } : {}),
           trackStock: form.trackStock,
           imageUrl: form.imageUrl || undefined,
           showOnline: form.showOnline,
@@ -451,7 +465,7 @@ export function Products() {
         await api.products.create(payload);
         if (keepAdding) {
           toast.success(`«${payload.name}» adicionado.`);
-          setForm({ ...EMPTY, categoryId: form.categoryId, storeIds: form.storeIds, brand: form.brand, ivaCode: form.ivaCode, unit: form.unit });
+          setForm({ ...EMPTY, sharedStock: form.sharedStock, categoryId: form.categoryId, storeIds: form.storeIds, brand: form.brand, ivaCode: form.ivaCode, unit: form.unit });
           setGrossInput('');
           void load({ silent: true });
           return;
@@ -746,7 +760,7 @@ export function Products() {
               <div className="vd-ctl"><div className="vd-check"><Switch checked={form.trackStock} onChange={(v) => setForm({ ...form, trackStock: v })} /> {form.trackStock ? 'Sim' : 'Não'}</div></div></div>
             {choosesStores ? (
               <div className="vd-row"><L hint="A caixa de cada loja só mostra os produtos que lá se vendem.">Vende-se em</L>
-                <div className="vd-ctl"><StoreChecks stores={stores} value={form.storeIds ?? (editing ? chosenStores(editing) : [])} onChange={(ids) => setForm({ ...form, storeIds: ids })} /></div></div>
+                <div className="vd-ctl"><StoreChecks stores={stores} value={form.storeIds ?? (editing ? chosenStores(editing) : newStores)} onChange={(ids) => setForm({ ...form, storeIds: ids })} /></div></div>
             ) : null}
             {stores.length > 1 ? (
               <div className="vd-row"><L hint={form.sharedStock ? 'Stock único partilhado por todas as lojas.' : 'Cada loja gere o seu próprio stock.'}>Stock partilhado</L>
@@ -763,6 +777,10 @@ export function Products() {
             {editing ? (
               <div className="vd-row"><L hint="Inativo: sai do caixa e da loja online; o histórico fica.">Estado</L>
                 <div className="vd-ctl"><div className="vd-check"><Switch checked={form.isActive} onChange={(v) => setForm({ ...form, isActive: v })} /> {form.isActive ? 'Ativo' : 'Inativo'}</div></div></div>
+            ) : null}
+            {editing && origin?.id === editing.id && (origin.by || origin.imported) ? (
+              <div className="vd-row"><L>{origin.by ? 'Criado por' : 'Origem'}</L>
+                <div className="vd-ctl"><div className="vd-check">{[origin.by ?? 'Importado de um ficheiro', origin.store, origin.at ? new Date(origin.at).toLocaleDateString('pt-PT') : null].filter(Boolean).join(' · ')}</div></div></div>
             ) : null}
           </div>
           <div className="vd-actions">
@@ -782,7 +800,7 @@ export function Products() {
   const duplicate = (p: ManagerProduct) => {
     openEdit(p);
     setEditing(null);
-    setForm((f) => ({ ...f, code: '', barcode: '', name: `${p.name} (cópia)`, stockQty: '0', storeIds: chosenStores(p) }));
+    setForm((f) => ({ ...f, code: '', barcode: '', name: `${p.name} (cópia)`, stockQty: '0', storeIds: chosenStores(p).length ? chosenStores(p) : undefined }));
     setCreating(true);
   };
   /** Suspender / Ativar (o produto suspenso deixa de aparecer no caixa e na loja). */

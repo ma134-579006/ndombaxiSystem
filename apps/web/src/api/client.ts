@@ -1191,6 +1191,8 @@ export const api = {
     /** Ingredientes/matéria-prima (não vendíveis; para a ficha técnica). */
     ingredients: () => request<ManagerProduct[]>('GET', '/pos/products/ingredients'),
     create: (dto: CreateProductInput) => request<ManagerProduct>('POST', '/pos/products', dto),
+    /** Quem criou o produto, quando e em que loja. */
+    origin: (id: string) => request<{ at: string | null; by: string | null; store: string | null; imported: boolean }>('GET', `/pos/products/${id}/origin`),
     update: (id: string, dto: UpdateProductInput) =>
       request<ManagerProduct>('PATCH', `/pos/products/${id}`, dto),
     remove: (id: string) =>

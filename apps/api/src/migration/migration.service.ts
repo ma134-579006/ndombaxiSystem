@@ -4,6 +4,8 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantAuditService } from '../cashbox/tenant-audit.service';
 import { StockService } from '../erp/stock.service';
+import { sharePolicy } from '../common/stock-policy';
+import { setStoresSql } from '../pos/store-catalog';
 import {
   CUSTOMER_ALIASES, CustomerField,
   PRODUCT_ALIASES, ProductField,
@@ -358,6 +360,13 @@ export class MigrationService {
     // stock_items=0 nas outras lojas (preserva o invariante stock_qty = Σ stock_items).
     let targetStore: { id: string; name?: string } | null = null;
     let allActiveStores: { id: string; name: string }[] = [];
+    const share = await this.prisma.runInTenant(schema, (tx) => sharePolicy(tx));
+    if (!storeId && !share.stock) {
+      // Uma só loja e o stock não é partilhado: o ficheiro é dessa loja. Marcado como partilhado,
+      // a segunda loja que a empresa abrisse já nascia a vender o stock da primeira.
+      const active = await this.prisma.runInTenant(schema, (tx) => tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM stores WHERE is_active = TRUE LIMIT 2`));
+      if (active.length === 1) storeId = active[0].id;
+    }
     if (storeId) {
       await this.prisma.runInTenant(schema, async (tx) => {
         const s = await tx.$queryRaw<{ id: string; name: string }[]>(Prisma.sql`SELECT id, name FROM stores WHERE id = ${storeId}::uuid AND is_active = TRUE LIMIT 1`);
@@ -482,6 +491,11 @@ export class MigrationService {
               INSERT INTO products (code, barcode, name, category_id, iva_code, exemption_code, exemption_reason, unit_price, cost_price, stock_qty, shared_stock, show_online)
               VALUES (${finalCode}, ${barcode || null}, ${name}, ${categoryId}::uuid, ${ivaCode}, ${exemption?.code ?? null}, ${exemption?.reason ?? null}, ${salePrice ?? 0}, ${costPrice ?? 0}, 0, ${shared}, TRUE)
               RETURNING id`);
+            // Lojas separadas: o produto novo é da loja escolhida, ou das que têm unidades no ficheiro.
+            if (!share.products && !shared && allActiveStores.length > 1) {
+              const own = targetStore ? [targetStore.id] : storeColMap.filter((sc) => Number(cells.perStore.find((x) => x.label === sc.label)?.value ?? 0) > 0).map((sc) => sc.storeId);
+              if (own.length) await tx.$executeRaw(setStoresSql(own, Prisma.sql`id = ${insertedRows[0].id}::uuid`));
+            }
             // Partilhado: o stock importado entra pela loja principal (saldo + movimento + total).
             if (shared && (stock ?? 0) > 0) {
               await this.setSharedTotal(tx, insertedRows[0].id, Math.max(0, stock ?? 0), stockRef, defaultStoreId, 0);

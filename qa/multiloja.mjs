@@ -50,10 +50,13 @@ async function produtosPorLoja({ c, A, cx1, cx2 }) {
   const vende = (cx, p) => call('POST', '/pos/invoices', { token: cx.token, body: { lines: [{ productCode: p.code, quantity: 1 }], paymentType: 'CASH', tendered: 1e6, clientOpId: uuid() } });
   const par = async (p) => `${(await ve(cx1, p)) ? 'SUP1' : '-'} ${(await ve(cx2, p)) ? 'SUP2' : '-'}`;
   const semStock = (on) => ok('PATCH', '/site/settings', { token: A, body: { allowSellWithoutStock: on } });
-  await semStock(false);
+  const partilha = (body, token = A) => call('PATCH', '/site/settings', { token, body });
+  await semStock(false); await partilha({ shareProducts: false, shareStock: false });
+  // Produto de antes de haver loja escolhida (é o que as empresas que já existiam têm).
+  const antigo = async (n, over) => { const p = await novo(n, over); await c.query('UPDATE products SET store_ids = NULL WHERE id = $1', [p.id]); return p; };
 
   // Pelo stock: só onde o produto já teve unidades.
-  const y = await novo('Y');
+  const y = await antigo('Y');
   R.check('ML-PROD-1', 'sem stock em loja nenhuma aparece nas duas (ainda não se sabe de quem é)', (await par(y)) === 'SUP1 SUP2', await par(y));
   await entra(y, ST.SUP2, 3);
   R.check('ML-PROD-2', 'com stock só na SUP2 não aparece na caixa da SUP1', (await par(y)) === '- SUP2', await par(y));
@@ -64,10 +67,12 @@ async function produtosPorLoja({ c, A, cx1, cx2 }) {
   const pt = await novo('P', { sharedStock: true, stockQty: 5 });
   R.check('ML-PROD-5', 'stock partilhado aparece em todas', (await par(pt)) === 'SUP1 SUP2', await par(pt));
 
-  // Vender sem stock: o stock não diz de que loja é — nada se esconde sem alguém o escolher.
-  const z = await novo('Z'); await entra(z, ST.SUP2, 3);
+  // Vender sem stock não mistura as lojas; partilhar produtos sim.
+  const z = await antigo('Z'); await entra(z, ST.SUP2, 3);
   await semStock(true);
-  R.check('ML-PROD-6', 'com «vender sem stock» ligado, o stock não esconde nada', (await par(z)) === 'SUP1 SUP2', await par(z));
+  R.check('ML-PARTILHA-1', 'vender sem stock não põe os produtos de uma loja na outra', (await par(z)) === '- SUP2', await par(z));
+  await partilha({ shareProducts: true });
+  R.check('ML-PROD-6', 'com «partilhar produtos» ligado, o que não tem loja aparece em todas', (await par(z)) === 'SUP1 SUP2', await par(z));
   await ok('PATCH', `/pos/products/${z.id}`, { token: A, body: { storeIds: [ST.SUP2] } });
   R.check('ML-PROD-7', 'escolhida a SUP2 na ficha, sai da caixa da SUP1', (await par(z)) === '- SUP2', await par(z));
   const nao = await vende(cx1, z), sim = await vende(cx2, z);
@@ -107,6 +112,38 @@ async function produtosPorLoja({ c, A, cx1, cx2 }) {
   await ok('PATCH', `/pos/products/${y.id}`, { token: A, body: { storeIds: [deposito] } });
   const adm = await ok('GET', `/pos/products?limit=20&caixa=1&q=${pre}`, { token: A });
   R.check('ML-PROD-18', 'administrador sem loja: a caixa mostra a loja principal', adm.some((x) => x.id === y.id) && !adm.some((x) => x.id === g.id), adm.map((x) => x.name.slice(-1)).join(','));
+
+  // PARTILHA ENTRE LOJAS (Configurações → Stock). Desligada: cada produto novo nasce numa loja.
+  await partilha({ shareProducts: false });
+  const lojasDe = async (p) => (await c.query('SELECT store_ids::text[] AS s FROM products WHERE id = $1', [p.id])).rows[0].s ?? [];
+  const n1 = await novo('N1');
+  R.check('ML-PARTILHA-2', 'sem partilha, o produto do administrador fica na loja principal', JSON.stringify(await lojasDe(n1)) === JSON.stringify([deposito]), (await lojasDe(n1)).join());
+  const n2 = await novo('N2', { storeIds: [ST.SUP1, ST.SUP2] });
+  R.check('ML-PARTILHA-3', 'e quem o cria pode escolher várias', (await par(n2)) === 'SUP1 SUP2', await par(n2));
+  const n3 = await novo('N3', { storeIds: [] });
+  R.check('ML-PARTILHA-4', 'marcar todas vale mesmo sem partilha', (await par(n3)) === 'SUP1 SUP2' && (await lojasDe(n3)).length > 2, `${await par(n3)} ${(await lojasDe(n3)).length}`);
+
+  // Stock partilhado: vende-se numa loja o que está noutra, e o total bate certo.
+  await semStock(false);
+  const st = await novo('ST', { storeIds: [ST.SUP1, ST.SUP2] }); await entra(st, ST.SUP2, 3);
+  const estado = async (p) => (await c.query('SELECT shared_stock AS s, stock_qty::float8 AS q FROM products WHERE id = $1', [p.id])).rows[0];
+  const v0 = await vende(cx1, st);
+  await ok('PATCH', '/site/settings', { token: A, body: { shareStock: true } });
+  const v1 = await vende(cx1, st), e1 = await estado(st);
+  R.check('ML-PARTILHA-5', 'com o stock partilhado, a SUP1 vende o que está na SUP2 (antes não)', v0.status === 400 && v1.status < 300 && e1.s && e1.q === 2, `${v0.status} ${v1.status} ${JSON.stringify(e1)}`);
+  const n4 = await novo('N4');
+  R.check('ML-PARTILHA-6', 'um produto novo já nasce com o stock partilhado', (await estado(n4)).s === true);
+  await ok('PATCH', '/site/settings', { token: A, body: { shareStock: false } });
+  const e2 = await estado(st);
+  R.check('ML-PARTILHA-7', 'ao desligar volta tudo atrás, menos o que já era partilhado à mão', !e2.s && e2.q === 2 && !(await estado(n4)).s && (await estado(pt)).s, JSON.stringify([e2, await estado(pt)]));
+  const g1 = await partilha({ shareProducts: true }, ger.token), g2 = await partilha({ shareStock: true }, ger.token);
+  R.check('ML-PARTILHA-8', 'o gerente de uma loja não decide a partilha', g1.status === 403 && g2.status === 403, `${g1.status} ${g2.status}`);
+
+  // Quem criou.
+  const de = await ok('GET', `/pos/products/${g.id}/origin`, { token: A });
+  const aud = (await c.query(`SELECT actor_id::text AS a, details ->> 'storeId' AS s FROM tenant_audit_log WHERE action = 'PRODUCT_CREATED' AND entity_id = $1`, [g.id])).rows[0];
+  R.check('ML-PARTILHA-9', 'fica registado quem criou o produto e em que loja', !!de.by && !!de.store && aud?.a === ger.user.id && aud?.s === ST.SUP1, JSON.stringify({ de, aud }));
+  await ok('PATCH', '/site/settings', { token: A, body: { shareProducts: true } });
   await c.query('UPDATE products SET store_ids = NULL, is_active = CASE WHEN code LIKE $1 THEN FALSE ELSE is_active END', [`${pre}%`]);
 }
 

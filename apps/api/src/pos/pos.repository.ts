@@ -2,7 +2,7 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { NET_SALES } from '../common/net-sales';
-import { onStockPolicyChange } from '../common/stock-policy';
+import { onStockPolicyChange, sharePolicy } from '../common/stock-policy';
 import { TenantAuditService } from '../cashbox/tenant-audit.service';
 import { IvaCode } from '@nexus/agt-xml';
 import { posStore, setStoresSql, soldInStoreSql, validStores } from './store-catalog';
@@ -63,7 +63,7 @@ export class PosRepository {
     private readonly prisma: PrismaService,
     private readonly audit: TenantAuditService,
   ) {
-    // Ligar/desligar «vender sem stock» muda o que cada caixa mostra (ver `store-catalog.ts`):
+    // Ligar/desligar «partilhar produtos» muda o que cada caixa mostra (ver `store-catalog.ts`):
     // os produtos sem loja escolhida contam como alterados, para a memória das apps o saber.
     onStockPolicyChange((schema) => {
       void this.prisma.runInTenant(schema, (tx) => tx.$executeRaw(Prisma.sql`
@@ -108,8 +108,9 @@ export class PosRepository {
       trackStock?: boolean;
       /** Loja onde entra o stock inicial (stock por loja). Default = loja principal. */
       initialStoreId?: string | null;
-      /** Quem criou (fica no movimento de saldo inicial). */
+      /** Quem criou (fica no produto, na auditoria e no movimento de saldo inicial). */
       createdBy?: string | null;
+      createdByName?: string | null;
       imageUrl?: string | null;
       gallery?: string[];
       showOnline?: boolean;
@@ -124,8 +125,9 @@ export class PosRepository {
     },
   ): Promise<ProductRow> {
     return this.prisma.runInTenant(schema, async (tx) => {
-      const onlyIn = await validStores(tx, input.storeIds);
-      const shared = input.sharedStock ?? false;
+      const share = await sharePolicy(tx);
+      let onlyIn = await validStores(tx, input.storeIds, share.products);
+      const shared = input.sharedStock ?? share.stock;
       const isIngredient = input.isIngredient ?? false;
       const isProduction = input.isProduction ?? false;
       // Ingrediente nunca aparece na loja online.
@@ -151,10 +153,6 @@ export class PosRepository {
         await tx.$executeRaw(Prisma.sql`UPDATE products SET track_stock = FALSE WHERE id = ${product.id}::uuid`);
         Object.assign(product, { track_stock: false });
       }
-      if (onlyIn.length) {
-        await tx.$executeRaw(setStoresSql(onlyIn, Prisma.sql`id = ${product.id}::uuid`));
-        Object.assign(product, { store_ids: onlyIn });
-      }
       if (input.requiresPrescription !== undefined || input.activeIngredient !== undefined) {
         await tx.$executeRaw(Prisma.sql`UPDATE products SET requires_prescription = ${!!input.requiresPrescription},
             active_ingredient = ${input.activeIngredient?.trim() || null} WHERE id = ${product.id}::uuid`);
@@ -174,6 +172,22 @@ export class PosRepository {
       // de quem criou (initialStoreId) ou, em falta, a loja principal.
       // (se ela não é uma das lojas escolhidas para o produto, a primeira das escolhidas).
       const own = input.initialStoreId && stores.some((st) => st.id === input.initialStoreId) ? input.initialStoreId : defStore;
+      // Lojas separadas e ninguém escolheu: o produto fica na loja de quem o criou.
+      if (!share.products && !shared && !isIngredient && !onlyIn.length && stores.length > 1 && own) onlyIn = [own];
+      if (onlyIn.length) {
+        await tx.$executeRaw(setStoresSql(onlyIn, Prisma.sql`id = ${product.id}::uuid`));
+        Object.assign(product, { store_ids: onlyIn });
+      }
+      // Quem criou, em que loja e quando: sem isto não se sabia de quem é cada produto.
+      if ((await this.catalogFeatures(tx, schema)).origin) {
+        await tx.$executeRaw(Prisma.sql`UPDATE products SET created_by = ${input.createdBy ?? null}::uuid, created_by_name = ${input.createdByName ?? null},
+            shared_by_company = ${shared && share.stock} WHERE id = ${product.id}::uuid`);
+      }
+      await this.audit.recordInTx(tx, {
+        actorId: input.createdBy ?? null, actorName: input.createdByName ?? null,
+        action: 'PRODUCT_CREATED', entity: 'product', entityId: product.id,
+        details: { code: product.code, name: product.name, storeId: own ?? null, storeIds: onlyIn, sharedStock: shared },
+      });
       const wanted = onlyIn.length && !onlyIn.includes(own) ? onlyIn[0] : own;
       const initStore = shared ? defStore : wanted;
       // PRODUÇÃO: sem stock inicial por loja — o estoque vem só das fornadas.
@@ -193,6 +207,7 @@ export class PosRepository {
           );
           // Auditoria: o stock inicial fica registado como "Entrada de stock".
           await this.audit.recordInTx(tx, {
+            actorId: input.createdBy ?? null, actorName: input.createdByName ?? null,
             action: 'STOCK_IN', entity: 'product', entityId: product.id,
             details: { quantity: q, reference: 'Saldo inicial', storeId: st.id, balanceAfter: q },
           });
@@ -203,12 +218,12 @@ export class PosRepository {
   }
 
   /** Tabelas/colunas opcionais do catálogo por empresa (tenants antigos podem não as ter). */
-  private readonly catalogFeat = new Map<string, { at: number; recipes: boolean; waste: boolean; web: boolean; stores: boolean }>();
-  private async catalogFeatures(tx: Prisma.TransactionClient, schema: string): Promise<{ recipes: boolean; waste: boolean; web: boolean; stores: boolean }> {
+  private readonly catalogFeat = new Map<string, { at: number; recipes: boolean; waste: boolean; web: boolean; stores: boolean; origin: boolean }>();
+  private async catalogFeatures(tx: Prisma.TransactionClient, schema: string): Promise<{ recipes: boolean; waste: boolean; web: boolean; stores: boolean; origin: boolean }> {
     const hit = this.catalogFeat.get(schema);
     // Tudo presente: guarda 10 min. Falta alguma: só 1 min, para apanhar a migração seguinte.
-    if (hit && Date.now() - hit.at < (hit.recipes && hit.waste && hit.web && hit.stores ? 600_000 : 60_000)) return hit;
-    const rows = await tx.$queryRaw<{ recipes: boolean; waste: boolean; web: boolean; stores: boolean }[]>(
+    if (hit && Date.now() - hit.at < (hit.recipes && hit.waste && hit.web && hit.stores && hit.origin ? 600_000 : 60_000)) return hit;
+    const rows = await tx.$queryRaw<{ recipes: boolean; waste: boolean; web: boolean; stores: boolean; origin: boolean }[]>(
       Prisma.sql`SELECT to_regclass('product_recipes') IS NOT NULL AS recipes,
                         to_regclass('web_order_items') IS NOT NULL AS web,
                         EXISTS (SELECT 1 FROM pg_attribute
@@ -216,9 +231,12 @@ export class PosRepository {
                                    AND attname = 'waste_pct' AND NOT attisdropped) AS waste,
                         EXISTS (SELECT 1 FROM pg_attribute
                                  WHERE attrelid = to_regclass(quote_ident(current_schema()) || '.products')
-                                   AND attname = 'store_ids' AND NOT attisdropped) AS stores`,
+                                   AND attname = 'store_ids' AND NOT attisdropped) AS stores,
+                        EXISTS (SELECT 1 FROM pg_attribute
+                                 WHERE attrelid = to_regclass(quote_ident(current_schema()) || '.products')
+                                   AND attname = 'created_by_name' AND NOT attisdropped) AS origin`,
     );
-    const v = { at: Date.now(), recipes: !!rows[0]?.recipes, waste: !!rows[0]?.waste, web: !!rows[0]?.web, stores: !!rows[0]?.stores };
+    const v = { at: Date.now(), recipes: !!rows[0]?.recipes, waste: !!rows[0]?.waste, web: !!rows[0]?.web, stores: !!rows[0]?.stores, origin: !!rows[0]?.origin };
     this.catalogFeat.set(schema, v);
     return v;
   }
@@ -430,12 +448,17 @@ export class PosRepository {
     if (sets.length === 0) return this.getProduct(schema, id);
     sets.push(Prisma.sql`updated_at = now()`);
 
-    const rows = await this.prisma.runInTenant(schema, (tx) =>
-      tx.$queryRaw<ProductRow[]>(
-        Prisma.sql`UPDATE products SET ${Prisma.join(sets, ', ')}
+    const rows = await this.prisma.runInTenant(schema, async (tx) => {
+      const all = [...sets];
+      // Mudado à mão neste produto: deixa de seguir a opção «Partilhar stock» da empresa.
+      if (input.sharedStock !== undefined && (await this.catalogFeatures(tx, schema)).origin) {
+        all.push(Prisma.sql`shared_by_company = (shared_by_company AND shared_stock = ${input.sharedStock})`);
+      }
+      return tx.$queryRaw<ProductRow[]>(
+        Prisma.sql`UPDATE products SET ${Prisma.join(all, ', ')}
                    WHERE id = ${id}::uuid RETURNING *`,
-      ),
-    );
+      );
+    });
     if (!rows[0]) throw new NotFoundException(`Produto não encontrado: ${id}`);
     return rows[0];
   }
@@ -446,7 +469,7 @@ export class PosRepository {
    */
   async setProductStores(schema: string, input: { ids?: string[]; unassigned?: boolean; storeIds: string[] }): Promise<{ updated: number }> {
     return this.prisma.runInTenant(schema, async (tx) => {
-      const stores = await validStores(tx, input.storeIds);
+      const stores = await validStores(tx, input.storeIds, (await sharePolicy(tx)).products);
       const where = input.unassigned
         ? Prisma.sql`COALESCE(cardinality(store_ids), 0) = 0 AND is_ingredient = FALSE`
         : Prisma.sql`id = ANY(${input.ids ?? []}::uuid[])`;
@@ -456,6 +479,30 @@ export class PosRepository {
         details: { products: updated, unassigned: !!input.unassigned, storeIds: stores },
       });
       return { updated };
+    });
+  }
+
+  /**
+   * De onde veio o produto: quem o criou, quando e em que loja. Os antigos não guardavam
+   * a pessoa: lê-se do primeiro movimento de stock («Saldo inicial») ou do ficheiro importado.
+   */
+  async productOrigin(schema: string, id: string): Promise<{ at: string | null; by: string | null; store: string | null; imported: boolean }> {
+    return this.prisma.runInTenant(schema, async (tx) => {
+      const r = await tx.$queryRaw<{ at: Date | null; by: string | null; store: string | null; imported: boolean }[]>(Prisma.sql`
+        SELECT p.created_at AS at,
+               COALESCE(to_jsonb(p) ->> 'created_by_name', cu.name, CASE WHEN m.reference = 'Saldo inicial' THEN mu.name END) AS by,
+               CASE WHEN a.store IS NOT NULL THEN a.store WHEN m.reference = 'Saldo inicial' THEN ms.name END AS store,
+               COALESCE(m.reference LIKE 'Migração%', FALSE) AS imported
+          FROM products p
+          LEFT JOIN users cu ON cu.id = (to_jsonb(p) ->> 'created_by')::uuid
+          LEFT JOIN LATERAL (SELECT reference, created_by, warehouse_id FROM stock_movements WHERE product_id = p.id ORDER BY created_at LIMIT 1) m ON TRUE
+          LEFT JOIN users mu ON mu.id = m.created_by
+          LEFT JOIN stores ms ON ms.id = m.warehouse_id
+          LEFT JOIN LATERAL (SELECT s.name AS store FROM tenant_audit_log l JOIN stores s ON s.id::text = l.details ->> 'storeId'
+                              WHERE l.action = 'PRODUCT_CREATED' AND l.entity_id = p.id::text LIMIT 1) a ON TRUE
+         WHERE p.id = ${id}::uuid`);
+      if (!r[0]) throw new NotFoundException(`Produto não encontrado: ${id}`);
+      return { at: r[0].at ? r[0].at.toISOString() : null, by: r[0].by, store: r[0].store, imported: r[0].imported };
     });
   }
 

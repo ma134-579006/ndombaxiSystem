@@ -594,6 +594,8 @@ export class AgentToolsService {
       // (se tiver loja atribuída); sem loja → loja principal. Evita o stock ir
       // para a loja principal e o gestor/operador de outra loja ver 0.
       initialStoreId: actor.storeId ?? null,
+      createdBy: actor.id,
+      createdByName: `${actor.email} (assistente)`,
     });
     await this.audit.record({ actorType: 'TENANT', actorId: actor.id, tenantSchema: schema, action: 'AGENT_CREATE_PRODUCT', entity: 'Product', entityId: product.id, after: { nome, preco, code, ivaCode, by: 'assistente IA', user: actor.email } });
     const extra = (Number.isFinite(stockInicial) && stockInicial > 0) ? `, stock inicial ${stockInicial}` : '';

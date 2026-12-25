@@ -75,10 +75,15 @@ export function Settings() {
  */
 function StockCard() {
   const [on, setOn] = useState<boolean | null>(null);
+  // Partilha entre lojas: só faz sentido (e só aparece) com mais de uma.
+  const { user } = useAuth();
+  const [stores, setStores] = useState(0);
+  const [share, setShare] = useState({ products: false, stock: false });
+  useEffect(() => { api.inventory.warehouses().then((w) => setStores(w.length)).catch(() => undefined); }, []);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
-    api.site.get().then((x) => setOn(x.allow_sell_without_stock === true))
+    api.site.get().then((x) => { setOn(x.allow_sell_without_stock === true); setShare({ products: x.share_products === true, stock: x.share_stock === true }); })
       .catch((e) => setErr(e instanceof ApiError ? e.message : 'Falha ao carregar.'));
   }, []);
   const save = async (next: boolean) => {
@@ -89,6 +94,23 @@ function StockCard() {
       await api.site.update({ allowSellWithoutStock: next });
       toast.success(next ? 'Venda sem stock ativada em todo o sistema.' : 'Venda sem stock desativada — produtos sem stock voltam a ficar bloqueados.');
     } catch (e) { setOn(prev); setErr(e instanceof ApiError ? e.message : 'Falha ao guardar.'); }
+    finally { setBusy(false); }
+  };
+  const saveShare = async (what: 'products' | 'stock', next: boolean) => {
+    const ask = what === 'products'
+      ? (next
+        ? { title: 'Partilhar produtos entre as lojas?', message: 'Os produtos sem loja escolhida passam a vender-se em todas. Os que têm loja escolhida ficam só nas suas.', confirmLabel: 'Partilhar' }
+        : { title: 'Separar os produtos por loja?', message: 'Os produtos sem loja escolhida passam a vender-se só nas lojas onde já tiveram stock. Os novos ficam na loja de quem os criar.', confirmLabel: 'Separar' })
+      : (next
+        ? { title: 'Partilhar o stock entre as lojas?', message: 'Todas as lojas passam a vender do mesmo stock (a soma das lojas). As quantidades não se alteram e pode voltar atrás.', confirmLabel: 'Partilhar' }
+        : { title: 'Separar o stock por loja?', message: 'Cada loja volta a vender só do seu stock. O que se vendeu com o stock partilhado saiu da loja principal: confirme as quantidades com uma contagem.', confirmLabel: 'Separar' });
+    if (!(await confirmDialog(ask))) return;
+    setBusy(true); setErr(null);
+    const prev = share; setShare({ ...share, [what]: next });
+    try {
+      await api.site.update(what === 'products' ? { shareProducts: next } : { shareStock: next });
+      toast.success(what === 'products' ? (next ? 'Produtos partilhados entre as lojas.' : 'Cada loja vende os seus produtos.') : (next ? 'Stock partilhado entre as lojas.' : 'Cada loja tem o seu stock.'));
+    } catch (e) { setShare(prev); setErr(e instanceof ApiError ? e.message : 'Falha ao guardar.'); }
     finally { setBusy(false); }
   };
   if (on === null && !err) return <div className="card"><div className="loading">A carregar…</div></div>;
@@ -103,6 +125,24 @@ function StockCard() {
           <small>Se pretende que seja possível vender produtos cujo stock seja nulo ou negativo. Aplica-se à Caixa, ao painel e às duas lojas online.</small>
         </span>
       </label>
+      {stores > 1 && !(user?.role === 'STORE_MANAGER' && user?.storeId) ? (
+        <>
+          <label className="set-check">
+            <input type="checkbox" checked={share.products} disabled={busy || on === null} onChange={(e) => void saveShare('products', e.target.checked)} />
+            <span>
+              <b>Partilhar produtos entre as lojas</b>
+              <small>Os produtos sem loja escolhida vendem-se em todas as lojas. Desligado, cada produto fica na loja de quem o criou.</small>
+            </span>
+          </label>
+          <label className="set-check">
+            <input type="checkbox" checked={share.stock} disabled={busy || on === null} onChange={(e) => void saveShare('stock', e.target.checked)} />
+            <span>
+              <b>Partilhar stock entre as lojas</b>
+              <small>Todas as lojas vendem do mesmo stock. Desligado, cada loja tem o seu.</small>
+            </span>
+          </label>
+        </>
+      ) : null}
     </div>
   );
 }

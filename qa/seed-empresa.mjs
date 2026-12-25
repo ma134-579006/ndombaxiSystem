@@ -66,6 +66,8 @@ async function main() {
     if (r.status < 300) stores[code] = r.body.id;
     else console.log('loja', code, r.status, JSON.stringify(r.body).slice(0, 200));
   }
+  // Rede com o mesmo catálogo em todas as lojas (uma empresa nova nasce com as lojas separadas).
+  await ok('PATCH', '/site/settings', { token: A.token, body: { shareProducts: true } });
 
   // Utilizadores por papel (PIN de 6 dígitos para a caixa).
   const roles = [

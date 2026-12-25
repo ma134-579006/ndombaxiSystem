@@ -21,6 +21,30 @@ export async function sellWithoutStock(tx: Prisma.TransactionClient): Promise<bo
   return r[0]?.v === true;
 }
 
+/**
+ * Empresa com várias lojas (Configurações → Stock):
+ *  - produtos → os que não têm loja escolhida vendem-se em todas;
+ *  - stock    → os produtos têm um só stock para todas as lojas.
+ * Desligados nas empresas novas: cada loja tem os seus produtos e o seu stock.
+ * `to_jsonb`: numa empresa ainda por migrar vale a regra antiga (partilhava os produtos
+ * quem vendia sem stock), em vez de partir a transação.
+ */
+export async function sharePolicy(tx: Prisma.TransactionClient): Promise<{ products: boolean; stock: boolean }> {
+  const r = await tx.$queryRaw<{ products: boolean | null; stock: boolean | null }[]>(Prisma.sql`
+    SELECT ${shareProductsSql} AS products, COALESCE((to_jsonb(ss) ->> 'share_stock')::boolean, FALSE) AS stock
+      FROM site_settings ss LIMIT 1`);
+  return { products: r?.[0]?.products === true, stock: r?.[0]?.stock === true };
+}
+/** «Partilhar produtos» lido da linha `ss` de site_settings. */
+export const shareProductsSql = Prisma.sql`COALESCE((to_jsonb(ss) ->> 'share_products')::boolean, (to_jsonb(ss) ->> 'allow_sell_without_stock')::boolean, FALSE)`;
+
+/** Liga/desliga o stock único da empresa. Ao desligar, só volta atrás o que a opção mudou. */
+export async function applySharedStock(tx: Prisma.TransactionClient, on: boolean): Promise<number> {
+  return Number(await tx.$executeRaw(on
+    ? Prisma.sql`UPDATE products SET shared_stock = TRUE, shared_by_company = TRUE, updated_at = now() WHERE shared_stock = FALSE`
+    : Prisma.sql`UPDATE products SET shared_stock = FALSE, shared_by_company = FALSE, updated_at = now() WHERE shared_by_company = TRUE`));
+}
+
 /** Quem tem caches que dependem da opção (ex.: catálogo da loja online) regista-se aqui. */
 const listeners = new Set<(schema: string) => void>();
 export function onStockPolicyChange(fn: (schema: string) => void): void { listeners.add(fn); }

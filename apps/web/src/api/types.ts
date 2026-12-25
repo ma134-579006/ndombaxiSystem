@@ -353,9 +353,14 @@ export interface SiteSettings {
   online_store_enabled: boolean;
   /** "Permitir vender produtos sem stock" (Configurações → Stock). */
   allow_sell_without_stock?: boolean;
+  /** Várias lojas (Configurações → Stock): partilhar produtos e partilhar stock. */
+  share_products?: boolean | null;
+  share_stock?: boolean;
 }
 export interface UpdateSiteSettingsInput { companyProfile?: CompanyProfile;
   allowSellWithoutStock?: boolean;
+  shareProducts?: boolean;
+  shareStock?: boolean;
   brandName?: string;
   tagline?: string;
   logoUrl?: string;

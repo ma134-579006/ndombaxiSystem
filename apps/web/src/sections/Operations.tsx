@@ -18,7 +18,9 @@ const ACTION_LABEL: Record<string, string> = {
   CASH_IN: 'Reforço de caixa',
   CASH_OUT: 'Sangria de caixa',
   STOCK_IN: 'Entrada de stock',
+  PRODUCT_CREATED: 'Produto criado',
   PRODUCT_STORES: 'Lojas de um produto alteradas',
+  STOCK_POLICY: 'Opções de stock alteradas',
   STAFF_STORE_CHANGED: 'Funcionário mudou de loja',
   STOCK_WRITE_OFF: 'Baixa de stock',
   INVENTORY_OPEN: 'Inventário iniciado',
@@ -120,7 +122,7 @@ function Audit() {
     finally { setRepairing(false); }
   };
 
-  const FILTERS = ['', 'SALE_EMITTED', 'SALE_CANCELLED', 'SHIFT_OPEN', 'SHIFT_CLOSE', 'STOCK_IN', 'STOCK_WRITE_OFF'];
+  const FILTERS = ['', 'SALE_EMITTED', 'SALE_CANCELLED', 'SHIFT_OPEN', 'SHIFT_CLOSE', 'PRODUCT_CREATED', 'STOCK_IN', 'STOCK_WRITE_OFF'];
 
   return (
     <>

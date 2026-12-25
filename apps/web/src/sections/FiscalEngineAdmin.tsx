@@ -275,7 +275,7 @@ export function FiscalEngineAdmin() {
           <div className="fx-grid">
             <div className="field">
               <label>NIF do contribuinte</label>
-              <input value={tnif} onChange={(e) => setTnif(e.target.value.toUpperCase().replace(/\s+/g, ''))} inputMode="numeric" placeholder={co.company.companyNif} maxLength={14} />
+              <input value={tnif} onChange={(e) => setTnif(e.target.value.toUpperCase().replace(/\s+/g, ''))} autoCapitalize="characters" placeholder={co.company.companyNif} maxLength={14} />
             </div>
             <div className="field">
               <label>API KEY {link?.apiKeyMask ? <em className="muted">(definida)</em> : null}</label>

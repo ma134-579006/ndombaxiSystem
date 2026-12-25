@@ -125,6 +125,9 @@ try {
   }
   const lojas = (await req('GET', '/staff/stores', undefined, { token: T })).j ?? [];
   ok(lojas.length >= 3, `3 lojas (${lojas.length})`);
+  // As três vendem o mesmo catálogo: liga-se a partilha (numa empresa nova vem desligada).
+  const partilha = await req('PATCH', '/site/settings', { shareProducts: true }, { token: T });
+  ok(partilha.s < 300 && partilha.j?.share_products === true, `partilha os produtos entre as lojas (${msg(partilha)})`);
   const principal = lojas.find((l) => l.isDefault ?? l.is_default) ?? lojas[0];
   const caixas = [];
   for (let i = 0; i < 8; i++) {

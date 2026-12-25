@@ -40,6 +40,8 @@ const CENAS = [
   ['baixar', { url: `${WEB}/baixar`, ver: `document.querySelector('.dlp')`, solto: true }],
   ['boas-vindas', { url: WEB, sessao: sessao(comeca), ver: `document.querySelector('.vw-welcome')` }],
   ['boas-vindas-dados', { url: WEB, sessao: sessao(comeca), ver: `document.querySelector('.vw-welcome')`, passos: ['Continuar'], fim: `document.querySelector('#vw-nif,.va-pay')` }],
+  // NIF pessoal: escolhe-se o tipo e escreve-se o número do BI (letras incluídas).
+  ['criar-conta-nif-pessoal', { url: WEB, local: JA, ver: `document.querySelector('.va-login .va-btn')`, passos: ['Criar Conta'], solto: true, fim: `(()=>{const s=document.querySelector('#va-nif-kind'),i=document.querySelector('#va-nif');if(!s||!i)return false;const por=(e,v,t)=>{Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),'value').set.call(e,v);e.dispatchEvent(new Event(t,{bubbles:true}))};if(s.value!=='PERSON'){por(s,'PERSON','change');return false}if(i.value!=='005678901LA042'){por(i,'005678901la042','input');return false}return i.inputMode==='text'})()` }],
   ['plano-expirado', { url: WEB, sessao: sessao(acabou), ver: `/Plano expirado/.test(document.querySelector('.va-title')?.textContent)&&/Terminou em/.test(document.querySelector('.va-sub')?.textContent)` }],
   ['renovar-sem-contas', { url: WEB, sessao: sessao(acabou), ver: `document.querySelector('.va-title')`, passos: ['Renovar plano'], fim: `document.querySelectorAll('.va-plans label').length>1&&/Falar com o suporte/.test(document.body.innerText)` }],
   ['erro', { url: WEB, inicio: PARTIR, ver: `/Algo correu mal/.test(document.body.innerText)`, erroEsperado: true }],

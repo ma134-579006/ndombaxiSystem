@@ -26,6 +26,14 @@ describe('Lojas onde se vende um produto', () => {
     await expect(validStores(lojas, [A, C])).rejects.toThrow('não existe');
   });
 
+  it('empresa que não partilha produtos: «todas» fica escrito loja a loja, e sem escolha continua sem escolha', async () => {
+    const lojas = tx([{ id: A }, { id: B }]);
+    await expect(validStores(lojas, undefined, false)).resolves.toEqual([]);
+    await expect(validStores(lojas, [], false)).resolves.toEqual([A, B]);
+    await expect(validStores(lojas, [B, A], false)).resolves.toEqual([B, A]);
+    await expect(validStores(tx([{ id: A }]), [], false)).resolves.toEqual([]);
+  });
+
   it('quem não tem loja vende pela principal, se houver mais do que uma', async () => {
     await expect(posStore(tx([{ id: A }, { id: B }]), null)).resolves.toBe(A);
     await expect(posStore(tx([{ id: A }]), null)).resolves.toBeNull();

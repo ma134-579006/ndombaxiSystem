@@ -136,12 +136,23 @@ function MigrationCard({ kind }: { kind: MigrationKind }) {
   const exempt = ivaCode === 'ISE' || ivaCode === 'OUT';
   useEffect(() => { if (kind === 'products') api.inventory.warehouses().then(setStores).catch(() => setStores([])); }, [kind]);
 
+  // O stock do ficheiro vai para UMA loja (a principal), salvo se a empresa partilha o stock
+  // ou o ficheiro já traz uma coluna por loja. Continua a poder escolher-se «Todas as lojas».
+  const [shareStock, setShareStock] = useState(false);
+  const storeTouched = useRef(false);
+  useEffect(() => { if (kind === 'products') api.site.get().then((x) => setShareStock(x.share_stock === true)).catch(() => undefined); }, [kind]);
+  useEffect(() => {
+    if (kind !== 'products' || !preview || storeTouched.current) return;
+    setStoreId(shareStock || preview.storeStock?.length ? '' : (stores.find((s) => s.is_default) ?? stores[0])?.id ?? '');
+  }, [kind, preview, shareStock, stores]);
+
   const onPick = async (file: File | undefined) => {
     if (!file) return;
     if (file.size > MAX_FILE_MB * 1024 * 1024) {
       setError(`Ficheiro demasiado grande (${(file.size / 1024 / 1024).toFixed(1)} MB; máx. ${MAX_FILE_MB} MB). Divida-o em partes e importe cada uma.`);
       return;
     }
+    storeTouched.current = false;
     setError(null); setPreview(null); setResult(null); setMapping(null); setBusy(true);
     try {
       const b64 = await readAsBase64(file);
@@ -350,7 +361,7 @@ function MigrationCard({ kind }: { kind: MigrationKind }) {
               {kind === 'products' && (preview.detectedColumns.stock || preview.storeStock?.length) ? (
                 <section className="mig-panel">
                   <h4>Destino do stock</h4>
-                  <select className="mig-select" value={storeId} onChange={(e) => setStoreId(e.target.value)}>
+                  <select className="mig-select" value={storeId} onChange={(e) => { storeTouched.current = true; setStoreId(e.target.value); }}>
                     <option value="">{preview.storeStock?.length ? 'Automático (cada loja do ficheiro recebe o seu stock)' : 'Todas as lojas (stock partilhado)'}</option>
                     {stores.map((st) => <option key={st.id} value={st.id}>Só na loja {st.name}</option>)}
                   </select>

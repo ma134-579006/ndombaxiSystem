@@ -3,6 +3,8 @@ import { aoPhone } from '../phone';
 import React, { useEffect, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
+import { NifFields } from '../components/NifFields';
+import { cleanNif, nifProblem, type NifKind } from '../nif';
 import type { AuthTestimonial } from '../api/types';
 import { PasswordField } from '../components/PasswordField';
 import { LOGO_WIDE } from '../brand';
@@ -57,6 +59,7 @@ export function Register({ onBack }: { onBack?: () => void }) {
   const [planTier, setPlanTier] = useState('');
   const [businessType, setBusinessType] = useState('RETAIL');
   const [nif, setNif] = useState('');
+  const [nifKind, setNifKind] = useState<NifKind>('COMPANY');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
@@ -81,7 +84,7 @@ export function Register({ onBack }: { onBack?: () => void }) {
   const level = !password ? LEVELS[0] : met === 4 ? (password.length >= 14 ? LEVELS[5] : LEVELS[4]) : LEVELS[Math.max(1, met)];
 
   const finish = (r: { tokens: { accessToken: string; refreshToken: string }; companyCode: string }) => adoptSession(r.tokens, r.companyCode);
-  const base = () => ({ planTier: planTier || plans[0]?.tier || 'STARTER', businessType, nif: nif.trim() || undefined, marketingOptIn: optIn, phone: aoPhone(phone) ?? '', acceptTerms: terms.ok, termsVersion: COMPANY_TERMS_VERSION });
+  const base = () => ({ planTier: planTier || plans[0]?.tier || 'STARTER', businessType, nif: cleanNif(nif) || undefined, marketingOptIn: optIn, phone: aoPhone(phone) ?? '', acceptTerms: terms.ok, termsVersion: COMPANY_TERMS_VERSION });
   const PHONE_MSG = 'Indique o seu telemóvel (9 dígitos, ex.: 923 456 789). Serve para receber avisos por WhatsApp, recuperar a conta e entrar.';
 
   const submitEmail = async () => {
@@ -166,10 +169,7 @@ export function Register({ onBack }: { onBack?: () => void }) {
             ) : null}
             </div>
             {look?.showNif !== false ? (
-              <div className="va-fl">
-                <input id="va-nif" type="text" inputMode="numeric" placeholder="NIF da sua Empresa" value={nif} onChange={(e) => setNif(e.target.value)} autoComplete="off" />
-                <label htmlFor="va-nif">NIF</label>
-              </div>
+              <NifFields id="va-nif" wrap="va-fl" kind={nifKind} value={nif} onKind={setNifKind} onValue={setNif} />
             ) : null}
             <div className="va-fl">
               <input id="va-email" type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username"
