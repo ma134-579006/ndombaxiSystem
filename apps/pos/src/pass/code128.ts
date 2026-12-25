@@ -4,7 +4,7 @@
  *
  * Devolve a sequência de módulos (true = barra) já com as zonas de silêncio.
  */
-const P = [
+export const CODE128_WIDTHS = [
   '212222', '222122', '222221', '121223', '121322', '131222', '122213', '122312', '132212', '221213',
   '221312', '231212', '112232', '122132', '122231', '113222', '123122', '123221', '223211', '221132',
   '221231', '213212', '223112', '312131', '311222', '321122', '321221', '312212', '322112', '322211',
@@ -37,7 +37,7 @@ export function code128Modules(text: string, quiet = 10): boolean[] {
   codes.push(sum % 103, STOP);
   const out: boolean[] = Array(quiet).fill(false);
   for (const code of codes) {
-    const w = P[code];
+    const w = CODE128_WIDTHS[code];
     for (let i = 0; i < w.length; i++) for (let k = 0; k < Number(w[i]); k++) out.push(i % 2 === 0);
   }
   for (let i = 0; i < quiet; i++) out.push(false);

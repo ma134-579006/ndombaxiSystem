@@ -501,7 +501,7 @@ export const api = {
     return request<{ id: string }>('POST', '/cashbox/session/open', { openingFloat, registerCode, deviceKey });
   },
   // ── Multi-loja ─────────────────────────────────────────────
-  myStores: () => request<{ current: string | null; canSwitchFreely: boolean; stores: { id: string; code: string; name: string }[] }>('GET', '/auth/my-stores'),
+  myStores: () => request<{ current: string | null; canSwitchFreely: boolean; stores: { id: string; code: string; name: string }[]; mine?: string[]; openShift?: boolean }>('GET', '/auth/my-stores'),
   switchStore: (storeId: string, approvalPin?: string) =>
     request<TokenPair & { storeId: string; storeName: string; approvedBy: string | null }>('POST', '/auth/switch-store', { storeId, approvalPin }),
   cashMovement: (type: 'CASH_IN' | 'CASH_OUT', amount: number, reference?: string) =>

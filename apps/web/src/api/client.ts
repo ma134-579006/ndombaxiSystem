@@ -64,6 +64,7 @@ import type {
   UpdateEmployeeInput,
   ManagerStore,
   ManagerStaff,
+  StaffStoreMove,
   CreateStoreInput,
   UpdateStoreInput,
   CreateStaffInput,
@@ -1423,6 +1424,10 @@ export const api = {
     listUsers: () => request<ManagerStaff[]>('GET', '/staff/users'),
     createUser: (dto: CreateStaffInput) => request<CreatedStaff>('POST', '/staff/users', dto),
     updateUser: (id: string, dto: UpdateStaffInput) => request<ManagerStaff>('PATCH', `/staff/users/${id}`, dto),
+    storeHistory: (id: string) => request<StaffStoreMove[]>('GET', `/staff/users/${id}/store-history`),
+    /** As lojas de quem está a usar o painel; com mais de uma, escolhe ao entrar. */
+    myStores: () => request<{ current: string | null; stores: { id: string; name: string }[]; mine?: string[]; openShift?: boolean }>('GET', '/auth/my-stores'),
+    switchStore: (storeId: string) => request<TokenPair & { storeId: string; storeName: string }>('POST', '/auth/switch-store', { storeId }),
     resetPassword: (id: string, password?: string) =>
       request<{ temporaryPassword?: string }>('POST', `/staff/users/${id}/reset-password`, password ? { password } : {}),
     setPin: (id: string, pin: string) => request<{ ok: boolean }>('POST', `/staff/users/${id}/set-pin`, { pin }),

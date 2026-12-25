@@ -15,9 +15,11 @@ const FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'it
 interface NativeDetector { detect(src: unknown): Promise<{ rawValue: string }[]> }
 
 export async function makeDetector(): Promise<FrameDetector> {
-  const BD = (window as unknown as { BarcodeDetector?: new (o?: unknown) => NativeDetector }).BarcodeDetector;
-  if (BD) {
-    const d = new BD({ formats: FORMATS } as unknown);
+  const BD = (window as unknown as { BarcodeDetector?: { new (o?: unknown): NativeDetector; getSupportedFormats?(): Promise<string[]> } }).BarcodeDetector;
+  // Em alguns Android o leitor existe mas não sabe ler nada: só conta se souber o EAN-13.
+  const known = BD ? await Promise.resolve(BD.getSupportedFormats?.()).catch(() => undefined) ?? [] : [];
+  if (BD && known.includes('ean_13')) {
+    const d = new BD({ formats: FORMATS.filter((f) => known.includes(f)) } as unknown);
     return async (video) => {
       try {
         const codes = await d.detect(video);

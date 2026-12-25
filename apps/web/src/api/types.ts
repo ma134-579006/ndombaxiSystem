@@ -859,6 +859,8 @@ export interface ManagerStore {
 export interface ManagerStaff {
   id: string; email: string; name: string; role: StaffRoleName;
   store_id: string | null; two_fa_enabled: boolean; is_active: boolean;
+  /** Todas as lojas onde pode trabalhar (null = só `store_id`). */
+  store_ids?: string[] | null;
   must_reset_pw: boolean; has_pin: boolean; photo_url: string | null; last_login_at: string | null;
   locked_until: string | null;
   /** Telemóvel/WhatsApp (avisos e recuperação). */
@@ -866,14 +868,16 @@ export interface ManagerStaff {
 }
 /** Definições da caixa (Admin → Lojas → Caixas), aplicadas pelo POS do posto. */
 export interface DeviceSettings { defaultDocType: 'FT' | 'FS'; pricesWithTax: boolean; showReference: boolean; paperWidth: '80' | '58' | null }
+/** Uma mudança de loja de um funcionário (auditoria da empresa). */
+export interface StaffStoreMove { at: string; by: string | null; details: { from?: string; to?: string; stores?: string[]; reason?: string } | null }
 export interface DeviceRow {
   id: string; device_key: string; name: string; platform: string; store_id: string | null; store_name?: string | null;
   series: string; is_active: boolean; registered_at: string; last_seen_at: string | null; settings: DeviceSettings;
 }
 export interface CreateStoreInput { code: string; name: string; address?: string; isDefault?: boolean }
 export interface UpdateStoreInput { name?: string; address?: string; isActive?: boolean; isDefault?: boolean }
-export interface CreateStaffInput { name: string; email: string; role: StaffRoleName; storeId?: string; password?: string; pin?: string; phone?: string }
-export interface UpdateStaffInput { name?: string; role?: StaffRoleName; storeId?: string | null; isActive?: boolean; photoUrl?: string; phone?: string }
+export interface CreateStaffInput { name: string; email: string; role: StaffRoleName; storeId?: string; storeIds?: string[]; password?: string; pin?: string; phone?: string }
+export interface UpdateStaffInput { name?: string; role?: StaffRoleName; storeId?: string | null; storeIds?: string[] | null; reason?: string; isActive?: boolean; photoUrl?: string; phone?: string }
 export interface CreatedStaff { user: ManagerStaff; temporaryPassword?: string }
 export interface ChatMessage { id: string; sender_id: string | null; recipient_id: string | null; sender_name: string; sender_role: string; body: string; created_at: string }
 export interface ChatContact { id: string; name: string; role: string; online: boolean; last_seen_at: string | null; unread: number; last_at: string | null }
@@ -1009,7 +1013,7 @@ export interface CreateEmployeeInput {
   employeeNumber?: string; fullName: string; position?: string; department?: string;
   baseSalary: number; iban?: string; taxId?: string; inssNumber?: string; photoUrl?: string;
   /** Acesso ao sistema — obrigatório ao criar. */
-  email: string; password: string; role?: string; storeId?: string; pin?: string;
+  email: string; password: string; role?: string; storeId?: string; storeIds?: string[]; pin?: string;
 }
 export interface UpdateEmployeeInput {
   employeeNumber?: string; fullName?: string; position?: string; department?: string;

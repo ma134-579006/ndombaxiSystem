@@ -42,6 +42,7 @@ import { CustomerChatModal } from '../components/CustomerChatModal';
 import { SelfConsumptionModal } from '../components/SelfConsumptionModal';
 import { SalaryAdvanceModal } from '../components/SalaryAdvanceModal';
 import { LeaveRequestModal } from '../components/LeaveRequestModal';
+import { StorePickModal } from '../components/StorePickModal';
 import { StoreSwitchModal } from '../components/StoreSwitchModal';
 import { IdleLock } from '../components/IdleLock';
 import { ThemePicker } from '../components/ThemePicker';
@@ -1794,6 +1795,7 @@ export function PosPage() {
         <SelfConsumptionModal products={products} onClose={() => setShowConsumption(false)} />
       ) : null}
       {showLeave ? <LeaveRequestModal onClose={() => setShowLeave(false)} /> : null}
+      {user?.storeId ? <StorePickModal key={user.sub} userId={user.sub} pending={sync.pending} onSwitch={switchStore} /> : null}
       {showStores ? <StoreSwitchModal onSwitch={switchStore} pending={sync.pending} onClose={() => setShowStores(false)} /> : null}
       {showAdvance ? (
         <SalaryAdvanceModal onClose={() => setShowAdvance(false)} />

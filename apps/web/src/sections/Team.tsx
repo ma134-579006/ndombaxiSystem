@@ -8,7 +8,7 @@ import {
 import { IconPlus } from '../components/Icons';
 import { PermissionsTable, type PermArea } from '../components/PermissionsTable';
 import { Modal } from '../components/ui';
-import { CHOOSE_STORE, StoreField, StoreName, storeMissing } from '../components/StaffStore';
+import { AlsoStores, CHOOSE_STORE, MoveStoreModal, StoreField, StoreName, storeList, storeMissing, storesOf } from '../components/StaffStore';
 import { PassPanel } from '../pass/PassCardView';
 
 /** Configuração › Utilizadores (como no Vendus): contas de acesso com Nome, Email,
@@ -24,6 +24,7 @@ export function Team() {
   const [editing, setEditing] = useState<ManagerStaff | null>(null);
   const [pinFor, setPinFor] = useState<ManagerStaff | null>(null);
   const [passFor, setPassFor] = useState<ManagerStaff | null>(null);
+  const [moving, setMoving] = useState<ManagerStaff | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [q, setQ] = useState('');
   const [perms, setPerms] = useState<PermArea[] | null>(null);
@@ -75,7 +76,7 @@ export function Team() {
   };
 
   const term = q.trim().toLowerCase();
-  const list = users.filter((u) => !term || `${u.name} ${u.email} ${STAFF_ROLE_LABELS[u.role] ?? u.role} ${stores.find((s) => s.id === u.store_id)?.name ?? ''}`.toLowerCase().includes(term))
+  const list = users.filter((u) => !term || `${u.name} ${u.email} ${STAFF_ROLE_LABELS[u.role] ?? u.role} ${storesOf(u).map((id) => stores.find((s) => s.id === id)?.name ?? '').join(' ')}`.toLowerCase().includes(term))
     .sort((a, b) => Number(b.is_active) - Number(a.is_active) || a.name.localeCompare(b.name));
   const varias = stores.filter((s) => s.is_active).length > 1;
   const locked = (u: ManagerStaff) => !!u.locked_until && Date.parse(u.locked_until) > Date.now();
@@ -105,13 +106,14 @@ export function Team() {
                 {list.map((u) => (
                   <tr key={u.id}>
                     <td className="wrap"><button type="button" className="us-name" onClick={() => setEditing(u)}>{u.name}</button>
-                      {varias ? <span className="acc-sub"><StoreName role={u.role} storeId={u.store_id} stores={stores} /></span> : null}</td>
+                      {varias ? <span className="acc-sub"><StoreName role={u.role} storeId={u.store_id} storeIds={u.store_ids} stores={stores} /></span> : null}</td>
                     <td className="wrap">{u.email}</td>
                     <td>{STAFF_ROLE_LABELS[u.role] ?? u.role}{u.has_pin ? <span className="acc-sub">PIN da caixa definido</span> : null}</td>
                     <td className="nw"><span className={u.is_active ? 'us-on' : 'us-off'}>{u.is_active ? 'Ativo' : 'Inativo'}</span>{locked(u) ? <span className="acc-sub us-lock">Bloqueado</span> : null}</td>
                     <td className="num">
                       <Options disabled={busyId === u.id} items={[
                         { label: 'Editar', act: () => setEditing(u) },
+                        ...(varias ? [{ label: 'Transferir de loja', act: () => setMoving(u) }] : []),
                         { label: 'PIN da caixa', act: () => setPinFor(u) },
                         { label: 'Pass (ver / PDF)', act: () => setPassFor(u) },
                         { label: 'Repor senha', act: () => void resetPwd(u) },
@@ -131,6 +133,7 @@ export function Team() {
       {perms ? <PermissionsTable areas={perms} onClose={() => setPerms(null)} /> : null}
       {creating ? <CreateModal stores={stores} onClose={() => setCreating(false)} onCreated={(temp) => { setCreating(false); if (temp) setInfo(`Senha temporária: ${temp} — entregue ao utilizador (só aparece agora).`); void load(); }} /> : null}
       {editing ? <EditModal user={editing} stores={stores} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void load(); }} /> : null}
+      {moving ? <MoveStoreModal people={[moving]} stores={stores} onClose={() => setMoving(null)} onDone={(m) => { setMoving(null); setInfo(m); void load(); }} /> : null}
       {passFor ? (
         <Modal title={`Pass — ${passFor.name}`} onClose={() => setPassFor(null)}>
           <PassPanel load={() => api.passes.staff(passFor.id)} regenerate={() => api.passes.regenerateStaff(passFor.id)}
@@ -169,6 +172,7 @@ function CreateModal({ stores, onClose, onCreated }: { stores: ManagerStore[]; o
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<StaffRoleName>('CASHIER');
   const [storeId, setStoreId] = useState('');
+  const [also, setAlso] = useState<string[]>([]);
   const [pin, setPin] = useState('');
   const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState(false);
@@ -183,7 +187,7 @@ function CreateModal({ stores, onClose, onCreated }: { stores: ManagerStore[]; o
     if (storeMissing(role, storeId, stores)) { setErr(CHOOSE_STORE); return; }
     setBusy(true);
     try {
-      const payload: CreateStaffInput = { name: name.trim(), email: email.trim().toLowerCase(), role, storeId: storeId || undefined, pin: pin || undefined, phone: phone.trim() || undefined };
+      const payload: CreateStaffInput = { name: name.trim(), email: email.trim().toLowerCase(), role, storeId: storeId || undefined, storeIds: storeList(role, storeId, also), pin: pin || undefined, phone: phone.trim() || undefined };
       const r = await api.staff.createUser(payload);
       onCreated(r.temporaryPassword);
     } catch (e) { setErr(e instanceof ApiError ? e.message : 'Não foi possível criar (precisa de ser administrador).'); }
@@ -203,6 +207,7 @@ function CreateModal({ stores, onClose, onCreated }: { stores: ManagerStore[]; o
           </select></div>
         <StoreField id="us-loja-nova" role={role} stores={stores} value={storeId} onChange={setStoreId} />
       </div>
+      <AlsoStores role={role} stores={stores} main={storeId} value={also} onChange={setAlso} />
       <div className="field"><label>PIN do POS (6 dígitos, opcional)</label>
         <input value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" placeholder="ex.: 123456" /></div>
       <p className="muted" style={{ fontSize: 12 }}>A senha é gerada automaticamente e mostrada uma vez (se não definires uma).</p>
@@ -215,6 +220,7 @@ function EditModal({ user, stores, onClose, onSaved }: { user: ManagerStaff; sto
   const [name, setName] = useState(user.name);
   const [role, setRole] = useState<StaffRoleName>(user.role);
   const [storeId, setStoreId] = useState(user.store_id ?? '');
+  const [also, setAlso] = useState<string[]>(storesOf(user));
   const [phone, setPhone] = useState(user.phone ?? '');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -224,7 +230,7 @@ function EditModal({ user, stores, onClose, onSaved }: { user: ManagerStaff; sto
     if (phone.trim() && phone.replace(/\D/g, '').length < 9) { setErr('Telemóvel inválido (ex.: 923 000 000).'); return; }
     setBusy(true); setErr(null);
     try {
-      await api.staff.updateUser(user.id, { name: name.trim(), role, storeId: storeId || null, ...(phone.trim() !== (user.phone ?? '') ? { phone: phone.trim() } : {}) });
+      await api.staff.updateUser(user.id, { name: name.trim(), role, storeId: storeId || null, storeIds: storeList(role, storeId, also) ?? [], ...(phone.trim() !== (user.phone ?? '') ? { phone: phone.trim() } : {}) });
       onSaved();
     } catch (e) { setErr(e instanceof ApiError ? e.message : 'Não foi possível guardar.'); }
     finally { setBusy(false); }
@@ -242,6 +248,7 @@ function EditModal({ user, stores, onClose, onSaved }: { user: ManagerStaff; sto
           </select></div>
         <StoreField id="us-loja" role={role} stores={stores} value={storeId} onChange={setStoreId} />
       </div>
+      <AlsoStores role={role} stores={stores} main={storeId} value={also} onChange={setAlso} />
       <button className="btn lg block" style={{ marginTop: 12 }} onClick={submit} disabled={busy}>{busy ? 'A guardar…' : 'Guardar'}</button>
     </Modal>
   );

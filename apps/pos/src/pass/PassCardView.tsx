@@ -15,7 +15,7 @@ export function PassCardFace({ card }: { card: PassCard }) {
   useEffect(() => setPhotoOk(true), [card.photoUrl]);
   useEffect(() => {
     let live = true;
-    QRCode.toDataURL(card.code, { errorCorrectionLevel: 'M', margin: 1, scale: 8, color: { dark: '#0f172aff', light: '#ffffffff' } })
+    QRCode.toDataURL(card.code, { errorCorrectionLevel: 'M', margin: 2, scale: 8, color: { dark: '#0f172aff', light: '#ffffffff' } })
       .then((u: string) => { if (live) setQr(u); }).catch(() => undefined);
     return () => { live = false; };
   }, [card.code]);
@@ -37,7 +37,7 @@ export function PassCardFace({ card }: { card: PassCard }) {
       <div className="pass-card-name">{card.name}</div>
       <div className="pass-card-role">{card.role}</div>
       {card.storeName ? <div className="pass-card-store">{card.storeName}</div> : null}
-      <div className="pass-card-qr">{qr ? <img src={qr} alt="QR code do pass" /> : <span style={{ display: 'block', width: '28cqw', height: '28cqw' }} />}</div>
+      <div className="pass-card-qr">{qr ? <img src={qr} alt="QR code do pass" /> : <span style={{ display: 'block', width: '31cqw', height: '31cqw' }} />}</div>
       <div className="pass-card-bar" dangerouslySetInnerHTML={{ __html: bar }} aria-hidden />
       <div className="pass-card-code">{card.code.replace(/(.{5})/g, '$1 ').trim()}</div>
       <span className="pass-card-strip" aria-hidden />

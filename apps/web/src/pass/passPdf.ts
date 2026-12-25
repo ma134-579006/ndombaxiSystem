@@ -139,15 +139,16 @@ export async function passPdf(card: PassCard): Promise<Blob> {
   if (card.storeName) { doc.setFontSize(6); doc.setTextColor(100, 116, 139); doc.text(card.storeName, W / 2, 51.3, { align: 'center' }); }
 
   // QR code (margem própria branca).
-  const qr = await QRCode.toDataURL(card.code, { errorCorrectionLevel: 'M', margin: 1, scale: 10, color: { dark: '#0f172aff', light: '#ffffffff' } });
-  const q = 16;
+  const qr = await QRCode.toDataURL(card.code, { errorCorrectionLevel: 'M', margin: 2, scale: 10, color: { dark: '#0f172aff', light: '#ffffffff' } });
+  const q = 18.6;
   doc.setDrawColor(226, 232, 240); doc.setLineWidth(0.25);
-  doc.roundedRect(W / 2 - q / 2 - 1.2, 53.4, q + 2.4, q + 2.4, 2, 2, 'S');
-  doc.addImage(qr, 'PNG', W / 2 - q / 2, 54.6, q, q, undefined, 'FAST');
+  doc.roundedRect(W / 2 - q / 2 - 0.2, 52.8, q + 0.4, q + 0.4, 1.6, 1.6, 'S');
+  doc.addImage(qr, 'PNG', W / 2 - q / 2, 53, q, q, undefined, 'FAST');
 
   // Código de barras Code 128 (vetorial).
   const m = code128Modules(passBarcodeValue(card.code), 0);
-  const bw = W - 8, mod = bw / m.length, by = 74.4, bh = 5.4;
+  // Alto (7 mm): basta passar o leitor mais ou menos direito.
+  const bw = W - 8, mod = bw / m.length, by = 73.4, bh = 7;
   doc.setFillColor(0, 0, 0);
   for (let i = 0; i < m.length;) {
     if (!m[i]) { i++; continue; }

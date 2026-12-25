@@ -36,6 +36,9 @@ const LS_ACCESS = 'ndombaxi.web.access';
 const LS_REFRESH = 'ndombaxi.web.refresh';
 const LS_COMPANY = 'ndombaxi.web.company';
 const LS_SESSION_START = 'ndombaxi.web.session_start';
+/** Loja já escolhida nesta sessão, por quem tem várias (ver components/StorePick). */
+export const LS_STORE_PICKED = 'ndombaxi.web.store_picked';
+export const LS_MANY_STORES = 'ndombaxi.web.many_stores';
 // Tempo de vida ABSOLUTO da sessão (segurança): após isto, re-login obrigatório,
 // mesmo com refresh token válido. Evita sessões "eternas" guardadas no browser.
 const MAX_SESSION_MS = 12 * 60 * 60 * 1000; // 12 horas
@@ -140,6 +143,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     sess.removeItem(LS_ACCESS);
     sess.removeItem(LS_REFRESH);
     sess.removeItem(LS_SESSION_START);
+    sess.removeItem(LS_STORE_PICKED); // quem entrar a seguir volta a escolher a loja
+    sess.removeItem(LS_MANY_STORES);
     sess.removeItem(LS_SHADOW);
     sess.removeItem(LS_PREV_ACCESS);
     sess.removeItem(LS_PREV_REFRESH);

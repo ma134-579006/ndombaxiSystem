@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { Role } from '../rbac/roles.enum';
-import { TENANT_ASSIGNABLE_ROLES, assertAssignableRole, isAssignableTenantRole, resolveStaffStore } from './staff.roles';
+import { TENANT_ASSIGNABLE_ROLES, assertAssignableRole, isAssignableTenantRole, resolveStaffStore, resolveStaffStores } from './staff.roles';
 
 describe('loja do funcionário', () => {
   const uma = [{ id: 'a' }], duas = [{ id: 'a' }, { id: 'b' }];
@@ -20,6 +20,30 @@ describe('loja do funcionário', () => {
 
   it('loja desativada ou inventada é recusada', () => {
     expect(() => resolveStaffStore(Role.CASHIER, 'z', duas)).toThrow('não existe');
+  });
+});
+
+describe('funcionário em várias lojas', () => {
+  const lojas = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+  const c = Role.CASHIER;
+
+  it('trabalha em várias: fica a loja de base e a lista de todas', () => {
+    expect(resolveStaffStores(c, { storeId: 'a', storeIds: ['b', 'a', 'b'] }, { store_id: null }, lojas)).toEqual({ storeId: 'a', storeIds: ['a', 'b'] });
+    expect(resolveStaffStores(c, { storeIds: ['c', 'b'] }, { store_id: 'a' }, lojas)).toEqual({ storeId: 'c', storeIds: ['c', 'b'] });
+    expect(resolveStaffStores(c, { storeId: 'a', storeIds: [] }, { store_id: 'a', store_ids: ['a', 'b'] }, lojas)).toEqual({ storeId: 'a', storeIds: null });
+  });
+
+  it('transferir para uma loja nova tira-o das antigas; entre as suas, mantém-nas', () => {
+    expect(resolveStaffStores(c, { storeId: 'c' }, { store_id: 'a', store_ids: ['a', 'b'] }, lojas)).toEqual({ storeId: 'c', storeIds: null });
+    expect(resolveStaffStores(c, { storeId: 'b' }, { store_id: 'a', store_ids: ['a', 'b'] }, lojas)).toEqual({ storeId: 'b', storeIds: ['b', 'a'] });
+    expect(resolveStaffStores(c, { storeId: 'c', storeIds: ['c', 'a'] }, { store_id: 'a' }, lojas)).toEqual({ storeId: 'c', storeIds: ['c', 'a'] });
+  });
+
+  it('a direção não tem lista; uma loja desativada sai da lista e não se aceita', () => {
+    expect(resolveStaffStores(Role.REGIONAL_MANAGER, { storeId: 'a', storeIds: ['a', 'b'] }, { store_id: null }, lojas)).toEqual({ storeId: 'a', storeIds: null });
+    expect(resolveStaffStores(Role.SHIFT_SUPERVISOR, {}, { store_id: 'a', store_ids: ['a', 'z', 'b'] }, lojas)).toEqual({ storeId: 'a', storeIds: ['a', 'b'] });
+    expect(() => resolveStaffStores(c, { storeId: 'a', storeIds: ['a', 'z'] }, { store_id: 'a' }, lojas)).toThrow('desativada');
+    expect(() => resolveStaffStores(c, { storeId: null }, { store_id: 'a' }, lojas)).toThrow('Escolha a loja');
   });
 });
 

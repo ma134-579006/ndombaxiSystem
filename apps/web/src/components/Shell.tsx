@@ -21,6 +21,7 @@ import { pollEvery, stopPoll } from '../poll';
 import { NotificationCenter } from './NotificationCenter';
 import { useFullscreen } from '../fullscreen';
 import { AgtStatus, SubscriptionRing, TopActions, TopDivider, TopTitle, type QuickItem } from './TopStatus';
+import { hasManyStores, PICK_STORE, StorePick } from './StorePick';
 import { takeDeepRef } from '../deeplink';
 import { formatInt } from '../format';
 
@@ -263,6 +264,11 @@ function ManagerMenu({ photo, name, email, role, unread, custUnread, canCustChat
             <button role="menuitem" className="vd-prof-item" onClick={go(() => setThemeOpen(true))}>
               <MenuIcon d={ICON_PATHS.palette} /> Tema do painel
             </button>
+            {hasManyStores() ? (
+              <button role="menuitem" className="vd-prof-item" onClick={go(() => window.dispatchEvent(new Event(PICK_STORE)))}>
+                <MenuIcon d={ICON_PATHS.building} /> Trocar de loja
+              </button>
+            ) : null}
           </div>
           {/* Idioma do sistema (antes na barra do topo). */}
           <div className="vd-prof-group acct2-lang">
@@ -835,6 +841,7 @@ export function Shell({
           />
         </header>
         <PhoneNudge enabled={isTenant && !shadow} onLogout={logout} />
+        {isTenant && !shadow && user?.storeId ? <StorePick key={user.sub} userId={user.sub} /> : null}
         <div className="content" ref={contentRef}><div className="page-anim" key={section} data-sec={section}>
           {/* Breadcrumb do padrão de referência ("Grupo / Página"); as ações do
               cabeçalho da página ficam na mesma linha, à direita. */}

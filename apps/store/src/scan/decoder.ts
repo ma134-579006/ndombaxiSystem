@@ -16,9 +16,12 @@ interface NativeDetector { detect(src: unknown): Promise<{ rawValue: string }[]>
 
 /** `qr`: só QR (abrir uma loja pelo QR dela); por omissão, códigos de barras de retalho. */
 export async function makeDetector(kind: 'retail' | 'qr' = 'retail'): Promise<FrameDetector> {
-  const BD = (window as unknown as { BarcodeDetector?: new (o?: unknown) => NativeDetector }).BarcodeDetector;
-  if (BD) {
-    const d = new BD({ formats: kind === 'qr' ? ['qr_code'] : FORMATS } as unknown);
+  const BD = (window as unknown as { BarcodeDetector?: { new (o?: unknown): NativeDetector; getSupportedFormats?(): Promise<string[]> } }).BarcodeDetector;
+  // Em alguns Android o leitor existe mas não sabe ler nada: só conta se souber estes códigos.
+  const known = BD ? await Promise.resolve(BD.getSupportedFormats?.()).catch(() => undefined) ?? [] : [];
+  const formats = (kind === 'qr' ? ['qr_code'] : FORMATS).filter((f) => known.includes(f));
+  if (BD && formats.length) {
+    const d = new BD({ formats } as unknown);
     return async (video) => {
       try {
         const codes = await d.detect(video);

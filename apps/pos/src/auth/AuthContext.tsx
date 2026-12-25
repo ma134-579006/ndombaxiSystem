@@ -47,6 +47,8 @@ function isTransientFailure(e: unknown): boolean {
 
 const LS_ACCESS = 'nexus.pos.access';
 const LS_REFRESH = 'nexus.pos.refresh';
+/** Quem já escolheu a loja nesta sessão (só quem trabalha em várias). */
+export const LS_STORE_PICKED = 'nexus.pos.storePicked';
 const LS_COMPANY = 'nexus.pos.company';
 
 interface AuthContextValue {
@@ -111,6 +113,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     refreshRef.current = null;
     sess.removeItem(LS_ACCESS);
     sess.removeItem(LS_REFRESH);
+    sess.removeItem(LS_STORE_PICKED); // quem entrar a seguir volta a escolher a loja
     setUser(null);
     setStatus('guest');
   }, []);

@@ -64,9 +64,19 @@
 .pass-btn-sm:disabled { opacity: .5; cursor: default; }
 /* Trocar câmara: ícone discreto sobre a imagem (só com mais de uma câmara) */
 .pass-flip { position: absolute; top: 10px; right: 10px; z-index: 2; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, .28); background: rgba(15, 23, 42, .45); color: #fff; cursor: pointer; transition: background-color .15s ease; }
+  border: 1px solid rgba(255, 255, 255, .28); background: rgba(15, 23, 42, .45); color: #fff; cursor: pointer; transition: background-color .15s ease; }
 .pass-flip:hover { background: rgba(15, 23, 42, .65); }
 .pass-flip:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.pass-torch { right: auto; left: 10px; }
+.pass-torch.on { background: #fff; color: #0f172a; }
+/* Conselho a quem está a tentar há algum tempo, por baixo da moldura */
+.pass-tip { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; padding: 8px 14px; color: #fff; font-size: 13px; line-height: 1.35; text-align: center; background: rgba(2, 6, 23, .72); }
+.pass-tip:empty { display: none; }
+.pass-stage:has(.pass-tip:not(:empty)) .pass-frame { bottom: 34%; }
+.pass-manual .pass-photo { position: relative; display: flex; align-items: center; justify-content: center; min-height: 40px; margin: 10px 0 0; font-size: 13.5px; color: var(--nx-brand-600, #1a24c4); cursor: pointer; border-radius: 10px; }
+.pass-manual .pass-photo:hover { text-decoration: underline; }
+.pass-manual .pass-photo:focus-within { outline: 2px solid var(--nx-brand-600, #1a24c4); outline-offset: 2px; }
+.pass-manual .pass-photo input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 
 /* Cartão (ecrã) — proporção CR80 (54 × 85,6 mm) */
 .pass-card {
@@ -89,9 +99,9 @@
 .pass-card-name { margin-top: 2.4cqw; font: 800 6.6cqw/1.15 var(--nx-font-title, inherit); letter-spacing: -.01em; max-width: 90%; }
 .pass-card-role { margin-top: 1.4cqw; font-size: 3.6cqw; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--c2); }
 .pass-card-store { margin-top: .8cqw; font-size: 3.3cqw; color: #64748b; }
-.pass-card-qr { margin-top: 2.6cqw; padding: 1.8cqw; border-radius: 3.6cqw; border: 1px solid #e2e8f0; background: #fff; line-height: 0; }
-.pass-card-qr img { width: 28cqw; height: 28cqw; image-rendering: pixelated; }
-.pass-card-bar { margin-top: auto; width: 86%; height: 11cqw; }
+.pass-card-qr { margin-top: 2cqw; padding: .6cqw; border-radius: 3.6cqw; border: 1px solid #e2e8f0; background: #fff; line-height: 0; }
+.pass-card-qr img { width: 31cqw; height: 31cqw; image-rendering: pixelated; }
+.pass-card-bar { margin-top: auto; width: 86%; height: 12.5cqw; }
 .pass-card-bar svg { width: 100%; height: 100%; display: block; }
 .pass-card-code { margin: 1.2cqw 0 4.4cqw; font: 700 3.2cqw/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .12em; color: #334155; }
 .pass-card-strip { position: absolute; left: 0; right: 0; bottom: 0; height: 1.6cqw; background: linear-gradient(90deg, var(--c1), var(--c2)); }

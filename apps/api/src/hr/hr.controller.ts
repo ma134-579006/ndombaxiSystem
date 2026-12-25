@@ -63,7 +63,7 @@ export class HrController {
     const role = dto.role ?? (/caixa|operador/i.test(dto.position ?? '') ? 'CASHIER'
       : /gerente|gestor|manager/i.test(dto.position ?? '') ? 'STORE_MANAGER' : 'ATTENDANT');
     const { user: account } = await this.staff.createStaff(schema, { sub: user.sub, role: user.role }, {
-      name: dto.fullName, email: dto.email, role, storeId: dto.storeId, password: dto.password, pin: dto.pin,
+      name: dto.fullName, email: dto.email, role, storeId: dto.storeId, storeIds: dto.storeIds, password: dto.password, pin: dto.pin,
     });
     try {
       const emp = await this.employees.create(schema, { ...dto, userId: account.id });
