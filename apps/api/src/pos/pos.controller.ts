@@ -8,6 +8,7 @@ import {
   Get,
   HttpCode,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Query,
@@ -194,7 +195,15 @@ export class PosController {
       storeIds: storeScopeOf(user) && !dto.sharedStock ? [storeScopeOf(user) as string] : dto.storeIds,
       initialStoreId: user.storeId ?? null,
       createdBy: user.sub ?? null,
+      createdByName: user.name ?? user.email ?? null,
     });
+  }
+
+  @Get('products/:id/origin')
+  @Roles(Role.STORE_MANAGER)
+  @ApiOperation({ summary: 'De onde veio o produto: quem o criou, quando e em que loja' })
+  productOrigin(@Param('id', ParseUUIDPipe) id: string) {
+    return this.repo.productOrigin(this.ctx.requireTenantSchema(), id);
   }
 
   @Patch('products/:id')

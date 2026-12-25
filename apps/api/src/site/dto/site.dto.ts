@@ -112,6 +112,16 @@ export class UpdateSiteSettingsDto {
   @IsOptional()
   @IsBoolean()
   allowSellWithoutStock?: boolean;
+
+  /** Várias lojas: os produtos sem loja escolhida vendem-se em todas. */
+  @IsOptional()
+  @IsBoolean()
+  shareProducts?: boolean;
+
+  /** Várias lojas: um só stock para todas. */
+  @IsOptional()
+  @IsBoolean()
+  shareStock?: boolean;
 }
 
 /** Página construída no editor de blocos. */

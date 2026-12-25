@@ -36,6 +36,7 @@ try {
   const publish = () => call('PATCH', `/ecommerce/kwanza/products/${pc}`, { token: A, body: { published: true, percent: 10, mode: 'OPEN', allowMarkup: false, maxMarkupPct: null, materials: [] } });
 
   const s0 = await ok('GET', '/site/settings', { token: A });
+  R.check('VSS-0', 'empresa nova: não partilha produtos nem stock', s0.share_products === false && s0.share_stock === false, JSON.stringify({ p: s0.share_products, s: s0.share_stock }));
   R.check('VSS-1', 'por omissão a opção está DESLIGADA', s0.allow_sell_without_stock === false, JSON.stringify({ v: s0.allow_sell_without_stock }));
 
   const v1 = await sell(1);

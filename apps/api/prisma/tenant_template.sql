@@ -557,6 +557,9 @@ CREATE TABLE IF NOT EXISTS "{{SCHEMA}}"."site_settings" (
   default_iva_code TEXT NOT NULL DEFAULT 'NOR', -- IVA aplicado quando o produto escolhe 'Automático'
   clinical_iva_code TEXT NOT NULL DEFAULT 'NOR', -- IVA dos atos de saúde (consultas/exames/internamento): NOR ou ISE
   setup_completed BOOLEAN NOT NULL DEFAULT TRUE, -- false até a empresa concluir o setup obrigatório (logo/nome/código/NIF)
+  -- Várias lojas: uma empresa NOVA nasce com cada loja separada (ver a migração para as que já existiam).
+  share_products  BOOLEAN NOT NULL DEFAULT FALSE,
+  share_stock     BOOLEAN NOT NULL DEFAULT FALSE,
   is_published    BOOLEAN NOT NULL DEFAULT FALSE,
   updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );

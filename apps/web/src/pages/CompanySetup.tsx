@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { readFileProgress, toast } from '../components/feedback';
 import { api, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
+import { NifFields } from '../components/NifFields';
+import { cleanNif, nifKindOf, nifProblem, type NifKind } from '../nif';
 import type { BankAccount, PublicPlan } from '../api/types';
 import { IconImage, IconLogout, IconCheck } from '../components/Icons';
 import { lookVars, useAuthPublic, useFitHeight } from './vendusAuth';
@@ -47,6 +49,7 @@ export function CompanySetup({ onDone }: { onDone(): void }) {
   const [busy, setBusy] = useState(false);
   // Dados
   const [nif, setNif] = useState('');
+  const [nifKind, setNifKind] = useState<NifKind>('COMPANY');
   const [nifMsg, setNifMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [name, setName] = useState('');
   const [address, setAddress] = useState('');
@@ -67,7 +70,7 @@ export function CompanySetup({ onDone }: { onDone(): void }) {
       })
       .catch(() => undefined)
       .finally(() => { if (alive) setChecked(true); });
-    api.onboarding.setupStatus().then((s) => { if (alive && s.nif) setNif((v) => v || s.nif!); }).catch(() => undefined);
+    api.onboarding.setupStatus().then((s) => { if (alive && s.nif) { setNif((v) => v || s.nif!); const k = nifKindOf(s.nif); if (k) setNifKind(k); } }).catch(() => undefined);
     return () => { alive = false; };
   }, []);
 
@@ -77,12 +80,12 @@ export function CompanySetup({ onDone }: { onDone(): void }) {
   const next = () => go(steps[Math.min(steps.length - 1, idx + 1)]);
   const prev = () => go(steps[Math.max(0, idx - 1)]);
 
-  const nifNorm = nif.trim().toUpperCase();
-  const nifOk = /^(\d{9,10}|\d{9}[A-Z]{2}\d{3})$/.test(nifNorm);
+  const nifNorm = cleanNif(nif);
 
   const validateNif = async () => {
     setNifMsg(null);
-    if (!nifNorm) { setNifMsg({ ok: false, text: 'Indique o NIF.' }); return; }
+    const bad = nifProblem(nif, nifKind);
+    if (bad) { setNifMsg({ ok: false, text: bad }); return; }
     try {
       const r = await api.onboarding.validateNif(nifNorm);
       setNifMsg(r.valid ? { ok: true, text: 'NIF válido.' } : { ok: false, text: r.reason ?? 'NIF inválido.' });
@@ -90,7 +93,8 @@ export function CompanySetup({ onDone }: { onDone(): void }) {
   };
 
   const companyNext = () => {
-    if (!nifOk) { setErr('NIF inválido (9–10 dígitos, ou 14 caracteres do BI).'); return; }
+    const badNif = nifProblem(nif, nifKind);
+    if (badNif) { setErr(badNif); return; }
     if (name.trim().length < 2) { setErr('Indique o nome da empresa.'); return; }
     if (!address.trim()) { setErr('Indique a morada.'); return; }
     if (!city.trim()) { setErr('Indique a localidade.'); return; }
@@ -184,14 +188,9 @@ export function CompanySetup({ onDone }: { onDone(): void }) {
             <section>
               <div className="vw-head"><h4>Dados da Empresa</h4><Help /></div>
               {err ? <div className="vw-err" role="alert">{err}</div> : null}
-              <div className="vw-group">
-                <div className="vw-fl">
-                  <input id="vw-nif" placeholder="NIF" value={nif} inputMode="numeric"
-                    onChange={(e) => { setNif(e.target.value.replace(/[^0-9a-zA-Z]/g, '').toUpperCase().slice(0, 14)); setNifMsg(null); }} />
-                  <label htmlFor="vw-nif">NIF <Req /></label>
-                </div>
-                <button type="button" className="vw-append" onClick={() => void validateNif()}>Validar NIF</button>
-              </div>
+              <NifFields id="vw-nif" wrap="vw-fl" group="vw-group" kind={nifKind} value={nif} required={<Req />}
+                onKind={(k) => { setNifKind(k); setNifMsg(null); }} onValue={(v) => { setNif(v); setNifMsg(null); }}
+                after={<button type="button" className="vw-append" onClick={() => void validateNif()}>Validar NIF</button>} />
               {nifMsg ? <div className={`vw-hint ${nifMsg.ok ? 'ok' : 'bad'}`}>{nifMsg.text}</div> : null}
               <div className="vw-fl"><input id="vw-name" placeholder="Nome da Empresa" value={name} onChange={(e) => setName(e.target.value)} /><label htmlFor="vw-name">Nome da Empresa <Req /></label></div>
               <div className="vw-fl"><input id="vw-addr" placeholder="Morada" value={address} onChange={(e) => setAddress(e.target.value)} /><label htmlFor="vw-addr">Morada <Req /></label></div>

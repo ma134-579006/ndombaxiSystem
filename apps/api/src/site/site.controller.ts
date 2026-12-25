@@ -1,6 +1,9 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, ForbiddenException, Get, Param, Patch, Post } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import type { JwtPayload } from '@nexus/types';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
+import { storeScopeOf } from '../auth/store-scope';
 import { Role } from '../rbac/roles.enum';
 import { TenantContext } from '../tenancy/tenant-context';
 import { CreatePageDto, UpdatePageDto, UpdateSiteSettingsDto } from './dto/site.dto';
@@ -28,8 +31,12 @@ export class SiteController {
 
   @Patch('settings')
   @ApiOperation({ summary: 'Actualiza o branding/white-label da loja' })
-  updateSettings(@Body() dto: UpdateSiteSettingsDto) {
-    return this.site.updateSettings(this.ctx.requireTenantSchema(), dto);
+  updateSettings(@Body() dto: UpdateSiteSettingsDto, @CurrentUser() user: JwtPayload) {
+    // O que vale para todas as lojas não é decidido pelo gerente de uma.
+    if ((dto.shareProducts !== undefined || dto.shareStock !== undefined) && storeScopeOf(user)) {
+      throw new ForbiddenException('Só quem gere todas as lojas pode mudar a partilha entre elas.');
+    }
+    return this.site.updateSettings(this.ctx.requireTenantSchema(), dto, { id: user.sub, name: user.name ?? user.email });
   }
 
   // ── Páginas (editor de blocos) ──────────────────────────────

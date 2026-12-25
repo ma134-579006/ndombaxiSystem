@@ -58,6 +58,14 @@ async function painel() {
   await clicar(p, '.modal button', 'Criar funcionário'); await sleep(500); prova(await p.ev(`/Escolha a loja/.test(document.querySelector('.modal .banner.danger')?.textContent||'')`), 'criar um operador de caixa sem loja: pede a loja');
   await p.ev(`document.querySelector('#emp-loja').scrollIntoView({block:'center'})`); await tamanhos(p, 'novo'); await p.s('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await ir('stores', `/Equipa:/.test(document.body.innerText)`); prova(await p.ev(`/Equipa: .*QA caixa/.test(document.body.innerText)`), 'cada loja mostra a sua equipa'); await foto(p, 'lojas');
+  // Definições → Stock: vender sem stock, partilhar produtos e partilhar stock.
+  await ir('settings', `[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Stock')`); await clicarE('button', 'Stock', `document.querySelectorAll('.set-check input').length===3`);
+  prova(await p.ev(`[...document.querySelectorAll('.set-check input')].map(i=>i.checked).join()`) === 'false,true,false', 'as três opções de stock mostram o que está gravado'); await tamanhos(p, 'partilha');
+  await clicarE('.set-check input[type=checkbox]:checked', undefined, `/Separar os produtos/.test(document.body.innerText)`); await foto(p, 'separar'); await clicar(p, 'button', 'Separar'); await sleep(1200);
+  prova((await bd.query('SELECT share_products AS s FROM site_settings LIMIT 1')).rows[0].s === false, 'separar os produtos fica gravado');
+  await ir('products', `document.querySelector('.vd-table tbody tr')`); await clicarE('button', 'Adicionar produto', `document.querySelector('.vd-stores')`);
+  prova(await p.ev(`${caixas}.filter(i=>i.checked).length`) === 1, 'produto novo sem partilha: só a loja principal marcada'); await p.ev(`document.querySelector('.vd-stores').scrollIntoView({block:'center'})`); await foto(p, 'novo-produto');
+  await bd.query('UPDATE site_settings SET share_products = TRUE');
   prova(p.erros.length === 0, 'sem erros de JavaScript', p.erros.slice(0, 3).join(' | ')); await p.fechar();
 }
 
