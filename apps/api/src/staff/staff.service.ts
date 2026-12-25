@@ -1,4 +1,3 @@
-import { ForbiddenException } from '@nestjs/common';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import { PasswordService } from '../auth/password.service';
