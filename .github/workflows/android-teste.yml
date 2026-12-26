@@ -7,7 +7,7 @@ on:
   pull_request:
     paths:
       - 'scripts/android-*.mjs'
-      - 'scripts/ci-android-teste.sh'
+      - 'scripts/ci-android-*.sh'
       - 'apps/mobile-shell/**'
       - 'apps/store-shell/**'
       - '.github/workflows/android-*.yml'
@@ -101,3 +101,48 @@ jobs:
         with:
           name: prova-${{ matrix.app }}
           path: prova
+
+  # Troca de chave sem reinstalar: parte do APK publicado e usa uma chave descartável.
+  chave:
+    name: Chave nova por cima (API ${{ matrix.api }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [26, 28, 30, 34]
+    env:
+      PKG: com.ndombaxi.system
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Preparar os dois APK
+        run: |
+          mkdir -p prova && cd prova
+          curl -fsSL -o publicada.apk https://github.com/ma134-579006/ndombaxiSystem/releases/download/android-latest/LPSVendas-Android.apk
+          B=$(dirname "$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)")
+          # Sem as bibliotecas ARM, instala em qualquer emulador (o que se prova é a assinatura).
+          zip -q -d publicada.apk 'lib/*' || true
+          "$B/zipalign" -f 4 publicada.apk base.apk
+          "$B/apksigner" sign --ks ../apps/mobile-shell/keystore/debug.keystore --ks-key-alias androiddebugkey --ks-pass pass:android base.apk
+          cp base.apk rodada.apk
+          export LPS_ANDROID_KEY_PASS=$(openssl rand -hex 16)
+          keytool -genkeypair -keystore t.p12 -storetype PKCS12 -alias lps -keyalg RSA -keysize 3072 -validity 30 -dname CN=teste -storepass:env LPS_ANDROID_KEY_PASS
+          export LPS_ANDROID_KEY_B64=$(base64 -w0 t.p12)
+          bash ../scripts/ci-android-rodar-chave.sh rodada.apk
+          bash ../scripts/ci-android-assinatura.sh rodada.apk
+      - name: Acelerar o emulador (KVM)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Atualizar no Android
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: bash scripts/ci-android-chave-teste.sh
