@@ -72,7 +72,12 @@ jobs:
         run: bash "$GITHUB_WORKSPACE/scripts/ci-gradle.sh" assembleRelease
       # Nunca publicar com outra chave: os telemóveis recusariam a atualização.
       - name: Conferir a assinatura
-        run: bash scripts/ci-android-assinatura.sh apps/mobile-shell/android/app/build/outputs/apk/release/*.apk
+        env:
+          LPS_ANDROID_KEY_B64: ${{ secrets.LPS_ANDROID_KEY_B64 }}
+          LPS_ANDROID_KEY_PASS: ${{ secrets.LPS_ANDROID_KEY_PASS }}
+        run: |
+          bash scripts/ci-android-rodar-chave.sh apps/mobile-shell/android/app/build/outputs/apk/release/*.apk
+          bash scripts/ci-android-assinatura.sh apps/mobile-shell/android/app/build/outputs/apk/release/*.apk
       - uses: actions/upload-artifact@v4
         with:
           name: ndombaxi-android-debug
