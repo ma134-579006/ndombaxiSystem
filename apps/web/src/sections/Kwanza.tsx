@@ -196,6 +196,9 @@ function Products({ onChange, onGo }: { onChange(): void; onGo?(section: string)
 }
 
 /** Configura de uma vez os produtos marcados (codes) ou todos (codes = null; com pesquisa, só os da pesquisa). */
+/* «Comissão» e «Acréscimo máximo» confundiam-se: quem escrevia a comissão nova no acréscimo ficava com a antiga. */
+const PctHint = ({ of }: { of: 'commission' | 'max' }) => <p className="kz-note">{of === 'commission' ? 'O que o associado ganha em cada venda.' : 'Não é a comissão: é o limite do que o associado pode somar ao preço por sua conta.'}</p>;
+
 function BulkEditor({ codes, q, total, onClose, onSaved }: { codes: string[] | null; q: string; total: number | null; onClose(): void; onSaved(): void }) {
   const [f, setF] = useState({ published: '' as '' | 'yes' | 'no', percent: '', mode: '' as '' | 'OPEN' | 'RESTRICTED', markup: '' as '' | 'yes' | 'no', maxMarkupPct: '' });
   const [err, setErr] = useState<string | null>(null);
@@ -206,7 +209,8 @@ function BulkEditor({ codes, q, total, onClose, onSaved }: { codes: string[] | n
   const save = async () => {
     if (pct !== undefined && !(pct > 0 && pct <= 90)) { setErr('Comissão entre 0,01 e 90 %.'); return; }
     if (max !== undefined && !(max >= 0 && max <= 100)) { setErr('Acréscimo máximo entre 0 e 100 %.'); return; }
-    if (!codes && !(await confirmDialog({ message: q ? `Aplicar a todos os produtos da pesquisa “${q}”?` : 'Aplicar a TODOS os produtos da empresa?' }))) return;
+    const changes = [pct !== undefined ? `comissão ${pct}%` : '', max !== undefined ? `acréscimo máximo ${max}%${pct === undefined ? ' (a comissão não muda)' : ''}` : ''].filter(Boolean).join(' e ');
+    if (!codes && !(await confirmDialog({ message: `${q ? `Aplicar a todos os produtos da pesquisa “${q}”?` : 'Aplicar a TODOS os produtos da empresa?'}${changes ? ` Fica: ${changes}.` : ''}` }))) return;
     setBusy(true); setErr(null);
     try {
       const r = await api.kwanza.saveProducts({
@@ -217,7 +221,7 @@ function BulkEditor({ codes, q, total, onClose, onSaved }: { codes: string[] | n
       if (r.skipped) {
         const why = [r.skippedNoCommission ? `${r.skippedNoCommission} sem comissão` : '', r.skippedNoStock ? `${r.skippedNoStock} sem stock` : '', r.skippedNoPrice ? `${r.skippedNoPrice} sem preço` : ''].filter(Boolean).join(', ');
         toast.warning(`${(r.updated - r.skipped).toLocaleString('pt-PT')} publicados; ${r.skipped.toLocaleString('pt-PT')} ficaram fora${why ? ` (${why})` : ''}.`);
-      } else toast.success(f.published === 'yes' ? `${r.updated.toLocaleString('pt-PT')} produto(s) publicados no marketplace` : `${r.updated.toLocaleString('pt-PT')} produto(s) configurados`);
+      } else toast.success(f.published === 'yes' ? `${r.updated.toLocaleString('pt-PT')} produto(s) publicados no marketplace` : `${r.updated.toLocaleString('pt-PT')} produto(s) configurados${changes ? `: ${changes}` : ''}`);
       onSaved();
     } catch (e) { setErr(e instanceof ApiError ? e.message : 'Não foi possível guardar.'); } finally { setBusy(false); }
   };
@@ -229,9 +233,12 @@ function BulkEditor({ codes, q, total, onClose, onSaved }: { codes: string[] | n
         {/* «Não alterar» com comissão nova parecia publicar: só mudava a %; os não publicados continuavam fora. */}
         {!f.published ? <p className="kz-note warn">«Não alterar»: os produtos que não estão publicados continuam fora do marketplace. Para os associados os verem, escolha «Publicar».</p> : null}
         <label className="vd-f"><span>Comissão do associado (%)</span><input className="vd-in" inputMode="decimal" value={f.percent} onChange={(e) => setF({ ...f, percent: e.target.value.replace(/[^\d.,]/g, '') })} placeholder="Não alterar" /></label>
+        <PctHint of="commission" />
         <label className="vd-f"><span>Afiliação</span><select className="vd-in" value={f.mode} onChange={(e) => setF({ ...f, mode: e.target.value as typeof f.mode })}><option value="">Não alterar</option><option value="OPEN">Aberta (qualquer associado)</option><option value="RESTRICTED">Restrita (a empresa aprova)</option></select></label>
         <label className="vd-f"><span>Venda no preço do associado</span><select className="vd-in" value={f.markup} onChange={(e) => setF({ ...f, markup: e.target.value as typeof f.markup })}><option value="">Não alterar</option><option value="yes">Permitir</option><option value="no">Não permitir</option></select></label>
-        {f.markup !== 'no' ? <label className="vd-f"><span>Acréscimo máximo (%)</span><input className="vd-in" inputMode="decimal" value={f.maxMarkupPct} onChange={(e) => setF({ ...f, maxMarkupPct: e.target.value.replace(/[^\d.,]/g, '') })} placeholder="Não alterar" /></label> : null}
+        {f.markup !== 'no' ? <><label className="vd-f"><span>Acréscimo máximo (%)</span><input className="vd-in" inputMode="decimal" value={f.maxMarkupPct} onChange={(e) => setF({ ...f, maxMarkupPct: e.target.value.replace(/[^\d.,]/g, '') })} placeholder="Não alterar" /></label>
+          <PctHint of="max" /></> : null}
+        {max !== undefined && pct === undefined ? <p className="kz-note warn" role="status">A comissão não vai mudar. Para a mudar, preencha «Comissão do associado».</p> : null}
         <button className="vd-btn" disabled={busy || nothing} onClick={() => void save()}>{busy ? 'A guardar…' : 'Aplicar'}</button>
       </div>
     </Modal>
@@ -259,9 +266,11 @@ function ProductEditor({ p, onClose, onSaved, onAddStock }: { p: KProduct; onClo
             ? <div className="switch-row"><strong>Sem preço: defina o preço do produto para o publicar</strong></div>
             : <div className="switch-row"><strong>Sem stock</strong><button type="button" className="vd-btn sm" onClick={onAddStock}>Adicionar stock</button></div>}
         <label className="vd-f"><span>Comissão do associado (%)</span><input className="vd-in" inputMode="decimal" value={f.percent} onChange={(e) => setF({ ...f, percent: e.target.value })} /></label>
+        <PctHint of="commission" />
         <label className="vd-f"><span>Afiliação</span><select className="vd-in" value={f.mode} onChange={(e) => setF({ ...f, mode: e.target.value as 'OPEN' | 'RESTRICTED' })}><option value="OPEN">Aberta (qualquer associado)</option><option value="RESTRICTED">Restrita (a empresa aprova)</option></select></label>
         <div className="switch-row"><strong>Venda no teu preço</strong><Switch checked={f.allowMarkup} onChange={(v) => setF({ ...f, allowMarkup: v })} /></div>
-        {f.allowMarkup ? <label className="vd-f"><span>Acréscimo máximo (%)</span><input className="vd-in" inputMode="decimal" value={f.maxMarkupPct} onChange={(e) => setF({ ...f, maxMarkupPct: e.target.value })} /></label> : null}
+        {f.allowMarkup ? <><label className="vd-f"><span>Acréscimo máximo (%)</span><input className="vd-in" inputMode="decimal" value={f.maxMarkupPct} onChange={(e) => setF({ ...f, maxMarkupPct: e.target.value })} /></label>
+          <PctHint of="max" /></> : null}
         <label className="vd-f"><span>Materiais de divulgação (uma ligação por linha)</span><textarea className="vd-in" rows={3} value={f.materials} onChange={(e) => setF({ ...f, materials: e.target.value })} /></label>
         <button className="vd-btn" disabled={busy} onClick={() => void save()}>{busy ? 'A guardar…' : 'Guardar'}</button>
       </div>
