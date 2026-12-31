@@ -1,6 +1,9 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma, type FiscalEngineCompany, type FiscalEngineSettings } from '@prisma/client';
+import { ModuleRef } from '@nestjs/core';
+import { AdminNotificationsService } from '../ecommerce/admin-notifications';
+import { AGT_WEEKLY_NOTICE, agtProblemNotice, alertMoment, type AgtAlertDoc, type AgtNotice } from './agt-alert';
 import { validateSaftXsd } from '@nexus/agt-xml';
 import { prepareSaft } from './saft-partial';
 import { createHash, randomUUID } from 'node:crypto';
@@ -107,6 +110,7 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly config: ConfigService<Env, true>,
     private readonly audit: AuditService,
+    private readonly modules: ModuleRef,
   ) {}
 
   private get encKey(): string {
@@ -148,6 +152,7 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
           if (l.engine === 'VENDUS') await this.queueLost(co.schemaName).catch((e) => this.log.warn(`fila fiscal ${co.name}: ${msg(e)}`));
           await this.processQueue(co.schemaName, co, 20);
           if (l.engine === 'VENDUS') await this.refreshAgtNumbers(co.schemaName, co, 10);
+          if (l.engine === 'VENDUS') await this.warnCompany(co).catch((e) => this.log.warn(`aviso AGT ${co.name}: ${msg(e)}`));
         } catch (e) {
           this.log.warn(`motor fiscal ${co.name}: ${msg(e)}`);
         }
@@ -362,6 +367,35 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
       this.log.warn(`Validação AGT do fornecedor (${s.providerValidationNo}) vence em ${a.days} dia(s)`);
     }
     await this.prisma.fiscalEngineSettings.update({ where: { id: 'default' }, data: { alertsSent: sent } });
+  }
+
+  /**
+   * Avisa a empresa das faturas que não chegaram à AGT (uma vez por dia) e, uma vez por semana, lembra
+   * de ver as rejeições no Vendus: a API não devolve rejeições, por isso o LPS não as pode adivinhar.
+   */
+  private async warnCompany(co: CompanyRef): Promise<void> {
+    const when = alertMoment(new Date());
+    if (!when) return;
+    const s = await this.settings();
+    const sent = (s.alertsSent as Record<string, string>) ?? {};
+    const dayKey = `agt:${co.id}`, weekKey = `agt-semana:${co.id}`;
+    const daily = sent[dayKey] !== when.day, weekly = sent[weekKey] !== when.week;
+    if (!daily && !weekly) return;
+    const docs = await this.prisma.runInTenant(co.schemaName!, (tx) => tx.$queryRaw<AgtAlertDoc[]>`
+      SELECT number, state, created_at AS "createdAt" FROM fiscal_engine_documents
+      WHERE COALESCE(mode, 'normal') <> 'tests' AND created_at > now() - interval '35 days' AND state <> 'AGT_ACEITE'
+      ORDER BY created_at DESC LIMIT 2000`);
+    const used = weekly ? await this.prisma.runInTenant(co.schemaName!, (tx) => tx.$queryRaw<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM fiscal_engine_documents WHERE COALESCE(mode, 'normal') <> 'tests' AND created_at > now() - interval '7 days'`) : [];
+    const notes = [
+      ...(daily ? [agtProblemNotice(docs, new Date())] : []),
+      ...(weekly && (used[0]?.n ?? 0) > 0 ? [AGT_WEEKLY_NOTICE] : []),
+    ].filter((n): n is AgtNotice => !!n);
+    // Marca primeiro: se o envio falhar a meio, não repete o aviso de minuto a minuto.
+    await this.prisma.fiscalEngineSettings.update({ where: { id: 'default' }, data: { alertsSent: { ...sent, ...(daily ? { [dayKey]: when.day } : {}), ...(weekly ? { [weekKey]: when.week } : {}) } } });
+    if (!notes.length) return;
+    const center = this.modules.get(AdminNotificationsService, { strict: false });
+    for (const n of notes) await center.push(co.schemaName!, { kind: 'AGT_ALERT', title: n.title, body: n.body, section: 'saft', ref: `agt-${when.day}` });
   }
 
   // ── Empresa: ligação Vendus ──────────────────────────────────────────────
