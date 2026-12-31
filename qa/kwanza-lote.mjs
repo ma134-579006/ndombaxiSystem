@@ -64,6 +64,14 @@ const before = await mk();
 // O passo KL-9 ("todos os Arroz" a 8 %) pode ter apanhado este produto: compara com a comissão configurada.
 const want5 = Number((await c.query('SELECT affiliate_percent FROM products WHERE code=$1', [codes[5]])).rows[0]?.affiliate_percent);
 R.check('KL-10', 'produto configurado em lote aparece no marketplace dos associados com a comissão configurada', !!before && before.commissionPct === want5, `${before?.commissionPct} vs ${want5}`);
+// Produto já publicado por um associado: a comissão nova tem de chegar ao marketplace (não ficar a antiga).
+await ok('POST', '/kwanza/me/affiliations', { token: a.token, body: { companyCode: CODE, productCode: codes[5] } }).catch(() => null);
+await ok('POST', `${K}/products/bulk`, { token: adm, body: { codes: [codes[5]], maxMarkupPct: 5 } });
+const soMax = await mk();
+await ok('POST', `${K}/products/bulk`, { token: adm, body: { codes: [codes[5]], percent: 5 } });
+let nova = null;
+for (let i = 0; i < 20; i++) { nova = await mk(); if (nova?.commissionPct === 5) break; await sleep(1000); }
+R.check('KL-10b', 'mudar a comissão de um produto já publicado chega ao marketplace; mudar só o acréscimo não a altera', soMax?.commissionPct === want5 && soMax?.maxMarkupPct === 5 && nova?.commissionPct === 5, `${want5} → ${soMax?.commissionPct} → ${nova?.commissionPct}`);
 const newPrice = Math.round((P[5].price + 777) * 100) / 100;
 await ok('PATCH', `/pos/products/${P[5].id}`, { token: adm, body: { unitPrice: newPrice } });
 let after = null; const t0 = Date.now();
