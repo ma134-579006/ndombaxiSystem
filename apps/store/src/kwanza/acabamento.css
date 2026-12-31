@@ -185,3 +185,7 @@
 .kk .kk-side { top: calc(var(--kk-head, 118px) + 74px); max-height: calc(100vh - var(--kk-head, 118px) - 90px); }
 /* Conversa no telemóvel: cabe inteira no ecrã (a caixa de escrever nunca fica por baixo da dobra). */
 @media (max-width: 1024px) { .kk .kk-area-main .kw-chatbox { height: calc(100vh - var(--kk-head, 118px) - 172px); height: calc(100dvh - var(--kk-head, 118px) - 172px); min-height: 300px; } }
+/* Categoria sem fotografia: o mesmo ícone azul das outras (ficava cinzento, parecia desligada). */
+.kk .kv-cat-ic > .kw-pic-ph { background: #fff !important; color: var(--kv-navy); }
+.kk .kv-cat-ic > .kw-pic-ph svg { width: 30px; height: 30px; opacity: 1; stroke-width: 1.8; }
+.kk-dark .kv-cat-ic > .kw-pic-ph { background: #141d38 !important; color: #93a4ff; }
