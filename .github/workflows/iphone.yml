@@ -75,7 +75,19 @@ jobs:
         run: |
           rm -rf /tmp/lps-iphone; mkdir -p /tmp/lps-iphone; cd qa/iphone && xcodegen generate >/dev/null
           # Repete uma vez se o simulador deixar de responder; um erro verdadeiro falha das duas vezes e fica escrito no registo.
-          r=0; xcodebuild test -project Prova.xcodeproj -scheme Prova -destination "id=$ID" -only-testing:Testes/InstalarTests${{ matrix.so }} -retry-tests-on-failure -test-iterations 2 -resultBundlePath /tmp/r.xcresult > /tmp/lps-iphone/xcodebuild.log 2>&1 || r=$?
+          # A repetição é num iPhone limpo: com o ícone da 1.ª tentativa já lá, a 2.ª falhava sempre.
+          testar() { xcodebuild test -project Prova.xcodeproj -scheme Prova -destination "id=$ID" -only-testing:Testes/InstalarTests${{ matrix.so }} -resultBundlePath "/tmp/r$1.xcresult" >> /tmp/lps-iphone/xcodebuild.log 2>&1; }
+          r=0; testar 1 || r=$?
+          if [ $r != 0 ]; then
+            echo "PROVA repete num iPhone limpo" >> /tmp/lps-iphone/xcodebuild.log
+            xcrun simctl shutdown "$ID" || true; xcrun simctl erase "$ID"; xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" >/dev/null
+            if [ "${{ matrix.lingua }}" = pt ]; then
+              xcrun simctl spawn "$ID" defaults write "Apple Global Domain" AppleLanguages -array pt-PT
+              xcrun simctl spawn "$ID" defaults write "Apple Global Domain" AppleLocale -string pt_PT
+              xcrun simctl shutdown "$ID"; xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" >/dev/null
+            fi
+            r=0; testar 2 || r=$?
+          fi
           grep -E "PROVA|error:|Test Case.*(passed|failed)" /tmp/lps-iphone/xcodebuild.log | tee -a "$GITHUB_STEP_SUMMARY" | cut -c1-4000
           mkdir -p /tmp/pequenas; for f in /tmp/lps-iphone/*.png; do sips -Z 620 -s format jpeg -s formatOptions 35 "$f" --out "/tmp/pequenas/$(basename "$f" .png).jpg" >/dev/null; done; du -sh /tmp/pequenas; exit $r
       - uses: actions/upload-artifact@v4
