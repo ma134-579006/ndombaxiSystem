@@ -74,6 +74,8 @@ export class ReceiptOperatorDto {
 export class SaftFetchDto {
   @Type(() => Number) @IsInt() @Min(2019) @Max(2100) year!: number;
   @Type(() => Number) @IsInt() @Min(1) @Max(12) month!: number;
+  /** SAF-T parcial («P»): só os documentos até este dia do mês. */
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(31) untilDay?: number;
 }
 
 const actor = (u: JwtPayload) => ({ id: u.sub, name: u.name ?? u.email });
@@ -288,7 +290,7 @@ export class FiscalEngineTenantController {
   @Post('saft')
   @Roles(Role.COMPANY_ADMIN)
   saftFetch(@Body() dto: SaftFetchDto) {
-    return this.svc.fetchSaft(this.ctx.requireTenantSchema(), dto.year, dto.month);
+    return this.svc.fetchSaft(this.ctx.requireTenantSchema(), dto.year, dto.month, dto.untilDay);
   }
 
   @Get('saft/:id/xml')

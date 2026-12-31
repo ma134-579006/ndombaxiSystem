@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, Logger, NotFoundExc
 import { ConfigService } from '@nestjs/config';
 import { Prisma, type FiscalEngineCompany, type FiscalEngineSettings } from '@prisma/client';
 import { validateSaftXsd } from '@nexus/agt-xml';
+import { prepareSaft } from './saft-partial';
 import { createHash, randomUUID } from 'node:crypto';
 import { AuditService } from '../audit/audit.service';
 import { decryptSecret, encryptSecret, maskSecret } from '../common/crypto/secret-box';
@@ -1469,7 +1470,7 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
   }
 
   // ── SAF-T (AO) do Vendus ─────────────────────────────────────────────────
-  async fetchSaft(schema: string, year: number, month: number) {
+  async fetchSaft(schema: string, year: number, month: number, untilDay?: number) {
     if (!Number.isInteger(year) || year < 2019 || year > 2100 || !Number.isInteger(month) || month < 1 || month > 12) throw new BadRequestException('Período inválido');
     const co = await this.companyBySchema(schema);
     const l = await this.link(co.id);
@@ -1477,7 +1478,10 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
     const api = await this.client(l, 60_000);
     const r = await api.saft(year, month);
     if (!r.ok || !r.data?.xml) throw new ServiceUnavailableException(`SAF-T do Vendus indisponível: ${r.error?.message ?? 'sem XML'}`);
-    const xml = Buffer.from(r.data.xml, 'base64').toString('utf8');
+    let prepared: { xml: string; until: string | null };
+    try { prepared = prepareSaft(Buffer.from(r.data.xml, 'base64').toString('utf8'), untilDay); }
+    catch (e) { throw new BadRequestException(e instanceof Error ? e.message : 'Não foi possível preparar o SAF-T'); }
+    const xml = prepared.xml;
     const xsd = await validateSaftXsd(xml);
     const issues: string[] = xsd.issues.map((i) => (i.line ? `linha ${i.line}: ${i.message}` : i.message));
     const ns = /<AuditFile[^>]*xmlns="([^"]+)"/.exec(xml)?.[1] ?? '';
@@ -1489,6 +1493,7 @@ export class FiscalEngineService implements OnModuleInit, OnModuleDestroy {
       endDate: tag(xml, 'EndDate'),
       productId: tag(xml, 'ProductID'),
       softwareValidationNumber: tag(xml, 'SoftwareValidationNumber'),
+      partialUntil: prepared.until ?? '',
     };
     const tnif = nifFor(l, co.nif);
     if (header.taxRegistrationNumber && !sameNif(header.taxRegistrationNumber, tnif)) issues.unshift(`NIF do ficheiro ${header.taxRegistrationNumber} ≠ NIF do contribuinte ${tnif}`);

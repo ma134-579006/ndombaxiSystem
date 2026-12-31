@@ -33,6 +33,7 @@ export function FiscalEngineCompanyCard({ admin }: { admin: boolean }) {
   const [docs, setDocs] = useState<FiscalEngineDocRow[]>([]);
   const [filter, setFilter] = useState('');
   const [saft, setSaft] = useState<FiscalEngineSaft[]>([]);
+  const [untilDay, setUntilDay] = useState('');
   const [busy, setBusy] = useState(false);
   const [aberto, setAberto] = useState<FiscalEngineDocRow | null>(null);
   /** O talão do Vendus escreve o operador da conta (o gestor)? `undefined` enquanto não se sabe. */
@@ -138,19 +139,21 @@ export function FiscalEngineCompanyCard({ admin }: { admin: boolean }) {
           <div className="fx-card-h" style={{ marginTop: 18 }}><h3>SAF-T (AO) do Cegid Vendus</h3></div>
           <div className="fx-grid" style={{ alignItems: 'end' }}>
             <div className="field"><label>Período</label><input type="month" value={ym} onChange={(e) => setYm(e.target.value)} /></div>
+            <div className="field"><label>Só até ao dia (parcial)</label><input type="number" min={1} max={31} inputMode="numeric" placeholder="Mês inteiro" value={untilDay} onChange={(e) => setUntilDay(e.target.value)} /></div>
             <div className="field">
               <button className="btn" disabled={busy || !st.account || !/^\d{4}-\d{2}$/.test(ym)} onClick={() => void guard(async () => {
                 const [y, m] = ym.split('-').map(Number);
-                const r = await api.fiscalEngine.saftFetch(y, m);
+                const r = await api.fiscalEngine.saftFetch(y, m, Number(untilDay) || undefined);
                 setSaft(await api.fiscalEngine.saftHistory());
                 if (r.valid) toast.success('SAF-T válido no XSD (AO).'); else toast.error(`SAF-T com ${r.issues.length} problema(s).`);
               })}>Obter do Vendus</button>
             </div>
           </div>
+          <div className="fx-note">Se a empresa passou para a Faturação Eletrónica a meio do mês, escreva o último dia antes da mudança: o resto já chega à AGT por FE.</div>
           <div className="fe-docs" style={{ marginTop: 10 }}>
             {saft.map((f) => (
               <div key={f.id} className="fe-doc">
-                <div><b>{f.year}-{String(f.month).padStart(2, '0')}</b><small>{new Date(f.fetched_at ?? f.fetchedAt ?? '').toLocaleString('pt-PT')} · SHA-256 {f.sha256.slice(0, 12)}…</small>{!f.valid && f.issues[0] ? <small>{f.issues[0]}</small> : null}</div>
+                <div><b>{f.year}-{String(f.month).padStart(2, '0')}{f.header?.partialUntil ? ` (parcial até ao dia ${Number(f.header.partialUntil.slice(8))})` : ''}</b><small>{new Date(f.fetched_at ?? f.fetchedAt ?? '').toLocaleString('pt-PT')} · SHA-256 {f.sha256.slice(0, 12)}…</small>{!f.valid && f.issues[0] ? <small>{f.issues[0]}</small> : null}</div>
                 <div><Badge t={f.valid ? 'XSD válido' : `${f.issues.length} problema(s)`} c={f.valid ? 'ok' : 'bad'} /></div>
                 <div className="fe-doc-a">
                   <button className="btn ghost sm" disabled={busy} onClick={() => void runDownload({ title: 'SAF-T Vendus', fileName: `SAFT-AO-Vendus-${f.year}-${String(f.month).padStart(2, '0')}.xml`, make: () => api.fiscalEngine.saftXml(f.id) })}>Descarregar</button>
