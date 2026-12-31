@@ -529,10 +529,11 @@ export class KwanzaService implements OnModuleInit {
     let mk: number | null = null;
     if (d.price != null && d.price > 0) {
       const price = r2(d.price);
-      // O mínimo é o preço da empresa com a comissão; acima disso é a margem própria.
+      // O mínimo é o preço da empresa com a comissão; acima disso é a margem própria. Um preço entre os
+      // dois (apps ainda por atualizar enviam o da empresa) passa ao mínimo, sem erro.
       const pct = num(l[0].pct);
       const floor = salePrice(base, totalMarkup(pct, 0));
-      if (price < floor) throw new BadRequestException(`O preço não pode ser abaixo de ${floor.toLocaleString('pt-PT')} Kz (preço da empresa com a comissão).`);
+      if (price < base) throw new BadRequestException(`O preço não pode ser abaixo de ${floor.toLocaleString('pt-PT')} Kz (preço da empresa com a comissão).`);
       if (price > floor) {
         if (!l[0].allowMarkup) throw new BadRequestException('Esta empresa não permite preço próprio neste produto.');
         mk = r2((price / base - 1) * 100 - pct);
