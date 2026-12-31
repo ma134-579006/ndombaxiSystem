@@ -1132,7 +1132,7 @@ export const api = {
     syncClients: () => request<FiscalEngineSyncResult>('POST', '/fiscal-engine/sync/clients', {}),
     syncProducts: () => request<FiscalEngineSyncResult>('POST', '/fiscal-engine/sync/products', {}),
     saftHistory: () => request<FiscalEngineSaft[]>('GET', '/fiscal-engine/saft'),
-    saftFetch: (year: number, month: number) => request<FiscalEngineSaft>('POST', '/fiscal-engine/saft', { year, month }),
+    saftFetch: (year: number, month: number, untilDay?: number) => request<FiscalEngineSaft>('POST', '/fiscal-engine/saft', { year, month, untilDay }),
     saftXml: (id: string) => requestBlob(`/fiscal-engine/saft/${id}/xml`),
   },
   fiscal: {
