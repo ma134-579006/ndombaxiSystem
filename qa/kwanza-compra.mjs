@@ -51,7 +51,9 @@ const buy = await call('POST', `${K}/checkout`, { body: { ...body, ...geo } });
 R.check('KP-5', 'cliente sem conta compra no LPS Kwanza e recebe o código para acompanhar', buy.status < 300 && /^[A-Za-z0-9_-]{20,}$/.test(buy.body?.token ?? '') && !!buy.body.orderNumber, `${buy.status} ${JSON.stringify(buy.body).slice(0, 200)}`);
 const o = (await c.query('SELECT * FROM web_orders WHERE id=$1', [buy.body.orderId])).rows[0];
 R.check('KP-6', 'a encomenda nasce na empresa com o associado, o telefone e a localização GPS exata', o && o.affiliate_code === a.associate.code && o.customer_phone?.endsWith(tag.slice(1)) && Number(o.geo_lat) === geo.geoLat && o.status === 'PENDING', JSON.stringify({ aff: o?.affiliate_code, phone: o?.customer_phone, lat: o?.geo_lat, st: o?.status }));
-R.check('KP-7', 'total = 2 × preço do marketplace', Math.abs(Number(o.gross_total) - 2 * listing.grossPrice) < 0.02, `${o.gross_total} vs ${2 * listing.grossPrice}`);
+R.check('KP-7', 'total = 2 × o preço que o cliente viu', Math.abs(Number(o.gross_total) - 2 * viaLink.body.grossPrice) < 0.03, `${o.gross_total} vs ${2 * viaLink.body.grossPrice}`);
+R.check('KP-7b', 'o cliente vê o preço da empresa + a comissão (10%)', Math.abs(viaLink.body.grossPrice - listing.grossPrice * 1.1) < 0.02 && viaLink.body.basePrice === listing.grossPrice, `${viaLink.body.grossPrice} vs ${listing.grossPrice} + 10%`);
+R.check('KP-7c', 'a empresa fica com o preço dela por inteiro', Math.abs(Number(o.gross_total) - Math.round(2 * listing.grossPrice * 10) / 100 - 2 * listing.grossPrice) < 0.03, `${o.gross_total} - comissão vs ${2 * listing.grossPrice}`);
 const notes = await ok('GET', '/notifications', { token: adm });
 R.check('KP-8', 'a empresa é avisada (LPS Kwanza, GPS, associado)', notes.items.some((n) => n.title.includes(buy.body.orderNumber) && /associado/.test(n.body ?? '')), notes.items[0]?.title);
 

@@ -7,7 +7,7 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ApiError } from '../api/client';
 import { I, P, kz } from '../members/parts';
-import { kw, shareLink, type Affiliation, type Listing } from './api';
+import { kw, shareLink, withPct, type Affiliation, type Listing } from './api';
 
 const com = (l: { grossPrice: number; commissionPct: number }, pct?: number) => Math.round(l.grossPrice * (pct ?? l.commissionPct)) / 100;
 const pics = (l: Listing) => [l.imageUrl, ...(l.gallery ?? [])].filter((x, i, a): x is string => !!x && a.indexOf(x) === i);
@@ -79,12 +79,14 @@ export function AffModal({ l, token, aff, onClose, onChanged, flash, onOpenProdu
   const [gen, setGen] = useState<string | null>(null);
   const base = l.basePrice ?? l.grossPrice;
   const max = l.maxMarkupPct == null ? 100 : l.maxMarkupPct;
-  const curPrice = aff?.price ?? base;
+  const pct = aff?.status === 'APPROVED' ? aff.commissionPct : l.commissionPct;
+  // O cliente paga o preço da empresa + a comissão (+ a margem própria, se houver).
+  const minPrice = withPct(base, pct);
+  const curPrice = aff?.price ?? minPrice;
   const [price, setPrice] = useState(String(Math.round(curPrice)));
   const [err, setErr] = useState<string | null>(null);
-  useEffect(() => { setPrice(String(Math.round(aff?.price ?? base))); }, [aff?.price, base]);
-  const maxPrice = Math.floor(base * (1 + max / 100) * 100) / 100;
-  const pct = aff?.status === 'APPROVED' ? aff.commissionPct : l.commissionPct;
+  useEffect(() => { setPrice(String(Math.round(aff?.price ?? minPrice))); }, [aff?.price, minPrice]);
+  const maxPrice = withPct(base, pct + max);
   const join = async () => {
     setBusy(true); setErr(null);
     try { const r = await kw.affiliate(token, l.companyCode, l.productCode); flash(r.status === 'APPROVED' ? 'Associado a este produto' : 'Pedido de afiliação enviado'); onChanged(); }
@@ -95,10 +97,10 @@ export function AffModal({ l, token, aff, onClose, onChanged, flash, onOpenProdu
     setErr(null);
     const v = Number(price.replace(/\s/g, '').replace(',', '.'));
     if (!Number.isFinite(v) || v <= 0) { setErr('Indique o preço de venda.'); return; }
-    if (v < base) { setErr(`O preço não pode ser abaixo de ${kz(base)}.`); return; }
+    if (v < minPrice) { setErr(`O preço não pode ser abaixo de ${kz(minPrice)} (preço da empresa com a comissão).`); return; }
     if (v > maxPrice + 0.001) { setErr(`O máximo permitido é ${kz(maxPrice)} (+${max}%).`); return; }
     setBusy(true);
-    try { await kw.markup(token, l.companyCode, l.productCode, v > base ? Math.round((v / base - 1) * 10000) / 100 : null); flash('Preço de venda aplicado'); onChanged(); }
+    try { await kw.markup(token, l.companyCode, l.productCode, v > minPrice ? Math.max(0, Math.round(((v / base - 1) * 100 - pct) * 100) / 100) || null : null); flash('Preço de venda aplicado'); onChanged(); }
     catch (e) { setErr(e instanceof ApiError ? e.message : 'Não foi possível.'); } finally { setBusy(false); }
   };
   const remove = async () => {
@@ -126,7 +128,7 @@ export function AffModal({ l, token, aff, onClose, onChanged, flash, onOpenProdu
             <div className="kk-qv-kv"><span>Empresa:</span><b>{l.companyName}</b></div>
             {l.affiliation === 'RESTRICTED' && aff?.status !== 'APPROVED' ? <span className="kk-card-restr"><I d={P.close} size={13} /> Afiliação Restrita</span> : null}
             <small className="kk-qv-k">Comissão de até</small><b className="kk-qv-com">{kz(com({ grossPrice: base, commissionPct: pct }))}</b>
-            <small className="kk-qv-k">Valor de venda</small><b className="kk-qv-val">{kz(base)}</b>
+            <small className="kk-qv-k">Valor de venda</small><b className="kk-qv-val">{kz(minPrice)}</b>
             {!aff || aff.status === 'REJECTED' ? <>
               {aff?.status === 'REJECTED' ? <span className="kw-pill kw-st-CANCELLED">Afiliação recusada</span> : <em className="kk-qv-go">Afilia-te agora!</em>}
               <button type="button" className="kk-btn-aff" disabled={busy} onClick={() => void join()}>{busy ? 'Um momento…' : l.affiliation === 'RESTRICTED' ? 'Solicitar afiliação' : 'Afiliar-me'}</button>
@@ -154,9 +156,9 @@ export function AffModal({ l, token, aff, onClose, onChanged, flash, onOpenProdu
             <section className="kk-qv-box">
               <h3>Preço de venda</h3>
               <div className="kk-qv-prices">
-                <div><small>Preço original do produto</small><b>{kz(base)}</b></div>
+                <div><small>A empresa recebe</small><b>{kz(base)}</b></div>
                 <div><small>Preço atual em vigor</small><b>{kz(curPrice)}</b></div>
-                <div><small>Máximo permitido</small><b>{l.allowMarkup ? `${kz(maxPrice)} (+${max}%)` : kz(base)}</b></div>
+                <div><small>Máximo permitido</small><b>{l.allowMarkup ? `${kz(maxPrice)} (+${max}%)` : kz(minPrice)}</b></div>
               </div>
               {l.allowMarkup ? (
                 <div className="kk-qv-price">

@@ -76,11 +76,22 @@
 .kk .kw-btn-primary { border-color: transparent !important; border-radius: 8px; }
 .kk .kw-btn-primary:hover:not(:disabled) { border-color: transparent; box-shadow: none; }
 
-/* ── Botões flutuantes: no telemóvel só a ajuda; os três empilhados tapavam os cartões ── */
+/* ── Botões flutuantes: no telemóvel a ajuda e, ao descer, a seta para o topo; a partilha fica de fora ── */
 @media (max-width: 760px) {
   .kk-fab { gap: 8px; right: 12px; bottom: 14px; }
-  .kv-tools { display: none; }
+  .kv-tools .kv-share { display: none; }
 }
+/* Seta para o topo: ao lado do botão de mensagens (por cima dele ficam as conversas) */
+.kv-tools .kv-top { position: fixed; right: 84px; bottom: calc(26px + env(safe-area-inset-bottom, 0px)); }
+.kv-tools.up { bottom: 158px; }
+.kv-tools.up .kv-top { bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+@media (max-width: 760px) { .kv-tools .kv-top { right: 74px; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); } .kv-tools.up .kv-top { bottom: calc(88px + env(safe-area-inset-bottom, 0px)); } .kv-cats { grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap: 4px; } .kv-cat { padding: 6px 2px; } .kv-cat-ic { width: 52px; height: 52px; } }
+
+/* Categorias: «Ver mais» com a seta a apontar para baixo (aberto: para cima) */
+.kv-cats-more { min-height: 40px; display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.kv-cats-more svg { transform: rotate(90deg); transition: transform .2s; }
+.kv-cats-more[aria-expanded='true'] svg { transform: rotate(-90deg); }
+@media (prefers-reduced-motion: reduce) { .kv-cats-more svg { transition: none; } }
 
 /* ── Voltar (página do produto): presa por baixo do cabeçalho, sem tapar o conteúdo ── */
 .kk-backbar { position: -webkit-sticky; position: sticky; top: var(--kk-head, 118px); z-index: 54; background: #fff; border-bottom: 1px solid var(--kk-line); }

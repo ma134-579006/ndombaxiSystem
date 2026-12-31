@@ -213,7 +213,9 @@ export function rankFeed<T extends Item & { name: string }>(list: T[], ctx: Rank
     used[i] = 1;
     out.push(first[i].p);
   }
-  return [...out, ...rest.map((x) => x.p)];
+  // Com fotografia primeiro; sem fotografia aparecem no fim.
+  const all = [...out, ...rest.map((x) => x.p)];
+  return [...all.filter((p) => !!p.imageUrl), ...all.filter((p) => !p.imageUrl)];
 }
 
 /** Outras ofertas do mesmo produto (outras lojas/associados), da melhor para a pior. */
