@@ -450,8 +450,32 @@ export function SecHead({ icon, title, sub, more }: { icon: string; title: strin
   return <header className="kv-sec-h"><div><h2><I d={icon} size={17} />{title}</h2>{sub ? <small>{sub}</small> : null}</div>{more ? <button onClick={more}>Ver todos <I d={P.next} size={14} /></button> : null}</header>;
 }
 
+/** Categorias numa só linha; «Ver mais» mostra as restantes. */
 export function CatStrip({ items, onPick }: { items: Array<{ name: string; n: number; pic: React.ReactNode }>; onPick(name: string): void }) {
-  return <div className="kv-cats">{items.map((c) => <button key={c.name} className="kv-cat" onClick={() => onPick(c.name)}><span className="kv-cat-ic">{c.pic}</span><b>{c.name}</b>{c.n ? <small>{c.n} {c.n === 1 ? 'produto' : 'produtos'}</small> : null}</button>)}</div>;
+  const box = useRef<HTMLDivElement | null>(null);
+  const [cols, setCols] = useState(4);
+  const [open, setOpen] = useState(false);
+  // Quantas cabem numa linha: lido da própria grelha, em qualquer largura de ecrã.
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const read = () => setCols(Math.max(1, getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean).length));
+    read();
+    if (typeof ResizeObserver === 'undefined') { window.addEventListener('resize', read); return () => window.removeEventListener('resize', read); }
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const more = items.length > cols;
+  return (
+    <>
+      <header className="kv-sec-h">
+        <div><h2><I d={P.grid} size={17} />Categorias</h2><small>Por área de interesse</small></div>
+        {more ? <button type="button" className="kv-cats-more" aria-expanded={open} aria-controls="kv-cats" onClick={() => setOpen((o) => !o)}>{open ? 'Ver menos' : 'Ver mais'} <I d={P.next} size={14} /></button> : null}
+      </header>
+      <div className="kv-cats" id="kv-cats" ref={box}>{(open ? items : items.slice(0, cols)).map((c) => <button key={c.name} className="kv-cat" onClick={() => onPick(c.name)}><span className="kv-cat-ic">{c.pic}</span><b>{c.name}</b>{c.n ? <small>{c.n} {c.n === 1 ? 'produto' : 'produtos'}</small> : null}</button>)}</div>
+    </>
+  );
 }
 
 /** Logótipo ATUAL da empresa (o do painel dela); sem logótipo → foto de um produto da loja. */
@@ -494,7 +518,7 @@ export function ThemeButton({ theme, onChange }: { theme: Theme; onChange(t: The
 }
 
 /** Partilhar a página e voltar ao topo. */
-export function PageTools({ onCopied }: { onCopied(): void }) {
+export function PageTools({ onCopied, lifted }: { onCopied(): void; lifted?: boolean }) {
   const [down, setDown] = useState(false);
   useEffect(() => { const on = () => setDown(window.scrollY > 500); on(); window.addEventListener('scroll', on, { passive: true }); return () => window.removeEventListener('scroll', on); }, []);
   const share = async () => {
@@ -507,9 +531,9 @@ export function PageTools({ onCopied }: { onCopied(): void }) {
     } catch { /* cancelado */ }
   };
   return (
-    <div className="kv-tools">
-      {down ? <button onClick={() => window.scrollTo({ top: 0, behavior: still() ? 'auto' : 'smooth' })} aria-label="Voltar ao topo"><I d={P.up} size={20} /></button> : null}
-      <button onClick={() => void share()} aria-label="Partilhar esta página"><I d={P.share} size={19} /></button>
+    <div className={`kv-tools${lifted ? ' up' : ''}`}>
+      {down ? <button className="kv-top" onClick={() => window.scrollTo({ top: 0, behavior: still() ? 'auto' : 'smooth' })} aria-label="Voltar ao topo"><I d={P.up} size={20} /></button> : null}
+      <button className="kv-share" onClick={() => void share()} aria-label="Partilhar esta página"><I d={P.share} size={19} /></button>
     </div>
   );
 }

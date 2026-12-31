@@ -19,8 +19,9 @@ import { Claims, ProductSocial } from './Trust';
 import { HelpBot } from './Help';
 import { CodeBox, TwoFaCard, askLen, codeAsk, leftText, useNow, type CodeAsk } from './Security';
 import { CartDrawer, Checkout, ORDER_LABEL, Orders, cart, useCart } from './Shop';
+import { turn } from './rodizio';
 import { askTutorialFocus, AdStage, CatStrip, HeroSearch, HowItWorks, KwLogo, LensButton, type LensResult, PHOTOS, PassField, SaveButton, Skeleton, useSaved, PageTools, PosterCard, SecHead, ShopLogo, Shops, ThemeButton, useTheme, type HeroSlide, type Poster, syncSaved, writeLikes, readLikes, useLikes } from './Vitrine';
-import { banners as loadBanners, platformAds as loadPlatformAds, KW_PLATFORM_CODE, KW_PROVINCES, kw, type PlatformAd, session, shareLink, shopLink, type Affiliation, type Associate, type Dashboard, type KBanner, type Listing, type PayoutAccount } from './api';
+import { banners as loadBanners, platformAds as loadPlatformAds, KW_PLATFORM_CODE, KW_PROVINCES, kw, type PlatformAd, session, shareLink, shopLink, withPct, type Affiliation, type Associate, type Dashboard, type KBanner, type Listing, type PayoutAccount } from './api';
 import { KW_TERMS_VERSION, TermsCheck, TermsDialog, useTerms } from './Terms';
 import { useAuthFit } from '../authFit';
 import { GoogleKw, googleOn } from './GoogleKw';
@@ -324,12 +325,14 @@ export function KwanzaApp() {
       {route.n !== 'msgs' ? <MsgFab sess={!!sess} unread={unread} go={go} lifted={route.n === 'product'} /> : null}
       {sess && route.n !== 'msgs' ? <ChatHeads token={sess.token} lifted={route.n === 'product'} /> : null}
       <InstallHost app="kwanza" />
-      {route.n === 'home' || route.n === 'search' ? <PageTools onCopied={() => flash('Ligação copiada')} /> : null}
+      {SCROLLS.has(route.n) ? <PageTools lifted={route.n === 'product'} onCopied={() => flash('Ligação copiada')} /> : null}
       <Footer go={go} sess={!!sess} />
     </div>
   );
 }
 
+/** Páginas de produtos: têm a seta para voltar ao topo. */
+const SCROLLS = new Set<Route['n']>(['home', 'search', 'shop', 'shared', 'saved', 'product']);
 /** Páginas da área do associado (têm o menu lateral; no telemóvel abre-se pelo botão «Menu» da barra). */
 const AREA = new Set<Route['n']>(['panel', 'sales', 'market', 'affs', 'withdraw', 'accounts', 'profile', 'prefs', 'msgs']);
 
@@ -511,7 +514,7 @@ function KCard({ p, onOpen, hot, aff }: { p: MP; onOpen(): void; hot?: boolean; 
           {l.affiliation === 'RESTRICTED' ? <span className="kk-card-restr"><I d={P.close} size={13} /> Afiliação Restrita</span> : null}
           <span className="kc-price"><b className="com">{kz(com(l))}</b><small>comissão</small></span>
           <h3>{p.name}</h3>
-          <span className="kc-meta"><span>Venda {kz(l.grossPrice)}</span><span>{l.commissionPct}%</span></span>
+          <span className="kc-meta"><span>Venda {kz(l.associate ? l.grossPrice : withPct(l.grossPrice, l.commissionPct))}</span><span>{l.commissionPct}%</span></span>
         </> : <>
           <span className="kc-price"><b>{kz(l.grossPrice)}</b>{d > 0 && l.listPrice ? <s>{kz(l.listPrice)}</s> : null}</span>
           <h3>{p.name}</h3>
@@ -594,28 +597,43 @@ const BASE_CATS: Array<[string, string, string, string]> = [
 const CatIcon = ({ d, size = 30 }: { d: string; size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
 );
-/** Ofertas do dia: a seleção muda à meia-noite (a contagem é verdadeira). */
-function useDayLeft(): [string, string, string] {
+/* A publicidade muda de hora a hora: em cada hora avança para os produtos seguintes, até todos terem aparecido. */
+const HOUR = 3600_000;
+const hourNow = () => Math.floor(Date.now() / HOUR);
+/** Hora atual (número da hora); muda sozinha, sem recarregar a página. */
+function useHour(): number {
+  const [h, setH] = useState(hourNow);
+  useEffect(() => { const t = window.setInterval(() => setH(hourNow()), 5000); return () => window.clearInterval(t); }, []);
+  return h;
+}
+/** Tempo que falta para a próxima troca (minutos, segundos). */
+function useHourLeft(): [string, string] {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(t); }, []);
-  const end = new Date(now); end.setHours(24, 0, 0, 0);
-  const s = Math.max(0, Math.floor((end.getTime() - now) / 1000));
+  const s = Math.floor((HOUR - (now % HOUR)) / 1000);
   const p = (n: number) => String(n).padStart(2, '0');
-  return [p(Math.floor(s / 3600)), p(Math.floor((s % 3600) / 60)), p(s % 60)];
+  return [p(Math.min(59, Math.floor(s / 60))), p(s % 60)];
 }
-const daySeed = () => { const d = new Date(); return d.getFullYear() * 1000 + d.getMonth() * 40 + d.getDate(); };
-function dayShuffle<T>(arr: T[]): T[] {
-  let x = daySeed(); const a = [...arr];
-  for (let i = a.length - 1; i > 0; i--) { x = (x * 9301 + 49297) % 233280; const j = Math.floor((x / 233280) * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
-  return a;
+const hasPhoto = (p: { imageUrl?: unknown }) => typeof p.imageUrl === 'string' && !!p.imageUrl;
+/** Com fotografia primeiro, sem fotografia no fim; dentro de cada grupo a ordem mantém-se. */
+const photosFirst = <T extends { imageUrl?: unknown }>(a: T[]): T[] => [...a.filter(hasPhoto), ...a.filter((p) => !hasPhoto(p))];
+/** Ordem fixa e misturada (não junta os produtos da mesma loja); não depende da ordem recebida. */
+function mixed<T extends { code: string }>(a: T[]): T[] {
+  const h = (t: string) => { let x = 2166136261; for (let i = 0; i < t.length; i++) x = Math.imul(x ^ t.charCodeAt(i), 16777619); return x >>> 0; };
+  return a.map((p) => [h(p.code), p] as const).sort((x, y) => x[0] - y[0] || x[1].code.localeCompare(y[1].code)).map(([, p]) => p);
 }
+
 /** Cartazes de origem (até haver publicidade no Super Admin): texto próprio e fotos reais dos produtos. */
 function Home({ products, cats, own, ads, adGo, go, card, buyer, onType, lens }: {
   products: MP[] | null; cats: Array<[string, { n: number; img: MP }]>; own: PlatformAd[]; ads: KBanner[]; adGo(b: KBanner): void; go(r: Route): void;
   card(p: CatalogProduct, hot?: boolean): React.ReactNode; buyer: boolean; onType(q: string): void; lens: React.ReactNode;
 }) {
   const list = products ?? [];
-  const promos = useMemo(() => list.filter((p) => off(p.listing) > 0).sort((a, b) => Number(!!b.imageUrl) - Number(!!a.imageUrl)).slice(0, 18), [list]);
+  const hour = useHour();
+  const promos = useMemo(() => {
+    const all = mixed(list.filter((p) => off(p.listing) > 0));
+    return [...turn(all.filter(hasPhoto), 18, hour), ...all.filter((p) => !hasPhoto(p))].slice(0, 18);
+  }, [list, hour]);
   // Montra: primeiro os que têm fotografia (aspeto profissional), depois os mais vendidos.
   const likes = useLikes();
   const ctx = useRankCtx(likes);
@@ -626,16 +644,21 @@ function Home({ products, cats, own, ads, adGo, go, card, buyer, onType, lens }:
   // Perto de si: lojas com localização até 30 km, da mais perto para a mais longe.
   const near = useMemo(() => (ctx.pos ? ranked.map((p) => ({ p, d: distanceOf(p.listing, ctx) })).filter((x): x is { p: MP; d: number } => x.d !== null && x.d <= 30).sort((a, b) => a.d - b.d).map((x) => x.p).slice(0, 18) : []), [ranked, ctx]);
   const companies = useMemo(() => { const m = new Map<string, { name: string; n: number; img: MP }>(); for (const p of oneEach(list)) { const c = m.get(p.listing.companyCode); if (c) c.n++; else m.set(p.listing.companyCode, { name: p.listing.companyName, n: 1, img: p }); } return [...m.entries()].map(([code, c]) => ({ code, ...c })).sort((a, b) => b.n - a.n); }, [list]);
+  const recent = useMemo(() => photosFirst(list), [list]);
   const [shown, sentinel] = useInfinite(list.length, 24, list.length);
   useReveal(`${list.length}-${shown}`);
-  const dayItems = useMemo(() => { const d = dayShuffle(list); return [...d.filter((p) => !!p.imageUrl), ...d.filter((p) => !p.imageUrl)].slice(0, 18); }, [list]);
-  const [hh, mm, ss] = useDayLeft();
+  const picks = useMemo(() => {
+    const all = mixed(list);
+    return [...turn(all.filter(hasPhoto), 18, hour), ...all.filter((p) => !hasPhoto(p))].slice(0, 18);
+  }, [list, hour]);
+  const [mm, ss] = useHourLeft();
   const all = () => go({ n: 'search', s: { q: '' } });
   const follow = (a: PlatformAd) => () => { if (a.link.startsWith('#/')) go(parse(a.link)); else if (a.link) window.open(a.link, '_blank', 'noopener'); else all(); };
   const poster = (a: PlatformAd): Poster => ({ id: a.id, image: a.image ? adSrc(a.image) : null, title: a.title, subtitle: a.subtitle, cta: a.buttonLabel, tone: a.tone, onClick: follow(a) });
   // Anúncios com vídeo vão todos para o carrossel de vídeos (qualquer posição); os restantes por posição.
   const slot = (k: PlatformAd['slot']) => own.filter((a) => a.slot === k && !a.video);
-  const co: Poster[] = ads.map((b) => ({ id: b.id, image: bannerSrc(b), title: b.title, subtitle: b.subtitle, cta: b.buttonLabel, tone: 'navy', onClick: () => adGo(b) }));
+  // Publicidade das empresas: só com imagem, e de hora a hora passa a vez às seguintes.
+  const co: Poster[] = turn(ads.filter((b) => !!b.image), 10, hour).map((b) => ({ id: b.id, image: bannerSrc(b), title: b.title, subtitle: b.subtitle, cta: b.buttonLabel, tone: 'navy', onClick: () => adGo(b) }));
   const defaults: Poster[] = [
     { id: 'd2', image: null, tone: 'blue', photo: '/kwanza-fotos/frescos.webp', title: 'Vende sem stock', subtitle: 'Partilha a tua ligação e recebe comissão por cada venda.', cta: buyer ? 'Ser associado' : 'Ir para o mercado', onClick: () => go(buyer ? { n: 'register' } : { n: 'market' }) },
     { id: 'd3', image: null, tone: 'wine', photo: '/kwanza-fotos/calcado.webp', title: 'Promoções das lojas', subtitle: 'Produtos com desconto.', cta: 'Ver promoções', onClick: () => go({ n: 'search', s: { q: '', promo: true } }) },
@@ -644,8 +667,8 @@ function Home({ products, cats, own, ads, adGo, go, card, buyer, onType, lens }:
   const main = [...slot('MAIN').map(poster), ...co.slice(0, 8)];
   // Carrossel de publicidade: SÓ produtos, vídeos e imagens de vendas — nunca fotografias de cidades.
   const base = main.length >= 2 ? main : [...main, ...defaults.slice(0, promos.length ? 2 : 1)];
-  // 1.º cartaz: MONTRA com produtos reais que têm fotografia (muda todos os dias).
-  const withPhoto = useMemo(() => dayShuffle(list.filter((p) => typeof p.imageUrl === 'string' && !!p.imageUrl)).slice(0, 4), [list]);
+  // 1.º cartaz: MONTRA com produtos reais que têm fotografia (muda de hora a hora).
+  const withPhoto = useMemo(() => turn(mixed(list.filter(hasPhoto)), 4, hour), [list, hour]);
   const showcase: Poster | null = withPhoto.length >= 2 ? {
     id: 'showcase', image: null, tone: 'show', title: 'Novidades nas lojas',
     subtitle: 'Produtos com fotografia, prontos a comprar e a partilhar.', cta: 'Ver produtos',
@@ -653,12 +676,12 @@ function Home({ products, cats, own, ads, adGo, go, card, buyer, onType, lens }:
     onClick: all,
   } : null;
   const posters = showcase ? [showcase, ...base] : base;
-  // OFERTA DO DIA: o maior desconto com fotografia (sem descontos → um destaque do dia com foto).
+  // OFERTA DA HORA: descontos com fotografia, um de cada vez (sem descontos → um destaque com fotografia).
   const deal = useMemo(() => {
-    const pics = list.filter((p) => typeof p.imageUrl === 'string' && !!p.imageUrl && p.inStock);
-    const best = [...pics].filter((p) => off(p.listing) > 0).sort((a, b) => off(b.listing) - off(a.listing))[0];
-    return best ?? dayShuffle(pics)[0] ?? null;
-  }, [list]);
+    const pics = mixed(list.filter((p) => hasPhoto(p) && p.inStock));
+    const cut = pics.filter((p) => off(p.listing) > 0);
+    return turn(cut.length ? cut : pics, 1, hour)[0] ?? null;
+  }, [list, hour]);
   const mids = [...slot('MID').map(poster), ...co.slice(8, 10)];
   // Publicidade e tutoriais em vídeo: TODOS os ativos da posição VIDEO (guardados no R2),
   // em carrossel automático (sem botão de play).
@@ -678,8 +701,8 @@ function Home({ products, cats, own, ads, adGo, go, card, buyer, onType, lens }:
       <HeroSearch slides={hero.length ? hero : PHOTOS} cats={cats.map(([n]) => n)} popular={cats.slice(0, 5).map(([n]) => n)} onSearch={(q, cat) => go({ n: 'search', s: { q, cat } })} onType={onType} lens={lens} />
       {/* Publicidade: cartazes e vídeos num só carrossel (imagens → vídeos → repete) */}
       <AdStage posters={posters} videos={reel} />
-      {deal ? <DealOfDay p={deal} left={[hh, mm, ss]} onOpen={() => { const [c, pc, a] = deal.code.split('::'); go({ n: 'product', c, p: pc, a }); }} onMore={() => go({ n: 'search', s: { q: '', promo: true } })} /> : null}
-      <section className="kv-sec kw-reveal"><SecHead icon={P.grid} title="Categorias" sub="Por área de interesse" more={all} /><CatStrip items={catItems} onPick={pickCat} /></section>
+      {deal ? <DealOfDay p={deal} left={[mm, ss]} onOpen={() => { const [c, pc, a] = deal.code.split('::'); go({ n: 'product', c, p: pc, a }); }} onMore={() => go({ n: 'search', s: { q: '', promo: true } })} /> : null}
+      <section className="kv-sec kw-reveal"><CatStrip items={catItems} onPick={pickCat} /></section>
       {products === null ? <Skeleton /> : !list.length ? <div className="kk-empty">Ainda sem produtos no marketplace</div> : (
         <>
           {forYou.length >= 2 ? <section className="kv-sec kw-reveal"><SecHead icon={P.heart} title="Para si" sub={likes.slice(0, 3).join(' · ')} more={() => go({ n: 'search', s: { q: '', cat: forYou[0].category ?? undefined } })} /><KShelf items={forYou} render={(p) => card(p)} /></section> : null}
@@ -692,13 +715,13 @@ function Home({ products, cats, own, ads, adGo, go, card, buyer, onType, lens }:
           </section>
           {mids.length ? <div className="kv-mids">{mids.map((p) => <PosterCard key={p.id} p={p} />)}</div> : null}
           <section className="kv-sec kw-reveal">
-            <SecHead icon={P.bolt} title={promos.length >= 4 ? 'Promoções' : 'Escolhas do dia'} sub={promos.length >= 4 ? 'Preços reduzidos pelas lojas' : undefined} more={() => go({ n: 'search', s: promos.length >= 4 ? { q: '', promo: true } : { q: '' } })} />
-            {promos.length >= 4 ? null : <p className="kv-count">Muda em <b>{hh}</b> : <b>{mm}</b> : <b>{ss}</b></p>}
-            <KShelf items={promos.length >= 4 ? promos : dayItems} render={(p) => card(p)} />
+            <SecHead icon={P.bolt} title={promos.length >= 4 ? 'Promoções' : 'Escolhas da hora'} sub={promos.length >= 4 ? 'Preços reduzidos pelas lojas' : undefined} more={() => go({ n: 'search', s: promos.length >= 4 ? { q: '', promo: true } : { q: '' } })} />
+            {promos.length >= 4 ? null : <p className="kv-count">Muda em <b>{mm}</b> : <b>{ss}</b></p>}
+            <KShelf items={promos.length >= 4 ? promos : picks} render={(p) => card(p)} />
           </section>
           <section className="kv-sec kw-reveal"><SecHead icon={P.bag} title="Lojas em destaque" sub="Empresas no LPS Kwanza" /><Shops items={companies.slice(0, 12).map((c) => ({ ...c, logo: `${API_URL}/kwanza/media/c/${encodeURIComponent(c.code)}` }))} onPick={(c) => go({ n: 'shop', c })} /></section>
           <section className="kv-sec"><SecHead icon={P.clock} title="Produtos recentes" sub="Publicados há menos tempo" more={all} />
-            <div className="kk-grid">{list.slice(0, shown).map((p) => <div key={p.code}>{card(p)}</div>)}</div>
+            <div className="kk-grid">{recent.slice(0, shown).map((p) => <div key={p.code}>{card(p)}</div>)}</div>
             {shown < list.length ? <div ref={sentinel} className="kk-more-load"><KLoader overlay={false} /></div> : null}
           </section>
         </>
@@ -824,7 +847,7 @@ function Product({ listing: l, loading, refCode, qty, sess, go, flash, card, pro
                 <div className="kk-aff-acts">
                   <button className="kk-ghost" onClick={() => setEditing(true)}><I d={P.share} size={16} /> {aff.published ? 'Editar publicação' : 'Publicar no marketplace'}</button>
                 </div>
-                {l.allowMarkup ? <div className="kk-aff-mk"><label className="kw-f"><span>Preço próprio: de 0% a +{l.maxMarkupPct ?? 100}% (até {kz(Math.floor((l.basePrice ?? l.grossPrice) * (1 + (l.maxMarkupPct ?? 100) / 100) * 100) / 100)})</span><input inputMode="decimal" value={mk} onChange={(e) => setMk(e.target.value.replace(/[^\d.]/g, ''))} /></label><button className="kk-ghost" onClick={() => void saveMk()}>Guardar</button></div> : null}
+                {l.allowMarkup ? <div className="kk-aff-mk"><label className="kw-f"><span>Preço próprio: de 0% a +{l.maxMarkupPct ?? 100}% (até {kz(Math.floor((l.basePrice ?? l.grossPrice) * (1 + (pct + (l.maxMarkupPct ?? 100)) / 100) * 100) / 100)})</span><input inputMode="decimal" value={mk} onChange={(e) => setMk(e.target.value.replace(/[^\d.]/g, ''))} /></label><button className="kk-ghost" onClick={() => void saveMk()}>Guardar</button></div> : null}
                 {l.materials.length ? <div className="kw-mats"><b>Materiais de divulgação</b>{l.materials.map((m, i) => <a key={m} href={m} target="_blank" rel="noopener noreferrer"><I d={P.doc} size={14} /> Material {i + 1}</a>)}</div> : null}
               </div>
             ) : aff?.status === 'PENDING' ? <span className="kw-pill kw-st-PENDING">Pedido de afiliação em análise</span>
@@ -2087,14 +2110,14 @@ function CompanyLogo({ code }: { code: string }) {
   return <span className="kk-store-ic">{bad ? <I d={P.bag} size={22} /> : <img src={`${API_URL}/kwanza/media/c/${encodeURIComponent(code)}`} alt="" loading="lazy" decoding="async" onError={() => setBad(true)} />}</span>;
 }
 
-/** Oferta do dia: grande, com preço antigo, poupança e contagem até à meia-noite. */
-function DealOfDay({ p, left, onOpen, onMore }: { p: MP; left: [string, string, string]; onOpen(): void; onMore(): void }) {
+/** Oferta da hora: grande, com preço antigo, poupança e contagem até à próxima. */
+function DealOfDay({ p, left, onOpen, onMore }: { p: MP; left: [string, string]; onOpen(): void; onMore(): void }) {
   const l = p.listing; const d = off(l); const save = d > 0 && l.listPrice ? l.listPrice - l.grossPrice : 0;
   return (
-    <section className="kv-deal kw-reveal" aria-label="Oferta do dia">
+    <section className="kv-deal kw-reveal" aria-label="Oferta da hora">
       <button className="kv-deal-img" onClick={onOpen} tabIndex={-1} aria-hidden="true"><img src={p.imageUrl as string} alt="" loading="lazy" decoding="async" /></button>
       <div className="kv-deal-tx">
-        <span className="kv-deal-tag"><I d={P.bolt} size={13} />{d > 0 ? 'Oferta do dia' : 'Destaque do dia'}</span>
+        <span className="kv-deal-tag"><I d={P.bolt} size={13} />{d > 0 ? 'Oferta da hora' : 'Destaque da hora'}</span>
         <h2>{p.name}</h2>
         <p className="kv-deal-shop">{l.companyName}</p>
         <div className="kv-deal-price">
@@ -2102,8 +2125,8 @@ function DealOfDay({ p, left, onOpen, onMore }: { p: MP; left: [string, string, 
           {d > 0 && l.listPrice ? <><s>{kz(l.listPrice)}</s><span className="kv-deal-off">-{d}%</span></> : null}
         </div>
         {save > 0 ? <p className="kv-deal-save">Poupa {kz(save)}</p> : null}
-        <div className="kv-deal-clock" aria-label={`Termina em ${left[0]} horas e ${left[1]} minutos`}>
-          <small>Termina em</small>{left.map((v, i) => <span key={i}><b>{v}</b><i>{['h', 'min', 's'][i]}</i></span>)}
+        <div className="kv-deal-clock" aria-label={`Muda em ${left[0]} minutos`}>
+          <small>Muda em</small>{left.map((v, i) => <span key={i}><b>{v}</b><i>{['min', 's'][i]}</i></span>)}
         </div>
         <div className="kv-deal-cta">
           <button className="kv-deal-go" onClick={onOpen}>Comprar agora</button>

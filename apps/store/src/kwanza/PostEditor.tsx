@@ -3,16 +3,18 @@ import { createPortal } from 'react-dom';
 import { ApiError } from '../api/client';
 import { readFileProgress } from '../transfer';
 import { I, P, kz } from '../members/parts';
-import { kw, type Affiliation } from './api';
+import { kw, withPct, type Affiliation } from './api';
 
 /**
  * O associado publica o produto no marketplace: o seu preço (nunca abaixo do preço da
- * empresa; acima só até ao limite que a empresa definir), imagens publicitárias (várias),
+ * empresa com a comissão; acima só até ao limite que a empresa definir), imagens publicitárias (várias),
  * vídeo e texto. O cliente normal só vê produtos publicados por associados.
  */
 export function PostEditor({ token, a, onClose, onSaved }: { token: string; a: Affiliation; onClose(): void; onSaved(msg: string): void }) {
-  const maxPrice = a.allowMarkup ? Math.round(a.grossPrice * (1 + (a.maxMarkupPct ?? 100) / 100) * 100) / 100 : a.grossPrice;
-  const [price, setPrice] = useState(String(a.price ?? a.grossPrice));
+  // Mínimo: o preço da empresa com a comissão (a empresa recebe sempre o preço dela por inteiro).
+  const minPrice = withPct(a.grossPrice, a.commissionPct);
+  const maxPrice = a.allowMarkup ? withPct(a.grossPrice, a.commissionPct + (a.maxMarkupPct ?? 100)) : minPrice;
+  const [price, setPrice] = useState(String(a.price ?? minPrice));
   const [images, setImages] = useState<string[]>(a.postImages ?? []);
   const company = a.companyImages ?? [];
   const [video, setVideo] = useState(a.postVideo ?? '');
@@ -21,8 +23,8 @@ export function PostEditor({ token, a, onClose, onSaved }: { token: string; a: A
   const [busy, setBusy] = useState(false);
   const p = Number(price.replace(',', '.')) || 0;
   const commission = Math.round(a.grossPrice * a.commissionPct) / 100;
-  const extra = Math.max(0, p - a.grossPrice);
-  const low = p > 0 && p < a.grossPrice;
+  const extra = Math.max(0, p - minPrice);
+  const low = p > 0 && p < minPrice;
   const high = p > maxPrice;
 
   const add = async (files: FileList | null) => {
@@ -41,12 +43,12 @@ export function PostEditor({ token, a, onClose, onSaved }: { token: string; a: A
 
   const save = async (published: boolean) => {
     setErr(null);
-    if (low) { setErr(`O preço não pode ser abaixo de ${kz(a.grossPrice)}.`); return; }
+    if (low) { setErr(`O preço não pode ser abaixo de ${kz(minPrice)}.`); return; }
     if (high) { setErr(`O preço máximo é ${kz(maxPrice)}.`); return; }
     if (published && !images.length && !company.length && !a.imageUrl) { setErr('Junte pelo menos uma imagem.'); return; }
     setBusy(true);
     try {
-      await kw.savePost(token, { companyCode: a.companyCode, productCode: a.productCode, price: p || a.grossPrice, images, videoUrl: video.trim() || null, caption: caption.trim() || null, published });
+      await kw.savePost(token, { companyCode: a.companyCode, productCode: a.productCode, price: p || minPrice, images, videoUrl: video.trim() || null, caption: caption.trim() || null, published });
       onSaved(published ? 'Produto publicado no LPS Kwanza' : 'Publicação guardada (não publicada)');
     } catch (e) { setErr(e instanceof ApiError ? e.message : 'Não foi possível guardar.'); } finally { setBusy(false); }
   };
@@ -69,9 +71,9 @@ export function PostEditor({ token, a, onClose, onSaved }: { token: string; a: A
               <label className="kw-f"><span>O seu preço (Kz)</span>
                 <input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value.replace(/[^\d.,]/g, ''))} disabled={!a.allowMarkup} aria-invalid={low || high} />
               </label>
-              <div className="kw-post-lim"><span>Preço da empresa</span><b>{kz(a.grossPrice)}</b><span>Máximo</span><b>{kz(maxPrice)}</b></div>
+              <div className="kw-post-lim"><span>Preço da empresa</span><b>{kz(a.grossPrice)}</b><span>Com a comissão</span><b>{kz(minPrice)}</b><span>Máximo</span><b>{kz(maxPrice)}</b></div>
             </div>
-            {low ? <div className="kw-err">Nunca abaixo do preço da empresa ({kz(a.grossPrice)}).</div> : high ? <div className="kw-err">Acima do máximo permitido ({kz(maxPrice)}).</div> : null}
+            {low ? <div className="kw-err">Nunca abaixo do preço da empresa com a comissão ({kz(minPrice)}).</div> : high ? <div className="kw-err">Acima do máximo permitido ({kz(maxPrice)}).</div> : null}
             <div className="kw-post-earn">
               <div><span>Comissão ({a.commissionPct}%)</span><b>{kz(commission)}</b></div>
               <div><span>Diferença do seu preço</span><b>{kz(extra)}</b></div>

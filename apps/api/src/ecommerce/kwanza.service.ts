@@ -1,3 +1,4 @@
+import { ownMarkup, salePrice, splitLine, totalMarkup } from './kwanza-price';
 import { sellWithoutStock } from '../common/stock-policy';
 import { onlineStockSql } from '../erp/stock.service';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, OnModuleInit, UnauthorizedException } from '@nestjs/common';
@@ -433,7 +434,11 @@ export class KwanzaService implements OnModuleInit {
     const all = await this.market(true);
     const l = all.find((x) => x.companyCode === companyCode && x.productCode === productCode);
     if (!l) throw new NotFoundException('Produto indisponível no marketplace.');
-    return l;
+    // Ligação de um associado ainda sem afiliação (produto aberto): o mesmo preço que o checkout vai cobrar.
+    const mk = associateCode ? (await this.markupsForCompany(companyCode, associateCode))[productCode] ?? 0 : 0;
+    if (!mk) return l;
+    const price = salePrice(l.grossPrice, mk);
+    return { ...l, grossPrice: price, basePrice: l.grossPrice, listPrice: l.listPrice != null && l.listPrice > price ? l.listPrice : null };
   }
 
   async market(forAssociate = false) {
@@ -479,7 +484,7 @@ export class KwanzaService implements OnModuleInit {
       ORDER BY f."publishedAt" DESC NULLS LAST LIMIT 20000`);
     return rows.map((r) => {
       const base = num(r.grossPrice);
-      const mk = r.allowMarkup && r.markupPct != null ? Math.min(num(r.markupPct), r.maxMarkupPct == null ? 100 : num(r.maxMarkupPct)) : 0;
+      const price = salePrice(base, totalMarkup(num(r.commissionPct), ownMarkup(!!r.allowMarkup, r.markupPct == null ? null : num(r.markupPct), r.maxMarkupPct == null ? null : num(r.maxMarkupPct))));
       // Imagens do associado + as que a empresa juntou (mesma ordem que kwanza-media serve).
       const gallery = Array.isArray(r.gallery) ? (r.gallery as string[]) : [];
       // Associado + imagens juntadas pela empresa + as imagens ATUAIS do produto (sempre em
@@ -493,9 +498,9 @@ export class KwanzaService implements OnModuleInit {
         // Publicação do associado: as imagens dele são as fotos do produto (a primeira é a principal).
         // As fotos da empresa só aparecem quando o associado publicou sem nenhuma imagem.
         imageUrl: imgs.length ? imgs[0] : (r.imageUrl as string | null) ?? null, gallery: imgs.length ? imgs.slice(1) : gallery, postImages: imgs,
-        category: r.category, grossPrice: r2(base * (1 + mk / 100)), basePrice: base,
+        category: r.category, grossPrice: price, basePrice: base,
         // Promoção da empresa continua visível ao cliente (preço antigo só se for maior que o do associado).
-        listPrice: r.listPrice != null && num(r.listPrice) > r2(base * (1 + mk / 100)) ? num(r.listPrice) : null, inStock: !!r.inStock, stockQty: shownQty(r.stockQty),
+        listPrice: r.listPrice != null && num(r.listPrice) > price ? num(r.listPrice) : null, inStock: !!r.inStock, stockQty: shownQty(r.stockQty),
         commissionPct: num(r.commissionPct), affiliation: r.affiliation, allowMarkup: !!r.allowMarkup, maxMarkupPct: r.maxMarkupPct == null ? null : num(r.maxMarkupPct),
         materials: [], views: num(r.views), sold: num(r.sold), associates: 1,
         associate: { code: r.aCode, name: r.aName, photoUrl: r.aPhoto ?? null },
@@ -509,8 +514,10 @@ export class KwanzaService implements OnModuleInit {
    * definir), imagens publicitárias, vídeo e texto. Só com a afiliação aprovada.
    */
   async savePost(a: AssociateRow, companyCode: string, productCode: string, d: { price?: number | null; images?: string[]; videoUrl?: string | null; caption?: string | null; published: boolean }) {
-    const l = await this.prisma.$queryRaw<{ companyId: string; grossPrice: unknown; allowMarkup: boolean; maxMarkupPct: unknown }[]>(Prisma.sql`
-      SELECT "companyId", "grossPrice", "allowMarkup", "maxMarkupPct" FROM ${T('kwanza_listings')} WHERE "companyCode" = ${companyCode} AND "productCode" = ${productCode} AND active = TRUE`);
+    const l = await this.prisma.$queryRaw<{ companyId: string; grossPrice: unknown; allowMarkup: boolean; maxMarkupPct: unknown; pct: unknown }[]>(Prisma.sql`
+      SELECT "companyId", "grossPrice", "allowMarkup", "maxMarkupPct",
+        COALESCE((SELECT f."commissionPct" FROM ${T('kwanza_affiliations')} f WHERE f."associateId" = ${a.id}::uuid AND f."companyId" = l."companyId" AND f."productCode" = l."productCode"), l."commissionPct") AS pct
+      FROM ${T('kwanza_listings')} l WHERE "companyCode" = ${companyCode} AND "productCode" = ${productCode} AND active = TRUE`);
     if (!l[0]) throw new NotFoundException('Produto indisponível no marketplace.');
     // O preço mínimo é o da empresa AGORA (não o do último retrato).
     await this.syncCompany(l[0].companyId).catch(() => undefined);
@@ -522,11 +529,15 @@ export class KwanzaService implements OnModuleInit {
     let mk: number | null = null;
     if (d.price != null && d.price > 0) {
       const price = r2(d.price);
-      if (price < base) throw new BadRequestException(`O preço não pode ser abaixo do preço da empresa (${base.toLocaleString('pt-PT')} Kz).`);
-      if (price > base) {
+      // O mínimo é o preço da empresa com a comissão; acima disso é a margem própria.
+      const pct = num(l[0].pct);
+      const floor = salePrice(base, totalMarkup(pct, 0));
+      if (price < floor) throw new BadRequestException(`O preço não pode ser abaixo de ${floor.toLocaleString('pt-PT')} Kz (preço da empresa com a comissão).`);
+      if (price > floor) {
         if (!l[0].allowMarkup) throw new BadRequestException('Esta empresa não permite preço próprio neste produto.');
-        mk = r2((price / base - 1) * 100);
-        if (mk > max) throw new BadRequestException(`O preço máximo permitido é ${r2(base * (1 + max / 100)).toLocaleString('pt-PT')} Kz.`);
+        mk = r2((price / base - 1) * 100 - pct);
+        if (mk > max) throw new BadRequestException(`O preço máximo permitido é ${salePrice(base, totalMarkup(pct, max)).toLocaleString('pt-PT')} Kz.`);
+        if (mk <= 0) mk = null;
       }
     }
     const images = (d.images ?? []).filter((x) => typeof x === 'string' && (/^https:\/\//i.test(x) || /^data:image\/(png|jpe?g|webp|gif);base64,/i.test(x)));
@@ -613,23 +624,41 @@ export class KwanzaService implements OnModuleInit {
       markupPct: r.markupPct == null ? null : num(r.markupPct), affiliation: r.affiliation, allowMarkup: !!r.allowMarkup,
       maxMarkupPct: r.maxMarkupPct == null ? null : num(r.maxMarkupPct),
       published: !!r.published, postImages: own, postVideo: r.postVideo ?? null, postCaption: r.postCaption ?? null,
-      price: r2(num(r.grossPrice) * (1 + (r.markupPct == null ? 0 : num(r.markupPct)) / 100)),
+      price: salePrice(num(r.grossPrice), totalMarkup(r.ownPct == null ? num(r.commissionPct) : num(r.ownPct), ownMarkup(!!r.allowMarkup, r.markupPct == null ? null : num(r.markupPct), r.maxMarkupPct == null ? null : num(r.maxMarkupPct)))),
       };
     });
   }
 
-  /** Preço próprio aprovado do associado (só produtos publicados que o permitem): { códigoProduto: % }. */
+  /** Acréscimos por empresa (para uma partilha com produtos de várias lojas). */
+  async markupsByCompany(companyCodes: string[], rawCode: string): Promise<Array<[string, Record<string, number>]>> {
+    return Promise.all([...new Set(companyCodes)].map(async (c) => [c, await this.markupsForCompany(c, rawCode).catch(() => ({}))] as [string, Record<string, number>]));
+  }
+  private async markupsForCompany(companyCode: string, rawCode: string): Promise<Record<string, number>> {
+    const c = await this.prisma.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT "companyId" AS id FROM ${T('kwanza_listings')} WHERE "companyCode" = ${companyCode} LIMIT 1`);
+    return c[0] ? this.markupsFor(c[0].id, rawCode) : {};
+  }
+
+  /**
+   * Acréscimo de cada produto quando a compra vem por este associado: comissão + margem própria,
+   * em % sobre o preço da empresa ({ códigoProduto: % }). Produtos abertos contam só com a ligação.
+   */
   async markupsFor(companyId: string, rawCode: string | undefined): Promise<Record<string, number>> {
     const code = (rawCode ?? '').trim().toUpperCase();
     if (!/^[A-Z0-9]{6}$/.test(code)) return {};
-    const rows = await this.prisma.$queryRaw<{ p: string; mk: unknown; max: unknown }[]>(Prisma.sql`
-      SELECT f."productCode" AS p, f."markupPct" AS mk, l."maxMarkupPct" AS max
-      FROM ${T('kwanza_affiliations')} f
-      JOIN ${T('kwanza_associates')} a ON a.id = f."associateId" AND a.code = ${code} AND a.status = 'ACTIVE'
-      JOIN ${T('kwanza_listings')} l ON l."companyId" = f."companyId" AND l."productCode" = f."productCode" AND l.active = TRUE AND l."allowMarkup" = TRUE
-      WHERE f."companyId" = ${companyId}::uuid AND f.status = 'APPROVED' AND f."markupPct" > 0`);
+    const rows = await this.prisma.$queryRaw<{ p: string; pct: unknown; allow: boolean; mk: unknown; max: unknown }[]>(Prisma.sql`
+      SELECT l."productCode" AS p, COALESCE(f."commissionPct", l."commissionPct") AS pct, l."allowMarkup" AS allow,
+             CASE WHEN f.status = 'APPROVED' THEN f."markupPct" END AS mk, l."maxMarkupPct" AS max
+      FROM ${T('kwanza_listings')} l
+      JOIN ${T('kwanza_associates')} a ON a.code = ${code} AND a.status = 'ACTIVE'
+      LEFT JOIN ${T('kwanza_affiliations')} f ON f."associateId" = a.id AND f."companyId" = l."companyId" AND f."productCode" = l."productCode"
+      WHERE l."companyId" = ${companyId}::uuid AND l.active = TRUE
+        AND (f.status = 'APPROVED' OR (l.affiliation <> 'RESTRICTED' AND f.status IS DISTINCT FROM 'REJECTED'))`);
     const out: Record<string, number> = {};
-    for (const r of rows) out[r.p] = Math.min(num(r.mk), r.max == null ? 100 : num(r.max));
+    for (const r of rows) {
+      const pct = num(r.pct);
+      // Sem comissão não há venda de associado: fica o preço da empresa.
+      if (pct > 0) out[r.p] = totalMarkup(pct, ownMarkup(!!r.allow, r.mk == null ? null : num(r.mk), r.max == null ? null : num(r.max)));
+    }
     return out;
   }
 
@@ -662,15 +691,11 @@ export class KwanzaService implements OnModuleInit {
       if (f && f.status === 'REJECTED') continue;
       const pct = f?.pct == null ? num(l.pct) : num(f.pct);
       if (pct <= 0) continue;
-      // Com preço próprio, a linha já vem com o acréscimo: a comissão é sobre o preço base
-      // e o acréscimo inteiro fica para o associado.
-      const mk = markups[it.code] ?? 0;
-      const gross = num(it.g);
-      const base = mk > 0 ? r2(gross / (1 + mk / 100)) : gross;
-      const markupAmount = r2(gross - base);
+      // A linha já vem com o acréscimo (comissão + margem): a empresa fica com o preço dela por inteiro.
+      const { base, amount, markupAmount } = splitLine(num(it.g), pct, markups[it.code] ?? 0);
       const isNew = await this.prisma.$executeRaw(Prisma.sql`
         INSERT INTO ${T('kwanza_commissions')} (id, "associateId", "companyId", "companyCode", "orderId", "orderNumber", "productCode", "productName", quantity, "baseAmount", percent, amount, "markupAmount", "createdAt")
-        VALUES (gen_random_uuid(), ${a.id}::uuid, ${tenant.companyId}::uuid, ${companyCode}, ${orderId}::uuid, ${it.n}, ${it.code}, ${it.name}, ${num(it.q)}, ${base}, ${pct}, ${r2((base * pct) / 100 + markupAmount)}, ${markupAmount}, now())
+        VALUES (gen_random_uuid(), ${a.id}::uuid, ${tenant.companyId}::uuid, ${companyCode}, ${orderId}::uuid, ${it.n}, ${it.code}, ${it.name}, ${num(it.q)}, ${base}, ${pct}, ${amount}, ${markupAmount}, now())
         ON CONFLICT ("companyId", "orderId", "productCode") DO NOTHING`);
       if (isNew) await this.prisma.$executeRaw(Prisma.sql`UPDATE ${T('kwanza_listings')} SET sold = sold + ${Math.max(1, Math.round(num(it.q)))} WHERE "companyId" = ${tenant.companyId}::uuid AND "productCode" = ${it.code}`);
       any = true;
@@ -1177,8 +1202,8 @@ export class KwanzaService implements OnModuleInit {
     return rows.map((r) => {
       const base = num(r.grossPrice);
       const pct = r.ownPct == null ? num(r.basePct) : num(r.ownPct);
-      const mk = r.allowMarkup && r.markupPct != null ? Math.min(num(r.markupPct), r.maxMarkupPct == null ? 100 : num(r.maxMarkupPct)) : 0;
-      const price = r2(base * (1 + mk / 100));
+      const mk = ownMarkup(!!r.allowMarkup, r.markupPct == null ? null : num(r.markupPct), r.maxMarkupPct == null ? null : num(r.maxMarkupPct));
+      const price = salePrice(base, totalMarkup(pct, mk));
       return {
         id: r.id, productCode: r.productCode, product: r.product, productImage: r.imageUrl ?? null,
         published: !!r.published && !r.companyHidden, companyHidden: !!r.companyHidden, publishedAt: r.publishedAt ? (r.publishedAt as Date).toISOString() : null,
@@ -1186,7 +1211,7 @@ export class KwanzaService implements OnModuleInit {
         videoUrl: r.postVideo ?? null, caption: r.postCaption ?? null,
         associate: { id: r.aId, name: r.aName, phone: r.aPhone, code: r.aCode, photoUrl: r.aPhoto ?? null },
         // Lucro do associado por unidade: comissão (% do preço da empresa) + a diferença do preço próprio.
-        basePrice: base, price, commissionPct: pct, markupPct: mk, profitPerUnit: r2(base * pct / 100 + (price - base)),
+        basePrice: base, price, commissionPct: pct, markupPct: mk, profitPerUnit: r2(price - base),
         sales: num(r.sales), earned: r2(num(r.earned)),
       };
     });

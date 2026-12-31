@@ -1,3 +1,4 @@
+import { salePrice } from './kwanza-price';
 import { BadRequestException, Body, Controller, Get, Headers, HttpCode, HttpStatus, Injectable, NotFoundException, Param, Post, Query, Res } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
@@ -119,6 +120,8 @@ export class KwanzaShareService {
     const origin = originHeader && OWN_ORIGIN.test(originHeader) ? originHeader : DEFAULT_ORIGIN;
     const s = await this.get(id);
     const rows = await this.listings(s.items);
+    const priced = new Map((await this.kwanza.markupsByCompany(rows.map((r) => r.companyCode), s.associateCode)));
+    for (const r of rows) r.grossPrice = salePrice(num(r.grossPrice), priced.get(r.companyCode)?.[r.productCode] ?? 0);
     const one = rows.length === 1 ? rows[0] : null;
     const target = one
       ? `${origin}/kwanza#/p/${encodeURIComponent(one.companyCode)}/${encodeURIComponent(one.productCode)}/${encodeURIComponent(s.associateCode)}`
@@ -187,6 +190,8 @@ export class KwanzaShareService {
       SELECT name, "grossPrice", "companyName" FROM ${T('kwanza_listings')} WHERE "companyCode" = ${company} AND "productCode" = ${product} AND active = TRUE LIMIT 1`);
     const l = rows[0];
     if (!l) throw new NotFoundException('Produto indisponível.');
+    // O preço da partilha é o que o cliente encontra na página.
+    if (refOk) l.grossPrice = (await this.kwanza.listing(company, product, refOk).catch(() => l)).grossPrice;
     const qty = q && /^\d{1,2}$/.test(q) && Number(q) > 1 ? `?q=${q}` : '';
     const seg = `${encodeURIComponent(company)}/${encodeURIComponent(product)}`;
     const target = `${origin}/kwanza#/p/${seg}${refOk ? `/${encodeURIComponent(refOk)}` : ''}${qty}`;

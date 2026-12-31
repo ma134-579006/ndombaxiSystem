@@ -167,6 +167,9 @@ export const directLink = (companyCode: string, productCode: string, ref: string
   `${PUBLIC_ORIGIN}/kwanza#/p/${e(companyCode)}/${e(productCode)}/${ref}`;
 
 /** Anúncio de uma empresa no marketplace (gerido no painel da empresa). */
+/** Preço ao cliente: o da empresa + comissão do associado + margem própria (a mesma regra do servidor, kwanza-price.ts). */
+export const withPct = (base: number, pct: number) => Math.round((base * (1 + pct / 100) + Number.EPSILON) * 100) / 100;
+
 export interface KBanner {
   id: string; companyCode: string; companyName: string; title: string; subtitle: string | null; buttonLabel: string | null;
   link: { kind: 'product' | 'search' | 'url'; value: string } | null; image: string | null;
