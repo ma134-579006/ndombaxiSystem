@@ -131,8 +131,8 @@ final class InstalarTests: XCTestCase {
     nota("\(chave): o ícone está na página \(virou + 1) do ecrã principal"); foto("\(chave)-icone")
     ic.tap(); let aberta = Date(); let clip = XCUIApplication(bundleIdentifier: "com.apple.webapp")
     _ = clip.wait(for: .runningForeground, timeout: 90); foto("\(chave)-app-aberta-0s"); Thread.sleep(forTimeInterval: 1); foto("\(chave)-app-aberta-1s"); Thread.sleep(forTimeInterval: 2); foto("\(chave)-app-aberta-3s")
-    // O Mac do GitHub é lento: até 90 s para mostrar conteúdo. «A abrir…» sozinho não conta.
-    while (clip.state != .runningForeground || clip.staticTexts.count < 5) && Date().timeIntervalSince(aberta) < 90 { Thread.sleep(forTimeInterval: 1) }
+    // O Mac do GitHub é lento (já demorou 68 s a passar e 96 s sem acabar de carregar): até 240 s para mostrar conteúdo. «A abrir…» sozinho não conta.
+    while (clip.state != .runningForeground || clip.staticTexts.count < 5) && Date().timeIntervalSince(aberta) < 240 { Thread.sleep(forTimeInterval: 1) }
     let n = clip.staticTexts.count; Thread.sleep(forTimeInterval: 4); foto("\(chave)-app-aberta-fim"); arvore(clip, "\(chave)-app")
     nota("\(chave): app aberta mostra \(n) textos e \(clip.buttons.count) botões ao fim de \(Int(Date().timeIntervalSince(aberta))) s")
     XCTAssertGreaterThanOrEqual(n, 5, "\(chave): a app abriu sem conteúdo")
