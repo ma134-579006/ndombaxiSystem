@@ -40,7 +40,7 @@ jobs:
             curl -sfL --retry 3 -o s.dmg "https://devimages-cdn.apple.com/downloads/xcode/simulators/com.apple.pkg.iPhoneSimulatorSDK${{ matrix.pacote }}.dmg"; mkdir m; hdiutil attach -nobrowse -quiet -mountpoint "$PWD/m" s.dmg
             pkgutil --expand m/*.pkg x; hdiutil detach -quiet m; rm s.dmg; D="/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS ${{ matrix.trazer }}.simruntime"
             sed -i '' "s#<pkg-info #<pkg-info install-location=\"$D\" #" x/PackageInfo; pkgutil --flatten x y.pkg; rm -rf x; sudo installer -pkg y.pkg -target / | tail -1; rm y.pkg; sudo killall -9 com.apple.CoreSimulator.CoreSimulatorService || true
-          else for i in 1 2 3; do xcodebuild -downloadPlatform iOS -buildVersion ${{ matrix.trazer }} | tail -2 && break; sleep 10; done; fi
+          else for i in 1 2 3 4; do xcrun simctl list runtimes >/dev/null 2>&1 || true; (set -o pipefail; xcodebuild -downloadPlatform iOS -buildVersion ${{ matrix.trazer }} | tail -2) && break; echo "tentativa $i falhou"; sudo killall -9 com.apple.CoreSimulator.CoreSimulatorService simdiskimaged || true; sleep 30; done; fi
           xcrun simctl list runtimes; R=$(xcrun simctl list runtimes -j | python3 -c "import json,sys;print(next(r['identifier'] for r in json.load(sys.stdin)['runtimes'] if r['version'].startswith('${{ matrix.trazer }}') and r.get('isAvailable')))")
           xcrun simctl create "${{ matrix.modelo }}" "${{ matrix.modelo }}" "$R"
       - name: Preparar o iPhone em português
