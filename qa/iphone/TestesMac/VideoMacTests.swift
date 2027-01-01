@@ -42,11 +42,11 @@ final class VideoMacTests: XCTestCase {
     let j = safari.windows.firstMatch; print("JANELA \(j.frame) ecra \(XCUIScreen.main.screenshot().image.size)")
     // A janela ocupa o ecrã sem tapar a barra dos menus nem o Dock (é assim que a maioria das pessoas o usa)
     j.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 5)).doubleClick(); pausa(4); print("JANELA depois \(j.frame)")
-    for v in 0..<4 { let n = cores(); print("CENA cores \(k) \(v): \(n) · textos \(safari.webViews.staticTexts.count)"); if n > (["vendas", "caixa"].contains(k) ? 5 : 40) { break }; junta(XCTAttachment(data: XCUIScreen.main.screenshot().pngRepresentation, uniformTypeIdentifier: "public.png"), "0-branco-\(v)"); safari.typeKey("r", modifierFlags: .command); pausa(25) }
+    for v in 0..<4 { let n = cores(); print("CENA cores \(k) \(v): \(n) · textos \(safari.webViews.staticTexts.count)"); if ["vendas", "caixa"].contains(k) ? le(["recuperar"], 15) != nil : n > 40 { break }; junta(XCTAttachment(data: XCUIScreen.main.screenshot().pngRepresentation, uniformTypeIdentifier: "public.png"), "0-branco-\(v)"); safari.typeKey("r", modifierFlags: .command); pausa(25) }
     let part = safari.toolbars.buttons.matching(NSPredicate(format: "identifier == 'ShareButton' OR label IN %@", ["Partilhar", "Share"])).firstMatch
     XCTAssertTrue(part.waitForExistence(timeout: 20), "sem Partilhar"); cena("1-site", part.frame, "Partilhar"); part.click(); pausa(5)
-    var add = le(["ao dock", "a dock", "to dock"], 12)
-    if add == nil { cena("2-sem-dock"); if let mais = le(["mais…", "mais...", "ver mais", "more"], 3) { clica(mais); pausa(3); add = le(["ao dock", "a dock", "to dock"], 10); cena("2-mais") } }
+    var add = le(["ao dock", "a dock", "to dock", "à dock", "á dock", "dock"], 12)
+    if add == nil { cena("2-sem-dock"); if let mais = le(["mais…", "mais...", "ver mais", "more"], 3) { clica(mais); pausa(3); add = le(["ao dock", "a dock", "to dock", "à dock", "á dock", "dock"], 10); cena("2-mais") } }
     if add == nil { // a mesma ação existe no menu Ficheiro: serve para saber que o Mac a tem
       safari.typeKey(.escape, modifierFlags: []); pausa(1); print("MENUS \(safari.menuBars.menuBarItems.allElementsBoundByIndex.map { $0.title })"); let f = safari.menuBars.menuBarItems.matching(NSPredicate(format: "title IN %@", ["Ficheiro", "File", "Arquivo"])).firstMatch
       if f.exists { f.click(); pausa(2); print("FICHEIRO \(f.menuItems.allElementsBoundByIndex.map { $0.title })"); cena("2-ficheiro") }

@@ -57,11 +57,14 @@ final class VideoTests: XCTestCase {
     safari.launch(); _ = safari.wait(for: .runningForeground, timeout: ESPERA); pausa(4)
     // A página certa tem de estar mesmo aberta (o simulador às vezes dá «O Safari não consegue abrir a página»)
     let certo = safari.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", chave == "loja" ? "Abrir loja" : chave == "kwanza" ? "Compra às lojas" : "Recuperar")).firstMatch
+    // A entrada da gestão, aberta pela gravação anterior, tem os mesmos textos da caixa; só ela tem «Voltar ao Site»
+    let daGestao = safari.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Voltar ao")).firstMatch
     for _ in 0..<4 {
       if #available(iOS 16.4, *) { XCUIDevice.shared.system.open(URL(string: url)!) } else { try? url.write(toFile: "/tmp/lps-video/abrir", atomically: true, encoding: .utf8) } // quem abre é o Mac (videoaula-fotos.yml)
-      if certo.waitForExistence(timeout: 90) { break }
+      let t0 = Date(); while Date().timeIntervalSince(t0) < 90 && !(certo.exists && (chave != "caixa" || !daGestao.exists)) { pausa(1) }
+      if certo.exists && (chave != "caixa" || !daGestao.exists) { break }
     }
-    XCTAssertTrue(certo.exists, "\(chave): a página não abriu")
+    XCTAssertTrue(certo.exists && (chave != "caixa" || !daGestao.exists), "\(chave): a página não abriu")
     pausa(14) // as imagens dos produtos acabam de chegar
     for n in ["Fechar", "Agora não", "Continuar"] { let b = safari.buttons[n].firstMatch; if b.exists && !safari.webViews.buttons[n].exists { b.tap(); pausa(1) } }
 
