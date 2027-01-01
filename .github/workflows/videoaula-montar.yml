@@ -47,7 +47,7 @@ jobs:
       - if: env.GRAVAR == '1'
         env: { GITHUB_TOKEN: '${{ github.token }}' }
         run: |
-          set -o pipefail; pip install -q "chatterbox-tts @ git+https://github.com/resemble-ai/chatterbox.git" soundfile faster-whisper "av>=12,<15" 2>&1 | tail -2
+          set -o pipefail; pip install -q "chatterbox-tts @ git+https://github.com/resemble-ai/chatterbox.git" soundfile faster-whisper 2>&1 | tail -2
           python qa/videoaula/falar.py faltam.json fala ${{ matrix.p }} 8 | tee fala.log; grep ^FALA fala.log >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with: { name: 'fala-${{ matrix.p }}', path: fala, retention-days: 90 }
