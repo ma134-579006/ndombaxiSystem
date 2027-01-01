@@ -16,6 +16,7 @@ import { usePassWedge } from '../pass/usePassWedge';
 import {
   appKind, btnStyle, FacebookSquare, facebookToken, GoogleGlyph, googleToken, lookVars, useAuthPublic, usePreloadSocial, useFitHeight,
 } from './vendusAuth';
+import { BotaoInstalar } from '../instalar/Instalar';
 
 /** Lista de empresas devolvida quando o e-mail existe em várias. */
 interface CompanyChoice { code: string; name: string }
@@ -262,6 +263,7 @@ export function Login({ onBack, onRegister }: { onBack?: () => void; onRegister?
             </>
           ) : null}
 
+          {!resetToken && !forgot ? <BotaoInstalar /> : null}
           {forgot || resetToken ? (
             <p className="va-back">Fazer <a onClick={() => { setForgot(false); if (resetToken) location.assign(location.pathname); }}>Login</a>{onRegister && !k.native ? <> ou <a onClick={onRegister}>Criar Conta</a></> : null}</p>
           ) : onBack && !k.native ? (

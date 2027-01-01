@@ -5,28 +5,29 @@ import type { Plugin } from 'vite';
 
 /**
  * VIDEOAULAS DA INSTALAÇÃO: uma por versão de cada sistema são centenas de MB, demasiado para o Git. Os vídeos vivem na Release
- * «videoaulas» (ficheiros `<id>-<bytes>.mp4` e `.jpg`) e entram na loja ao construí-la para publicação (Cloudflare Pages) ou com
- * AULAS=1. A lista é src/install/aulas.json e a impressão digital de cada ficheiro está em aulas.sha256.json: um ficheiro trocado na
- * Release, mesmo com o mesmo tamanho, não entra na loja. Se um vídeo da lista não vier ou não for o certo, a construção PÁRA: a versão publicada continua no ar e
+ * «videoaulas» (ficheiros `<id>-<bytes>.mp4` e `.jpg`) e entram em cada site ao construí-lo para publicação (Cloudflare Pages) ou com
+ * AULAS=1. A lista é o aulas.json de cada app e a impressão digital de cada ficheiro está em aulas.sha256.json: um ficheiro trocado na
+ * Release, mesmo com o mesmo tamanho, não entra no site. Se um vídeo da lista não vier ou não for o certo, a construção PÁRA: a versão publicada continua no ar e
  * ninguém carrega num botão que não abre nada. Nas outras construções (testes, apps) não se descarrega nada.
  */
 const DE = process.env.AULAS_DE ?? 'https://github.com/ma134-579006/ndombaxiSystem/releases/download/videoaulas';
 interface Aula { bytes: number; capa?: number }
 const sha256 = (b: Buffer): string => createHash('sha256').update(b).digest('hex');
 
-export function videoaulas(raiz: string): Plugin {
+/** `lista`: o aulas.json da app (apps/store: src/install; apps/web e apps/pos: src/instalar). */
+export function videoaulas(raiz: string, lista: string): Plugin {
   return {
     name: 'videoaulas', apply: 'build',
     async buildStart() {
       const quer = process.env.AULAS ?? (process.env.CF_PAGES ? '1' : ''); if (!quer || quer === '0') return;
-      const lista = JSON.parse(fs.readFileSync(path.join(raiz, 'src/install/aulas.json'), 'utf8')) as Record<string, Aula>;
+      const aulas = JSON.parse(fs.readFileSync(path.join(raiz, lista), 'utf8')) as Record<string, Aula>;
       const certas = JSON.parse(fs.readFileSync(path.join(raiz, 'aulas.sha256.json'), 'utf8')) as Record<string, string>;
       const pasta = path.join(raiz, 'public/aulas'); fs.mkdirSync(pasta, { recursive: true });
       // AULAS=iphone-27,ipad: só as que os testes usam.
-      const so = quer === '1' ? null : quer.split(','); const ids = Object.keys(lista).filter((id) => !so || so.some((s) => id.includes(s)));
+      const so = quer === '1' ? null : quer.split(','); const ids = Object.keys(aulas).filter((id) => !so || so.some((s) => id.includes(s)));
       const tarefas = ids.flatMap((id) => ['mp4', 'jpg'].map((ext) => ({ id, ext }))); let novos = 0;
       const uma = async ({ id, ext }: { id: string; ext: string }) => {
-        const f = path.join(pasta, `${id}.${ext}`), nome = `${id}-${lista[id].bytes}.${ext}`, certa = certas[nome], url = `${DE}/${nome}`;
+        const f = path.join(pasta, `${id}.${ext}`), nome = `${id}-${aulas[id].bytes}.${ext}`, certa = certas[nome], url = `${DE}/${nome}`;
         if (!certa) throw new Error(`videoaula ${nome}: falta a impressão digital em aulas.sha256.json`);
         if (fs.existsSync(f) && sha256(fs.readFileSync(f)) === certa) return;
         for (let vez = 1; ; vez++) {

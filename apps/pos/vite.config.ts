@@ -1,10 +1,11 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { dvhFallback } from '../../scripts/vite-dvh-fallback';
+import { videoaulas } from '../../scripts/vite-videoaulas';
 
 // Terminal de caixa NEXUS (web). VITE_API_URL define a API (default localhost:3000).
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), videoaulas(__dirname, 'src/instalar/aulas.json')],
   // Fallback em vh para motores sem dvh (QA-023).
   css: { postcss: { plugins: [dvhFallback()] } },
   server: {

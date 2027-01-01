@@ -35,3 +35,9 @@
   ! Cross-Origin-Resource-Policy
   Cross-Origin-Resource-Policy: cross-origin
   Cache-Control: public, max-age=604800
+
+# Videoaulas de instalar no iPhone e no Mac (o endereço muda quando o vídeo muda)
+/aulas/*
+  Cache-Control: public, max-age=604800
+/apple-icon*
+  Cache-Control: public, max-age=0, must-revalidate

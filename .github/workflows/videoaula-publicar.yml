@@ -1,4 +1,4 @@
-# Guarda as videoaulas montadas na Release «videoaulas», de onde a loja as vai buscar ao construir-se (apps/store/aulas.ts).
+# Guarda as videoaulas montadas na Release «videoaulas», de onde a loja as vai buscar ao construir-se (scripts/vite-videoaulas.ts).
 # qa/videoaula/publicar.json diz de que corridas de «Videoaula — montar» vêm. Deixa o artefacto «lista» (aulas.json) para juntar ao código.
 name: Videoaula — publicar
 on:
