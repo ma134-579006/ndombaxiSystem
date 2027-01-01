@@ -30,7 +30,6 @@ const Partilha = () => <svg className="kap-glyph" viewBox="0 0 24 24" aria-hidde
 const Pontos = () => <svg className="kap-glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>;
 const Abre = () => <svg className="kap-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.4 8.2 12 14.8l6.6-6.6L20 9.6l-8 8-8-8z" /></svg>;
 const Linhas = () => <svg className="kap-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h10v2H4z" /></svg>;
-const Seta = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a1 1 0 0 1 1 1v9.6l3.3-3.3a1 1 0 1 1 1.4 1.4l-5 5a1 1 0 0 1-1.4 0l-5-5a1 1 0 1 1 1.4-1.4l3.3 3.3V4a1 1 0 0 1 1-1M5 19h14a1 1 0 1 1 0 2H5a1 1 0 1 1 0-2" /></svg>;
 
 /** Chrome e Edge no Mac: o evento que deixa instalar com um clique (só vem uma vez por página). */
 interface Oferta extends Event { prompt(): Promise<void>; userChoice: Promise<{ outcome: string }> }
@@ -87,17 +86,6 @@ export function guiaPara(env: Env): Guia | null {
 }
 
 const passos = (items: React.ReactNode[]) => <ol className="kap-steps">{items.map((s, i) => <li key={i}><span>{s}</span></li>)}</ol>;
-/** Uma só janela por página; o botão só a abre. */
-let abrirJanela: (() => void) | null = null;
-
-/** «Instalar no iPhone / iPad / Mac», no ecrã de entrada. Não aparece na app já instalada nem no Windows e Android. */
-export function BotaoInstalar() {
-  if (typeof window === 'undefined' || isNativeApp() || INSTALADA) return null;
-  const env = lerAparelho(); if (env.os === 'outro') return null;
-  const txt = <><Seta /> Instalar {APP.artigo} no {env.os === 'mac' ? 'Mac' : env.ipad ? 'iPad' : 'iPhone'}</>;
-  return AQUI(location.hostname) ? <button type="button" className="kap-inst" onClick={() => abrirJanela?.()}>{txt}</button> : <a className="kap-inst" href={`${APP.url}?instalar=1`}>{txt}</a>;
-}
-
 /** Monta a janela (e abre-a sozinha quando a página vem com `?instalar=1`). */
 export function JanelaInstalar() {
   useManifesto();
@@ -114,13 +102,13 @@ function Janela() {
   const mostrar = () => { const d = dlg.current; if (d && !d.open) d.showModal(); };
   useEffect(() => { const f = () => setPode(!!oferta); ouvintes.add(f); f(); return () => { ouvintes.delete(f); }; }, []);
   useEffect(() => {
-    abrirJanela = () => { if (guia) setAponta(true); else mostrar(); };
+    const abrirJanela = () => { if (guia) setAponta(true); else mostrar(); };
     const q = new URLSearchParams(location.search); let t = 0;
     if (q.get('instalar') === '1') t = window.setTimeout(() => {
-      q.delete('instalar'); const s = q.toString(); history.replaceState(history.state, '', `${location.pathname}${s ? `?${s}` : ''}${location.hash}`); abrirJanela?.();
+      q.delete('instalar'); const s = q.toString(); history.replaceState(history.state, '', `${location.pathname}${s ? `?${s}` : ''}${location.hash}`); abrirJanela();
     }, 400);
     const ja = () => setFeita(true); window.addEventListener('appinstalled', ja);
-    return () => { abrirJanela = null; window.clearTimeout(t); window.removeEventListener('appinstalled', ja); };
+    return () => { window.clearTimeout(t); window.removeEventListener('appinstalled', ja); };
   }, [guia]);
   // Os passos com a seta também fecham com Esc.
   useEffect(() => { if (!aponta) return; const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) setAponta(false); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [aponta]);

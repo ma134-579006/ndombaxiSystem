@@ -15,7 +15,6 @@ import { usePassWedge } from '../pass/usePassWedge';
 import {
   btnStyle, FacebookSquare, facebookToken, GoogleGlyph, googleToken, lookVars, useAuthPublic, useFitHeight, usePreloadSocial,
 } from './vendusAuth';
-import { BotaoInstalar } from '../instalar/Instalar';
 
 export function LoginPage() {
   const { loginStaff, loginGoogle, loginFacebook, loginPass } = useAuth();
@@ -170,7 +169,6 @@ export function LoginPage() {
             </>
           ) : null}
 
-          {!resetToken && !handoff && !forgot ? <BotaoInstalar /> : null}
           {forgot ? <p className="va-back"><a onClick={() => setForgot(false)}>&lt; Voltar</a></p> : null}
           <div className="va-foot-tools"><LangPicker variant="topbar" /></div>
         </div>
