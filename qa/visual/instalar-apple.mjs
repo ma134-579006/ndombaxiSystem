@@ -46,6 +46,7 @@ const caso = async ([nome, w, h, ecra, ua, toques, diz, aula], app) => {
   if (Object.keys(lista).length) {
     prova(await p.ev(`!!document.querySelector('.kap-point .kap-aula-b')`), `${N}: tem «Ver videoaula»`); await p.ev(`document.querySelector('.kap-point .kap-aula-b')?.click()`); await p.esperar(`document.querySelector('dialog.kap-aula[open] video')?.src`, 4000); await sleep(500); await p.foto(`${OUT}/${q}-3-aula.jpg`);
     const src = await p.ev(`document.querySelector('dialog.kap-aula[open] video')?.getAttribute('src')??''`); prova(src.startsWith(`/aulas/${chave}-${certa ? aula : aula.split('-')[0]}`), `${N}: a aula certa (${src})`);
+    if (!/&r=/.test(src)) await p.ev(`document.querySelector('dialog.kap-aula[open] video').dispatchEvent(new Event('error'))`); prova(await p.esperar(`/&r=\\d+$/.test(document.querySelector('dialog.kap-aula[open] video').getAttribute('src'))`, 3000) !== null, `${N}: um vídeo que chega estragado pede-se outra vez`);
     prova(await p.ev(cabe('dialog.kap-aula[open],.kap-aula-v video,.kap-aula .kap-x')), `${N}: vê-se o vídeo inteiro`);
     await p.ev(`document.querySelector('dialog.kap-aula[open] .kap-x').click()`); prova(await p.esperar(`!document.querySelector('dialog.kap-aula[open]')&&document.querySelector('.kap-point-card')`, 3000) !== null, `${N}: fechar a aula volta aos passos`);
   } else prova(await p.ev(`!document.querySelector('.kap-aula-b')`), `${N}: sem aulas na lista, não há botão morto`);
