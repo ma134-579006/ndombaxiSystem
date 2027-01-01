@@ -118,10 +118,5 @@ dialog.kap-aula.larga { width: min(1120px, calc(100vw - 32px)); }
   @keyframes kap-bob-up { to { translate: 0 -8px; } }
 }
 
-/* Ecrã de entrada: «Instalar no iPhone» (só aparece no iPhone, iPad e Mac, pelo navegador). */
-.kap-inst { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 44px; margin-top: 14px; padding: 10px 16px; border: 1px solid #c9d2e3; border-radius: 50px; background: #fff; color: #1b2333; font: inherit; font-size: 15px; font-weight: 600; text-decoration: none; cursor: pointer; }
-.kap-inst:hover { border-color: #2430e8; color: #2430e8; }
-.kap-inst:focus-visible { outline: 2px solid #2430e8; outline-offset: 2px; }
-.kap-inst svg { width: 18px; height: 18px; fill: currentColor; flex: none; }
 /* Safari até ao 14.0: sem «gap» em flex os botões colavam-se. */
-@supports not (translate: none) { .kap-inst svg, .kap-aula-b svg { margin-right: 8px; } .kap-steps li::before { margin-right: 8px; } .kap-head img { margin-right: 12px; } .kap-point-a > * + * { margin-left: 12px; } }
+@supports not (translate: none) { .kap-aula-b svg { margin-right: 8px; } .kap-steps li::before { margin-right: 8px; } .kap-head img { margin-right: 12px; } .kap-point-a > * + * { margin-left: 12px; } }
