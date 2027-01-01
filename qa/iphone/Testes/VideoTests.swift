@@ -56,7 +56,7 @@ final class VideoTests: XCTestCase {
     continueAfterFailure = false; pasta = "/tmp/lps-video/\(chave)"; cenas = []; try? FileManager.default.createDirectory(atPath: pasta, withIntermediateDirectories: true); ecra = casa.frame
     safari.launch(); _ = safari.wait(for: .runningForeground, timeout: ESPERA); pausa(4)
     // A página certa tem de estar mesmo aberta (o simulador às vezes dá «O Safari não consegue abrir a página»)
-    let certo = safari.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", chave == "loja" ? "Abrir loja" : "Compra às lojas")).firstMatch
+    let certo = safari.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", chave == "loja" ? "Abrir loja" : chave == "kwanza" ? "Compra às lojas" : "Recuperar")).firstMatch
     for _ in 0..<4 {
       if #available(iOS 16.4, *) { XCUIDevice.shared.system.open(URL(string: url)!) } else { try? url.write(toFile: "/tmp/lps-video/abrir", atomically: true, encoding: .utf8) } // quem abre é o Mac (videoaula-fotos.yml)
       if certo.waitForExistence(timeout: 90) { break }
@@ -97,9 +97,12 @@ final class VideoTests: XCTestCase {
     pausa(2); cena("6-ecra", ic); ic.tap()
     let clip = XCUIApplication(bundleIdentifier: "com.apple.webapp"); _ = clip.wait(for: .runningForeground, timeout: ESPERA)
     pausa(6); let t0 = Date(); var cheio = 0 // a animação de abrir ainda mostra o ecrã principal: só conta depois de assentar, e duas vezes seguidas
-    while cheio < 2 && Date().timeIntervalSince(t0) < 240 { cheio = cores() >= 40 ? cheio + 1 : 0; pausa(3) }
+    while cheio < 2 && Date().timeIntervalSince(t0) < 240 { cheio = cores() >= (["vendas", "caixa"].contains(chave) ? 12 : 40) ? cheio + 1 : 0; pausa(3) }
     print("CENA abrir \(chave): \(cores()) cores aos \(Int(Date().timeIntervalSince(t0))) s"); pausa(20); cena("7-app"); XCUIDevice.shared.press(.home); safari.terminate()
   }
   func test1Kwanza() { gravar("https://loja.lpsvendas.com.de/kwanza", app: "LPS Kwanza", chave: "kwanza") }
+  // O ecrã de entrada tem poucas cores: conta-se como aberto mais cedo (ícone())
+  func test3Vendas() { gravar("https://admin.lpsvendas.com.de/?entrar=1", app: "LPS Vendas", chave: "vendas") }
+  func test4Caixa() { gravar("https://caixa.lpsvendas.com.de/?entrar=1", app: "LPS Caixa", chave: "caixa") }
   func test2Loja() { gravar("https://loja.lpsvendas.com.de/", app: "LPS Loja", chave: "loja") }
 }

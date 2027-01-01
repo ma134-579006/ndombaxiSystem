@@ -8,13 +8,13 @@ permissions: { contents: read, actions: read }
 jobs:
   lista:
     runs-on: ubuntu-latest
-    outputs: { videos: '${{ steps.l.outputs.videos }}', fotos: '${{ steps.l.outputs.fotos }}', voz: '${{ steps.l.outputs.voz }}', loja: '${{ steps.l.outputs.loja }}' }
+    outputs: { videos: '${{ steps.l.outputs.videos }}', fotos: '${{ steps.l.outputs.fotos }}', voz: '${{ steps.l.outputs.voz }}', loja: '${{ steps.l.outputs.loja }}', apps: '${{ steps.l.outputs.apps }}' }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
       - id: l
         run: |
-          node qa/videoaula/frases.mjs > frases.json; node -e "const o=require('./qa/videoaula/origem.json');import('./qa/videoaula/videos.mjs').then(({VIDEOS})=>{const v=VIDEOS.filter(x=>!o.so||o.so.some(s=>x.id.startsWith(s)));require('fs').appendFileSync(process.env.GITHUB_OUTPUT,'videos='+JSON.stringify(v)+'\nfotos='+[].concat(o.fotos||[]).join(' ')+'\nloja='+[].concat(o.loja||[]).join(' ')+'\nvoz='+[].concat(o.voz||[]).join(' ')+'\n')})"
+          node qa/videoaula/frases.mjs > frases.json; node -e "const o=require('./qa/videoaula/origem.json');import('./qa/videoaula/videos.mjs').then(({VIDEOS})=>{const v=VIDEOS.filter(x=>!o.so||o.so.some(s=>x.id.startsWith(s)));require('fs').appendFileSync(process.env.GITHUB_OUTPUT,'apps='+(o.apps||['kwanza','loja']).join(' ')+'\nvideos='+JSON.stringify(v)+'\nfotos='+[].concat(o.fotos||[]).join(' ')+'\nloja='+[].concat(o.loja||[]).join(' ')+'\nvoz='+[].concat(o.voz||[]).join(' ')+'\n')})"
           python3 -c "import json;print(len(json.load(open('frases.json'))),'frases')"
       - uses: actions/upload-artifact@v4
         with: { name: frases, path: frases.json }
@@ -71,8 +71,9 @@ jobs:
           (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg tesseract-ocr tesseract-ocr-por) >/dev/null; pip install -q opencv-python-headless numpy
       - name: Montar
         run: |
-          e=0; for a in kwanza loja; do d=; rs='${{ needs.lista.outputs.fotos }}'; [ $a = loja ] && rs='${{ needs.lista.outputs.loja }} ${{ needs.lista.outputs.fotos }}'; for r in $rs; do u=$(find cenas/$r -path "*/$a/*-app.png" 2>/dev/null | head -1); [ -n "$u" ] && { d=$(dirname "$u"); echo "$a: fotografias da corrida $r"; break; }; done; [ -n "$d" ] || { u=$(find cenas \( -path "*/$a/6-ecra.png" -o -path "*/$a/4-dock.png" \) 2>/dev/null | head -1); [ -n "$u" ] && { d=$(dirname "$u"); echo "$a: sem a app aberta, acaba no ecrã principal ($d)"; }; }; find cenas -path "*/$a/*.png" | sort; [ -n "$d" ] || { echo "sem fotografias de $a"; case " $FALTAM " in *" $a "*) ;; *) e=1;; esac; continue; }
-            python qa/videoaula/afinar.py "$d" ${{ matrix.v.id }}; python qa/videoaula/limpar.py "$d"; node qa/videoaula/gerar.mjs "$d" $a ${{ matrix.v.id }} fala saida || { e=1; continue; }
+          if [ "${{ matrix.v.art }}" = desenho ]; then for a in ${{ needs.lista.outputs.apps }}; do node qa/videoaula/antigo.mjs $a ${{ matrix.v.id }} cenas/desenho/$a; done; fi
+          e=0; for a in ${{ needs.lista.outputs.apps }}; do d=; rs='${{ needs.lista.outputs.fotos }}'; [ $a = loja ] && rs='${{ needs.lista.outputs.loja }} ${{ needs.lista.outputs.fotos }}'; for r in $rs; do u=$(find cenas/$r -path "*/$a/*-app.png" 2>/dev/null | head -1); [ -n "$u" ] && { d=$(dirname "$u"); echo "$a: fotografias da corrida $r"; break; }; done; [ -n "$d" ] || { u=$(find cenas \( -path "*/$a/6-ecra.png" -o -path "*/$a/4-dock.png" \) 2>/dev/null | head -1); [ -n "$u" ] && { d=$(dirname "$u"); echo "$a: sem a app aberta, acaba no ecrã principal ($d)"; }; }; find cenas -path "*/$a/*.png" | sort; [ -n "$d" ] || { echo "sem fotografias de $a"; case " $FALTAM " in *" $a "*) ;; *) e=1;; esac; continue; }
+            [ "${{ matrix.v.art }}" = desenho ] || python qa/videoaula/afinar.py "$d" ${{ matrix.v.id }}; python qa/videoaula/limpar.py "$d"; node qa/videoaula/gerar.mjs "$d" $a ${{ matrix.v.id }} fala saida || { e=1; continue; }
             node qa/videoaula/gerar.mjs "$d" $a ${{ matrix.v.id }} fala ver --ver auto; ffprobe -v error -show_entries stream=codec_name,profile,width,height,r_frame_rate -show_entries format=duration,size -of compact saida/$a-${{ matrix.v.id }}.mp4; done; ls -la saida; exit $e
       - uses: actions/upload-artifact@v4
         if: always()
