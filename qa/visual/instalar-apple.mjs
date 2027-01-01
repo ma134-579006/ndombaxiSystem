@@ -65,4 +65,16 @@ for (const [app, site] of [['gestão', WEB], ['caixa', POS]]) {
     if (!t) { p = await nova(1280, 720, [1280, 800], ua, t); await p.ir(`${site}/?instalar=1`); prova(await p.esperar(`/iPhone, iPad ou Mac/.test(document.querySelector('dialog.kap[open]')?.textContent??'')`, 40_000) !== null, `${app}: no Windows a ligação explica onde abrir`); await p.foto(`${OUT}/${app}-windows.jpg`); await p.fechar(); }
   }
 }
+// A página inicial: no iPhone, iPad e Mac instala-se dali; os cartões dizem para que aparelho são
+for (const [nome, w, h, ecra, ua, toques, diz] of CASOS.filter((x) => /5s|iPhone 15|iPhone 18|iPad|MacBook Safari 26/.test(x[0]))) {
+  const p = await nova(w, h, ecra, ua, toques), N = `página inicial · ${nome}`; await p.ir(`${WEB}/`);
+  if (await p.esperar(`document.querySelector('.lv-hero .kap-inst')`, 40_000) === null) { prova(false, `${N}: sem «Instalar» no topo`); await p.foto(`${OUT}/inicio-${nome.replace(/ /g, '-')}-erro.jpg`); await p.fechar(); continue; }
+  await sleep(1500); await p.foto(`${OUT}/inicio-${nome.replace(/ /g, '-')}.jpg`);
+  prova(await p.ev(`(()=>{const b=document.querySelector('.lv-hero .kap-inst'),r=b.getBoundingClientRect();b.scrollIntoView({block:'center',behavior:'instant'});const s=b.getBoundingClientRect();return document.documentElement.scrollWidth<=innerWidth&&r.left>=0&&r.right<=innerWidth&&b.contains(document.elementFromPoint(s.left+s.width/2,s.top+s.height/2))})()`), `${N}: o botão vê-se, cabe e nada o tapa`);
+  prova(await p.ev(`(()=>{const t=[...document.querySelectorAll('#baixar .dl-card h4')].map(e=>e.textContent);return t.includes('iPhone, iPad e Mac · Painel de gestão')&&t.includes('iPhone, iPad e Mac · Caixa')})()`), `${N}: os cartões dizem iPhone, iPad e Mac`);
+  await p.ev(`document.querySelectorAll('#baixar .dl-web')[0].scrollIntoView({block:'center',behavior:'instant'})`); await sleep(900); await p.foto(`${OUT}/inicio-${nome.replace(/ /g, '-')}-apps.jpg`);
+  prova(await p.ev(`[...document.querySelectorAll('#baixar .dl-card')].every(k=>{const a=k.querySelector('.dl-ht').getBoundingClientRect(),b=k.querySelector('.dl-btn').getBoundingClientRect();return b.right<=innerWidth&&(a.right<=b.left+1||a.bottom<=b.top+1||b.bottom<=a.top+1)})`), `${N}: nos cartões o texto e o botão não se tocam`);
+  await p.ev(`document.querySelector('.lv-hero .kap-inst').click()`); prova(await p.esperar(`document.querySelector('.kap-point-card')`, 4000) !== null && diz.test(await p.ev(`document.querySelector('.kap-point-card').textContent`)), `${N}: o toque mostra os passos deste aparelho`); await p.fechar();
+}
+{ const p = await nova(1280, 720, [1280, 800], 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36', 0); await p.ir(`${WEB}/`); await p.esperar(`document.querySelector('.lv-hero')`, 40_000); await sleep(600); prova(await p.ev(`!!document.querySelector('.lv-hero')&&!document.querySelector('.lv-hero .kap-inst')`), 'página inicial · Windows: fica como estava'); await p.fechar(); }
 await c.fechar(); console.log(mal ? `${mal} FALHARAM` : 'TUDO CERTO'); process.exit(mal ? 1 : 0);

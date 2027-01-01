@@ -13,6 +13,7 @@ import { IconCheck } from '../components/Icons';
 import { SupportChat } from '../components/SupportChat';
 import { FeedbackSection } from '../components/FeedbackSection';
 import { DownloadApps } from '../sections/DownloadApps';
+import { BotaoInstalar } from '../instalar/Instalar';
 import { LANGS, dict, fill, initialLang, type LandingLang } from './landingI18n';
 import { getLang, setLang as setSystemLang } from '@nexus/i18n';
 import '../landingV.css';
@@ -322,6 +323,8 @@ export function Landing({ onGoLogin, onGoRegister }: Props) {
             <div className="lv-up d4">
               {cta('white big')}
               <small className="lv-trial">{fill(t.trialNote, { n: trialDays })}</small>
+              {/* Só no iPhone, iPad e Mac: instala dali, sem ir ao ecrã de entrada. */}
+              <BotaoInstalar />
             </div>
           </div>
           <div className="lv-cert lv-up d5">
