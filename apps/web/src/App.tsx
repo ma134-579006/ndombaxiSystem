@@ -30,6 +30,7 @@ import { UpdateGate } from './update/UpdateGate';
 import { REPORT_TABS, isReportSection, reportSectionKey, reportTabFor } from './sections/reportMenu';
 import { ACC_TABS, isAccTab } from './sections/accMenu';
 import { hasPendingLink, takePendingLink } from './deeplink';
+import { abertaPeloIcone, JanelaInstalar, pedeEntrada } from './instalar/Instalar';
 
 /* CODE-SPLIT (Fase 3 da auditoria): cada secção só descarrega quando é
  * aberta — o bundle inicial fica leve para Android de entrada. React.lazy +
@@ -597,6 +598,7 @@ function Gate() {
   const [view, setView] = useState<'landing' | 'login' | 'register'>(() => {
     if (isNativeApp) return 'login';           // app instalada → login direto
     if (hasPendingLink()) return 'login';      // link de um aviso → login direto
+    if (isAdminHost && pedeEntrada()) return 'login'; // app no iPhone/Mac, ou ligação «Instalar»
     if (!isAdminHost) return 'landing';
     try { return localStorage.getItem('ndombaxi.web.hadSession') ? 'login' : 'landing'; } catch { return 'landing'; }
   });
@@ -621,7 +623,7 @@ function Gate() {
   }
   if (status !== 'authed') {
     // Na app instalada não há landing: "voltar" fica no próprio login.
-    if (view === 'login') return <Login onBack={() => setView(isNativeApp ? 'login' : 'landing')} onRegister={() => setView('register')} />;
+    if (view === 'login') return <Login onBack={abertaPeloIcone() ? undefined : () => setView(isNativeApp ? 'login' : 'landing')} onRegister={() => setView('register')} />;
     if (view === 'register') return <Register onBack={() => setView('login')} />;
     return <Landing onGoLogin={() => setView('login')} onGoRegister={() => setView('register')} />;
   }
@@ -648,6 +650,8 @@ export function App() {
     <AuthProvider>
       <KeyboardProvider>
         <Gate />
+        {/* «Instalar» no iPhone, iPad e Mac (passos e videoaula). */}
+        <JanelaInstalar />
         {/* Toasts + diálogos de confirmação enterprise (todo o painel). */}
         <FeedbackHost />
         {/* Círculo de processamento (landing, admin, super admin). */}

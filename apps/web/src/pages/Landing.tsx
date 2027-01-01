@@ -106,9 +106,10 @@ const SOCIAL = {
   store: <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M6 7h12l1 13H5L6 7Z" /><path d="M9 10V6a3 3 0 0 1 6 0v4" /></svg>,
 };
 
-const BADGE_ICONS: Record<'android' | 'windows' | 'store' | 'kwanza', React.ReactNode> = {
+const BADGE_ICONS: Record<'android' | 'windows' | 'apple' | 'store' | 'kwanza', React.ReactNode> = {
   android: <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden><path fill="#3ddc84" d="M17.6 9.5a.9.9 0 1 1 1.8 0v5.6a.9.9 0 1 1-1.8 0zM4.6 9.5a.9.9 0 1 1 1.8 0v5.6a.9.9 0 1 1-1.8 0zM7 8.9h10v8.1a1.2 1.2 0 0 1-1.2 1.2h-.9v2.6a1.1 1.1 0 0 1-2.2 0v-2.6h-1.4v2.6a1.1 1.1 0 0 1-2.2 0v-2.6h-.9A1.2 1.2 0 0 1 7 17zM7.1 8.3a5 5 0 0 1 9.8 0z" /></svg>,
   windows: <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden><path fill="#fff" d="M2.5 4.9 10.2 3.8v7.5H2.5zM11.3 3.65 21.5 2.2v9.1H11.3zM2.5 12.4h7.7v7.5l-7.7-1.1zM11.3 12.4h10.2v9.4l-10.2-1.4z" /></svg>,
+  apple: <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden><path fill="#fff" d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701" /></svg>,
   store: <img src={`${import.meta.env.BASE_URL}app-icon-loja.png`} alt="" width={26} height={26} style={{ borderRadius: 6 }} />,
   kwanza: <img src={`${import.meta.env.BASE_URL}logo-kwanza.svg`} alt="" width={26} height={26} style={{ borderRadius: 6 }} />,
 };
@@ -586,6 +587,7 @@ export function Landing({ onGoLogin, onGoRegister }: Props) {
             <div className="lv-badges">
               <a className="lv-badge" href={relHref('android')} target={relHref('android').startsWith('#') ? undefined : '_blank'} rel="noreferrer">{BADGE_ICONS.android}<span><small>{t.availableOn}</small>Android</span></a>
               <a className="lv-badge" href={relHref('windows')} target={relHref('windows').startsWith('#') ? undefined : '_blank'} rel="noreferrer">{BADGE_ICONS.windows}<span><small>{t.availableOn}</small>Windows</span></a>
+              <a className="lv-badge" href="#baixar">{BADGE_ICONS.apple}<span><small>{t.availableOn}</small>iPhone e Mac</span></a>
               <a className="lv-badge" href="https://loja.lpsvendas.com.de/?instalar=1" target="_blank" rel="noopener">{BADGE_ICONS.store}<span><small>{t.availableOn}</small>LPS Loja</span></a>
               <a className="lv-badge" href="#baixar-kwanza">{BADGE_ICONS.kwanza}<span><small>{t.availableOn}</small>LPS Kwanza</span></a>
             </div>
