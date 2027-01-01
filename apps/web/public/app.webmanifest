@@ -2,7 +2,7 @@
   "id": "/",
   "name": "LPS Vendas",
   "short_name": "LPS Vendas",
-  "description": "Gestão da empresa: vendas, stock, faturação e relatórios.",
+  "description": "Painel de gestão: vendas, stock, faturação e relatórios.",
   "lang": "pt-AO",
   "start_url": "/",
   "scope": "/",

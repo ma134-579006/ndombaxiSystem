@@ -94,7 +94,7 @@ let abrirJanela: (() => void) | null = null;
 export function BotaoInstalar() {
   if (typeof window === 'undefined' || isNativeApp() || INSTALADA) return null;
   const env = lerAparelho(); if (env.os === 'outro') return null;
-  const txt = <><Seta /> Instalar no {env.os === 'mac' ? 'Mac' : env.ipad ? 'iPad' : 'iPhone'}</>;
+  const txt = <><Seta /> Instalar {APP.artigo} no {env.os === 'mac' ? 'Mac' : env.ipad ? 'iPad' : 'iPhone'}</>;
   return AQUI(location.hostname) ? <button type="button" className="kap-inst" onClick={() => abrirJanela?.()}>{txt}</button> : <a className="kap-inst" href={`${APP.url}?instalar=1`}>{txt}</a>;
 }
 
@@ -156,7 +156,7 @@ function Janela() {
       {aponta && guia ? (
         <div className={`kap-point at-${guia.at}`} role="dialog" aria-label={`Instalar o ${APP.nome}`} onClick={(e) => { if (e.target === e.currentTarget) setAponta(false); }}>
           <div className="kap-point-card">
-            <b className="kap-point-t">Instalar o {APP.nome}</b>
+            <b className="kap-point-t">Instalar {APP.artigo} ({APP.nome})</b>
             <p className="kap-point-l">No {env.os === 'mac' ? 'Mac' : env.ipad ? 'iPad' : 'iPhone'} é a Apple que instala. O ícone só aparece depois destes 3 passos, nos botões do navegador:</p>
             {passos(guia.steps)}
             <div className="kap-point-a"><VideoAula env={env} nome={APP.nome} /><button type="button" className="kap-point-x" onClick={() => setAponta(false)}>Fechar</button></div>

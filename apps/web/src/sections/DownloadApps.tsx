@@ -73,8 +73,8 @@ const GROUPS: Group[] = [
       { id: 'windows7-32', label: 'Windows 7/8 · 32 bits', tagline: 'Gestão e caixa no computador', defaultReq: 'Windows 7, 8 ou 8.1 · 32-bit', icon: <WinIcon /> },
       { id: 'android', label: 'Android', tagline: 'Gestão e caixa no telemóvel', defaultReq: 'Android 6 ou superior', icon: <AndroidIcon /> },
       // iPhone, iPad e Mac: instala-se pelo navegador, com a videoaula do aparelho (src/instalar). Gestão e caixa são dois ícones.
-      { id: 'ios', chave: 'apple-gestao', web: 'https://admin.lpsvendas.com.de/?instalar=1', label: 'iPhone, iPad e Mac', tagline: 'LPS Vendas: gestão da empresa', defaultReq: 'iOS 12 ou superior · macOS 14 ou superior', icon: <AppleIcon /> },
-      { id: 'ios', chave: 'apple-caixa', web: 'https://caixa.lpsvendas.com.de/?instalar=1', label: 'iPhone, iPad e Mac', tagline: 'LPS Caixa: vender e receber', defaultReq: 'iOS 12 ou superior · macOS 14 ou superior', icon: <AppleIcon /> },
+      { id: 'ios', chave: 'apple-gestao', web: 'https://admin.lpsvendas.com.de/?instalar=1', label: 'Painel de gestão', tagline: 'LPS Vendas para iPhone, iPad e Mac', defaultReq: 'iOS 12 ou superior · macOS 14 ou superior', icon: <AppleIcon /> },
+      { id: 'ios', chave: 'apple-caixa', web: 'https://caixa.lpsvendas.com.de/?instalar=1', label: 'Caixa', tagline: 'LPS Caixa para iPhone, iPad e Mac', defaultReq: 'iOS 12 ou superior · macOS 14 ou superior', icon: <AppleIcon /> },
       { id: 'android-loja', web: 'https://loja.lpsvendas.com.de/?instalar=1', label: 'LPS Loja', tagline: 'Loja online para os clientes', defaultReq: 'Android · iPhone · Windows · Mac', icon: <StoreAppIcon /> },
     ],
   },
@@ -155,7 +155,7 @@ export function DownloadApps() {
                       <p className="dl-tag">{p.tagline}</p>
                       <p className="dl-meta">Instala-se pelo navegador · {p.defaultReq}</p>
                     </div>
-                    <a className="dl-btn" href={p.web} target="_blank" rel="noopener" aria-label={`Instalar ${p.chave ? p.tagline.split(':')[0] + ' no ' : ''}${p.label}`}>
+                    <a className="dl-btn" href={p.web} target="_blank" rel="noopener" aria-label={p.chave ? `Instalar ${p.label}: ${p.tagline}` : `Instalar ${p.label}`}>
                       <DlIcon /><span>Instalar</span>
                     </a>
                   </article>
