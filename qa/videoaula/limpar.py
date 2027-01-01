@@ -3,7 +3,8 @@ import sys, json, pathlib, cv2, numpy as np
 P = pathlib.Path(sys.argv[1]); C = json.load(open(P / "cenas.json", encoding="utf-8"))
 for c in C: # última cena ainda em branco (simulador lento): fica marcada e desenha-se a partir da própria app
     if c["nome"].endswith("-app"):
-        m = cv2.resize(cv2.imread(str(P / f"{c['nome']}.png")), (24, 48), interpolation=cv2.INTER_AREA)[5:] >> 3; n = len({tuple(x) for x in m.reshape(-1, 3)}); c["vazia"] = n < 40; print("app aberta:", n, "cores", "(vazia)" if c["vazia"] else "")
+        m = cv2.resize(cv2.imread(str(P / f"{c['nome']}.png")), (24, 48), interpolation=cv2.INTER_AREA)[5:] >> 3; n = len({tuple(x) for x in m.reshape(-1, 3)}); c["vazia"] = n < (12 if P.name in ("vendas", "caixa") else 40); # o ecrã de entrada tem poucas cores
+        print("app aberta:", n, "cores", "(vazia)" if c["vazia"] else "")
 json.dump(C, open(P / "cenas.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 for c in C:
     if not c.get("apagar"): continue

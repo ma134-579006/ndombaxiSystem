@@ -12,5 +12,5 @@ def erro(a, b):
         for j, y in enumerate(b, 1): p, d[j] = d[j], min(d[j] + 1, d[j - 1] + 1, p + (x != y))
     return d[-1] / len(a)
 for f in sorted(pathlib.Path(sys.argv[1]).rglob("*.wav")):
-    y, sr = librosa.load(f, sr=None, mono=True); nota = float(mos(torch.from_numpy(y).unsqueeze(0), sr)); seg, info = W.transcribe(str(f), language="pt"); txt = " ".join(s.text.strip() for s in seg)
+    y, sr = librosa.load(f, sr=None, mono=True); nota = float(mos(torch.from_numpy(y).unsqueeze(0), sr)); seg, info = W.transcribe(librosa.resample(y, orig_sr=sr, target_sr=16000).astype("float32"), language="pt"); txt = " ".join(s.text.strip() for s in seg)
     print(f"{f.stem:16} naturalidade {nota:.2f} | palavras certas {100 * (1 - erro(alvo, n(txt))):.0f} % | {len(y) / sr:.0f} s | {txt}", flush=True)

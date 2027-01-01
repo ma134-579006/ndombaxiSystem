@@ -23,7 +23,7 @@ for i, (k, fala) in enumerate(sorted(F.items())):
     for s in range(6):
         torch.manual_seed(100 + s); y = m.generate(fala, language_id="pt", exaggeration=.5, cfg_weight=.4, temperature=.65).cpu().numpy().squeeze()
         y, _ = librosa.effects.trim(y, top_db=38, frame_length=1024, hop_length=256)
-        sf.write("t.wav", y, m.sr); seg, _ = W.transcribe("t.wav", language="pt", initial_prompt="LPS Kwanza, LPS Loja, Safari, Chrome, Dock."); txt = " ".join(x.text.strip() for x in seg)
+        sf.write("t.wav", y, m.sr); seg, _ = W.transcribe(librosa.resample(y, orig_sr=m.sr, target_sr=16000).astype(np.float32), language="pt", initial_prompt="LPS Kwanza, LPS Loja, LPS Vendas, LPS Caixa, Safari, Chrome, Dock."); txt = " ".join(x.text.strip() for x in seg)
         e = erro(pal(fala), pal(txt)); nota = float(mos(torch.from_numpy(y).unsqueeze(0), m.sr)); cps = len(fala) / (len(y) / m.sr)
         pontos = nota - 6 * e - (1.5 if not 9 < cps < 21 else 0) # fala arrastada ou atropelada também não serve
         print(f"  {k} t{s} erro {e:.2f} nota {nota:.2f} {cps:.0f} letras/s | {txt}", flush=True)

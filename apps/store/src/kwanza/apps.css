@@ -146,6 +146,8 @@ dialog.kap-aula.larga { width: min(1120px, calc(100vw - 32px)); }
 @media (min-width: 700px) { .kap-aula-c { grid-template-columns: minmax(0, 300px) minmax(0, 1fr); align-items: start; } .kap-aula.larga .kap-aula-c { grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); } }
 /* Telefone deitado: o cartão dos passos desliza por dentro em vez de sair do ecrã. */
 @media (max-height: 460px) { .kap-point-card { max-height: calc(100vh - 88px); overflow-y: auto; } .kap-point-a { position: sticky; bottom: -14px; margin: 8px -16px -14px; padding: 8px 16px 10px; background: #fff; } .kap-aula-v video { max-height: calc(100vh - 116px); } }
+/* iPhone 5s e SE antigo: o título ocupa duas linhas e o vídeo tem de caber inteiro por baixo dele. */
+@media (max-height: 480px) and (max-width: 400px) { .kap-aula-h { padding: 10px 14px; } .kap-aula-h h1 { font-size: 1rem; } .kap-aula-h p { font-size: .8rem; } .kap-aula-c { padding: 10px; } .kap-aula-v video { max-height: calc(100vh - 172px); } }
 .kap-point-arrow { position: absolute; width: 56px; height: 56px; fill: #fff; filter: drop-shadow(0 4px 10px rgb(0 0 0 / .35)); }
 .kap-point.at-bottom .kap-point-card, .kap-point.at-bottom-menu .kap-point-card, .kap-point.at-bottom-right .kap-point-card { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
 .kap-point.at-bottom .kap-point-arrow { bottom: calc(10px + env(safe-area-inset-bottom, 0px)); left: calc(50% - 28px); }

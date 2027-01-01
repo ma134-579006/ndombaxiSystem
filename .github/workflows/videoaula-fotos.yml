@@ -9,7 +9,7 @@ jobs:
   # O que se fotografa está em qa/videoaula/maquinas.json; «so» repete apenas algumas (há poucos Macs livres no GitHub)
   lista:
     runs-on: ubuntu-latest
-    outputs: { ap: '${{ steps.l.outputs.ap }}', mac: '${{ steps.l.outputs.mac }}' }
+    outputs: { ap: '${{ steps.l.outputs.ap }}', mac: '${{ steps.l.outputs.mac }}', testes: '${{ steps.l.outputs.testes }}' }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
@@ -17,7 +17,7 @@ jobs:
         run: |
           python3 -c "
           import json;d=json.load(open('qa/videoaula/maquinas.json'));so=d.get('so') or None
-          print('ap='+json.dumps([x for x in d['aparelhos'] if not so or x['nome'] in so]));print('mac='+json.dumps([x for x in d['macs'] if not so or x in so]))" | tee -a "$GITHUB_OUTPUT"
+          print('testes='+' '.join(d.get('testes',[])));print('ap='+json.dumps([x for x in d['aparelhos'] if not so or x['nome'] in so]));print('mac='+json.dumps([x for x in d['macs'] if not so or x in so]))" | tee -a "$GITHUB_OUTPUT"
   fotos:
     name: Fotos · ${{ matrix.nome }}
     needs: lista
@@ -40,7 +40,7 @@ jobs:
             curl -sfL --retry 3 -o s.dmg "https://devimages-cdn.apple.com/downloads/xcode/simulators/com.apple.pkg.iPhoneSimulatorSDK${{ matrix.pacote }}.dmg"; mkdir m; hdiutil attach -nobrowse -quiet -mountpoint "$PWD/m" s.dmg
             pkgutil --expand m/*.pkg x; hdiutil detach -quiet m; rm s.dmg; D="/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS ${{ matrix.trazer }}.simruntime"
             sed -i '' "s#<pkg-info #<pkg-info install-location=\"$D\" #" x/PackageInfo; pkgutil --flatten x y.pkg; rm -rf x; sudo installer -pkg y.pkg -target / | tail -1; rm y.pkg; sudo killall -9 com.apple.CoreSimulator.CoreSimulatorService || true
-          else for i in 1 2 3; do xcodebuild -downloadPlatform iOS -buildVersion ${{ matrix.trazer }} | tail -2 && break; sleep 10; done; fi
+          else for i in 1 2 3 4; do xcrun simctl list runtimes >/dev/null 2>&1 || true; (set -o pipefail; xcodebuild -downloadPlatform iOS -buildVersion ${{ matrix.trazer }} | tail -2) && break; echo "tentativa $i falhou"; sudo killall -9 com.apple.CoreSimulator.CoreSimulatorService simdiskimaged || true; sleep 30; done; fi
           xcrun simctl list runtimes; R=$(xcrun simctl list runtimes -j | python3 -c "import json,sys;print(next(r['identifier'] for r in json.load(sys.stdin)['runtimes'] if r['version'].startswith('${{ matrix.trazer }}') and r.get('isAvailable')))")
           xcrun simctl create "${{ matrix.modelo }}" "${{ matrix.modelo }}" "$R"
       - name: Preparar o iPhone em português
@@ -73,7 +73,9 @@ jobs:
           rm -rf /tmp/lps-video; mkdir -p /tmp/lps-video; cd qa/iphone && xcodegen generate >/dev/null
           # Antes do iOS 16.4 o teste não sabe abrir endereços: escreve-o num ficheiro e abre-se daqui
           (while sleep 1; do [ -s /tmp/lps-video/abrir ] && { u=$(cat /tmp/lps-video/abrir); rm /tmp/lps-video/abrir; xcrun simctl openurl "$ID" "$u"; }; done) &
-          r=0; xcodebuild test -project Prova.xcodeproj -scheme Prova -destination "id=$ID" -only-testing:Testes/VideoTests${{ matrix.teste && format('/{0}', matrix.teste) || '' }} > /tmp/lps-video/xcodebuild.log 2>&1 || r=$?
+          # «testes» em maquinas.json escolhe as apps a fotografar; sem ele, as da máquina
+          SO=; for t in ${{ needs.lista.outputs.testes || matrix.teste }}; do SO="$SO -only-testing:Testes/VideoTests/$t"; done; [ -n "$SO" ] || SO=-only-testing:Testes/VideoTests
+          r=0; xcodebuild test -project Prova.xcodeproj -scheme Prova -destination "id=$ID" $SO > /tmp/lps-video/xcodebuild.log 2>&1 || r=$?
           grep -E "^CENA|^BOTOES|error:|Test Case.*(passed|failed)" /tmp/lps-video/xcodebuild.log | cut -c1-900; find /tmp/lps-video -name '*.png' | sort; exit $r
       - uses: actions/upload-artifact@v4
         if: always()
@@ -99,7 +101,8 @@ jobs:
           brew install displayplacer >/dev/null 2>&1 || brew install jakehilborn/jakehilborn/displayplacer >/dev/null 2>&1 || true
           displayplacer list 2>/dev/null | grep -E "mode|Resolution|id:" | head -40 || true
           D=$(displayplacer list 2>/dev/null | awk '/^Persistent screen id/{print $4; exit}'); for r in 1280x800 1280x720 1344x756; do displayplacer "id:$D res:$r" 2>/dev/null && break; done || true
-          cd qa/iphone && xcodegen generate >/dev/null; r=0; xcodebuild test -project Prova.xcodeproj -scheme ProvaMac -destination 'platform=macOS' -only-testing:TestesMac/VideoMacTests -resultBundlePath /tmp/mac.xcresult > /tmp/mac.log 2>&1 || r=$?
+          SO=; for t in ${{ needs.lista.outputs.testes }}; do SO="$SO -only-testing:TestesMac/VideoMacTests/$t"; done; [ -n "$SO" ] || SO=-only-testing:TestesMac/VideoMacTests
+          cd qa/iphone && xcodegen generate >/dev/null; r=0; xcodebuild test -project Prova.xcodeproj -scheme ProvaMac -destination 'platform=macOS' $SO -resultBundlePath /tmp/mac.xcresult > /tmp/mac.log 2>&1 || r=$?
           grep -E "^CENA|^JANELA|^LIDO|^MENUS|^FICHEIRO|error:|Test Case.*(passed|failed)" /tmp/mac.log | cut -c1-1500; mkdir -p /tmp/sai /tmp/anexos; tail -60 /tmp/mac.log > /tmp/sai/fim.log
           xcrun xcresulttool export attachments --path /tmp/mac.xcresult --output-path /tmp/anexos; python3 - <<'P'
           import json,pathlib,shutil
