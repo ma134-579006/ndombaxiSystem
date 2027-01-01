@@ -1,7 +1,7 @@
 /**
  * GERA UMA VIDEOAULA: junta as fotografias verdadeiras, o roteiro e a voz, quadro a quadro, num MP4 que abre em
  * qualquer iPhone (H.264, a partir do iOS 11).
- *   node qa/videoaula/gerar.mjs <pasta das cenas> <kwanza|loja> <iphone-27-safari…> <pasta da voz> <pasta de saída> [--ver 3,9.5]
+ *   node qa/videoaula/gerar.mjs <pasta das cenas> <kwanza|loja|vendas|caixa> <iphone-27-safari…> <pasta da voz> <pasta de saída> [--ver 3,9.5]
  * --ver: só grava esses instantes em imagem (para conferir o desenho sem montar o vídeo).
  */
 import fs from 'node:fs'; import http from 'node:http'; import path from 'node:path'; import crypto from 'node:crypto'; import { spawn, execFileSync } from 'node:child_process'; import { fileURLToPath } from 'node:url';
@@ -15,20 +15,20 @@ const fotos = JSON.parse(fs.readFileSync(path.join(CENAS, 'cenas.json'), 'utf8')
 const dur = (fala) => { const f = path.join(VOZ, `${chave(fala)}.wav`); if (!fs.existsSync(f)) { if (ver) return fala.length / 15.5; throw new Error(`falta a voz: ${fala}`); } const b = fs.readFileSync(f); const i = b.indexOf('data', 12); return b.readUInt32LE(i + 4) / b.readUInt32LE(28); };
 
 const mime = { '.png': 'image/png', '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.woff2': 'font/woff2' };
-const srv = http.createServer((q, r) => { const u = decodeURIComponent(q.url.split('?')[0]); const f = u.startsWith('/cenas/') ? path.join(CENAS, u.slice(7)) : u.startsWith('/pub/') ? path.join(PUB, u.slice(5)) : path.join(AQUI, u); if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': mime[path.extname(f)] ?? 'application/octet-stream' }); r.end(fs.readFileSync(f)); });
+const srv = http.createServer((q, r) => { const u = decodeURIComponent(q.url.split('?')[0]); const f = u.startsWith('/cenas/') ? path.join(CENAS, u.slice(7)) : u.startsWith('/pub/') ? [path.join(PUB, u.slice(5)), path.join(AQUI, '../../apps', A.publico, 'public', u.slice(5))].find((x, i) => i || fs.existsSync(x)) : path.join(AQUI, u); if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': mime[path.extname(f)] ?? 'application/octet-stream' }); r.end(fs.readFileSync(f)); });
 await new Promise((r) => srv.listen(0, r)); const B = `http://localhost:${srv.address().port}`; const c = await abrirChrome();
 
 /* Chrome do iPhone: a Apple não o traz no simulador. O 1.º passo é desenhado (barra do endereço em cima, com o Partilhar), sobre a fotografia do site. */
 if (chrome) {
   const site = fotos.find((x) => x.nome === '1-site'); const [ew, eh] = site.ecra; const p = await c.pagina({ w: Math.round(ew), h: Math.round(eh) }); await p.s('Emulation.setDeviceMetricsOverride', { width: Math.round(ew), height: Math.round(eh), deviceScaleFactor: 3, mobile: false });
-  await p.ir(`${B}/chrome.html?w=${ew}&h=${eh}`); await p.esperar('window.pronto', 15000); const f = await p.s('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(CENAS, '1-chrome.png'), Buffer.from(f.result.data, 'base64')); const alvo = await p.ev('(()=>{const r=document.querySelector("#part").getBoundingClientRect();return [r.x,r.y,r.width,r.height]})()'); fotos.push({ nome: '1-chrome', ecra: site.ecra, alvo }); await p.fechar();
+  await p.ir(`${B}/chrome.html?w=${ew}&h=${eh}&d=${new URL(A.site).host}`); await p.esperar('window.pronto', 15000); const f = await p.s('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(CENAS, '1-chrome.png'), Buffer.from(f.result.data, 'base64')); const alvo = await p.ev('(()=>{const r=document.querySelector("#part").getBoundingClientRect();return [r.x,r.y,r.width,r.height]})()'); fotos.push({ nome: '1-chrome', ecra: site.ecra, alvo }); await p.fechar();
 }
 /* App aberta: se a fotografia veio em branco, mostra-se a nossa app verdadeira nas medidas deste aparelho, com a barra das horas por cima. */
 const aberta = fotos.find((x) => x.vazia);
 if (aberta) {
   const [ew, eh] = aberta.ecra.map(Math.round); const cima = mac ? 0 : ew > 600 ? 24 : eh > 800 ? 59 : 20; const p = await c.pagina({ w: ew, h: eh, movel: !mac, calmo: true });
   await p.s('Emulation.setDeviceMetricsOverride', { width: ew, height: eh, deviceScaleFactor: mac ? 1 : 3, mobile: !mac }); if (!mac) await p.s('Emulation.setSafeAreaInsetsOverride', { insets: { top: cima, bottom: eh > 800 ? 34 : 0, topMax: cima, bottomMax: eh > 800 ? 34 : 0 } });
-  await p.ir(`https://loja.lpsvendas.com.de/${app === 'kwanza' ? 'kwanza' : ''}`); if (await p.esperar(app === 'kwanza' ? `document.querySelector('.kk-head')&&[...document.images].filter(i=>i.complete&&i.naturalWidth).length>3` : `document.querySelector('.sp-hero,#root button')`, 40000) === null) throw new Error('a app não abriu para a última cena'); await new Promise((r) => setTimeout(r, 6000));
+  await p.ir(A.site); if (await p.esperar(A.pronto, 40000) === null) throw new Error('a app não abriu para a última cena'); await new Promise((r) => setTimeout(r, 6000));
   // Na app instalada não há «Instalar» nem barra do navegador
   await p.ev(`(()=>{for(const b of document.querySelectorAll('button,a')){if(/^(Instalar|Baixar)/.test(b.getAttribute('aria-label')||b.textContent.trim()))b.style.display='none'}
     if(${cima}){const d=document.createElement('div'),cor=${app === 'kwanza'}?'#fff':'#0a0f1e';d.style.cssText='position:fixed;top:0;left:0;right:0;height:${cima}px;z-index:2147483647;display:flex;align-items:center;justify-content:space-between;padding:${ew > 600 ? '0 16px' : cima > 30 ? '8px 32px 0 48px' : '0 12px'};font:600 ${ew > 600 ? 13 : 17}px -apple-system,Inter,sans-serif;color:'+cor;

@@ -26,6 +26,8 @@ jobs:
           for r in Q['corridas']:
               d=pathlib.Path(f'c/{r}'); subprocess.run(['gh','run','download',str(r),'-R',R,'-p','video-*','-D',str(d)],check=True)
               so=Q.get('so'); [shutil.rmtree(x) for x in d.iterdir() if so and not any(s in x.name for s in so)]; junta({},d)
+          # Uma aula refeita numa corrida posterior substitui a anterior: a antiga não se guarda
+          [f.unlink() for f in S.iterdir() if f.stem not in {f"{k}-{v['bytes']}" for k,v in L.items()}]
           json.dump(dict(sorted(L.items())),open('aulas.json','w'),ensure_ascii=False,separators=(',',':')); print(len(L),'aulas',round(sum(x['bytes'] for x in L.values())/1048576,1),'MB')
           # A impressão digital de cada ficheiro vai para o código: é com ela que a loja confirma o que descarrega
           json.dump({f.name:hashlib.sha256(f.read_bytes()).hexdigest() for f in sorted(S.iterdir())},open('aulas.sha256.json','w'),indent=1)
