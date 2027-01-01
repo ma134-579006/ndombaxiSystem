@@ -44,15 +44,17 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).
 /** O botão «Ver videoaula» e a janela dela. Sem aula para este aparelho, não aparece nada. */
 export function VideoAula({ env, app, nome, className = 'kap-aula-b' }: { env: Env | null; app: WebApp; nome: string; className?: string }) {
   const tit = useId(); // a janela existe em dois sítios da página: cada uma com o seu título
-  const dlg = useRef<HTMLDialogElement>(null); const vid = useRef<HTMLVideoElement>(null);
+  const dlg = useRef<HTMLDialogElement>(null); const vid = useRef<HTMLVideoElement>(null); const repetiu = useRef(false);
   const [passo, setPasso] = useState(0); const [falhou, setFalhou] = useState(false); const [aberta, setAberta] = useState(false);
   const a = aulaPara(env, app);
   useEffect(() => { const d = dlg.current; if (!d) return; const f = () => { vid.current?.pause(); setAberta(false); }; d.addEventListener('close', f); return () => d.removeEventListener('close', f); }, [a?.id]);
   if (!a) return null;
   // O tamanho no fim do endereço: um vídeo refeito nunca fica preso na cache.
-  const src = `/aulas/${a.id}.mp4?v=${a.aula.bytes}`; const p = a.aula.passos;
+  const src = `/aulas/${a.id}.mp4?v=${a.aula.bytes}b`; const p = a.aula.passos;
   // Tudo dentro do toque: assim o telemóvel deixa começar já com som.
-  const abrir = () => { const d = dlg.current; const v = vid.current; if (!d || !v) return; setAberta(true); setFalhou(false); if (!d.open) d.showModal(); if (!v.src) v.src = src; v.currentTime = 0; void v.play()?.catch(() => undefined); };
+  const abrir = () => { const d = dlg.current; const v = vid.current; if (!d || !v) return; setAberta(true); setFalhou(false); if (!d.open) d.showModal(); if (!v.src || falhou) { repetiu.current = false; v.src = falhou ? `${src}&r=${Date.now()}` : src; } v.currentTime = 0; void v.play()?.catch(() => undefined); };
+  // Quem abre a página durante uma publicação pode receber a página em vez do vídeo, e a rede guarda essa resposta: pede-se uma vez por um endereço novo.
+  const naoAbriu = () => { const v = vid.current; if (!v || repetiu.current) { setFalhou(true); return; } repetiu.current = true; v.src = `${src}&r=${Date.now()}`; void v.play()?.catch(() => undefined); };
   const ir = (t: number) => { const v = vid.current; if (!v) return; v.currentTime = t + 0.05; void v.play()?.catch(() => undefined); };
   const cheio = () => { const v = vid.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null; if (!v) return; if (v.requestFullscreen) void v.requestFullscreen().catch(() => v.webkitEnterFullscreen?.()); else v.webkitEnterFullscreen?.(); };
   return (
@@ -67,8 +69,8 @@ export function VideoAula({ env, app, nome, className = 'kap-aula-b' }: { env: E
             </div>
             <div className="kap-aula-c">
               <div className="kap-aula-v">
-                <video ref={vid} poster={aberta ? `/aulas/${a.id}.jpg?v=${a.aula.bytes}` : undefined} preload="none" controls playsInline
-                  onError={() => setFalhou(true)} onTimeUpdate={(e) => { const t = e.currentTarget.currentTime; let k = 0; p.forEach((x, i) => { if (t >= x.t) k = i; }); if (k !== passo) setPasso(k); }} />
+                <video ref={vid} poster={aberta ? `/aulas/${a.id}.jpg?v=${a.aula.bytes}b` : undefined} preload="none" controls playsInline
+                  onError={naoAbriu} onTimeUpdate={(e) => { const t = e.currentTarget.currentTime; let k = 0; p.forEach((x, i) => { if (t >= x.t) k = i; }); if (k !== passo) setPasso(k); }} />
                 {falhou ? <p className="kap-aula-e" role="alert">O vídeo não abriu. Verifique a internet e toque outra vez em «Ver videoaula».</p> : null}
               </div>
               <div className="kap-aula-l">
