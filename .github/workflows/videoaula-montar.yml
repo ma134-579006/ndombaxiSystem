@@ -58,7 +58,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy: { fail-fast: false, matrix: { v: '${{ fromJSON(needs.lista.outputs.videos) }}' } }
-    env: { GH_TOKEN: '${{ github.token }}' }
+    env: { GH_TOKEN: '${{ github.token }}', FALTAM: "${{ startsWith(matrix.v.id, 'ipad-26') && 'caixa' || '' }}" } # no iPadOS 26 a caixa usa a aula do 27: os botões estão nos mesmos sítios
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
@@ -67,7 +67,7 @@ jobs:
       - name: Trazer a voz e as fotografias
         run: |
           gh run download "${{ github.run_id }}" -R "$GITHUB_REPOSITORY" -p 'fala-*' -D falas; mkdir -p fala; find falas -name '*.wav' -exec cp {} fala/ \;; ls fala | wc -l
-          for r in ${{ needs.lista.outputs.loja }} ${{ needs.lista.outputs.fotos }}; do gh run download $r -R "$GITHUB_REPOSITORY" -n "${{ matrix.v.art }}" -D cenas/$r || true; done; find cenas -name cenas.json
+          mkdir -p cenas; for r in ${{ needs.lista.outputs.loja }} ${{ needs.lista.outputs.fotos }}; do gh run download $r -R "$GITHUB_REPOSITORY" -n "${{ matrix.v.art }}" -D cenas/$r || true; done; find cenas -name cenas.json
           (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg tesseract-ocr tesseract-ocr-por) >/dev/null; pip install -q opencv-python-headless numpy
       - name: Montar
         run: |
