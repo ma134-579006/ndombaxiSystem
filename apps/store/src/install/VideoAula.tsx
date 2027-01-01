@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Env, WebApp } from './WebAppInstall';
 import AULAS from './aulas.json';
@@ -43,6 +43,7 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).
 
 /** O botão «Ver videoaula» e a janela dela. Sem aula para este aparelho, não aparece nada. */
 export function VideoAula({ env, app, nome, className = 'kap-aula-b' }: { env: Env | null; app: WebApp; nome: string; className?: string }) {
+  const tit = useId(); // a janela existe em dois sítios da página: cada uma com o seu título
   const dlg = useRef<HTMLDialogElement>(null); const vid = useRef<HTMLVideoElement>(null);
   const [passo, setPasso] = useState(0); const [falhou, setFalhou] = useState(false); const [aberta, setAberta] = useState(false);
   const a = aulaPara(env, app);
@@ -58,15 +59,15 @@ export function VideoAula({ env, app, nome, className = 'kap-aula-b' }: { env: E
     <>
       <button type="button" className={className} onClick={abrir}><Play /> Ver videoaula</button>
       {createPortal(
-        <dialog ref={dlg} className={`kap kap-aula${env?.os === 'mac' ? ' larga' : ''}`} aria-labelledby="kap-aula-t" {...({ closedby: 'any' } as Record<string, string>)} onClick={(e) => { if (e.target === e.currentTarget) dlg.current?.close(); }}>
+        <dialog ref={dlg} className={`kap kap-aula${env?.os === 'mac' ? ' larga' : ''}`} aria-labelledby={tit} {...({ closedby: 'any' } as Record<string, string>)} onClick={(e) => { if (e.target === e.currentTarget) dlg.current?.close(); }}>
           <div className="kap-aula-in">
             <div className="kap-aula-h">
-              <div><h1 id="kap-aula-t">Videoaula: instalar o {nome}</h1><p>Feita para o seu aparelho: {a.onde}</p></div>
+              <div><h1 id={tit}>Videoaula: instalar o {nome}</h1><p>Feita para o seu aparelho: {a.onde}</p></div>
               <form method="dialog"><button className="kap-x" aria-label="Fechar">×</button></form>
             </div>
             <div className="kap-aula-c">
               <div className="kap-aula-v">
-                <video ref={vid} poster={aberta ? `/aulas/${a.id}.jpg` : undefined} preload="none" controls playsInline
+                <video ref={vid} poster={aberta ? `/aulas/${a.id}.jpg?v=${a.aula.bytes}` : undefined} preload="none" controls playsInline
                   onError={() => setFalhou(true)} onTimeUpdate={(e) => { const t = e.currentTarget.currentTime; let k = 0; p.forEach((x, i) => { if (t >= x.t) k = i; }); if (k !== passo) setPasso(k); }} />
                 {falhou ? <p className="kap-aula-e" role="alert">O vídeo não abriu. Verifique a internet e toque outra vez em «Ver videoaula».</p> : null}
               </div>
