@@ -73,8 +73,8 @@ const GROUPS: Group[] = [
       { id: 'windows7-32', label: 'Windows 7/8 · 32 bits', tagline: 'Gestão e caixa no computador', defaultReq: 'Windows 7, 8 ou 8.1 · 32-bit', icon: <WinIcon /> },
       { id: 'android', label: 'Android', tagline: 'Gestão e caixa no telemóvel', defaultReq: 'Android 6 ou superior', icon: <AndroidIcon /> },
       // iPhone, iPad e Mac: instala-se pelo navegador, com a videoaula do aparelho (src/instalar). Gestão e caixa são dois ícones.
-      { id: 'ios', chave: 'apple-gestao', web: 'https://admin.lpsvendas.com.de/?instalar=1', label: 'Painel de gestão', tagline: 'LPS Vendas para iPhone, iPad e Mac', defaultReq: 'iOS 12 ou superior · macOS 14 ou superior', icon: <AppleIcon /> },
-      { id: 'ios', chave: 'apple-caixa', web: 'https://caixa.lpsvendas.com.de/?instalar=1', label: 'Caixa', tagline: 'LPS Caixa para iPhone, iPad e Mac', defaultReq: 'iOS 12 ou superior · macOS 14 ou superior', icon: <AppleIcon /> },
+      { id: 'ios', chave: 'apple-gestao', web: 'https://admin.lpsvendas.com.de/?instalar=1', label: 'iPhone, iPad e Mac · Painel de gestão', tagline: 'Gerir a loja: produtos, vendas e relatórios', defaultReq: 'iOS 12 ou superior · macOS 14 ou superior', icon: <AppleIcon /> },
+      { id: 'ios', chave: 'apple-caixa', web: 'https://caixa.lpsvendas.com.de/?instalar=1', label: 'iPhone, iPad e Mac · Caixa', tagline: 'Vender ao balcão', defaultReq: 'iOS 12 ou superior · macOS 14 ou superior', icon: <AppleIcon /> },
       { id: 'android-loja', web: 'https://loja.lpsvendas.com.de/?instalar=1', label: 'LPS Loja', tagline: 'Loja online para os clientes', defaultReq: 'Android · iPhone · Windows · Mac', icon: <StoreAppIcon /> },
     ],
   },
