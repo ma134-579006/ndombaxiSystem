@@ -42,7 +42,7 @@ final class VideoMacTests: XCTestCase {
     let j = safari.windows.firstMatch; print("JANELA \(j.frame) ecra \(XCUIScreen.main.screenshot().image.size)")
     // A janela ocupa o ecrã sem tapar a barra dos menus nem o Dock (é assim que a maioria das pessoas o usa)
     j.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 5)).doubleClick(); pausa(4); print("JANELA depois \(j.frame)")
-    for v in 0..<4 { let n = cores(); print("CENA cores \(k) \(v): \(n) · textos \(safari.webViews.staticTexts.count)"); if ["vendas", "caixa"].contains(k) ? le(["recuperar"], 15) != nil : n > 40 { break }; junta(XCTAttachment(data: XCUIScreen.main.screenshot().pngRepresentation, uniformTypeIdentifier: "public.png"), "0-branco-\(v)"); safari.typeKey("r", modifierFlags: .command); pausa(25) }
+    for v in 0..<4 { let n = cores(); print("CENA cores \(k) \(v): \(n) · textos \(safari.webViews.staticTexts.count)"); if ["vendas", "caixa"].contains(k) ? le([k == "caixa" ? "recuperar pin" : "recuperar password"], 15) != nil : n > 40 { break }; junta(XCTAttachment(data: XCUIScreen.main.screenshot().pngRepresentation, uniformTypeIdentifier: "public.png"), "0-branco-\(v)"); safari.typeKey("r", modifierFlags: .command); pausa(25) }
     let part = safari.toolbars.buttons.matching(NSPredicate(format: "identifier == 'ShareButton' OR label IN %@", ["Partilhar", "Share"])).firstMatch
     XCTAssertTrue(part.waitForExistence(timeout: 20), "sem Partilhar"); cena("1-site", part.frame, "Partilhar"); part.click(); pausa(5)
     var add = le(["ao dock", "a dock", "to dock", "à dock", "á dock", "dock"], 12)
